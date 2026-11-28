@@ -72,6 +72,52 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P101-S2, audit-trail retention: scoping
+([ADR 0274](docs/adr/0274-audit-trail-retention-and-offloading.md)).
+
+**What was decided:**
+- **User decisions:**
+  - three retention classes: **permanent** (deletions, deletion reasons, legal hold, periods, rights
+    and roles, superuser, maintenance, approvals, audit itself), **standard** 10 years (floor 6), and
+    **operational** 2 years (floor 6 months);
+  - **6 months** in the live table;
+  - older months are read by **restoring them on demand**.
+- **Segments:**
+  - closed months leave the live table as signed `jsonl.gz` segments with a manifest. The manifests
+    form a hash chain, carry an RFC 3161 timestamp (signature-service, new endpoint) and are stored
+    on archive targets with Object Lock (governance);
+  - the rows are deleted only after a read-back check;
+  - permanent events and `document.exported` stay live as copies.
+- **Expiry** writes a new segment version with stubs: the chain stays verifiable, and the removal is
+  visible.
+- **Verify** is streamed, with a checkpoint, sensors and a rule; the full verify covers manifests,
+  segments and the live table.
+- **Reading:** a key index per segment, coverage in `GET /events`, restore for 30 days, a notice in the
+  forensic trace, the query console and reports.
+
+**Measured and found (dev stack):**
+- **Volume:** 1.76 M events / 1,081 MB from only 2 months, about 130 MB of it payload. At least 277 k
+  come from test runs that publish into the shared NATS.
+- **All readers go through `GET /events`** (reporting: forensic trace and reports; query: console and
+  CLI; document-service: export history). Nothing reads the schema directly.
+- **Security:** `audit.read` is in the role "everyone", so every logged-in user can read the **whole**
+  audit trail directly via `/api/audit-service/events`, bypassing the readers' row filters.
+- **Bug:** document-service's audit client sends no `X-DMS-Principal` (401, swallowed fail-open), so
+  **every PDF export has an empty export history**. The tests don't check its content.
+- **Scaling and robustness:**
+  - `verify_chain` loads all rows at once;
+  - `append_event` reads the chain head without a lock;
+  - `subject`/`actor`/`occurred_at` have no index (ADR 0108 wrongly says otherwise).
+- These fixes are scheduled for P101-S3a. The build is split into **S3a** (segments, verification,
+  fixes) and **S3b** (classes, expiry, restore, readers, UI/CLI).
+
+**Checks:** a scoping session; no code changes. The dev stack was stopped; only Postgres was started
+for the measurements.
+
+**Next session:** P101-S3a (audit-trail retention: segments, verification, fixes).
+
+---
+
 **Last completed:** P101-S1, workflow-service with several replicas
 ([ADR 0273](docs/adr/0273-workflow-service-replicas.md)).
 

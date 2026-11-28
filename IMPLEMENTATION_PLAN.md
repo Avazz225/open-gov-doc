@@ -5722,10 +5722,49 @@ covered at all.
   - how `verify` spans live table plus segments;
   - how the forensic trace and the query console read offloaded periods;
   - what may never leave the live table.
-- **P101-S3 — Audit-trail retention: build.**
-  - segment export, verify across segments, the retention job (leader-locked);
-  - CLI and admin UI („Audit-Tiefe" or a new section);
-  - live: offload a period of the dev stack, verify the chain end to end.
+  - **Result** ([ADR 0274](docs/adr/0274-audit-trail-retention-and-offloading.md)):
+    - **User decisions:** three classes (permanent / standard 10 years, floor 6 / operational 2 years,
+      floor 6 months), a 6-month live window, older months read by restoring them on demand.
+    - **Segments:** closed months older than 6 months leave the live table as `jsonl.gz` with a
+      manifest. The manifests form their own hash chain and carry an RFC 3161 timestamp from
+      signature-service. They are stored on storage-service's archive targets with Object Lock
+      (governance); the rows are deleted only after a read-back check.
+    - **Pinned:** permanent events and `document.exported` stay live as copies (export history,
+      ADR 0108).
+    - **Expiry:** a new segment version replaces expired events with stubs that keep the chain linked
+      (legal hold respected), recorded as `audit.segment.redacted`.
+    - **Verify:** streamed, with a checkpoint, sensors and a rule; the full verify covers manifests,
+      segments and the live table.
+    - **Reading:** a key index per segment, coverage in `GET /events`, restore for 30 days, a notice in
+      the readers.
+    - **Found:**
+      - `audit.read` is in "everyone", so every logged-in user can read the whole trail directly,
+        bypassing the readers' row filters;
+      - document-service's audit client sends no principal, so every PDF export has an empty export
+        history;
+      - `verify_chain` loads every row at once;
+      - the chain head is read without a lock;
+      - subject/actor/occurred_at have no index.
+    - The build is split into S3a and S3b.
+- **P101-S3a — Audit-trail retention: segments, verification, fixes.**
+  - signature-service `POST /timestamps` (service-only, RFC 3161 over a hash);
+  - audit-service: `audit_segment`, segment writer and manifest chain, read-back check, deleting in
+    batches, offloading job (advisory lock, daily), pinned events;
+  - streaming verify with checkpoint, `scope=all` (asynchronous), sensors `audit.chain.*` and a default
+    rule;
+  - a lock on the chain head in `append_event`;
+  - the ADR 0274 Decision 6 fixes (`audit.read` out of "everyone", service principals, role
+    `domain-admin-audit`, document-service principal plus a content test, indexes);
+  - live: offload with a shortened window, verify end to end, tamper with one segment byte and see
+    verify catch it.
+- **P101-S3b — Audit-trail retention: classes, expiry, restore, readers.**
+  - retention classes (config with floors, config export), expiry with redacted segment versions,
+    legal hold from the stream;
+  - key index, coverage in `GET /events`, restore (`audit_event_restored`, 30 days);
+  - forensic trace, query console and reports show coverage and offer a restore;
+  - CLI `dms audit segments|verify|restore|retention`, admin UI „Audit-Archiv";
+  - live: expire an operational class in a test segment and verify the chain across stubs; restore a
+    month and find it in the forensic trace.
 - **P101-S4 — Finer permission-cache invalidation, plus the small open items.**
   - **Measure first:** today a role-definition, "everyone" or structure change clears the whole cache
     (ADR 0263). Narrow it to the affected subtree or principals only where the load test shows it

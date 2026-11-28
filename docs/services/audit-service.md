@@ -78,3 +78,19 @@ None yet — follows in Phase 11.
 - ~~**`actor` remains `None` at some call sites**, since the respective schemas do not yet carry an action identity (e.g. `document.metadata.updated`, `folder.resource.moved`/`.deleted`, `document.restored`/`.retention.updated`) — retrofitting these fields was deliberately not part of P7-S2 (pure first-class-instead-of-ad-hoc retrofit of already-present information, no new fields in foreign schemas).~~ — **closed in Post-Roadmap Phase 73 Session 4**: all four named event types now carry a real `actor` — `document.metadata.updated`/`document.restored`/`document.retention.updated` from the already-available `X-DMS-Principal` at their call sites (`document-service`), `folder.resource.moved`/`.deleted`/`folder.restored` the same way (`folder-service`) — no new fields needed in either service's own schemas, the identity was already present at every call site, just not threaded through to `publish_event`. `document-service`'s internal `POST /documents/cascade-restore` (called only by `folder-service`) gained a new required `restored_by` field on `CascadeRestoreRequest`, threaded from `folder-service`'s own verified `x_dms_principal` at `restore_folder`, mirroring `CascadeTrashRequest.deleted_by`'s existing precedent exactly.
 - ~~No role check for `GET /events`/`GET /events/verify`~~ — **resolved in Post-Roadmap Phase 38 Session 2**, see "Authorization" above.
 - ~~**`on_behalf_of` (4.4a, since P14-S11) currently has exactly one producer** (`workflow-service`'s task completion "on behalf of") — remains `None` for every other event schema, exactly the same deliberate boundary as the original `actor` field above (first-class-instead-of-ad-hoc retrofit only where such an action already actually exists).~~ — **closed in P85-S2**: services that act for a user now set the envelope's `on_behalf_of` (for example `document-service`'s and `permission-service`'s `publish_event(..., on_behalf_of=...)`), see [ADR 0240](../adr/0240-acting-identity-from-verified-principal.md).
+
+## Retention and offloading (planned, [ADR 0274](../adr/0274-audit-trail-retention-and-offloading.md))
+
+Scoped in P101-S2 and built in P101-S3a/S3b:
+- three retention classes (permanent / 10 years / 2 years);
+- 6 months in the live table, older months as signed monthly segments on archive storage;
+- expiry by redacted segment versions;
+- streamed verification;
+- restore on demand for the readers.
+
+Known issues from the scoping, fixed in S3a:
+- `audit.read` sits in the role "everyone";
+- document-service's export-history call sends no principal (empty export history);
+- `verify_chain` loads every row at once;
+- the chain head is read without a lock;
+- subject/actor/occurred_at have no index.
