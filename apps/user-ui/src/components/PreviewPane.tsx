@@ -27,6 +27,7 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { RedactionModal } from "./RedactionModal";
 import { AnnotationView } from "./AnnotationView";
+import { FormLetterModal } from "./FormLetterModal";
 import type { DocumentAction } from "@/lib/document-actions";
 import { ContextMenu } from "./ContextMenu";
 import { ReminderModal } from "./ReminderModal";
@@ -184,6 +185,8 @@ export function PreviewPane({
   // Annotations (P102-S3, ADR 0275): the page view with notes and markings
   // instead of the preview, and the number of open ones for the button.
   const [annotating, setAnnotating] = useState(false);
+  // „Brief erstellen" (P102-S6, ADR 0277).
+  const [formLetterOpen, setFormLetterOpen] = useState(false);
   const [openAnnotations, setOpenAnnotations] = useState<number | null>(null);
 
   useEffect(() => {
@@ -678,6 +681,7 @@ export function PreviewPane({
     if (requestedAction === "download") void handleDownload();
     else if (requestedAction === "export") void handleExport();
     else if (requestedAction === "exportWithAnnotations") void handleExport(true);
+    else if (requestedAction === "formLetter") setFormLetterOpen(true);
     else if (requestedAction === "xdomea") setXdomeaExportOpen(true);
     else if (requestedAction === "xjustiz") setXjustizExportOpen(true);
     else if (requestedAction === "redact") setShowRedactionModal(true);
@@ -942,6 +946,7 @@ export function PreviewPane({
               disabled: exporting,
             },
             { label: t("preview.setReminder"), onSelect: () => setReminderOpen(true) },
+            { label: t("formLetter.action"), onSelect: () => setFormLetterOpen(true) },
             { label: `${t("preview.xdomeaExport")} …`, onSelect: () => setXdomeaExportOpen(true) },
             { label: `${t("preview.xjustizExport")} …`, onSelect: () => setXjustizExportOpen(true) },
             { label: t("preview.copyLink"), onSelect: handleCopyLink },
@@ -1069,6 +1074,18 @@ export function PreviewPane({
         <p className="text-danger" role="alert">
           {xjustizExportError}
         </p>
+      )}
+      {formLetterOpen && (
+        <FormLetterModal
+          context={{
+            kind: "document",
+            id: activeDocument.id,
+            name: activeDocument.title,
+            folderId: activeDocument.folder_id ?? "root",
+          }}
+          onClose={() => setFormLetterOpen(false)}
+          onDone={() => onDocumentCreated?.()}
+        />
       )}
       {showRedactionModal && activeDocument && (
         <RedactionModal

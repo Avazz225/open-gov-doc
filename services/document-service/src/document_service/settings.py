@@ -30,6 +30,9 @@ class Settings(BaseServiceSettings):
     case_service_base_url: str = "http://localhost:8016"
     teamspace_service_base_url: str = "http://localhost:8032"
     form_letter_poll_interval_seconds: float = 3.0
+    # Where the admin UI looks for template documents first (P102-S6) - the
+    # same root folder the Office add-in's template library uses.
+    form_letter_template_folder_name: str = "Vorlagen"
     object_type_service_base_url: str = "http://localhost:8007"
 
     # Mandatory virus scan before an upload is released (10.3, ADR

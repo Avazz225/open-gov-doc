@@ -5962,6 +5962,23 @@ covered at all.
     folder objects, CSV upload, teamspace contacts), target folder, preview (with paging through a
     series and the missing fields), job progress.
   - **CLI:** `dms form-letters templates|fields|preview|create|job`; skill recipe.
+  - ✅ **Result:**
+    - **admin-ui:** „Serienbriefe" (list with the fields of each template; form with a candidate list from
+      „Vorlagen"; placeholder reference).
+    - **user-ui:** „Brief erstellen …" on documents (preview menu, context menu), folders and cases, with
+      source, folder chooser, format, a page-image preview (paging, missing fields, open as PDF) and
+      series progress.
+    - **document-service:** candidates endpoint, preview `page` as PNG, empty record values count as
+      missing.
+    - **gateway:** exposes the form-letter headers.
+    - **CLI:** `dms form-letters …`; skill recipe 16 and reference.
+    - **Tests:** document-service 488, gateway 38, admin-ui 450, user-ui 360, CLI 318 (skill tests
+      included).
+    - **Live** (probe account, 1440/390 px):
+      - a template registered in the admin UI;
+      - a single letter from a document;
+      - a CSV series of 3 from the folder menu;
+      - the CLI preview naming an empty CSV cell.
 - **P102-S7 — Storage quotas (ADR 0278).**
   - Limits per filing area or team space (today only the licence's global storage limit exists).
   - A warning at a threshold, blocking uploads beyond the limit.

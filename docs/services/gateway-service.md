@@ -327,3 +327,9 @@ back had exceeded 600/min. Test: `test_rate_limit_exempt_principal_is_not_limite
 - **Sensors:** `gateway.upstream.in_use` and `gateway.upstream.refused`, label `upstream`.
 - **Tests:** `test_upstream.py` (single-flight, bulkhead, limit parsing),
   `test_a_stalled_upstream_no_longer_slows_another` in `test_api.py`.
+
+## Exposed response headers (P102-S6, [ADR 0277](../adr/0277-form-letters.md))
+
+`CORSMiddleware` gets `expose_headers` for `X-Form-Letter-Count`, `X-Form-Letter-Missing` and
+`X-Form-Letter-Pages`: user-ui reads the size of a form-letter series, the fields without a value and a
+letter's page count from document-service's preview. Without exposing them the browser hides them.

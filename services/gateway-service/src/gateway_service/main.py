@@ -184,6 +184,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
     allow_credentials=False,
+    # Response headers the frontends read (P102-S6, ADR 0277): the size of a
+    # form-letter series and the fields a letter had no value for.
+    expose_headers=["X-Form-Letter-Count", "X-Form-Letter-Missing", "X-Form-Letter-Pages"],
 )
 
 

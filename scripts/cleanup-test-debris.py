@@ -66,6 +66,8 @@ ROOT_FOLDER_RULES = [
     (r"^p77s9-verify-\d+$", None),
     (r"^p94s[0-9]+-[a-z]+-\d+$", None),
     (r"^P55-S2 Verify$", None),
+    # P102-S5/S6: document-service's form-letter tests.
+    (r"^(Serienbriefe|Vorlagen)-[0-9a-f]{6}$", "alice"),
 ]
 ROLE_RULES = [
     r"^(export-test-role|redaction-test-role|share-link-test-role|webdav-edit-token-test-role"

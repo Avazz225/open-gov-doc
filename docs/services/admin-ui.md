@@ -880,6 +880,14 @@ least 40px tall. Before, wide layouts showed all of these inline next to the nam
 - **Saving:** without an expression is refused, naming the attribute. The draft keeps `computed`, so
   editing a type never drops it.
 
+## Form-letter templates (P102-S6, [ADR 0277](../adr/0277-form-letters.md))
+
+- **Page:** `/form-letters/` (`form_letter.manage`), component `FormLetterTemplates`.
+- **List:** the registered templates with the fields each reads; an error names the broken placeholder.
+- **Form:** the template document from „Vorlagen" (candidates endpoint) or by id; uses, title pattern,
+  format, object type, active; a placeholder reference.
+- **Tests:** `form-letter-templates.test.tsx` (3).
+
 ## Tests
 
 - `npm run typecheck` / `npm run lint` / `npm run build`.

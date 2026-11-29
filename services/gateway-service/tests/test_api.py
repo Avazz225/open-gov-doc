@@ -115,6 +115,16 @@ def test_cors_preflight_from_allowed_frontend_origin_succeeds(client):
     assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
 
 
+def test_cors_exposes_the_form_letter_headers_to_the_frontends(client):
+    """P102-S6 (ADR 0277): user-ui reads the size of a form-letter series
+    and the missing fields from response headers; without exposing them the
+    browser hides them."""
+    response = client.get("/healthz", headers={"Origin": "http://localhost:3000"})
+    exposed = response.headers["access-control-expose-headers"]
+    assert "X-Form-Letter-Count" in exposed and "X-Form-Letter-Missing" in exposed
+    assert "X-Form-Letter-Pages" in exposed
+
+
 def test_cors_preflight_from_unknown_origin_is_rejected(client):
     response = client.options(
         "/api/auth-service/login",

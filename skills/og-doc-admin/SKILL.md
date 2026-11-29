@@ -100,6 +100,7 @@ only if the admin wants one, then follow the workflow above.
 | Licence | `recipes/13-license.md` |
 | "Läuft alles?" | `recipes/14-health.md` |
 | Log level for a service or one area ("Debug-Logs für …") | `recipes/15-log-levels.md` |
+| Form-letter template: register, check its fields ("Briefvorlage einrichten") | `recipes/16-form-letters.md` |
 | "Warum sieht X den Ordner Y (nicht)?" | `recipes/d1-permission.md` |
 | "Was ist fehlgeschlagen?" | `recipes/d2-failures.md` |
 | "Welche Alarme sind aktiv?" | `recipes/d3-alerts.md` |
@@ -111,3 +112,4 @@ only if the admin wants one, then follow the workflow above.
 
 `references/cli.md` (login, output, errors) · `users-roles-groups.md` · `packages.md` · `object-types.md`
 · `monitoring.md` · `four-eyes.md` · `mail.md` · `retention.md` · `workflows.md` · `diagnosis.md`
+· `form-letters.md`

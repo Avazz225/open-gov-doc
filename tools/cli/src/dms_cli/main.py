@@ -19,6 +19,7 @@ from dms_cli.commands import (
     deletion_register,
     events,
     failures,
+    form_letters,
     group,
     log_levels,
     mailbox,
@@ -85,6 +86,7 @@ mailbox.register(app)
 retention.register(app)
 failures.register(app)
 annotations.register(app)
+form_letters.register(app)
 
 
 def run() -> None:

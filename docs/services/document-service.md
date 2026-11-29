@@ -422,7 +422,12 @@ rewritten — same boundary already drawn for raises above.
   number, retention) and is stored with its origin (`derivation_type=form_letter`, the template version,
   for a case `originating_case_id` plus the link in case-service).
 - **Events:** `document.form_letter.template.*`, `document.form_letter.job.completed`.
-- **Tests:** `test_form_letters.py` (10).
+- **P102-S6:**
+  - `GET /form-letter-templates/candidates` (the admin form's DOCX/ODT documents in the root folder
+    `form_letter_template_folder_name`, default „Vorlagen", or one `document_id`);
+  - `page` on the preview returns that page as PNG (`X-Form-Letter-Pages`);
+  - an empty record value counts as missing.
+- **Tests:** `test_form_letters.py` (12).
 
 ## Document Redaction (14.2, Post-Roadmap Phase 31 Session 4, [ADR 0115](../adr/0115-document-redaction-genuine-content-removal.md))
 

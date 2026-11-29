@@ -3715,3 +3715,124 @@ export async function listMyGroups(token: string, principalId: string): Promise<
   const body = await response.json();
   return body.groups ?? [];
 }
+
+// Form letters (P102-S6, ADR 0277): letters from a registered DOCX/ODT
+// template, filled from a document, folder or case - single, or a series per
+// folder object, CSV row or teamspace contact. A single letter comes back
+// right away; a series is a job to poll.
+export type FormLetterContextKind = "case" | "folder" | "document";
+
+export interface FormLetterTemplate {
+  id: string;
+  name: string;
+  description: string;
+  template_title: string | null;
+  scopes: FormLetterContextKind[];
+  title_pattern: string;
+  output_default: "pdf" | "docx";
+}
+
+export interface FormLetterSource {
+  kind: "single" | "folder" | "csv" | "contacts";
+  folder_id?: string;
+  items?: "documents" | "folders";
+  csv?: string;
+  teamspace_id?: string;
+}
+
+export interface FormLetterRequest {
+  template_id: string;
+  context: { kind: FormLetterContextKind; id: string };
+  source: FormLetterSource;
+  target_folder_id?: string | null;
+  output?: "pdf" | "docx";
+}
+
+export interface FormLetterJob {
+  id: string;
+  status: "pending" | "processing" | "completed" | "failed";
+  total: number;
+  done: number;
+  document_ids: string[];
+  errors: { index: number | null; title?: string; error: string }[];
+  target_folder_id: string | null;
+  output: "pdf" | "docx";
+}
+
+export async function listFormLetterTemplates(
+  token: string,
+  scope: FormLetterContextKind
+): Promise<FormLetterTemplate[]> {
+  const response = await request(
+    "document-service",
+    `form-letter-templates?scope=${scope}`,
+    {},
+    token
+  );
+  return response.json();
+}
+
+export interface FormLetterPreview {
+  // The PDF, or with `page` that page as PNG (an embedded PDF doesn't show
+  // in every browser).
+  blob: Blob;
+  count: number;
+  missing: string[];
+  pages: number | null;
+}
+
+export async function previewFormLetter(
+  token: string,
+  payload: FormLetterRequest,
+  index = 0,
+  page?: number
+): Promise<FormLetterPreview> {
+  const response = await request(
+    "document-service",
+    "form-letters/preview",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...payload, index, ...(page ? { page } : {}) }),
+    },
+    token
+  );
+  const missing = (response.headers.get("X-Form-Letter-Missing") ?? "")
+    .split(",")
+    .filter(Boolean)
+    .map((name) => decodeURIComponent(name));
+  const pages = response.headers.get("X-Form-Letter-Pages");
+  return {
+    blob: await response.blob(),
+    count: Number(response.headers.get("X-Form-Letter-Count") ?? "1"),
+    missing,
+    pages: pages ? Number(pages) : null,
+  };
+}
+
+export async function createFormLetters(
+  token: string,
+  payload: FormLetterRequest
+): Promise<FormLetterJob> {
+  const response = await request(
+    "document-service",
+    "form-letters",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+  return response.json();
+}
+
+export async function getFormLetterJob(token: string, jobId: string): Promise<FormLetterJob> {
+  const response = await request(
+    "document-service",
+    `form-letter-jobs/${encodeURIComponent(jobId)}`,
+    {},
+    token
+  );
+  return response.json();
+}

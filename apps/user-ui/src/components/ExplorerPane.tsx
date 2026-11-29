@@ -42,6 +42,7 @@ import { SignatureBadge } from "./SignatureBadge";
 import { BulkEditModal, type BulkEditItem } from "./BulkEditModal";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import { FolderRetentionModal } from "./FolderRetentionModal";
+import { FormLetterModal } from "./FormLetterModal";
 import { FolderTree } from "./FolderTree";
 import { HandFolderReferencesModal } from "./HandFolderReferencesModal";
 import { ReminderModal } from "./ReminderModal";
@@ -201,6 +202,8 @@ export function ExplorerPane({
   // (the job itself only carries `folder_id`).
   const [folderExportJob, setFolderExportJob] = useState<FolderExportJob | null>(null);
   const [folderExportName, setFolderExportName] = useState<string | null>(null);
+  // „Brief erstellen" on a folder (P102-S6, ADR 0277).
+  const [formLetterFolder, setFormLetterFolder] = useState<Folder | null>(null);
   const [linkCopyMessage, setLinkCopyMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -594,6 +597,10 @@ export function ExplorerPane({
           onSelect: () => handleExportFolder(folder, true),
         },
         {
+          label: t("explorer.formLetterFolder", { name: folder.name }),
+          onSelect: () => setFormLetterFolder(folder),
+        },
+        {
           label: t("explorer.copyLink", { name: folder.name }),
           onSelect: () => handleCopyLink("folder", folder.id),
         },
@@ -618,6 +625,7 @@ export function ExplorerPane({
                 ["download", "explorer.downloadDocument"],
                 ["export", "explorer.exportDocument"],
                 ["exportWithAnnotations", "explorer.exportDocumentWithAnnotations"],
+                ["formLetter", "explorer.formLetterDocument"],
                 ["xdomea", "explorer.xdomeaExportDocument"],
                 ["xjustiz", "explorer.xjustizExportDocument"],
               ] as const
@@ -1054,6 +1062,18 @@ export function ExplorerPane({
         />
       )}
 
+      {formLetterFolder && (
+        <FormLetterModal
+          context={{
+            kind: "folder",
+            id: formLetterFolder.id,
+            name: formLetterFolder.name,
+            folderId: formLetterFolder.id,
+          }}
+          onClose={() => setFormLetterFolder(null)}
+          onDone={() => onUploaded()}
+        />
+      )}
       {templateTarget && (
         <TemplateApplyModal
           target={templateTarget}

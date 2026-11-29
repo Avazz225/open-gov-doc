@@ -46,6 +46,12 @@ export const GROUPS: NavGroup[] = [
         labelKey: "nav.structure",
         requiresCapability: "admin.object_config",
       },
+      // P102-S6 (ADR 0277): form-letter templates.
+      {
+        href: "/form-letters/",
+        labelKey: "nav.formLetters",
+        requiresCapability: "form_letter.manage",
+      },
       {
         href: "/kennzeichen-settings/",
         labelKey: "nav.kennzeichenSettings",

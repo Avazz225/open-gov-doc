@@ -704,6 +704,20 @@ pane 2 × space-4 taller than its container, and dockview clips the overflow (`o
 the last entry was cut off when scrolled to the end. The panes and `.preview-text`
 (`max-height: 100%` plus padding and border) now use `box-sizing: border-box`.
 
+## Form letters (P102-S6, [ADR 0277](../adr/0277-form-letters.md))
+
+- **„Brief erstellen …" (`FormLetterModal`):** in the preview's menu and the tree/list context menu
+  (`DocumentAction` `formLetter`), the folder context menu and the case detail view.
+- **The dialog:**
+  - the template for that kind of context;
+  - the source (single, per document/subfolder, CSV upload, teamspace contacts);
+  - the target folder (`FolderChooser`, preset with the context's folder, required for a case);
+  - PDF or DOCX.
+- **Preview:** a page image with paging through the series and the letter's pages, the missing fields and
+  „Als PDF öffnen".
+- **Creating:** a series shows its progress, the letters filed and the failed ones.
+- **Tests:** `form-letter-modal.test.tsx` (3).
+
 ## Computed attributes in forms (P102-S4, [ADR 0276](../adr/0276-computed-attributes.md))
 
 - **Display:** in the metadata panel and the upload form a computed attribute is a read-only

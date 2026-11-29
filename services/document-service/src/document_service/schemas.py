@@ -743,6 +743,16 @@ class FormLetterTemplateOut(FormLetterTemplateIn):
     model_config = {"from_attributes": True}
 
 
+class FormLetterCandidateOut(BaseModel):
+    """A DOCX/ODT document that can be registered as a template (P102-S6)."""
+
+    id: str
+    title: str
+    filename: str
+    folder_id: str | None
+    folder_name: str | None = None
+
+
 class FormLetterFieldsOut(BaseModel):
     fields: list[str]
     error: str | None = None
@@ -776,6 +786,9 @@ class FormLetterRequest(BaseModel):
 class FormLetterPreviewRequest(FormLetterRequest):
     # Which letter of a series to show (0 = the first).
     index: int = Field(default=0, ge=0)
+    # P102-S6: a page of the letter as PNG instead of the PDF - an embedded
+    # PDF doesn't show in every browser (many mobile ones).
+    page: int | None = Field(default=None, ge=1)
 
 
 class FormLetterJobOut(BaseModel):

@@ -401,3 +401,56 @@
   margin: var(--dms-space-1, 0.25rem) 0;
   padding-left: var(--dms-space-4, 1rem);
 }
+
+/* Form-letter templates (P102-S6, ADR 0277). */
+.form-letter-admin {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dms-space-4, 1rem);
+}
+
+.form-letter-doc-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dms-space-3, 0.75rem);
+}
+
+.form-letter-doc-row > label {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.form-letter-table {
+  overflow-x: auto;
+}
+
+.form-letter-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.form-letter-fields code {
+  padding: 1px 6px;
+  border-radius: var(--dms-radius-sm, 4px);
+  background: var(--dms-surface);
+  font-size: var(--dms-font-size-xs, 0.75rem);
+}
+
+.form-letter-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dms-space-3, 0.75rem);
+}
+
+.form-letter-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dms-space-3, 0.75rem);
+  border: 0;
+  padding: 0;
+}
+
+.form-letter-help code {
+  font-size: var(--dms-font-size-xs, 0.75rem);
+}

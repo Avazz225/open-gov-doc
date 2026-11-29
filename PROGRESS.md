@@ -72,6 +72,64 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P102-S6, form letters: admin UI, user UI, CLI, skill recipe
+([ADR 0277](docs/adr/0277-form-letters.md), section „Built in P102-S6").
+
+**What was built:**
+- **admin-ui „Serienbriefe"** (`form_letter.manage`):
+  - list of the templates with the fields each one reads, a broken placeholder named in the list;
+  - form with the template document from „Vorlagen" (new candidates endpoint) or by id, uses, title
+    pattern, format, object type, active;
+  - a placeholder reference.
+- **user-ui „Brief erstellen …"** (`FormLetterModal`):
+  - entry points: preview menu and context menu of a document, context menu of a folder, case view;
+  - choices: template, source (single, per document/subfolder, CSV upload, teamspace contacts), target
+    folder (folder chooser; required for a case), PDF/DOCX;
+  - preview as a page image with paging through series and pages, the missing fields and „Als PDF
+    öffnen";
+  - progress and failures of a series.
+- **document-service:**
+  - `GET /form-letter-templates/candidates`;
+  - preview `page` returns a PNG (`X-Form-Letter-Pages`);
+  - an empty record value counts as missing.
+- **gateway:** `expose_headers` for the form-letter headers.
+- **CLI:** `dms form-letters templates|register|fields|preview|create|job`.
+- **Skill:** recipe `16-form-letters.md`, reference `form-letters.md`, evaluation scenario T15.
+
+**Found and fixed while checking:**
+- **Preview not visible:** the PDF preview in an `iframe` stayed blank (headless Chromium, and many mobile
+  browsers don't embed PDFs). It is now a page image, with „Als PDF öffnen" for the original.
+- **Layout:** the dialog was too narrow, so the preview sat below the form; it is wider now, with form
+  and preview side by side.
+- **Admin form:** the document picker and title pattern were too narrow (cut off); they have rows of
+  their own now.
+- **Hidden headers:** the browser couldn't read the form-letter headers through the gateway; they are
+  exposed now.
+- **Empty CSV cells:** an empty cell printed „beträgt  €" without a warning; it now counts as missing
+  and the preview names it.
+- **Test debris:** document-service's form-letter tests left root folders „Serienbriefe-…" in the live
+  folder-service, and one test created a real „Vorlagen" folder. The debris script now knows
+  `Serienbriefe-…`/`Vorlagen-…`, the test uses a folder name of its own, and the stray folders (43) are
+  removed.
+- **Test helpers:** the CSV upload needs a FileReader fallback where `File.text()` is missing (jsdom);
+  the test waits for the read.
+
+**Checks:**
+- **Tests:** document-service 488 (+1), gateway-service 38 (+1), admin-ui 450 (+3), user-ui 360 (+3),
+  CLI 318 (+2, skill tests green); ruff, tsc and eslint green.
+- **Live** (probe account with the template role, 1440 and 390 px, no horizontal scroll, no page
+  errors):
+  - template registered in the admin UI, its fields listed;
+  - a single letter from a document via the preview menu (preview, then filed beside the document);
+  - a CSV series of 3 from the folder's context menu (paged through, filed);
+  - the CLI listing templates and fields and previewing letter 3 („Ohne Wert: Gebuehr").
+- **Cleaned up:** the account and role assignment are deleted, the registration removed; the documents
+  and folder are in the trash.
+
+**Next session:** P102-S7 (storage quotas, ADR 0278; phase close with regression).
+
+---
+
 **Last completed:** P102-S5, form letters: scoping and backend ([ADR 0277](docs/adr/0277-form-letters.md)).
 
 **User decisions:**

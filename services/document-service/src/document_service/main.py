@@ -121,6 +121,7 @@ from document_service.schemas import (
     ExportConfigOut,
     FolderExportJobOut,
     ForceReleaseResult,
+    FormLetterCandidateOut,
     FormLetterFieldsOut,
     FormLetterJobOut,
     FormLetterPreviewRequest,
@@ -5925,6 +5926,53 @@ async def list_form_letter_templates(
     ]
 
 
+@app.get("/form-letter-templates/candidates", response_model=list[FormLetterCandidateOut])
+async def form_letter_template_candidates(
+    document_id: str | None = None,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> list[FormLetterCandidateOut]:
+    """For the admin UI's template form (P102-S6): the DOCX/ODT documents in
+    the root folder „Vorlagen" (`form_letter_template_folder_name`), or the
+    one `document_id` if it can be a template. Only what the caller may read."""
+    await _require_form_letter_manage(x_dms_principal)
+    documents: list[Document] = []
+    folder_names: dict[str, str] = {}
+    if document_id:
+        try:
+            documents = [await repository.get_document(session, document_id)]
+        except repository.NotFoundError:
+            documents = []
+    else:
+        try:
+            roots = await app.state.folder_client.children("root", x_dms_principal=x_dms_principal)
+        except httpx.HTTPError:
+            roots = []
+        for folder in roots:
+            if folder.get("name") == settings.form_letter_template_folder_name:
+                folder_names[folder["id"]] = folder["name"]
+                documents += await repository.list_documents_by_folder(session, folder["id"])
+    documents = [d for d in documents if d.deleted_at is None]
+    readable = await _readable_documents(x_dms_principal, [d.id for d in documents])
+    result = []
+    for document in documents:
+        if not readable.get(document.id, False):
+            continue
+        version = await repository.get_current_version(session, document.id)
+        if form_letters.template_kind(version.content_type, version.filename) is None:
+            continue
+        result.append(
+            FormLetterCandidateOut(
+                id=document.id,
+                title=document.title,
+                filename=version.filename,
+                folder_id=document.folder_id,
+                folder_name=folder_names.get(document.folder_id or ""),
+            )
+        )
+    return sorted(result, key=lambda c: c.title.lower())
+
+
 async def _save_template(
     session: AsyncSession, template: FormLetterTemplate, payload: FormLetterTemplateIn
 ) -> None:
@@ -6225,14 +6273,29 @@ async def preview_form_letter(
         raise HTTPException(
             status_code=503, detail=f"Rendering-Dienst nicht erreichbar: {exc}"
         ) from exc
+    headers = {
+        "X-Form-Letter-Count": str(len(resolved.records)),
+        "X-Form-Letter-Missing": ",".join(quote(name) for name in missing),
+    }
+    if payload.page is None:
+        return Response(content=pdf, media_type="application/pdf", headers=headers)
+    try:
+        pages = await app.state.rendering_client.pdf_page_count(
+            data=pdf, x_dms_principal="system:form-letter-preview"
+        )
+        if payload.page > pages:
+            raise HTTPException(status_code=422, detail=f"Der Brief hat {pages} Seite(n)")
+        image = await app.state.rendering_client.pdf_page_image(
+            data=pdf, page_number=payload.page, x_dms_principal="system:form-letter-preview"
+        )
+    except RenderingUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=f"Rendering-Dienst nicht erreichbar: {exc}"
+        ) from exc
     return Response(
-        content=pdf,
-        media_type="application/pdf",
-        headers={
-            "X-Form-Letter-Count": str(len(resolved.records)),
-            "X-Form-Letter-Missing": ",".join(quote(name) for name in missing),
-            "Access-Control-Expose-Headers": "X-Form-Letter-Count, X-Form-Letter-Missing",
-        },
+        content=image,
+        media_type="image/png",
+        headers={**headers, "X-Form-Letter-Pages": str(pages)},
     )
 
 

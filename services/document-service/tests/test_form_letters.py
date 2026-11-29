@@ -157,6 +157,9 @@ def test_titles_and_values():
     values = form_letters.letter_values(base, {"Name": "Müller", "Frist": "2027-01-03"})
     assert values["Name"] == "Müller" and values["eintrag"]["Name"] == "Müller"
     assert values["Zeichen"] == "AZ-1" and values["kontext"]["name"] == "Akte"
+    # An empty CSV cell counts as missing: the context's value applies.
+    empty = form_letters.letter_values(base, {"Name": "", "Zeichen": "Z-9"})
+    assert empty["Name"] == "Kontext" and "Name" not in empty["eintrag"]
     assert (
         form_letters.render_title(
             "Brief an {{ Name }} bis {{ eintrag.Frist }}", values, fallback="x"
@@ -189,6 +192,50 @@ def test_only_a_manager_registers_templates_and_only_docx_or_odt(client):
     listed = client.get("/form-letter-templates", params={"scope": "folder"}).json()
     assert template["id"] in [t["id"] for t in listed]
     assert template["template_title"].startswith("Vorlage")
+
+
+def test_candidates_are_the_docx_and_odt_documents_of_the_template_folder(client, monkeypatch):
+    """P102-S6: the admin UI picks the template document from the root folder
+    „Vorlagen" (`form_letter_template_folder_name`); any other document can
+    be named by id. The test uses a folder name of its own, so it never
+    creates a real „Vorlagen" folder in the running stack."""
+    import document_service.main as main
+
+    name = f"Vorlagen-{uuid.uuid4().hex[:6]}"
+    monkeypatch.setattr(main.settings, "form_letter_template_folder_name", name)
+    folder_id = httpx.post(
+        f"{FOLDER_SERVICE_URL}/folders",
+        json={"name": name, "created_by": "alice"},
+        headers={"X-DMS-Principal": "alice"},
+        timeout=30,
+    ).json()["id"]
+    word = _upload(
+        client,
+        _docx("x"),
+        title="Kandidat",
+        filename="k.docx",
+        content_type=DOCX,
+        folder_id=folder_id,
+    )
+    _upload(
+        client,
+        b"text",
+        title="Kein Kandidat",
+        filename="t.txt",
+        content_type="text/plain",
+        folder_id=folder_id,
+    )
+    assert client.get("/form-letter-templates/candidates").status_code == 403
+    listed = client.get(
+        "/form-letter-templates/candidates", headers={"X-DMS-Principal": MANAGER}
+    ).json()
+    assert [(c["id"], c["folder_name"]) for c in listed] == [(word["id"], name)]
+    named = client.get(
+        "/form-letter-templates/candidates",
+        params={"document_id": word["id"]},
+        headers={"X-DMS-Principal": MANAGER},
+    ).json()
+    assert [c["id"] for c in named] == [word["id"]]
 
 
 def test_an_unclosed_placeholder_is_named(client):
@@ -230,6 +277,12 @@ def test_a_single_letter_from_a_document_is_filed_with_its_origin(client):
     assert preview.headers["X-Form-Letter-Count"] == "1"
     text = _pdf_text(preview.content)
     assert "Antrag Müller - Ihr Zeichen AZ-7" in text and "1.234,50" in text
+    # P102-S6: a page as PNG, for browsers that don't show an embedded PDF.
+    image = client.post("/form-letters/preview", json={**request, "page": 1})
+    assert image.status_code == 200 and image.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert image.headers["X-Form-Letter-Pages"] == "1"
+    too_far = client.post("/form-letters/preview", json={**request, "page": 2})
+    assert too_far.status_code == 422 and "1 Seite" in too_far.json()["detail"]
 
     job = client.post("/form-letters", json=request)
     assert job.status_code == 201, job.text

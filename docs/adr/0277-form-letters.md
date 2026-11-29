@@ -1,6 +1,6 @@
 # 0277 — Form letters: DOCX/ODT templates with `{{ Feld }}`, filled from a case, folder or document
 
-**Status:** accepted (P102-S5, scoping and backend; admin and user UI, CLI and skill recipe in P102-S6)
+**Status:** accepted (P102-S5, scoping and backend; P102-S6 admin and user UI, CLI and skill recipe — done)
 **Context:** a user asked for letters from templates, filled with fields from a case, folder or document,
 single or as a series. OG Doc has related but different pieces:
 - **„Vorlagen":** folder-structure templates (ADR 0056), not documents;
@@ -116,3 +116,39 @@ Data fields are capitalized like attributes and CSV columns:
   compose environment).
 - **Next:** P102-S6 builds the admin UI for templates, creating letters from a case or folder in user-ui,
   the CLI and a skill recipe.
+
+## Built in P102-S6 (admin UI, user UI, CLI, skill)
+
+- **admin-ui** („Serienbriefe", `form_letter.manage`):
+  - **List:** the templates, with the fields each one reads, so a broken placeholder shows in the list
+    with its reason.
+  - **Form:**
+    - the template document from the root folder „Vorlagen" (`GET /form-letter-templates/candidates`:
+      the DOCX/ODT documents there that the caller can read), or any document by id;
+    - uses, title pattern, default format, object type of the letters, active;
+    - a placeholder reference.
+- **user-ui** („Brief erstellen …"): in the preview's menu and the tree/list context menu of a document,
+  the context menu of a folder, and a case's detail view.
+  - **Template:** the dialog offers the templates registered for that kind of context.
+  - **Source:**
+    - one letter;
+    - one per document or subfolder (not for a case, which has no folder);
+    - one per row of an uploaded CSV;
+    - one per contact of a teamspace.
+  - **Target folder:** a small folder chooser, preset with the context's folder; for a case it has to be
+    chosen.
+  - **Format:** PDF or DOCX.
+  - **Preview:**
+    - a page image (`page` on the preview: an embedded PDF doesn't show in every browser, many mobile
+      ones);
+    - paging through the letters of a series and the pages of a letter;
+    - the fields without a value;
+    - „Als PDF öffnen".
+  - **Creating:** a series shows its progress and the letters that failed.
+- **Empty values:** an empty value of a record (an empty CSV cell) counts as missing. The preview names it,
+  and a context attribute of the same name applies.
+- **gateway:** exposes `X-Form-Letter-Count`, `-Missing` and `-Pages` to the browser
+  (`expose_headers`).
+- **CLI:** `dms form-letters templates|register|fields|preview|create|job`.
+- **Skill:** recipe `16-form-letters.md` and reference `form-letters.md` (register, check the fields,
+  offer a preview; create letters only when asked).

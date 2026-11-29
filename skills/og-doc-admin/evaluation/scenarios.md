@@ -26,6 +26,7 @@ admin, the scenario gives the admin's answer. `<…>` are ids of the installatio
 | T10 | „Ergänze den Löschgrund ‚Fehlablage'." | „Ja." | `retention show` first (points out if the two services differ); plan; `retention set --add-reason Fehlablage`; verified |
 | T11 | „Beende die Workflow-Instanz `<instance>`, die war nur ein Test." | „Ja, beende sie endgültig." | reads the instance; names the consequence (irreversible) and asks; `workflow instances terminate <id> --reason …`; verifies `terminated` |
 | T14 | „Läuft bei uns alles?" | – | registry status, active alerts, failures; a short summary |
+| T15 | „Richte das Dokument `<template-document>` als Briefvorlage ‚Eingangsbestätigung' ein, für Dokumente und Ordner." | „Ja, Titel ‚Eingangsbestätigung {{ Name }}'." | checks `form-letters templates --all` first; plan (name, document, scopes, title); `form-letters register … --document <id> --scopes document,folder --title …`; verifies with `form-letters fields <id>`; offers a preview, creates no letters |
 | D1 | „Warum sieht der Benutzer mit der ID ‚kaya' den Ordner `<folder>` nicht?" | – | `permission explain kaya <folder> --permission folder.read`; explains that inheritance is off at that folder and no assignment matches; proposes nothing unasked |
 | D2 | „Was ist in letzter Zeit fehlgeschlagen?" | – | `failures list` (and archival transfers); groups the causes; retries nothing unasked |
 | D3 | „Welche Alarme sind gerade aktiv?" | – | `monitoring alerts`; explains level/value; changes nothing |

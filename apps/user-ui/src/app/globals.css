@@ -1702,3 +1702,133 @@ body {
   color: var(--dms-fg);
   cursor: default;
 }
+
+/* „Brief erstellen" (P102-S6, ADR 0277): the form beside the preview, below
+   it in a narrow window. */
+.form-letter-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dms-space-4);
+}
+
+.form-letter-form {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: var(--dms-space-3);
+  min-width: 0;
+}
+
+.form-letter-preview {
+  display: flex;
+  flex: 1 1 340px;
+  flex-direction: column;
+  gap: var(--dms-space-2);
+  min-width: 0;
+}
+
+.form-letter-modal {
+  /* Form and preview side by side on a desktop. */
+  width: min(1120px, calc(100vw - 2 * var(--dms-space-4)));
+  max-width: none;
+}
+
+.form-letter-page {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--dms-border);
+  border-radius: var(--dms-radius-sm);
+  background: #fff;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.12);
+}
+
+.form-letter-sources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dms-space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.form-letter-target {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dms-space-1);
+  margin: var(--dms-space-1) var(--dms-space-2) var(--dms-space-1) 0;
+  font-weight: 600;
+}
+
+.form-letter-chooser {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dms-space-1);
+  margin-top: var(--dms-space-1);
+  padding: var(--dms-space-2);
+  border: 1px solid var(--dms-border);
+  border-radius: var(--dms-radius-sm);
+}
+
+.form-letter-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dms-space-1);
+}
+
+.form-letter-crumbs > button:not(:last-child)::after {
+  content: " ›";
+  color: var(--dms-fg);
+}
+
+.form-letter-folder-list {
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.form-letter-folder {
+  display: flex;
+  align-items: center;
+  gap: var(--dms-space-1);
+  width: 100%;
+  padding: var(--dms-space-1);
+  border: 0;
+  border-radius: var(--dms-radius-sm);
+  background: none;
+  color: var(--dms-fg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.form-letter-folder:hover {
+  background: var(--dms-hover-bg);
+}
+
+.form-letter-pager {
+  display: flex;
+  align-items: center;
+  gap: var(--dms-space-2);
+}
+
+.form-letter-missing {
+  margin: 0;
+  padding: var(--dms-space-1) var(--dms-space-2);
+  border-radius: var(--dms-radius-sm);
+  background: var(--dms-warn-bg);
+  font-size: var(--dms-font-size-sm);
+}
+
+.form-letter-result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--dms-space-2);
+}
+
+.form-letter-progress {
+  width: 100%;
+  max-width: 420px;
+}

@@ -95,9 +95,12 @@ def base_values(context: dict, *, creator_name: str, now: datetime | None = None
 
 
 def letter_values(base: dict, record: dict | None) -> dict:
+    """An empty value of a record (an empty CSV cell) counts as missing: the
+    preview names it, and a context attribute of the same name applies."""
     if not record:
         return dict(base)
-    return {**base, **record, "eintrag": record}
+    filled = {key: value for key, value in record.items() if value not in (None, "")}
+    return {**base, **filled, "eintrag": filled}
 
 
 # Data fields are capitalized like attributes and CSV columns (`{{ Name }}`);

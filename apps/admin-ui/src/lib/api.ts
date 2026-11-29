@@ -4828,3 +4828,101 @@ export async function putAuditRetention(
   return (await request("audit-service", "retention", init, token)).json();
 }
 
+
+// Form-letter templates (P102-S6, ADR 0277): the registration of a DOCX/ODT
+// document as a template - where it may be used, the title of its letters,
+// the default output. Needs `form_letter.manage`.
+export type FormLetterScope = "case" | "folder" | "document";
+
+export interface FormLetterTemplateInput {
+  name: string;
+  description: string;
+  template_document_id: string;
+  scopes: FormLetterScope[];
+  title_pattern: string;
+  output_default: "pdf" | "docx";
+  result_object_type_id: number | null;
+  active: boolean;
+}
+
+export interface FormLetterTemplate extends FormLetterTemplateInput {
+  id: string;
+  template_title: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FormLetterCandidate {
+  id: string;
+  title: string;
+  filename: string;
+  folder_id: string | null;
+  folder_name: string | null;
+}
+
+export async function listFormLetterTemplates(token: string): Promise<FormLetterTemplate[]> {
+  const response = await request(
+    "document-service",
+    "form-letter-templates?include_inactive=true",
+    {},
+    token
+  );
+  return response.json();
+}
+
+export async function listFormLetterCandidates(
+  token: string,
+  documentId?: string
+): Promise<FormLetterCandidate[]> {
+  const query = documentId ? `?document_id=${encodeURIComponent(documentId)}` : "";
+  const response = await request(
+    "document-service",
+    `form-letter-templates/candidates${query}`,
+    {},
+    token
+  );
+  return response.json();
+}
+
+export async function saveFormLetterTemplate(
+  token: string,
+  payload: FormLetterTemplateInput,
+  templateId?: string
+): Promise<FormLetterTemplate> {
+  const response = await request(
+    "document-service",
+    templateId
+      ? `form-letter-templates/${encodeURIComponent(templateId)}`
+      : "form-letter-templates",
+    {
+      method: templateId ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+  return response.json();
+}
+
+export async function deleteFormLetterTemplate(token: string, templateId: string): Promise<void> {
+  await request(
+    "document-service",
+    `form-letter-templates/${encodeURIComponent(templateId)}`,
+    { method: "DELETE" },
+    token
+  );
+}
+
+export async function getFormLetterTemplateFields(
+  token: string,
+  templateId: string
+): Promise<{ fields: string[]; error: string | null }> {
+  const response = await request(
+    "document-service",
+    `form-letter-templates/${encodeURIComponent(templateId)}/fields`,
+    {},
+    token
+  );
+  return response.json();
+}

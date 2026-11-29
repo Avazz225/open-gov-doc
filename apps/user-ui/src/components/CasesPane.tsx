@@ -26,6 +26,7 @@ import { useAuth } from "@/lib/auth-context";
 import { AlarmClock, Star } from "lucide-react";
 import { ReminderModal } from "./ReminderModal";
 import { UiIcon } from "@/lib/ui-icons";
+import { FormLetterModal } from "./FormLetterModal";
 import { CirculationRouteSection, NewCirculationSection } from "./CirculationRoute";
 
 // Minimal case-browsing UI (14.2, post-roadmap phase 34 session 3, ADR
@@ -527,6 +528,9 @@ function CaseDetail({
   // flight). Same batch-resolve idiom as `RecordsQuarantineOverviewPane`'s
   // `Row.title`, just keyed by ID here since `documents` itself is still
   // needed unchanged for its other per-row fields (added_at, quarantine).
+  // „Brief erstellen" (P102-S6, ADR 0277): a case has no folder of its own,
+  // so the letter's folder is picked in the dialog.
+  const [formLetterOpen, setFormLetterOpen] = useState(false);
   const [documentTitles, setDocumentTitles] = useState<Record<string, string | null>>({});
   const [error, setError] = useState<string | null>(null);
 
@@ -763,6 +767,16 @@ function CaseDetail({
       )}
 
       <h3>{t("cases.documentsHeading")}</h3>
+      <button type="button" className={secondaryBtn} onClick={() => setFormLetterOpen(true)}>
+        {t("formLetter.action")}
+      </button>
+      {formLetterOpen && (
+        <FormLetterModal
+          context={{ kind: "case", id: activeCase.id, name: activeCase.name, folderId: null }}
+          onClose={() => setFormLetterOpen(false)}
+          onDone={() => void reload()}
+        />
+      )}
       {documents.length === 0 ? (
         <p className="italic opacity-70">{t("cases.documentsEmpty")}</p>
       ) : (
