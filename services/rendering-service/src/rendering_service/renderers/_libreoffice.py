@@ -73,7 +73,9 @@ def _resolve_binary() -> str:
     )
 
 
-async def convert_via_libreoffice(data: bytes, *, filename: str, pdf_a: bool = True) -> bytes:
+async def convert_via_libreoffice(
+    data: bytes, *, filename: str, pdf_a: bool = True, target: str = "pdf"
+) -> bytes:
     """Converts any LibreOffice-readable document (Office formats, text,
     RTF, ...) to PDF via a `soffice --headless` subprocess (5.6, since
     P7-S3). Each call gets an isolated `UserInstallation` profile
@@ -98,7 +100,10 @@ async def convert_via_libreoffice(data: bytes, *, filename: str, pdf_a: bool = T
         input_path = in_dir / f"input{suffix}"
         input_path.write_bytes(data)
 
-        if pdf_a:
+        if target == "docx":
+            # Form letters (P102-S5): an ODT template becomes DOCX first.
+            convert_filter = "docx:MS Word 2007 XML"
+        elif pdf_a:
             convert_filter = 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":1}}'
         else:
             convert_filter = "pdf"
@@ -130,6 +135,11 @@ async def convert_via_libreoffice(data: bytes, *, filename: str, pdf_a: bool = T
                 f"(exit={returncode}): {stderr.decode(errors='replace').strip()}"
             )
 
+        if target == "docx":
+            docx_path = out_dir / "input.docx"
+            if not docx_path.is_file():
+                raise ConversionError(f"LibreOffice lieferte für {filename!r} keine DOCX-Datei")
+            return docx_path.read_bytes()
         output_path = out_dir / "input.pdf"
         if not output_path.is_file():
             raise ConversionError(

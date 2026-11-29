@@ -4,6 +4,7 @@ import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from urllib.parse import quote
 
 from dms_common import MaxBodySizeMiddleware, configure_logging
 from dms_common.otel import setup_observability
@@ -22,7 +23,7 @@ from fastapi.responses import Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rendering_service import metrics, repository
+from rendering_service import form_letter, metrics, repository
 from rendering_service.annotations_pdf import add_annotations
 from rendering_service.consumer import start_consuming, start_consuming_ocr
 from rendering_service.document_client import DocumentServiceClient
@@ -44,6 +45,7 @@ from rendering_service.redaction import (
     get_page_count,
     render_page_image,
 )
+from rendering_service.renderers._libreoffice import ConversionError, convert_via_libreoffice
 from rendering_service.renderers.pdf_archive import PdfArchiveRenderer
 from rendering_service.schemas import ExportHistoryEntryIn, RenditionOut
 from rendering_service.settings import Settings
@@ -685,3 +687,69 @@ async def render_export_folder(
             status_code=400, detail=f"Ordner-Export konnte nicht zusammengeführt werden: {exc}"
         ) from exc
     return Response(content=combined, media_type="application/pdf")
+
+
+# --- Form letters (P102-S5, ADR 0277) ------------------------------------------------
+
+_ODT_TYPES = frozenset({"application/vnd.oasis.opendocument.text"})
+
+
+async def _form_letter_docx(file: UploadFile) -> bytes:
+    """The template as DOCX: an ODT goes through LibreOffice first."""
+    data = await file.read()
+    filename = file.filename or "vorlage.docx"
+    if file.content_type in _ODT_TYPES or filename.lower().endswith(".odt"):
+        try:
+            return await convert_via_libreoffice(data, filename=filename, target="docx")
+        except ConversionError as exc:
+            raise HTTPException(status_code=422, detail=f"ODT-Vorlage nicht lesbar: {exc}") from exc
+    return data
+
+
+@app.post("/render/form-letter/fields")
+async def form_letter_fields(
+    file: UploadFile = File(...), x_dms_principal: str = Header(default="")
+) -> dict:
+    """The fields a template reads, or the reason it can't be used."""
+    await _require_rendering_permission(x_dms_principal, access_type="write")
+    try:
+        return {"fields": form_letter.template_fields(await _form_letter_docx(file)), "error": None}
+    except form_letter.FormLetterError as exc:
+        return {"fields": [], "error": str(exc)}
+
+
+@app.post("/render/form-letter")
+async def render_form_letter(
+    file: UploadFile = File(...),
+    values: str = Form("{}"),
+    output: str = Form("pdf"),
+    x_dms_principal: str = Header(default=""),
+) -> Response:
+    """One letter: the template filled with `values` (JSON object), as PDF or
+    DOCX. `X-Form-Letter-Missing` names the fields without a value
+    (percent-encoded, comma-separated)."""
+    await _require_rendering_permission(x_dms_principal, access_type="write")
+    if output not in ("pdf", "docx"):
+        raise HTTPException(status_code=422, detail="output muss 'pdf' oder 'docx' sein")
+    try:
+        data = json.loads(values)
+        if not isinstance(data, dict):
+            raise ValueError("ein Objekt erwartet")
+    except (json.JSONDecodeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=f"values ungültig: {exc}") from exc
+    try:
+        rendered = form_letter.render(await _form_letter_docx(file), data)
+    except form_letter.FormLetterError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    headers = {"X-Form-Letter-Missing": ",".join(quote(name) for name in rendered.missing)}
+    if output == "docx":
+        return Response(
+            content=rendered.docx,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers=headers,
+        )
+    try:
+        pdf = await convert_via_libreoffice(rendered.docx, filename="brief.docx")
+    except ConversionError as exc:
+        raise HTTPException(status_code=502, detail=f"PDF-Erzeugung fehlgeschlagen: {exc}") from exc
+    return Response(content=pdf, media_type="application/pdf", headers=headers)

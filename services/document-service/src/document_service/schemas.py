@@ -715,3 +715,86 @@ class AnnotationListOut(BaseModel):
     # version has the same pages as the one it was made from, so their
     # annotations share a page view.
     page_groups: dict[int, int] = Field(default_factory=dict)
+
+
+# --- Form letters (P102-S5, ADR 0277) --------------------------------------------------
+
+FormLetterScope = Literal["case", "folder", "document"]
+
+
+class FormLetterTemplateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=256)
+    description: str = Field(default="", max_length=2000)
+    template_document_id: str
+    scopes: list[FormLetterScope] = Field(min_length=1)
+    title_pattern: str = Field(default="", max_length=512)
+    output_default: Literal["pdf", "docx"] = "pdf"
+    result_object_type_id: int | None = None
+    active: bool = True
+
+
+class FormLetterTemplateOut(FormLetterTemplateIn):
+    id: str
+    template_title: str | None = None
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class FormLetterFieldsOut(BaseModel):
+    fields: list[str]
+    error: str | None = None
+
+
+class FormLetterContext(BaseModel):
+    kind: FormLetterScope
+    id: str
+
+
+class FormLetterSource(BaseModel):
+    """`single`: one letter. A series: `folder` (one per document or
+    subfolder of `folder_id`, default the context folder), `csv` (one per row
+    of `csv`), `contacts` (one per contact of `teamspace_id`)."""
+
+    kind: Literal["single", "folder", "csv", "contacts"] = "single"
+    folder_id: str | None = None
+    items: Literal["documents", "folders"] = "documents"
+    csv: str | None = None
+    teamspace_id: str | None = None
+
+
+class FormLetterRequest(BaseModel):
+    template_id: str
+    context: FormLetterContext
+    source: FormLetterSource = Field(default_factory=FormLetterSource)
+    target_folder_id: str | None = None
+    output: Literal["pdf", "docx"] | None = None
+
+
+class FormLetterPreviewRequest(FormLetterRequest):
+    # Which letter of a series to show (0 = the first).
+    index: int = Field(default=0, ge=0)
+
+
+class FormLetterJobOut(BaseModel):
+    id: str
+    template_id: str
+    template_document_id: str
+    template_version: int
+    context_kind: str
+    context_id: str
+    source: str
+    target_folder_id: str | None
+    output: str
+    status: str
+    total: int
+    done: int
+    document_ids: list[str]
+    errors: list[dict]
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}

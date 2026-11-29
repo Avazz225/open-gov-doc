@@ -26,6 +26,10 @@ class Settings(BaseServiceSettings):
     # (2.2/4.5) - both optional, only when `folder_id`/`object_type_id` are
     # set during creation.
     folder_service_base_url: str = "http://localhost:8008"
+    # Form letters (P102-S5, ADR 0277): a case as context, contacts as a series.
+    case_service_base_url: str = "http://localhost:8016"
+    teamspace_service_base_url: str = "http://localhost:8032"
+    form_letter_poll_interval_seconds: float = 3.0
     object_type_service_base_url: str = "http://localhost:8007"
 
     # Mandatory virus scan before an upload is released (10.3, ADR

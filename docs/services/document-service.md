@@ -402,6 +402,28 @@ rewritten — same boundary already drawn for raises above.
   from the next save.
 - **Tests:** `test_computed_attributes.py` (2).
 
+## Form letters (P102-S5, [ADR 0277](../adr/0277-form-letters.md))
+
+- **Templates:** `form_letter_template` registers a DOCX/ODT document as a template (`scopes`, title
+  pattern, default output, optional result object type).
+  - `GET /form-letter-templates` lists the active ones the caller can read (`?scope=`,
+    `?include_inactive=true` for managers);
+  - `POST`/`PUT`/`DELETE` need `form_letter.manage`;
+  - `GET …/{id}/fields` gives the fields the current version reads, or why it can't be used.
+- **Letters:**
+  - `POST /form-letters/preview` returns one PDF (`index`, `X-Form-Letter-Count`,
+    `X-Form-Letter-Missing`);
+  - `POST /form-letters` makes a single letter right away (201) or starts a series job (202);
+  - `GET /form-letter-jobs/{id}` (the creator or a manager) and `GET /form-letter-jobs` (own runs).
+- **Values:** the context (case via case-service, folder via folder-service, document) and the records
+  (folder objects, CSV, teamspace contacts via teamspace-service) are resolved with the caller's rights
+  when the job is created (`form_letters.py`). `_form_letter_poll_loop` works off series.
+- **Filing:** each letter goes through `_prepare_document_fields` (structure, object type, reference
+  number, retention) and is stored with its origin (`derivation_type=form_letter`, the template version,
+  for a case `originating_case_id` plus the link in case-service).
+- **Events:** `document.form_letter.template.*`, `document.form_letter.job.completed`.
+- **Tests:** `test_form_letters.py` (10).
+
 ## Document Redaction (14.2, Post-Roadmap Phase 31 Session 4, [ADR 0115](../adr/0115-document-redaction-genuine-content-removal.md))
 
 `POST /documents/{id}/redact` (`regions`: list of `{page_number, x, y, width, height}` fractions,

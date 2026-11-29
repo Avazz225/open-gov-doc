@@ -601,3 +601,60 @@ class DocumentAnnotation(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class FormLetterTemplate(Base):
+    """A form-letter template (P102-S5, ADR 0277): the registration of an
+    ordinary DOCX/ODT document as a template. The document itself stays where
+    it is, versioned and permissioned like any other; a letter always uses its
+    current version and records which one."""
+
+    __tablename__ = "form_letter_template"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    name: Mapped[str] = mapped_column(String(256), unique=True)
+    description: Mapped[str] = mapped_column(String(2000), default="")
+    template_document_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("document.document.id"), index=True
+    )
+    # Where it can be used from: any of "case", "folder", "document".
+    scopes: Mapped[list] = mapped_column(JSON, default=list)
+    # The title of each letter, with `{{ Feld }}` placeholders.
+    title_pattern: Mapped[str] = mapped_column(String(512), default="")
+    output_default: Mapped[str] = mapped_column(String(8), default="pdf")
+    # Optional object type of the letters it creates.
+    result_object_type_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class FormLetterJob(Base):
+    """One run of a template: a single letter or a series (P102-S5). The
+    records are resolved when the job is created (with the caller's rights),
+    so processing only renders and files."""
+
+    __tablename__ = "form_letter_job"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    template_id: Mapped[str] = mapped_column(String(36), index=True)
+    template_document_id: Mapped[str] = mapped_column(String(128))
+    template_version: Mapped[int] = mapped_column(Integer)
+    context_kind: Mapped[str] = mapped_column(String(16))  # case | folder | document
+    context_id: Mapped[str] = mapped_column(String(128))
+    source: Mapped[str] = mapped_column(String(16))  # single | folder | csv | contacts
+    target_folder_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    output: Mapped[str] = mapped_column(String(8), default="pdf")
+    # Common values (built-ins and the context) and one dict per letter.
+    base_values: Mapped[dict] = mapped_column(JSON, default=dict)
+    records: Mapped[list] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    done: Mapped[int] = mapped_column(Integer, default=0)
+    document_ids: Mapped[list] = mapped_column(JSON, default=list)
+    errors: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_by_name: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

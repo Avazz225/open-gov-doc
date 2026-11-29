@@ -11,6 +11,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
+from urllib.parse import quote
 
 import httpx
 from dms_common import (
@@ -50,6 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from document_service import (
     annotations,
     crypto,
+    form_letters,
     metrics,
     repository,
     retention_actions,
@@ -58,6 +60,7 @@ from document_service import (
 from document_service.approval_client import ApprovalClient
 from document_service.audit_client import AuditServiceClient
 from document_service.auth_client import AuthServiceClient
+from document_service.case_client import CaseServiceClient
 from document_service.consumer import start_consuming
 from document_service.content_type_sniffer import sniff_content_type
 from document_service.embedded_metadata import apply_mappings as apply_metadata_mappings
@@ -71,10 +74,16 @@ from document_service.models import (
     DocumentAnnotation,
     DocumentVersion,
     FolderExportJob,
+    FormLetterJob,
+    FormLetterTemplate,
 )
 from document_service.object_type_client import MissingKennzeichenAttributeError, ObjectTypeClient
 from document_service.ocr_client import OcrClient
-from document_service.rendering_client import RenderingClient, RenderingUnavailableError
+from document_service.rendering_client import (
+    FormLetterTemplateError,
+    RenderingClient,
+    RenderingUnavailableError,
+)
 from document_service.schemas import (
     AccessibilityCheckOut,
     AnnotationCreate,
@@ -112,6 +121,13 @@ from document_service.schemas import (
     ExportConfigOut,
     FolderExportJobOut,
     ForceReleaseResult,
+    FormLetterFieldsOut,
+    FormLetterJobOut,
+    FormLetterPreviewRequest,
+    FormLetterRequest,
+    FormLetterScope,
+    FormLetterTemplateIn,
+    FormLetterTemplateOut,
     HasActiveHoldOut,
     HasActiveQuarantineOut,
     LegalHoldCreate,
@@ -158,6 +174,7 @@ from document_service.storage_client import (
     StorageClient,
     compute_checksum,
 )
+from document_service.teamspace_client import TeamspaceServiceClient
 from document_service.virus_scan_client import (
     ScanRejectedError,
     ScanUnavailableError,
@@ -1014,6 +1031,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     app.state.rendering_client = RenderingClient(settings.rendering_service_base_url)
     app.state.ocr_client = OcrClient(settings.ocr_service_base_url)
+    app.state.case_client = CaseServiceClient(settings.case_service_base_url)
+    app.state.teamspace_client = TeamspaceServiceClient(settings.teamspace_service_base_url)
     app.state.audit_client = AuditServiceClient(settings.audit_service_base_url)
 
     # Sensor concept (10.1): document-service was one of the original two
@@ -1078,6 +1097,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     lock_reminder_poll_task = asyncio.create_task(
         _lock_reminder_poll_loop(app.state.session_factory)
     )
+    # Form-letter series (P102-S5, ADR 0277).
+    form_letter_poll_task = asyncio.create_task(_form_letter_poll_loop(app.state.session_factory))
 
     startup_end = time.time()
     millis = round((startup_end - startup_start) * 1000, 3)
@@ -1094,6 +1115,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         retention_poll_task,
         folder_export_poll_task,
         lock_reminder_poll_task,
+        form_letter_poll_task,
         sensor_sampler_task,
     ):
         task.cancel()
@@ -1115,6 +1137,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         "license_limit_client",
         "rendering_client",
         "ocr_client",
+        "case_client",
+        "teamspace_client",
         "audit_client",
     ):
         await bounded_shutdown_step(f"{name}.close", getattr(app.state, name).close())
@@ -5821,3 +5845,632 @@ async def get_version_page_image(
         media_type="image/png",
         headers={"Cache-Control": "private, max-age=3600"},
     )
+
+
+# --- Form letters (P102-S5, ADR 0277) --------------------------------------------------
+#
+# Templates are ordinary DOCX/ODT documents, registered here; a letter is
+# rendered by rendering-service and filed as a new document whose origin is
+# the template version. A single letter is made in the request; a series
+# becomes a job for the background loop. Records are resolved when the job is
+# created, with the caller's rights.
+
+FORM_LETTER_MANAGE = "form_letter.manage"
+
+
+async def _require_form_letter_manage(x_dms_principal: str) -> None:
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    if not await app.state.permission_client.has_permission(x_dms_principal, FORM_LETTER_MANAGE):
+        raise HTTPException(status_code=403, detail=f"Fehlende Berechtigung {FORM_LETTER_MANAGE!r}")
+
+
+async def _template_document(session: AsyncSession, document_id: str) -> Document:
+    try:
+        document = await repository.get_document(session, document_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=422, detail="Das Vorlagendokument gibt es nicht") from exc
+    if document.deleted_at is not None:
+        raise HTTPException(status_code=422, detail="Das Vorlagendokument liegt im Papierkorb")
+    version = await repository.get_current_version(session, document.id)
+    if form_letters.template_kind(version.content_type, version.filename) is None:
+        raise HTTPException(
+            status_code=422, detail="Eine Vorlage muss eine DOCX- oder ODT-Datei sein"
+        )
+    return document
+
+
+def _template_out(template: FormLetterTemplate, title: str | None) -> FormLetterTemplateOut:
+    out = FormLetterTemplateOut.model_validate(template)
+    out.template_title = title
+    return out
+
+
+@app.get("/form-letter-templates", response_model=list[FormLetterTemplateOut])
+async def list_form_letter_templates(
+    scope: FormLetterScope | None = None,
+    include_inactive: bool = False,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> list[FormLetterTemplateOut]:
+    """The templates the caller can use: active ones whose template document
+    they may read (`include_inactive` for administrators)."""
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    if include_inactive:
+        await _require_form_letter_manage(x_dms_principal)
+    rows = list(
+        (await session.scalars(select(FormLetterTemplate).order_by(FormLetterTemplate.name))).all()
+    )
+    rows = [
+        r
+        for r in rows
+        if (include_inactive or r.active) and (scope is None or scope in (r.scopes or []))
+    ]
+    readable = await _readable_documents(
+        x_dms_principal, list({r.template_document_id for r in rows})
+    )
+    titles = {
+        d.id: d.title
+        for d in (
+            await session.scalars(
+                select(Document).where(Document.id.in_([r.template_document_id for r in rows]))
+            )
+        ).all()
+    }
+    return [
+        _template_out(r, titles.get(r.template_document_id))
+        for r in rows
+        if include_inactive or readable.get(r.template_document_id, False)
+    ]
+
+
+async def _save_template(
+    session: AsyncSession, template: FormLetterTemplate, payload: FormLetterTemplateIn
+) -> None:
+    document = await _template_document(session, payload.template_document_id)
+    clash = await session.scalar(
+        select(FormLetterTemplate.id).where(
+            FormLetterTemplate.name == payload.name, FormLetterTemplate.id != template.id
+        )
+    )
+    if clash:
+        raise HTTPException(status_code=409, detail=f"Eine Vorlage {payload.name!r} gibt es schon")
+    if payload.result_object_type_id is not None:
+        object_type = await app.state.object_type_client.get(payload.result_object_type_id)
+        if object_type is None or object_type.get("applies_to") != "document":
+            raise HTTPException(
+                status_code=422, detail="Der Ergebnis-Objekttyp ist kein Dokumenttyp"
+            )
+    for field_name, value in payload.model_dump().items():
+        setattr(template, field_name, value)
+    template.scopes = list(dict.fromkeys(payload.scopes))
+    template.template_document_id = document.id
+    template.updated_at = datetime.now(UTC)
+
+
+@app.post(
+    "/form-letter-templates",
+    response_model=FormLetterTemplateOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_form_letter_template(
+    payload: FormLetterTemplateIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> FormLetterTemplateOut:
+    await _require_form_letter_manage(x_dms_principal)
+    now = datetime.now(UTC)
+    template = FormLetterTemplate(created_by=x_dms_principal, created_at=now, updated_at=now)
+    await _save_template(session, template, payload)
+    session.add(template)
+    await session.flush()
+    await publish_event(
+        "document.form_letter.template.created",
+        template.id,
+        {"name": template.name, "template_document_id": template.template_document_id},
+        actor=x_dms_principal,
+    )
+    await session.commit()
+    document = await repository.get_document(session, template.template_document_id)
+    return _template_out(template, document.title)
+
+
+@app.put("/form-letter-templates/{template_id}", response_model=FormLetterTemplateOut)
+async def update_form_letter_template(
+    template_id: str,
+    payload: FormLetterTemplateIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> FormLetterTemplateOut:
+    await _require_form_letter_manage(x_dms_principal)
+    template = await session.get(FormLetterTemplate, template_id)
+    if template is None:
+        raise HTTPException(status_code=404, detail="Vorlage nicht gefunden")
+    await _save_template(session, template, payload)
+    await publish_event(
+        "document.form_letter.template.updated",
+        template.id,
+        {"name": template.name},
+        actor=x_dms_principal,
+    )
+    await session.commit()
+    document = await repository.get_document(session, template.template_document_id)
+    return _template_out(template, document.title)
+
+
+@app.delete("/form-letter-templates/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_form_letter_template(
+    template_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Removes the registration; the template document and the letters made
+    from it stay."""
+    await _require_form_letter_manage(x_dms_principal)
+    template = await session.get(FormLetterTemplate, template_id)
+    if template is None:
+        raise HTTPException(status_code=404, detail="Vorlage nicht gefunden")
+    await session.delete(template)
+    await publish_event(
+        "document.form_letter.template.deleted",
+        template_id,
+        {"name": template.name},
+        actor=x_dms_principal,
+    )
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+async def _template_bytes(session: AsyncSession, document_id: str, version_number: int):
+    version = await repository.get_version(session, document_id, version_number)
+    data = await app.state.storage.download(version.storage_object_key)
+    return data, version.filename, version.content_type
+
+
+@app.get("/form-letter-templates/{template_id}/fields", response_model=FormLetterFieldsOut)
+async def form_letter_template_fields(
+    template_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> FormLetterFieldsOut:
+    """The fields the template's current version reads, or why it can't be
+    used (an unclosed placeholder, not a DOCX/ODT)."""
+    template = await session.get(FormLetterTemplate, template_id)
+    if template is None:
+        raise HTTPException(status_code=404, detail="Vorlage nicht gefunden")
+    await _require_document_permission(
+        x_dms_principal, template.template_document_id, access_type="read"
+    )
+    document = await repository.get_document(session, template.template_document_id)
+    data, filename, content_type = await _template_bytes(
+        session, document.id, document.current_version_number
+    )
+    try:
+        result = await app.state.rendering_client.form_letter_fields(
+            data=data, filename=filename, content_type=content_type, x_dms_principal=x_dms_principal
+        )
+    except RenderingUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=f"Rendering-Dienst nicht erreichbar: {exc}"
+        ) from exc
+    return FormLetterFieldsOut(**result)
+
+
+@dataclass
+class _ResolvedLetters:
+    template: FormLetterTemplate
+    template_version: int
+    context_kind: str
+    context_id: str
+    case_id: str | None
+    base: dict
+    records: list[dict]
+    target_folder_id: str | None
+    output: str
+
+
+async def _folder_or_error(folder_id: str, x_dms_principal: str) -> dict:
+    try:
+        folder = await app.state.folder_client.get(folder_id, x_dms_principal=x_dms_principal)
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=exc.response.status_code, detail=f"Kein Zugriff auf Ordner {folder_id!r}"
+        ) from exc
+    if folder is None:
+        raise HTTPException(status_code=404, detail=f"Ordner {folder_id!r} nicht gefunden")
+    return folder
+
+
+async def _resolve_letters(
+    session: AsyncSession,
+    payload: FormLetterRequest,
+    x_dms_principal: str,
+    creator_name: str,
+    *,
+    need_target: bool,
+) -> _ResolvedLetters:
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    template = await session.get(FormLetterTemplate, payload.template_id)
+    if template is None or not template.active:
+        raise HTTPException(status_code=404, detail="Vorlage nicht gefunden")
+    if payload.context.kind not in (template.scopes or []):
+        raise HTTPException(
+            status_code=422, detail=f"Die Vorlage {template.name!r} ist dafür nicht vorgesehen"
+        )
+    template_document = await _template_document(session, template.template_document_id)
+    await _require_document_permission(x_dms_principal, template_document.id, access_type="read")
+
+    kind, context_id = payload.context.kind, payload.context.id
+    case_id: str | None = None
+    default_target: str | None = None
+    if kind == "document":
+        try:
+            document = await repository.get_document(session, context_id)
+        except repository.NotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        await _require_document_permission(x_dms_principal, document.id, access_type="read")
+        context = form_letters.context_from_document(document)
+        default_target = document.folder_id
+    elif kind == "folder":
+        folder = await _folder_or_error(context_id, x_dms_principal)
+        context = form_letters.context_from_folder(folder)
+        default_target = folder["id"]
+    else:
+        try:
+            case = await app.state.case_client.get(context_id, x_dms_principal=x_dms_principal)
+        except httpx.HTTPStatusError as exc:
+            raise HTTPException(
+                status_code=exc.response.status_code, detail="Kein Zugriff auf den Vorgang"
+            ) from exc
+        if case is None:
+            raise HTTPException(status_code=404, detail="Vorgang nicht gefunden")
+        context = form_letters.context_from_case(case)
+        case_id = case["id"]
+
+    source = payload.source
+    try:
+        if source.kind == "single":
+            records: list[dict] = [{}]
+        elif source.kind == "folder":
+            folder_id = source.folder_id or (context_id if kind == "folder" else None)
+            if folder_id is None:
+                raise form_letters.FormLetterError(
+                    "Für eine Serie je Ordnerobjekt fehlt der Ordner"
+                )
+            await _folder_or_error(folder_id, x_dms_principal)
+            if source.items == "documents":
+                documents = await repository.list_documents_by_folder(session, folder_id)
+                readable = await _readable_documents(x_dms_principal, [d.id for d in documents])
+                records = [
+                    form_letters.record_from_document(d)
+                    for d in documents
+                    if readable.get(d.id, False)
+                ]
+            else:
+                children = await app.state.folder_client.children(
+                    folder_id, x_dms_principal=x_dms_principal
+                )
+                records = [form_letters.record_from_folder(f) for f in children]
+        elif source.kind == "csv":
+            records = form_letters.parse_csv(source.csv or "")
+        else:
+            if not source.teamspace_id:
+                raise form_letters.FormLetterError("Für eine Serie je Kontakt fehlt der Teamspace")
+            try:
+                contacts = await app.state.teamspace_client.contacts(
+                    source.teamspace_id, x_dms_principal=x_dms_principal
+                )
+            except httpx.HTTPStatusError as exc:
+                raise HTTPException(
+                    status_code=exc.response.status_code, detail="Kein Zugriff auf den Teamspace"
+                ) from exc
+            records = [form_letters.record_from_contact(c) for c in contacts]
+        form_letters.check_count(len(records))
+    except form_letters.FormLetterError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    target = payload.target_folder_id or default_target
+    if need_target:
+        if target is None:
+            raise HTTPException(status_code=422, detail="Bitte einen Ablageordner wählen")
+        if target != "root":
+            await _folder_or_error(target, x_dms_principal)
+        await _require_document_permission(x_dms_principal, target, access_type="write")
+    return _ResolvedLetters(
+        template=template,
+        template_version=template_document.current_version_number,
+        context_kind=kind,
+        context_id=context_id,
+        case_id=case_id,
+        base=form_letters.base_values(context, creator_name=creator_name),
+        records=records,
+        target_folder_id=target,
+        output=payload.output or template.output_default,
+    )
+
+
+@app.post("/form-letters/preview")
+async def preview_form_letter(
+    payload: FormLetterPreviewRequest,
+    x_dms_principal: str = Header(default=""),
+    x_dms_username: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """One letter as PDF, filed nowhere: `index` picks the record of a
+    series. `X-Form-Letter-Count` says how many letters the series has,
+    `X-Form-Letter-Missing` which fields had no value."""
+    resolved = await _resolve_letters(
+        session, payload, x_dms_principal, x_dms_username or x_dms_principal, need_target=False
+    )
+    if payload.index >= len(resolved.records):
+        raise HTTPException(status_code=422, detail="So viele Briefe hat die Serie nicht")
+    data, filename, content_type = await _template_bytes(
+        session, resolved.template.template_document_id, resolved.template_version
+    )
+    values = form_letters.letter_values(resolved.base, resolved.records[payload.index] or None)
+    try:
+        pdf, missing = await app.state.rendering_client.render_form_letter(
+            data=data,
+            filename=filename,
+            content_type=content_type,
+            values=values,
+            output="pdf",
+            x_dms_principal=x_dms_principal,
+        )
+    except FormLetterTemplateError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RenderingUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=f"Rendering-Dienst nicht erreichbar: {exc}"
+        ) from exc
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "X-Form-Letter-Count": str(len(resolved.records)),
+            "X-Form-Letter-Missing": ",".join(quote(name) for name in missing),
+            "Access-Control-Expose-Headers": "X-Form-Letter-Count, X-Form-Letter-Missing",
+        },
+    )
+
+
+@app.post("/form-letters", response_model=FormLetterJobOut)
+async def create_form_letters(
+    payload: FormLetterRequest,
+    response: Response,
+    x_dms_principal: str = Header(default=""),
+    x_dms_username: str | None = Header(default=None),
+    x_dms_maintenance_active: str = Header(default="false"),
+    session: AsyncSession = Depends(get_session),
+) -> FormLetterJobOut:
+    """A single letter is made right away (201, the job completed). A series
+    becomes a job (202) the background loop works off; poll
+    `GET /form-letter-jobs/{id}`."""
+    await _reject_during_maintenance(x_dms_maintenance_active)
+    resolved = await _resolve_letters(
+        session, payload, x_dms_principal, x_dms_username or x_dms_principal, need_target=True
+    )
+    now = datetime.now(UTC)
+    job = FormLetterJob(
+        template_id=resolved.template.id,
+        template_document_id=resolved.template.template_document_id,
+        template_version=resolved.template_version,
+        context_kind=resolved.context_kind,
+        context_id=resolved.context_id,
+        source=payload.source.kind,
+        target_folder_id=resolved.target_folder_id,
+        output=resolved.output,
+        base_values=resolved.base,
+        records=resolved.records,
+        status="pending",
+        total=len(resolved.records),
+        done=0,
+        document_ids=[],
+        errors=[],
+        created_by=x_dms_principal,
+        created_by_name=x_dms_username,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(job)
+    await session.commit()
+    if payload.source.kind == "single":
+        await _process_form_letter_job(app.state.session_factory, job.id)
+        await session.refresh(job)
+        response.status_code = status.HTTP_201_CREATED
+    else:
+        response.status_code = status.HTTP_202_ACCEPTED
+    return FormLetterJobOut.model_validate(job)
+
+
+@app.get("/form-letter-jobs/{job_id}", response_model=FormLetterJobOut)
+async def get_form_letter_job(
+    job_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> FormLetterJobOut:
+    job = await session.get(FormLetterJob, job_id)
+    if job is None or (
+        job.created_by != x_dms_principal
+        and not await app.state.permission_client.has_permission(
+            x_dms_principal, FORM_LETTER_MANAGE
+        )
+    ):
+        raise HTTPException(status_code=404, detail="Auftrag nicht gefunden")
+    return FormLetterJobOut.model_validate(job)
+
+
+@app.get("/form-letter-jobs", response_model=list[FormLetterJobOut])
+async def list_my_form_letter_jobs(
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> list[FormLetterJobOut]:
+    """The caller's own recent runs, newest first."""
+    rows = await session.scalars(
+        select(FormLetterJob)
+        .where(FormLetterJob.created_by == x_dms_principal)
+        .order_by(FormLetterJob.created_at.desc())
+        .limit(20)
+    )
+    return [FormLetterJobOut.model_validate(r) for r in rows.all()]
+
+
+async def _process_form_letter_job(session_factory, job_id: str) -> None:
+    """Renders and files the letters still open, one commit each so the
+    progress is visible; a failed letter is noted and the next one made."""
+    async with session_factory() as session:
+        job = await session.get(FormLetterJob, job_id)
+        if job is None or job.status not in ("pending", "processing"):
+            return
+        template = await session.get(FormLetterTemplate, job.template_id)
+        job.status = "processing"
+        await session.commit()
+        try:
+            data, filename, content_type = await _template_bytes(
+                session, job.template_document_id, job.template_version
+            )
+        except Exception as exc:  # noqa: BLE001 - the job fails with the reason
+            job.status = "failed"
+            job.errors = [*job.errors, {"index": None, "error": f"Vorlage nicht lesbar: {exc}"}]
+            job.updated_at = datetime.now(UTC)
+            await session.commit()
+            return
+        name = template.name if template else "Brief"
+        title_pattern = template.title_pattern if template else ""
+        result_type = template.result_object_type_id if template else None
+        case_id = job.context_id if job.context_kind == "case" else None
+        extension = "pdf" if job.output == "pdf" else "docx"
+        media_type = (
+            "application/pdf"
+            if job.output == "pdf"
+            else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        )
+        records = list(job.records or [])
+        for index in range(job.done, len(records)):
+            values = form_letters.letter_values(job.base_values, records[index] or None)
+            title = form_letters.render_title(title_pattern, values, fallback=name)
+            try:
+                letter, _missing = await app.state.rendering_client.render_form_letter(
+                    data=data,
+                    filename=filename,
+                    content_type=content_type,
+                    values=values,
+                    output=job.output,
+                    x_dms_principal=job.created_by,
+                )
+                (
+                    attributes,
+                    retention_until,
+                    archive_after,
+                    classification_level,
+                    type_id,
+                ) = await _prepare_document_fields(
+                    session,
+                    title=title,
+                    folder_id=None if job.target_folder_id == "root" else job.target_folder_id,
+                    object_type_id=result_type,
+                    attributes="{}",
+                    derived_from_document_id=None,
+                    derived_from_version_number=None,
+                    x_dms_principal=job.created_by,
+                    check_structure=True,
+                )
+                document = await _persist_new_document(
+                    session,
+                    data=letter,
+                    filename=f"{re.sub(r'[\\\\/:*?\"<>|]+', '_', title)[:200]}.{extension}",
+                    content_type=media_type,
+                    title=title,
+                    created_by=job.created_by,
+                    folder_id=None if job.target_folder_id == "root" else job.target_folder_id,
+                    object_type_id=type_id,
+                    attributes=attributes,
+                    derived_from_document_id=job.template_document_id,
+                    derived_from_version_number=job.template_version,
+                    originating_case_id=case_id,
+                    retention_until=retention_until,
+                    archive_after=archive_after,
+                    classification_level=classification_level,
+                    derivation_type=form_letters.DERIVATION_TYPE,
+                    extra_event_payload={
+                        "derivation_type": form_letters.DERIVATION_TYPE,
+                        "form_letter_template_id": job.template_id,
+                        "form_letter_job_id": job.id,
+                        "derived_from_version_number": job.template_version,
+                    },
+                )
+                if case_id:
+                    try:
+                        await app.state.case_client.add_document(
+                            case_id, document.id, x_dms_principal=job.created_by
+                        )
+                    except httpx.HTTPError as exc:
+                        job.errors = [
+                            *job.errors,
+                            {"index": index, "error": f"Nicht mit dem Vorgang verknüpft: {exc}"},
+                        ]
+                job.document_ids = [*job.document_ids, document.id]
+            except HTTPException as exc:
+                job.errors = [*job.errors, {"index": index, "title": title, "error": _detail(exc)}]
+            except (FormLetterTemplateError, RenderingUnavailableError) as exc:
+                job.errors = [*job.errors, {"index": index, "title": title, "error": str(exc)}]
+            job.done = index + 1
+            job.updated_at = datetime.now(UTC)
+            await session.commit()
+        job.status = "failed" if not job.document_ids else "completed"
+        job.updated_at = datetime.now(UTC)
+        await session.commit()
+        await publish_event(
+            "document.form_letter.job.completed",
+            job.id,
+            {
+                "template_id": job.template_id,
+                "context_kind": job.context_kind,
+                "context_id": job.context_id,
+                "source": job.source,
+                "created": len(job.document_ids),
+                "failed": len([e for e in job.errors if e.get("index") is not None]),
+            },
+            actor=job.created_by,
+        )
+
+
+def _detail(exc: HTTPException) -> str:
+    detail = exc.detail
+    if isinstance(detail, dict) and isinstance(detail.get("errors"), list):
+        return "; ".join(str(e) for e in detail["errors"])
+    return str(detail)
+
+
+async def _form_letter_poll_loop(session_factory) -> None:
+    """Works off pending series, oldest first. Claiming a job is a
+    conditional update, so two replicas never take the same one."""
+    while True:
+        try:
+            if not await app.state.permission_client.is_maintenance_active():
+                async with session_factory() as session:
+                    pending = (
+                        await session.scalars(
+                            select(FormLetterJob.id)
+                            .where(FormLetterJob.status == "pending")
+                            .order_by(FormLetterJob.created_at)
+                            .limit(5)
+                        )
+                    ).all()
+                for job_id in pending:
+                    async with session_factory() as session:
+                        claimed = await session.execute(
+                            update(FormLetterJob)
+                            .where(FormLetterJob.id == job_id, FormLetterJob.status == "pending")
+                            .values(status="processing")
+                        )
+                        await session.commit()
+                    if claimed.rowcount:
+                        await _process_form_letter_job(session_factory, job_id)
+        except Exception:
+            logger.exception(
+                "Serienbrief-Tick fehlgeschlagen - nächster Versuch beim nächsten Tick."
+            )
+        await asyncio.sleep(settings.form_letter_poll_interval_seconds)

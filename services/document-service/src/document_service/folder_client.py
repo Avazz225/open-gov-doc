@@ -28,6 +28,14 @@ class FolderClient:
         response.raise_for_status()
         return response.json()
 
+    async def children(self, folder_id: str, *, x_dms_principal: str) -> list[dict]:
+        """The subfolders the user may read (form-letter series, P102-S5)."""
+        response = await self._client.get(
+            f"/folders/{folder_id}/children", headers={"X-DMS-Principal": x_dms_principal}
+        )
+        response.raise_for_status()
+        return response.json()
+
     async def folder_types(self, folder_ids: list[str]) -> dict[str, int | None]:
         """`{id: object_type_id}` for many folders at once (P91-S2b, the
         conformity report and bulk retype)."""

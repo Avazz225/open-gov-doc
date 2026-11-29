@@ -809,6 +809,12 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
         "Anmerkungen moderieren",
         ["annotation.moderate"],
     ),
+    # P102-S5 (ADR 0277): registering form-letter templates.
+    (
+        "domain-admin-form-letters",
+        "Serienbrief-Vorlagen verwalten",
+        ["form_letter.manage"],
+    ),
 ]
 
 

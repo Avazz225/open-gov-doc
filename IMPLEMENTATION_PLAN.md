@@ -5938,8 +5938,30 @@ covered at all.
   - Field sources and a preview.
   - The result is filed as a new document (with origin), single or serial.
   - Permissions.
+  - ✅ **Result** ([ADR 0277](docs/adr/0277-form-letters.md)):
+    - **User decisions:** `{{ Feld }}` placeholders; series by folder objects, CSV list and teamspace
+      contacts; PDF, on request DOCX; templates are documents.
+    - **rendering-service:** `form_letter.py`:
+      - Jinja in its sandbox over the DOCX XML;
+      - Word's split runs merged, `{%p %}`/`{%tr %}` blocks;
+      - escaping and line breaks, German dates and amounts;
+      - missing fields reported, an unclosed placeholder named, ODT via LibreOffice;
+      - `/render/form-letter(/fields)`.
+    - **document-service:**
+      - template registration (`form_letter.manage`, role `domain-admin-form-letters`);
+      - fields, preview, single letter, series job with a background loop;
+      - filed with origin (template version, `derivation_type=form_letter`, case link).
+    - **Tests:** rendering-service 128, document-service 487, permission-service 241.
+    - **Live:** a letter with header, address block, conditional salutation and paragraph, amount;
+      single from a document, CSV series as DOCX.
 - **P102-S6 — Form letters: admin UI** (manage templates) **and user UI** (create from a case or
   folder), CLI, skill recipe.
+  - **Admin UI:** templates list and form (pick the template document, scopes, title pattern, output,
+    object type), the fields the template reads, a placeholder reference.
+  - **User UI:** „Brief erstellen" on a document, folder and case: template choice, source (single,
+    folder objects, CSV upload, teamspace contacts), target folder, preview (with paging through a
+    series and the missing fields), job progress.
+  - **CLI:** `dms form-letters templates|fields|preview|create|job`; skill recipe.
 - **P102-S7 — Storage quotas (ADR 0278).**
   - Limits per filing area or team space (today only the licence's global storage limit exists).
   - A warning at a threshold, blocking uploads beyond the limit.

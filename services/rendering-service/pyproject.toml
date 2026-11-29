@@ -15,6 +15,10 @@ dependencies = [
     "pypdf>=4.3",
     "reportlab>=4.2",
     "pymupdf>=1.24",
+    # Form letters (P102-S5, ADR 0277): the sandboxed template language and
+    # the DOCX XML.
+    "jinja2>=3.1",
+    "lxml>=5.0",
     "qrcode>=7.4",
     "python-barcode>=0.15",
     "dms-common",

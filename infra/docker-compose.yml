@@ -643,6 +643,9 @@ services:
       # not during startup.
       DMS_RENDERING_SERVICE_BASE_URL: http://rendering-service:8000
       DMS_OCR_SERVICE_BASE_URL: http://ocr-service:8000
+      # Form letters (P102-S5, ADR 0277): a case as context, contacts as a series.
+      DMS_CASE_SERVICE_BASE_URL: http://case-service:8000
+      DMS_TEAMSPACE_SERVICE_BASE_URL: http://teamspace-service:8000
       DMS_AUDIT_SERVICE_BASE_URL: http://audit-service:8000
     ports:
       - "127.0.0.1:${DOCUMENT_SERVICE_PORT:-8006}:8000"

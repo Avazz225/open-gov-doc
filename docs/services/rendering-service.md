@@ -143,6 +143,20 @@ stamp_type, value, position)`:
   `stamp_type`/`position` enum check and the diagonal-center/non-text rejection both happen once, at the
   `POST /render/watermark` endpoint.
 
+## Form letters (P102-S5, [ADR 0277](../adr/0277-form-letters.md))
+
+- **`form_letter.py`:** fills a DOCX template with Jinja in its sandbox:
+  - the runs of each `{ Feld }` are merged first (Word splits them);
+  - `{%p …%}`/`{%tr …%}` control whole paragraphs and table rows;
+  - values are XML-escaped, line breaks become Word breaks, ISO dates print German, and `| betrag`
+    formats amounts;
+  - a missing field prints empty and is reported, and an unclosed placeholder is named.
+- **Endpoints:** `POST /render/form-letter/fields` and `POST /render/form-letter` (`values` JSON,
+  `output` pdf|docx; header `X-Form-Letter-Missing`).
+- **ODT and PDF:** an ODT template is converted to DOCX first (`convert_via_libreoffice(target="docx")`),
+  and the PDF comes from LibreOffice.
+- **Tests:** `test_form_letter.py` (7).
+
 ## Annotations in the PDF Export (P102-S3, [ADR 0275](../adr/0275-document-annotations.md))
 
 - **Endpoint:** `POST /render/export/document` takes an optional form field `annotations` (a JSON list from

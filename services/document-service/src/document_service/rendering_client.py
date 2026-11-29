@@ -1,6 +1,11 @@
 import json
+from urllib.parse import unquote
 
 import httpx
+
+
+class FormLetterTemplateError(ValueError):
+    """rendering-service refused a form-letter template (P102-S5)."""
 
 
 class RenderingUnavailableError(Exception):
@@ -77,6 +82,55 @@ class RenderingClient:
         except httpx.HTTPError as exc:
             raise RenderingUnavailableError(str(exc)) from exc
         return response.content
+
+    async def form_letter_fields(
+        self, *, data: bytes, filename: str, content_type: str | None, x_dms_principal: str
+    ) -> dict:
+        """The fields a template reads, or why it can't be used (P102-S5)."""
+        try:
+            response = await self._client.post(
+                "/render/form-letter/fields",
+                files={"file": (filename, data, content_type or "application/octet-stream")},
+                headers={"X-DMS-Principal": x_dms_principal},
+            )
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise RenderingUnavailableError(str(exc)) from exc
+        return response.json()
+
+    async def render_form_letter(
+        self,
+        *,
+        data: bytes,
+        filename: str,
+        content_type: str | None,
+        values: dict,
+        output: str,
+        x_dms_principal: str,
+    ) -> tuple[bytes, list[str]]:
+        """One letter (P102-S5): its bytes and the fields without a value. A
+        template mistake raises `FormLetterTemplateError` with the reason."""
+        try:
+            response = await self._client.post(
+                "/render/form-letter",
+                files={"file": (filename, data, content_type or "application/octet-stream")},
+                data={"values": json.dumps(values, default=str), "output": output},
+                headers={"X-DMS-Principal": x_dms_principal},
+            )
+        except httpx.HTTPError as exc:
+            raise RenderingUnavailableError(str(exc)) from exc
+        if response.status_code == 422:
+            raise FormLetterTemplateError(response.json().get("detail") or "Vorlage unbrauchbar")
+        try:
+            response.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise RenderingUnavailableError(str(exc)) from exc
+        missing = [
+            unquote(name)
+            for name in response.headers.get("X-Form-Letter-Missing", "").split(",")
+            if name
+        ]
+        return response.content, missing
 
     async def pdf_page_count(self, *, data: bytes, x_dms_principal: str) -> int:
         """Document redaction (14.2, post-roadmap phase 31 session 4, ADR

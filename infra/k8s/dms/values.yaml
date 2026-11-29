@@ -233,6 +233,9 @@ services:
       # P102-S2 (ADR 0275): page images and re-anchoring of annotations.
       - rendering-service
       - ocr-service
+      # P102-S5 (ADR 0277): form letters from cases and teamspace contacts.
+      - case-service
+      - teamspace-service
 
   # --- Example 4: storage-service — populates storageService.targets (below)
   # via DMS_TARGETS/DMS_WRITE_STRATEGY/DMS_QUORUM_COUNT, see

@@ -521,6 +521,12 @@ capability `workflow.instance_modify` - workflow-service's skip / send back / mi
 - **New role** `domain-admin-annotations` („Anmerkungen moderieren"): `annotation.moderate`.
 - **Tests:** `test_seed_steps.py` (now 3).
 
+## Form-letter templates (P102-S5, [ADR 0277](../adr/0277-form-letters.md))
+
+New seeded role `domain-admin-form-letters` („Serienbrief-Vorlagen verwalten") with `form_letter.manage`:
+registering, changing and removing templates in document-service. Using a template needs only read
+access to its document.
+
 ## Narrower invalidation (P101-S4, [ADR 0263](../adr/0263-scoped-permission-cache-and-pool-sizing.md) addendum)
 
 - **Role definitions:** creating a role invalidates nothing; changing or deleting one invalidates only its

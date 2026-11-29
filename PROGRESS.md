@@ -72,6 +72,60 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P102-S5, form letters: scoping and backend ([ADR 0277](docs/adr/0277-form-letters.md)).
+
+**User decisions:**
+- placeholders `{{ Feld }}` in the text;
+- a series by folder objects, CSV list and teamspace contacts;
+- PDF, on request DOCX;
+- templates are ordinary documents in the DMS.
+
+**What was built:**
+- **rendering-service** (`form_letter.py`):
+  - Jinja in its sandbox over the DOCX XML parts (body, headers, footers);
+  - Word's split runs merged per placeholder;
+  - `{%p if %}` / `{%tr for %}` for whole paragraphs and table rows;
+  - values XML-escaped, line breaks as Word breaks, ISO dates as `20.12.2026`, `| betrag` as
+    `1.234,50`;
+  - missing fields reported, an unclosed placeholder named as typed;
+  - ODT via LibreOffice to DOCX, PDF via LibreOffice;
+  - endpoints `/render/form-letter/fields` and `/render/form-letter`.
+- **document-service:**
+  - template registration (`form_letter_template`; `form_letter.manage`, role
+    `domain-admin-form-letters`);
+  - the fields a template reads;
+  - preview (PDF, paging through a series);
+  - a single letter right away, a series as a job (`form_letter_job`, background loop, at most 1,000);
+  - fields: helpers, the context (case/folder/document) as `kontext` plus its attributes, the record as
+    `eintrag` plus its fields;
+  - letters go through the upload preparation (structure, object type, reference number, retention)
+    and keep their origin (template version, `derivation_type=form_letter`, case link via
+    case-service).
+- **New clients:** case-service and teamspace-service (compose environment, Helm `dependsOn`).
+
+**Found and fixed while checking:**
+- the template events had no NATS stream (`form_letter.*`); they are now `document.form_letter.*` on
+  the „document" stream;
+- contacts had lower-case fields (`name`) while CSV columns and attributes are capitalized (`Name`);
+  data fields are now capitalized and helpers lower case;
+- an unclosed `{{ Name` gave Jinja's „unexpected '/'" (it sees the XML); it is now named as typed.
+
+**Checks:**
+- **Tests:** rendering-service 128 (+7), document-service 487 (+10), permission-service 241; ruff green.
+- **Live** (probe account with the template role, through the gateway):
+  - fields of a real letter template;
+  - preview: header with the reference, address block over three lines, „Sehr geehrte Frau Müller",
+    „150,00 €", the conditional paragraph;
+  - single letter from a document, filed beside it with its origin;
+  - CSV series of 2 as DOCX;
+  - audit entries for the letters and both jobs.
+- **Cleaned up:** the account and role assignment are deleted, the registration removed; the documents
+  and folder are in the trash.
+
+**Next session:** P102-S6 (form letters: admin UI, user UI, CLI, skill recipe).
+
+---
+
 **Last completed:** P102-S4, computed attributes ([ADR 0276](docs/adr/0276-computed-attributes.md)).
 
 **What was built:**
