@@ -72,6 +72,65 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P102-S3, annotations: user UI and export ([ADR 0275](docs/adr/0275-document-annotations.md),
+section „Built in P102-S3").
+
+**User decision:** a version that ocr-service checked in with an embedded text layer counts as the same
+pages as its original. Its annotations show there directly, without a copy or a takeover.
+
+**What was built:**
+- **user-ui** (`AnnotationView.tsx`):
+  - „Anmerkungen (n)" in the preview swaps the preview for the page view;
+  - tools: mark text (OCR words, one rectangle per line), area, note;
+  - zoom 100–300 % and a pager;
+  - side list:
+    - search, version and state filters;
+    - cards with author, date, page, visibility, „zu Version n", „Stelle nicht gefunden", replies;
+    - resolve, edit, delete as allowed;
+    - „In Version n übernehmen" and „Neu setzen";
+  - „Exportieren mit Anmerkungen" in the preview menu and the tree/list context menu (documents and
+    folders).
+- **document-service:**
+  - `page_groups` (the same pages across OCR text-layer versions);
+  - `author_name`;
+  - a copy keeps its date;
+  - `PATCH` takes `quote`;
+  - the export option `annotations=visible` (single and folder job), recorded in the event and the
+    export history.
+- **rendering-service:** `annotations_pdf.py` writes native PDF annotations (PyMuPDF): highlight,
+  square, text note, replies with `/IRT` with their icon in the margin; rotated pages handled. They
+  survive the history pages, footer and folder merge.
+
+**Found and fixed while checking:**
+- the page image was too small to mark text in a document pane → zoom with a scrolling frame;
+- the state filter's „Offen und erledigt" was cut off → „Alle";
+- clicking a marking now brings its card into view;
+- a reply's icon in the export covered the marked word → moved to the margin;
+- a takeover showed the takeover time as the creation time → the copy keeps the original date;
+- `PreviewPane.test.tsx`'s menu helper matched „Exportieren" as a prefix of „Exportieren mit
+  Anmerkungen" → whole label;
+- Prettier reformatted unrelated lines in `ExplorerPane.tsx`/`PreviewPane.tsx` → reverted, my changes
+  applied by hand.
+
+**Checks:**
+- **Tests:** document-service 475 (+4), rendering-service 121 (+4), user-ui 355 (+7); tsc and eslint
+  green (only the known `<img>` hints); ruff green.
+- **Live** (two probe accounts with a shared group):
+  - in the browser at 1440 and 390 px, no horizontal scroll, no page errors;
+  - the open count on the button;
+  - a marking from OCR words shared with the group;
+  - zoom 200 % and a click selecting its card;
+  - a version change: the pink marking re-anchored on the moved „Kündigungsfrist", the area kept;
+  - the export downloaded in the browser, checked with PyMuPDF (types, authors, texts, reply thread).
+- **Probe data cleaned up:** the accounts, group and export role are deleted; the document is in the
+  trash.
+- **Normal accounts:** they can't export (`document.export.read` is not in "everyone"); for the test
+  the right was granted temporarily. Unchanged existing behaviour.
+
+**Next session:** P102-S4 (computed attributes, ADR 0276).
+
+---
+
 **Last completed:** P102-S2, annotations: backend ([ADR 0275](docs/adr/0275-document-annotations.md),
 section „Built in P102-S2").
 

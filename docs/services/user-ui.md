@@ -704,6 +704,25 @@ pane 2 × space-4 taller than its container, and dockview clips the overflow (`o
 the last entry was cut off when scrolled to the end. The panes and `.preview-text`
 (`max-height: 100%` plus padding and border) now use `box-sizing: border-box`.
 
+## Annotations (P102-S3, [ADR 0275](../adr/0275-document-annotations.md))
+
+- **Opening:** „Anmerkungen (n)" in the preview toolbar (n = open annotations of the version on screen)
+  swaps the preview for `AnnotationView`.
+- **The page:** the page image of that version (document-service `/versions/{n}/pages`), zoom 100–300 %,
+  with the annotations of its page view laid over it in percent. An OCR text-layer version shows those of
+  its original.
+- **Tools:**
+  - „Text markieren" picks OCR words, one rectangle per line, the words as the quote; it is disabled
+    without an OCR result for the page;
+  - „Bereich" (drag) and „Notiz" (click).
+- **New annotations:** a draft opens in the list with text, colour (5) and visibility (only me / a group
+  of mine / everyone who may read). Sharing is disabled without `document.annotate`.
+- **Side list:** search, versions, state; cards with replies and the actions the server allows;
+  „In Version n übernehmen" for older versions' annotations; „Neu setzen" after a takeover.
+- **Export:** „Exportieren mit Anmerkungen" in the preview menu and in the tree/list context menu (documents
+  and folders).
+- **Tests:** `annotation-view.test.tsx` (6), `PreviewPane.test.tsx` (+1).
+
 ## Authenticated direct links (Post-Roadmap Phase 29, [ADR 0109](../adr/0109-direct-link-url-scheme.md))
 
 `DocumentWorkspace.tsx` reads `?document=<id>`/`?folder=<id>` (and since P90-S2 `?case=<id>`, which opens the case view as "Open" from the favorites does) from `window.location.search` once on mount (not `useSearchParams()`, same Suspense-avoidance reasoning as the share link's `/share/` page above) and resolves them via the already-existing `GET /documents/{id}`/`GET /folders/{id}` plus the already-existing `openDocumentTab`/`openFolderPath` navigation functions — no new backend endpoint. A `403`/`404` surfaces via the normal `error` state instead of a silent fallback to the root folder. Structurally opposite to the public share link (anonymous, single-document, token-bearing) — a direct link carries no secret, just a stable resource ID resolved through the normal session/permission-check path, see ADR 0109 for the full comparison.

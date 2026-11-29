@@ -1647,8 +1647,10 @@ async def create_folder_export_job(
     stamp_value_template: str,
     stamp_position: str,
     created_by: str,
+    annotations: str = "none",
 ) -> FolderExportJob:
     job = FolderExportJob(
+        annotations=annotations,
         folder_id=folder_id,
         history_position=history_position,
         stamp_enabled=stamp_enabled,

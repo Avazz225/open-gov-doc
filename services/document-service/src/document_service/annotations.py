@@ -124,6 +124,58 @@ def reanchor(quote: str, page_number: int, pages: list[dict]) -> tuple[int, list
     return None
 
 
+# --- Same pages across versions (P102-S3) ---------------------------------------------
+
+# ocr-service checks in a scan's searchable copy as a version of its own; its
+# pages look exactly like those of the version it was made from.
+OCR_TEXT_LAYER_ACTOR = "system:ocr-service"
+
+
+def page_groups(versions) -> dict[int, int]:
+    """Version number -> the version whose pages it shows: itself, or for an
+    OCR text-layer version the group of the version it is based on."""
+    by_number = {v.version_number: v for v in versions}
+    groups: dict[int, int] = {}
+    for number in sorted(by_number):
+        version = by_number[number]
+        base = version.based_on_version_number or number - 1
+        if version.created_by == OCR_TEXT_LAYER_ACTOR and base in groups:
+            groups[number] = groups[base]
+        else:
+            groups[number] = number
+    return groups
+
+
+def export_entries(roots, replies: dict, *, group: int, groups: dict[int, int]) -> list[dict]:
+    """The annotations of one page view as the export writes them (Decision 6)."""
+
+    def when(row) -> str:
+        return row.created_at.isoformat()
+
+    entries = []
+    for root in roots:
+        if groups.get(root.version_number, root.version_number) != group:
+            continue
+        entries.append(
+            {
+                "page": root.page or 1,
+                "kind": root.kind,
+                "rects": root.rects or [],
+                "quote": root.quote,
+                "body": root.body or "",
+                "color": root.color,
+                "author": root.author_name or root.author,
+                "created_at": when(root),
+                "resolved": root.resolved_at is not None,
+                "replies": [
+                    {"author": r.author_name or r.author, "body": r.body, "created_at": when(r)}
+                    for r in replies.get(root.id, [])
+                ],
+            }
+        )
+    return entries
+
+
 # --- W3C Web Annotation (Decision 1) ------------------------------------------------
 
 

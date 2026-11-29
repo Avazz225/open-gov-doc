@@ -5892,6 +5892,23 @@ covered at all.
   - **Export:** the option in the single and folder export, with rendering-service writing native PDF
     annotations.
   - **Live:** two users, group visibility, a version change, an export opened in a PDF reader.
+  - ✅ **Result:**
+    - **User decision:** an OCR text-layer version shows the annotations of its original (same pages,
+      no copy). Built as `page_groups` in document-service.
+    - **user-ui:** `AnnotationView` with the tools, zoom, pager, side list, takeover and „Neu setzen";
+      export with annotations from the preview, tree and list (documents and folders).
+    - **Export:** rendering-service writes native PDF annotations (PyMuPDF): highlight, square, text
+      note, replies with `/IRT` in the margin. document-service passes the annotations the exporter may
+      see, and the history notes the option.
+    - **Also built:** `author_name` per annotation; a copy keeps its date; a highlight placed again
+      takes the new quote.
+    - **Tests:** document-service 475, rendering-service 121, user-ui 355.
+    - **Live:** two probe accounts with a shared group, in the browser at 1440 and 390 px (no
+      horizontal scroll):
+      - a marking from OCR words;
+      - zoom, and a click selecting the card;
+      - a takeover after a version change, re-anchored on the moved text;
+      - the downloaded export checked with PyMuPDF.
 - **P102-S4 — Computed attributes (ADR 0276).**
   - Attributes whose value follows from others, e.g. a deadline = received date + 14 days, or a
     reference composed of fields.

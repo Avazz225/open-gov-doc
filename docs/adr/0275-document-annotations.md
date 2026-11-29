@@ -1,6 +1,6 @@
 # 0275 — Document annotations: notes and markings on pages, never in the original
 
-**Status:** accepted (P102-S1, scoping; backend built in P102-S2, UI and export in P102-S3)
+**Status:** accepted (P102-S1, scoping; backend built in P102-S2, UI and export in P102-S3 — done)
 **Context:** a user asked for comments and markings on document pages that don't change the original, as
 other DMS offer. OG Doc has nothing comparable yet; the one related field is a version's `comment` (an
 upload note). There are building blocks:
@@ -178,3 +178,49 @@ version 1 in the meantime then shows as „zu Version 1". (The live test PDF had
 text and so counted as a scan.) P102-S3 has to decide whether the UI
 treats such a text-layer version as the same page geometry (show and take over without asking) or
 leaves it at the one-click takeover.
+
+## Built in P102-S3 (user UI and export)
+
+**User decision on the open point from S2:** a version that ocr-service checked in with an embedded
+text layer counts as the same pages as the version it was made from. Its annotations show there
+directly: no copy, no takeover click. Real new versions keep the one-click takeover.
+- **document-service:**
+  - `annotations.page_groups(versions)` maps every version to the version whose pages it shows: itself,
+    or for a version by `system:ocr-service` the group of the version it is based on;
+  - `GET …/annotations?version=n` returns the whole page view, and the list carries `page_groups`;
+  - a takeover within one page view is refused (422).
+- **Author name:** new column `author_name` (the display name when writing) for the UI and the PDF. The
+  id stays the reference.
+- **Takeover:** a copy keeps the original `created_at`; `updated_at` says when it was taken over.
+- **Placing again:** `PATCH` takes `quote`, so a highlight placed on other words carries their text. The
+  UI offers „Neu setzen" for a not-found anchor and for any taken-over annotation of one's own.
+- **Export (Decision 6):**
+  - `POST /documents/{id}/export?annotations=visible` and `POST /folders/{id}/export?annotations=visible`
+    (job column `annotations`);
+  - the annotations of the exported version's page view that the exporter may see (for a folder job:
+    its creator) go to rendering-service as JSON;
+  - the `document.exported` event carries `annotations` and `annotation_count`, and the export history
+    shows „exported with annotations".
+- **rendering-service** (`annotations_pdf.py`, PyMuPDF):
+  - highlight → `Highlight` (one quad per rectangle), area → `Square`, note → `Text` (Note icon);
+  - author as title, text as content, creation date; a resolved one ends with „(erledigt)";
+  - replies are `Text` annotations with `/IRT` to their annotation, their icon in the right page margin
+    at its height;
+  - rectangles map from percent of the displayed page through the derotation matrix (rotated pages);
+  - written onto the document's own pages before the history pages are merged; history, footer and the
+    folder merge keep them.
+- **user-ui** (`AnnotationView.tsx`):
+  - the preview's „Anmerkungen (n)" button (open ones of the version on screen) swaps the preview for
+    the page view;
+  - tools: select, mark text (OCR words, one rectangle per line), area, note;
+  - zoom 100–300 % in a scrolling page frame, a pager;
+  - side list:
+    - search, „Alle Versionen" / „Nur diese Version", state;
+    - cards with author, date, page, visibility, „zu Version n", „Stelle nicht gefunden",
+      „Erledigt";
+    - quote, text, replies;
+    - actions as the server allows (`can_*`), and „In Version n übernehmen" for an older version's
+      annotation;
+  - clicking a marking selects its card;
+  - the export menu has „Exportieren mit Anmerkungen", the tree/list context menu offers it for
+    documents and folders.

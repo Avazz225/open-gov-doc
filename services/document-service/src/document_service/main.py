@@ -509,6 +509,7 @@ async def _build_document_export_pdf(
     storage: StorageClient,
     rendering_client: RenderingClient,
     audit_client: AuditServiceClient,
+    annotations: list[dict] | None = None,
 ) -> bytes:
     """Pass A for one document (post-roadmap phase 28, ADR 0107) - shared by
     the synchronous single-document export endpoint and the folder-export
@@ -541,6 +542,7 @@ async def _build_document_export_pdf(
         history_position=history_position,
         history=history,
         x_dms_principal=x_dms_principal,
+        annotations=annotations,
     )
     if not stamp_enabled:
         return export_pdf
@@ -563,6 +565,7 @@ async def _run_folder_export_tick(
     storage: StorageClient,
     rendering_client: RenderingClient,
     audit_client: AuditServiceClient,
+    permission_client: PermissionServiceClient | None = None,
 ) -> None:
     """A single pass over due `FolderExportJob`s (post-roadmap phase 28,
     ADR 0107) - factored out of `_folder_export_poll_loop` so a tick is
@@ -583,6 +586,7 @@ async def _run_folder_export_tick(
             stamp_type = job.stamp_type
             stamp_value_template = job.stamp_value_template
             stamp_position = job.stamp_position
+            with_annotations = job.annotations == "visible"
             created_by = job.created_by
             job_id = job.id
 
@@ -592,12 +596,24 @@ async def _run_folder_export_tick(
                 if not documents:
                     raise ValueError(f"Ordner {folder_id!r} enthält keine Dokumente")
                 entries: list[tuple[str, bytes]] = []
+                member_of = (
+                    await (permission_client or app.state.permission_client).group_ids(created_by)
+                    if with_annotations
+                    else set()
+                )
                 for document in documents:
                     version = await repository.get_current_version(session, document.id)
                     export_pdf = await _build_document_export_pdf(
                         document,
                         version,
                         x_dms_principal=created_by,
+                        annotations=(
+                            await _export_annotations(
+                                session, document, version, created_by, member_of
+                            )
+                            if with_annotations
+                            else None
+                        ),
                         history_position=history_position,
                         stamp_enabled=stamp_enabled,
                         stamp_type=stamp_type,
@@ -625,7 +641,11 @@ async def _run_folder_export_tick(
                 await publish_event(
                     "document.exported",
                     document.id,
-                    {"via": "folder_export", "folder_export_job_id": job_id},
+                    {
+                        "via": "folder_export",
+                        "folder_export_job_id": job_id,
+                        "annotations": "visible" if with_annotations else "none",
+                    },
                     actor=created_by,
                 )
         except Exception as exc:
@@ -659,6 +679,7 @@ async def _folder_export_poll_loop(session_factory) -> None:
                 storage=app.state.storage,
                 rendering_client=app.state.rendering_client,
                 audit_client=app.state.audit_client,
+                permission_client=app.state.permission_client,
             )
         except Exception:
             logger.exception(
@@ -882,6 +903,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "DEFAULT '{kennzeichen}' NOT NULL",
             "ALTER TABLE document.folder_export_job "
             "ADD COLUMN IF NOT EXISTS stamp_position VARCHAR(16) DEFAULT 'bottom-right' NOT NULL",
+            # Annotations (P102-S3, ADR 0275).
+            "ALTER TABLE document.folder_export_job "
+            "ADD COLUMN IF NOT EXISTS annotations VARCHAR(16) DEFAULT 'none' NOT NULL",
+            "ALTER TABLE document.document_annotation "
+            "ADD COLUMN IF NOT EXISTS author_name VARCHAR(256)",
         ):
             await conn.execute(text(statement))
     app.state.engine = engine
@@ -4944,6 +4970,7 @@ async def get_document_export_accessibility_check(
 async def export_document(
     document_id: str,
     history_position: str | None = None,
+    annotations: Literal["none", "visible"] = "none",
     x_dms_principal: str = Header(default=""),
     x_dms_username: str | None = Header(default=None),
     session: AsyncSession = Depends(get_session),
@@ -4982,11 +5009,25 @@ async def export_document(
         history_position if history_position is not None else config.history_position
     )
 
+    # P102-S3 (ADR 0275 Decision 6): only on request, only what the exporter
+    # may see.
+    export_annotations = (
+        await _export_annotations(
+            session,
+            document,
+            version,
+            x_dms_principal,
+            await app.state.permission_client.group_ids(x_dms_principal),
+        )
+        if annotations == "visible"
+        else None
+    )
     try:
         export_pdf = await _build_document_export_pdf(
             document,
             version,
             x_dms_principal=x_dms_principal,
+            annotations=export_annotations,
             history_position=effective_position,
             stamp_enabled=config.stamp_enabled,
             stamp_type=config.stamp_type,
@@ -5006,7 +5047,13 @@ async def export_document(
     await publish_event(
         "document.exported",
         document_id,
-        {"version_number": version.version_number, "history_position": effective_position},
+        {
+            "version_number": version.version_number,
+            "history_position": effective_position,
+            # The export history notes the option (Decision 6).
+            "annotations": annotations,
+            "annotation_count": len(export_annotations or []),
+        },
         actor=x_dms_username or x_dms_principal,
     )
     await session.commit()
@@ -5017,6 +5064,7 @@ async def export_document(
 async def start_folder_export(
     folder_id: str,
     history_position: str | None = None,
+    annotations: Literal["none", "visible"] = "none",
     x_dms_principal: str = Header(default=""),
     session: AsyncSession = Depends(get_session),
 ) -> FolderExportJobOut:
@@ -5054,6 +5102,7 @@ async def start_folder_export(
         stamp_value_template=config.stamp_value_template,
         stamp_position=config.stamp_position,
         created_by=x_dms_principal,
+        annotations=annotations,
     )
     await session.commit()
     return job
@@ -5201,6 +5250,31 @@ async def _load_annotation(session: AsyncSession, document_id: str, annotation_i
     return row, root
 
 
+async def _page_groups(session: AsyncSession, document_id: str) -> dict[int, int]:
+    versions = await session.scalars(
+        select(DocumentVersion).where(DocumentVersion.document_id == document_id)
+    )
+    return annotations.page_groups(versions.all())
+
+
+async def _export_annotations(
+    session: AsyncSession, document: Document, version, principal: str, groups: set[str]
+) -> list[dict]:
+    """What `annotations=visible` writes into an export (ADR 0275 Decision
+    6): the annotations of the exported version's page view that `principal`
+    may see."""
+    listing = await annotations.list_visible(
+        session, document.id, principal=principal, groups=groups
+    )
+    page_groups = await _page_groups(session, document.id)
+    return annotations.export_entries(
+        listing.roots,
+        listing.replies,
+        group=page_groups.get(version.version_number, version.version_number),
+        groups=page_groups,
+    )
+
+
 async def _version_or_404(session: AsyncSession, document: Document, number: int | None):
     try:
         return await repository.get_version(
@@ -5231,11 +5305,16 @@ async def list_annotations(
         document_id,
         principal=caller.principal,
         groups=caller.groups,
-        version=version,
         q=q,
         author=author,
         state=state,
     )
+    groups = await _page_groups(session, document_id)
+    if version is not None:
+        # The page view of that version: an OCR text-layer version shows the
+        # annotations of the version it was made from too (P102-S3).
+        group = groups.get(version, version)
+        listing.roots = [r for r in listing.roots if groups.get(r.version_number) == group]
     if format == "w3c":
         items = []
         for root in listing.roots:
@@ -5253,6 +5332,7 @@ async def list_annotations(
             for root in listing.roots
         ],
         can_share=caller.can_share,
+        page_groups=groups,
     )
 
 
@@ -5306,6 +5386,7 @@ async def create_annotation(
         visibility=payload.visibility,
         group_id=payload.group_id if payload.visibility == "group" else None,
         author=caller.principal,
+        author_name=caller.name,
         created_at=now,
         updated_at=now,
     )
@@ -5347,6 +5428,7 @@ async def reply_to_annotation(
         visibility=root.visibility,
         group_id=root.group_id,
         author=caller.principal,
+        author_name=caller.name,
         parent_id=root.id,
         created_at=now,
         updated_at=now,
@@ -5399,6 +5481,8 @@ async def update_annotation(
                 if not rects or (row.kind == "note" and len(rects) != 1):
                     raise annotations.AnnotationError("Ungültige Position")
                 row.rects = rects
+                if row.kind == "highlight" and "quote" in fields and payload.quote:
+                    row.quote = payload.quote
                 # Placed again by hand: no longer "not found".
                 if row.anchor_status == "not_found":
                     row.anchor_status = "kept"
@@ -5537,6 +5621,12 @@ async def take_over_annotation(
     target = await _version_or_404(session, document, payload.version_number)
     if target.version_number <= source.version_number:
         raise HTTPException(status_code=422, detail="Nur zu einer neueren Version")
+    groups = await _page_groups(session, document_id)
+    if groups.get(target.version_number) == groups.get(source.version_number):
+        raise HTTPException(
+            status_code=422,
+            detail="Diese Version hat dieselben Seiten - die Anmerkung erscheint dort schon",
+        )
     already = await session.scalar(
         select(DocumentAnnotation.id).where(
             DocumentAnnotation.copied_from_id == source.id,
@@ -5585,6 +5675,7 @@ async def take_over_annotation(
                 "visibility",
                 "group_id",
                 "author",
+                "author_name",
                 "resolved_at",
                 "resolved_by",
             )
@@ -5592,7 +5683,9 @@ async def take_over_annotation(
         values.update(
             version_number=target.version_number,
             copied_from_id=row.id,
-            created_at=now,
+            # The copy keeps when it was written (P102-S3); `updated_at`
+            # says when it was taken over.
+            created_at=row.created_at,
             updated_at=now,
             **overrides,
         )

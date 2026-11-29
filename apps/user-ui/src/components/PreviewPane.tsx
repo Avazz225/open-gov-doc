@@ -17,6 +17,7 @@ import {
   exportDocumentXdomea,
   exportDocumentXjustiz,
   getExportAccessibilityCheck,
+  listAnnotations,
   listDocumentVersions,
   listOcrResults,
   listRenditions,
@@ -25,11 +26,12 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { RedactionModal } from "./RedactionModal";
+import { AnnotationView } from "./AnnotationView";
 import type { DocumentAction } from "@/lib/document-actions";
 import { ContextMenu } from "./ContextMenu";
 import { ReminderModal } from "./ReminderModal";
 import { EmptyState } from "./EmptyStateIllustration";
-import { Lock, TriangleAlert } from "lucide-react";
+import { Lock, MessageSquareText, TriangleAlert } from "lucide-react";
 import { UiIcon } from "@/lib/ui-icons";
 
 function triggerBrowserDownload(blob: Blob, filename: string): void {
@@ -179,6 +181,30 @@ export function PreviewPane({
   const [linkCopyMessage, setLinkCopyMessage] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const [imgRenderedHeight, setImgRenderedHeight] = useState(0);
+  // Annotations (P102-S3, ADR 0275): the page view with notes and markings
+  // instead of the preview, and the number of open ones for the button.
+  const [annotating, setAnnotating] = useState(false);
+  const [openAnnotations, setOpenAnnotations] = useState<number | null>(null);
+
+  useEffect(() => {
+    setAnnotating(false);
+  }, [activeDocument?.id]);
+
+  useEffect(() => {
+    if (!accessToken || !activeDocument || selectedVersion === null || annotating) return;
+    let cancelled = false;
+    listAnnotations(accessToken, activeDocument.id, { version: selectedVersion, state: "open" })
+      .then((result) => {
+        if (!cancelled) setOpenAnnotations(result.items.length);
+      })
+      .catch(() => {
+        if (!cancelled) setOpenAnnotations(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, activeDocument?.id, selectedVersion, annotating]);
 
   // Load the version list + reset the selection to the current version as
   // soon as a different document becomes active - since P23-S7 also on
@@ -557,12 +583,16 @@ export function PreviewPane({
   // unlike handleDownload, always exports the CURRENT version (the export
   // endpoint doesn't take a version number - export history is a
   // document-level concept, not tied to a single version).
-  async function handleExport() {
+  async function handleExport(withAnnotations = false) {
     if (!accessToken || !activeDocument) return;
     setExportError(null);
     setExporting(true);
     try {
-      const blob = await exportDocument(accessToken, activeDocument.id);
+      const blob = await exportDocument(
+        accessToken,
+        activeDocument.id,
+        withAnnotations ? { annotations: "visible" } : {}
+      );
       triggerBrowserDownload(blob, `${activeDocument.title}-export.pdf`);
     } catch {
       setExportError(t("preview.exportErrorGeneric"));
@@ -647,6 +677,7 @@ export function PreviewPane({
     if (!requestedAction || !activeDocument) return;
     if (requestedAction === "download") void handleDownload();
     else if (requestedAction === "export") void handleExport();
+    else if (requestedAction === "exportWithAnnotations") void handleExport(true);
     else if (requestedAction === "xdomea") setXdomeaExportOpen(true);
     else if (requestedAction === "xjustiz") setXjustizExportOpen(true);
     else if (requestedAction === "redact") setShowRedactionModal(true);
@@ -669,6 +700,8 @@ export function PreviewPane({
   const ocrPage = ocrResult?.pages.find((p) => p.page_number === selectedPage);
   const currentVersionMeta = versions.find((v) => v.version_number === selectedVersion);
   const currentContentType = currentVersionMeta?.content_type ?? null;
+  // The annotation view replaces the preview body while open.
+  const showPreview = !annotating;
 
   // Since P16-S1 (dockable workspace), more than one `PreviewPane` can be
   // in the DOM at the same time (one panel per open document, "multiple
@@ -739,7 +772,7 @@ export function PreviewPane({
         </>
       )}
 
-      {ocrResult && ocrResult.pages.length > 1 && (
+      {!annotating && ocrResult && ocrResult.pages.length > 1 && (
         <label className="page-select">
           {t("preview.pageSelectLabel")}
           <select
@@ -756,13 +789,23 @@ export function PreviewPane({
         </label>
       )}
 
-      {previewKind === "loading" && <p className="italic opacity-70">{t("preview.loading")}</p>}
+      {annotating && selectedVersion !== null && (
+        <AnnotationView
+          document={activeDocument}
+          versionNumber={selectedVersion}
+          onCountChange={setOpenAnnotations}
+        />
+      )}
 
-      {previewKind === "text" && textContent !== null && (
+      {showPreview && previewKind === "loading" && (
+        <p className="italic opacity-70">{t("preview.loading")}</p>
+      )}
+
+      {showPreview && previewKind === "text" && textContent !== null && (
         <pre className="preview-text">{textContent}</pre>
       )}
 
-      {previewKind === "image" && thumbnailUrl && (
+      {showPreview && previewKind === "image" && thumbnailUrl && (
         <div className="preview-image-wrapper">
           <img
             ref={imgRef}
@@ -797,7 +840,7 @@ export function PreviewPane({
         </div>
       )}
 
-      {previewKind === "image" &&
+      {showPreview && previewKind === "image" &&
         currentContentType?.startsWith("image/") &&
         ocrResult?.full_text && (
           <details className="ocr-text-extract" open>
@@ -806,7 +849,7 @@ export function PreviewPane({
           </details>
         )}
 
-      {previewKind === "pdf" && pdfUrl && (
+      {showPreview && previewKind === "pdf" && pdfUrl && (
         <embed
           src={pdfUrl}
           type="application/pdf"
@@ -815,7 +858,7 @@ export function PreviewPane({
         />
       )}
 
-      {previewKind === "html" && htmlContent !== null && (
+      {showPreview && previewKind === "html" && htmlContent !== null && (
         <iframe
           className="preview-html-frame"
           sandbox=""
@@ -825,7 +868,9 @@ export function PreviewPane({
         />
       )}
 
-      {previewKind === "none" && <p className="italic opacity-70">{t("preview.noRendition")}</p>}
+      {showPreview && previewKind === "none" && (
+        <p className="italic opacity-70">{t("preview.noRendition")}</p>
+      )}
 
       {ocrResult?.status === "needs_review" && (
         <p className="ocr-review-hint">
@@ -850,6 +895,19 @@ export function PreviewPane({
       >
         <button type="button" className={primaryBtn} onClick={handleDownload}>
           {t("folderBrowser.download")}
+        </button>
+        <button
+          type="button"
+          className={secondaryBtn}
+          aria-pressed={annotating}
+          onClick={() => setAnnotating((open) => !open)}
+        >
+          <UiIcon icon={MessageSquareText} />{" "}
+          {annotating
+            ? t("annotations.close")
+            : openAnnotations
+              ? t("annotations.openWithCount", { count: openAnnotations })
+              : t("annotations.open")}
         </button>
         {officeLaunchInfo(currentContentType) && (
           <button type="button" className={secondaryBtn} onClick={handleOfficeLaunch}>
@@ -877,7 +935,12 @@ export function PreviewPane({
           y={actionsMenu.y}
           onClose={() => setActionsMenu(null)}
           items={[
-            { label: t("preview.export"), onSelect: handleExport, disabled: exporting },
+            { label: t("preview.export"), onSelect: () => handleExport(), disabled: exporting },
+            {
+              label: t("annotations.exportWith"),
+              onSelect: () => handleExport(true),
+              disabled: exporting,
+            },
             { label: t("preview.setReminder"), onSelect: () => setReminderOpen(true) },
             { label: `${t("preview.xdomeaExport")} …`, onSelect: () => setXdomeaExportOpen(true) },
             { label: `${t("preview.xjustizExport")} …`, onSelect: () => setXjustizExportOpen(true) },

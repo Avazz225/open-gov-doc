@@ -15,7 +15,9 @@ async function chooseAction(
   await user.click(within(pane).getByRole("button", { name: /Weitere Aktionen/ }));
   await user.click(
     within(pane).getByRole("menuitem", {
-      name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+      // The whole label, optionally followed by " …" (a dialog opens) -
+      // "Exportieren" must not match "Exportieren mit Anmerkungen".
+      name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( …)?$`),
     })
   );
 }
@@ -31,6 +33,7 @@ const exportDocumentMock = vi.fn();
 const exportDocumentXdomeaMock = vi.fn();
 const exportDocumentXjustizMock = vi.fn();
 const getExportAccessibilityCheckMock = vi.fn();
+const listAnnotationsMock = vi.fn();
 // Test-only, spied fresh onto the real `navigator.clipboard.writeText`
 // each test (see beforeEach) - typed loosely since the exact spy generic
 // isn't worth spelling out here.
@@ -46,6 +49,7 @@ vi.mock("@/lib/api", () => ({
   exportDocumentXdomea: (...args: unknown[]) => exportDocumentXdomeaMock(...args),
   exportDocumentXjustiz: (...args: unknown[]) => exportDocumentXjustizMock(...args),
   getExportAccessibilityCheck: (...args: unknown[]) => getExportAccessibilityCheckMock(...args),
+  listAnnotations: (...args: unknown[]) => listAnnotationsMock(...args),
   listOcrResults: (...args: unknown[]) => listOcrResultsMock(...args),
   downloadOcrPageImage: (...args: unknown[]) => downloadOcrPageImageMock(...args),
   officeLaunchInfo: vi.fn().mockReturnValue(null),
@@ -160,6 +164,8 @@ describe("PreviewPane - native Vorschau statt Ersatzdarstellung", () => {
     exportDocumentXjustizMock.mockReset();
     getExportAccessibilityCheckMock.mockReset();
     getExportAccessibilityCheckMock.mockResolvedValue({ is_pdf: true, is_tagged: true });
+    listAnnotationsMock.mockReset();
+    listAnnotationsMock.mockResolvedValue({ items: [], can_share: true, page_groups: {} });
     listOcrResultsMock.mockReset();
     listOcrResultsMock.mockResolvedValue([]);
     downloadOcrPageImageMock.mockReset();
@@ -516,7 +522,31 @@ describe("PreviewPane - native Vorschau statt Ersatzdarstellung", () => {
 
     await chooseAction(user, previewPane, "Exportieren");
 
-    expect(exportDocumentMock).toHaveBeenCalledWith("token-123", "d1");
+    expect(exportDocumentMock).toHaveBeenCalledWith("token-123", "d1", {});
+
+    // P102-S3 (ADR 0275): the export with the annotations the user may see.
+    await chooseAction(user, previewPane, "Exportieren mit Anmerkungen");
+    expect(exportDocumentMock).toHaveBeenLastCalledWith("token-123", "d1", {
+      annotations: "visible",
+    });
+  });
+
+  it("zeigt die offenen Anmerkungen am Umschalter (P102-S3)", async () => {
+    const doc = makeDocument({ title: "vertrag.pdf" });
+    listDocumentVersionsMock.mockResolvedValue([makeVersion({ content_type: "application/pdf" })]);
+    downloadDocumentVersionMock.mockResolvedValue(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+    listAnnotationsMock.mockResolvedValue({ items: [{ id: "a" }, { id: "b" }], can_share: true });
+
+    renderPreview(doc);
+
+    const previewPane = screen.getByLabelText("Vorschau: vertrag.pdf");
+    expect(
+      await within(previewPane).findByRole("button", { name: "Anmerkungen (2)" })
+    ).toHaveAttribute("aria-pressed", "false");
+    expect(listAnnotationsMock).toHaveBeenCalledWith("token-123", "d1", {
+      version: 1,
+      state: "open",
+    });
   });
 
   it("zeigt bei einem fehlgeschlagenen Export eine Fehlermeldung (Phase 28)", async () => {

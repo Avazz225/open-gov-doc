@@ -44,6 +44,7 @@ const updateDocumentMetadataMock = vi.fn();
 const registerDocumentMock = vi.fn();
 const promoteDocumentMock = vi.fn();
 const getExportAccessibilityCheckMock = vi.fn();
+const listAnnotationsMock = vi.fn();
 const setDocumentClassificationLevelMock = vi.fn();
 const getRedactionPreviewPageCountMock = vi.fn();
 const getRedactionPreviewPageImageMock = vi.fn();
@@ -171,6 +172,7 @@ vi.mock("@/lib/api", () => ({
   registerDocument: (...args: unknown[]) => registerDocumentMock(...args),
   promoteDocument: (...args: unknown[]) => promoteDocumentMock(...args),
   getExportAccessibilityCheck: (...args: unknown[]) => getExportAccessibilityCheckMock(...args),
+  listAnnotations: (...args: unknown[]) => listAnnotationsMock(...args),
   setDocumentClassificationLevel: (...args: unknown[]) =>
     setDocumentClassificationLevelMock(...args),
   getRedactionPreviewPageCount: (...args: unknown[]) => getRedactionPreviewPageCountMock(...args),
@@ -273,6 +275,8 @@ describe("DocumentWorkspace", () => {
     promoteDocumentMock.mockReset();
     getExportAccessibilityCheckMock.mockReset();
     getExportAccessibilityCheckMock.mockResolvedValue({ is_pdf: true, is_tagged: true });
+    listAnnotationsMock.mockReset();
+    listAnnotationsMock.mockResolvedValue({ items: [], can_share: true, page_groups: {} });
     setDocumentClassificationLevelMock.mockReset();
     getRedactionPreviewPageCountMock.mockReset();
     getRedactionPreviewPageImageMock.mockReset();
@@ -1308,7 +1312,9 @@ describe("DocumentWorkspace", () => {
     fireEvent.contextMenu(folderNameButton.closest("li")!);
     await user.click(await screen.findByText('"Alt" exportieren'));
 
-    await waitFor(() => expect(exportFolderMock).toHaveBeenCalledWith("token-123", "f1"));
+    await waitFor(() =>
+      expect(exportFolderMock).toHaveBeenCalledWith("token-123", "f1", undefined, "none")
+    );
     expect(await screen.findByText('Ordner "Alt" wird exportiert...')).toBeInTheDocument();
   });
 

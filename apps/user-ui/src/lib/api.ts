@@ -1543,10 +1543,17 @@ export async function downloadDocumentVersion(
 // document's current version plus its export history, merged server-side
 // by rendering-service. The history position is a server-side setting
 // (document-service `GET/PUT /export-config`), not a per-request choice.
-export async function exportDocument(token: string, documentId: string): Promise<Blob> {
+// `annotations: "visible"` (P102-S3, ADR 0275): the annotations the caller
+// may see are written into the PDF as native PDF annotations.
+export async function exportDocument(
+  token: string,
+  documentId: string,
+  options: { annotations?: "none" | "visible" } = {}
+): Promise<Blob> {
+  const query = options.annotations === "visible" ? "?annotations=visible" : "";
   const response = await request(
     "document-service",
-    `documents/${encodeURIComponent(documentId)}/export`,
+    `documents/${encodeURIComponent(documentId)}/export${query}`,
     { method: "POST" },
     token
   );
@@ -1598,9 +1605,13 @@ export interface FolderExportJob {
 export async function exportFolder(
   token: string,
   folderId: string,
-  historyPosition?: "before" | "after"
+  historyPosition?: "before" | "after",
+  annotations: "none" | "visible" = "none"
 ): Promise<FolderExportJob> {
-  const query = historyPosition ? `?history_position=${historyPosition}` : "";
+  const params = new URLSearchParams();
+  if (historyPosition) params.set("history_position", historyPosition);
+  if (annotations === "visible") params.set("annotations", "visible");
+  const query = params.toString() ? `?${params.toString()}` : "";
   const response = await request(
     "document-service",
     `folders/${encodeURIComponent(folderId)}/export${query}`,
@@ -3477,4 +3488,207 @@ export async function recallRouteStep(
     token
   );
   return response.json();
+}
+
+// Annotations (P102-S3, ADR 0275) - notes and markings on the pages of a
+// version, never in its content. Geometry in percent of the page image.
+export type AnnotationKind = "highlight" | "area" | "note";
+export type AnnotationVisibility = "private" | "group" | "all";
+export const ANNOTATION_COLORS = ["yellow", "green", "blue", "pink", "orange"] as const;
+export type AnnotationColor = (typeof ANNOTATION_COLORS)[number];
+
+export interface AnnotationRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface Annotation {
+  id: string;
+  document_id: string;
+  version_number: number;
+  page: number | null;
+  kind: AnnotationKind | "reply";
+  rects: AnnotationRect[];
+  quote: string | null;
+  body: string;
+  color: AnnotationColor | null;
+  visibility: AnnotationVisibility;
+  group_id: string | null;
+  author: string;
+  author_name: string | null;
+  parent_id: string | null;
+  copied_from_id: string | null;
+  anchor_status: "kept" | "found" | "not_found" | null;
+  resolved_at: string | null;
+  resolved_by: string | null;
+  created_at: string;
+  updated_at: string;
+  can_edit: boolean;
+  can_delete: boolean;
+  can_reply: boolean;
+  replies: Annotation[];
+}
+
+export interface AnnotationList {
+  items: Annotation[];
+  can_share: boolean;
+  // Version -> the version whose pages it shows (an OCR text-layer version
+  // shows the pages of the version it was made from). JSON keys are strings.
+  page_groups: Record<string, number>;
+}
+
+export interface AnnotationCreate {
+  version_number: number;
+  page: number;
+  kind: AnnotationKind;
+  rects: AnnotationRect[];
+  quote?: string | null;
+  body: string;
+  color?: AnnotationColor | null;
+  visibility: AnnotationVisibility;
+  group_id?: string | null;
+}
+
+function annotationPath(documentId: string, suffix = ""): string {
+  return `documents/${encodeURIComponent(documentId)}/annotations${suffix}`;
+}
+
+async function annotationJson<T>(
+  token: string,
+  documentId: string,
+  suffix: string,
+  method: string,
+  body?: unknown
+): Promise<T> {
+  const response = await request(
+    "document-service",
+    annotationPath(documentId, suffix),
+    {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+    token
+  );
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+export async function listAnnotations(
+  token: string,
+  documentId: string,
+  filters: { version?: number; q?: string; state?: "open" | "resolved" } = {}
+): Promise<AnnotationList> {
+  const query = new URLSearchParams();
+  if (filters.version !== undefined) query.set("version", String(filters.version));
+  if (filters.q) query.set("q", filters.q);
+  if (filters.state) query.set("state", filters.state);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return annotationJson(token, documentId, suffix, "GET");
+}
+
+export async function createAnnotation(
+  token: string,
+  documentId: string,
+  payload: AnnotationCreate
+): Promise<Annotation> {
+  return annotationJson(token, documentId, "", "POST", payload);
+}
+
+export async function replyToAnnotation(
+  token: string,
+  documentId: string,
+  annotationId: string,
+  body: string
+): Promise<Annotation> {
+  return annotationJson(token, documentId, `/${annotationId}/replies`, "POST", { body });
+}
+
+export async function updateAnnotation(
+  token: string,
+  documentId: string,
+  annotationId: string,
+  changes: Partial<
+    Pick<AnnotationCreate, "body" | "color" | "rects" | "quote" | "visibility" | "group_id">
+  >
+): Promise<Annotation> {
+  return annotationJson(token, documentId, `/${annotationId}`, "PATCH", changes);
+}
+
+export async function deleteAnnotation(
+  token: string,
+  documentId: string,
+  annotationId: string
+): Promise<void> {
+  return annotationJson(token, documentId, `/${annotationId}`, "DELETE");
+}
+
+export async function setAnnotationResolved(
+  token: string,
+  documentId: string,
+  annotationId: string,
+  resolved: boolean
+): Promise<Annotation> {
+  const action = resolved ? "resolve" : "reopen";
+  return annotationJson(token, documentId, `/${annotationId}/${action}`, "POST");
+}
+
+export async function takeOverAnnotation(
+  token: string,
+  documentId: string,
+  annotationId: string,
+  versionNumber: number
+): Promise<Annotation> {
+  return annotationJson(token, documentId, `/${annotationId}/take-over`, "POST", {
+    version_number: versionNumber,
+  });
+}
+
+// Page images of any version for annotating: the PDF, an image as one page,
+// or the PDF rendition (422 if a format has none yet).
+export async function getVersionPageCount(
+  token: string,
+  documentId: string,
+  versionNumber: number
+): Promise<{ page_count: number; source: "original" | "image" | "rendition" }> {
+  const response = await request(
+    "document-service",
+    `documents/${encodeURIComponent(documentId)}/versions/${versionNumber}/pages`,
+    {},
+    token
+  );
+  return response.json();
+}
+
+export async function downloadVersionPageImage(
+  token: string,
+  documentId: string,
+  versionNumber: number,
+  page: number
+): Promise<Blob> {
+  const response = await request(
+    "document-service",
+    `documents/${encodeURIComponent(documentId)}/versions/${versionNumber}/pages/${page}/image`,
+    {},
+    token
+  );
+  return response.blob();
+}
+
+// The caller's groups, for sharing an annotation with one of them.
+export interface PrincipalGroup {
+  id: string;
+  name: string;
+}
+
+export async function listMyGroups(token: string, principalId: string): Promise<PrincipalGroup[]> {
+  const response = await request(
+    "permission-service",
+    `principals/${encodeURIComponent(principalId)}/memberships`,
+    {},
+    token
+  );
+  const body = await response.json();
+  return body.groups ?? [];
 }

@@ -143,6 +143,19 @@ stamp_type, value, position)`:
   `stamp_type`/`position` enum check and the diagonal-center/non-text rejection both happen once, at the
   `POST /render/watermark` endpoint.
 
+## Annotations in the PDF Export (P102-S3, [ADR 0275](../adr/0275-document-annotations.md))
+
+- **Endpoint:** `POST /render/export/document` takes an optional form field `annotations` (a JSON list from
+  document-service: `page`, `kind`, `rects` in percent, `body`, `color`, `author`, `created_at`,
+  `resolved`, `replies`).
+- **What it writes:** `annotations_pdf.add_annotations` writes native PDF annotations with PyMuPDF onto
+  the converted document before the history pages are merged:
+  - highlight, square or text note, each with author, content and date;
+  - replies as text notes with `/IRT`, their icon in the right margin.
+- **Geometry:** the page as displayed, so rotated pages map through the derotation matrix.
+- **Through the pipeline:** the footer pass and the folder merge keep them.
+- **Tests:** `test_annotations_pdf.py` (4).
+
 ## Output Stamping Wired Into the Export Pipeline (Post-Roadmap Phase 31 Session 6, [ADR 0117](../adr/0117-output-stamping-qr-barcode-position-export-pipeline.md))
 
 `document-service`'s `ExportConfig` (Phase 28) can now enable stamping as an **optional automatic step**

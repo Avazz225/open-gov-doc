@@ -1317,3 +1317,369 @@ body {
   line-height: 1.1rem;
   text-align: center;
 }
+
+/* Annotations (P102-S3, ADR 0275): the page as an image with the annotations
+   laid over it in percent of the image (the redaction/OCR overlay technique),
+   tools above, the list beside it - or below it in a narrow pane. The five
+   colours are a fixed palette: they mark on a white page in every theme. */
+.anno-color-yellow { --anno-c: 250 204 21; }
+.anno-color-green { --anno-c: 74 196 94; }
+.anno-color-blue { --anno-c: 66 153 225; }
+.anno-color-pink { --anno-c: 236 112 170; }
+.anno-color-orange { --anno-c: 245 140 50; }
+
+.anno-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dms-space-2);
+  min-height: 0;
+}
+
+.anno-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dms-space-1);
+}
+
+.anno-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dms-space-1);
+  padding: var(--dms-space-1) var(--dms-space-2);
+  border: 1px solid var(--dms-border);
+  border-radius: var(--dms-radius-sm);
+  background: var(--dms-bg);
+  color: var(--dms-fg);
+  font-size: var(--dms-font-size-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.anno-tool:hover:not(:disabled) {
+  background: var(--dms-hover-bg);
+}
+
+.anno-tool:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.anno-tool-active {
+  border-color: var(--dms-accent);
+  background: var(--dms-accent-bg);
+}
+
+.anno-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dms-space-1);
+}
+
+.anno-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dms-space-2);
+  margin-left: auto;
+}
+
+.anno-hint {
+  margin: 0;
+  padding: var(--dms-space-1) var(--dms-space-2);
+  border-radius: var(--dms-radius-sm);
+  background: var(--dms-warn-bg);
+  color: var(--dms-fg);
+  font-size: var(--dms-font-size-sm);
+}
+
+.anno-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--dms-space-3);
+}
+
+.anno-page-column {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+
+.anno-side {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: var(--dms-space-2);
+  max-width: 420px;
+  min-width: 0;
+}
+
+/* The page scrolls inside its frame when zoomed in. */
+.anno-page-frame {
+  max-height: 75vh;
+  overflow: auto;
+  border: 1px solid var(--dms-border);
+  border-radius: var(--dms-radius-sm);
+  background: var(--dms-hover-bg);
+}
+
+.anno-canvas {
+  position: relative;
+  user-select: none;
+}
+
+.anno-canvas img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.anno-canvas-area,
+.anno-canvas-note {
+  cursor: crosshair;
+}
+
+.anno-canvas-highlight {
+  cursor: text;
+}
+
+.anno-layer,
+.anno-words {
+  position: absolute;
+  inset: 0;
+}
+
+/* While drawing, the existing marks let the pointer through to the page. */
+.anno-layer-passive > * {
+  pointer-events: none;
+}
+
+.anno-mark,
+.anno-area {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.anno-mark {
+  background: rgb(var(--anno-c) / 0.38);
+  mix-blend-mode: multiply;
+}
+
+.anno-area {
+  border: 2px solid rgb(var(--anno-c));
+  border-radius: 2px;
+  background: rgb(var(--anno-c) / 0.12);
+}
+
+.anno-pin {
+  position: absolute;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50% 50% 50% 4px;
+  background: rgb(var(--anno-c));
+  color: #1f1f1f;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  cursor: pointer;
+  transform: translate(-2px, -24px);
+}
+
+.anno-resolved {
+  opacity: 0.45;
+}
+
+.anno-selected.anno-mark,
+.anno-selected.anno-area {
+  outline: 2px solid var(--dms-accent);
+  outline-offset: 1px;
+}
+
+.anno-selected.anno-pin {
+  border-color: var(--dms-accent);
+}
+
+.anno-draft {
+  pointer-events: none;
+  outline: 2px dashed rgb(var(--anno-c));
+  outline-offset: 1px;
+}
+
+.anno-word {
+  position: absolute;
+  border-radius: 2px;
+}
+
+.anno-word:hover {
+  background: rgb(66 153 225 / 0.15);
+}
+
+.anno-word-picked {
+  background: rgb(66 153 225 / 0.35);
+}
+
+.anno-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dms-space-1);
+}
+
+.anno-filter-row {
+  display: flex;
+  gap: var(--dms-space-1);
+}
+
+.anno-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dms-space-2);
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.anno-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dms-space-1);
+  padding: var(--dms-space-2) var(--dms-space-3);
+  border: 1px solid var(--dms-border);
+  border-left: 4px solid rgb(var(--anno-c, 160 160 160));
+  border-radius: var(--dms-radius-sm);
+  background: var(--dms-surface);
+  color: var(--dms-surface-fg, var(--dms-fg));
+}
+
+.anno-stripe-yellow { --anno-c: 250 204 21; }
+.anno-stripe-green { --anno-c: 74 196 94; }
+.anno-stripe-blue { --anno-c: 66 153 225; }
+.anno-stripe-pink { --anno-c: 236 112 170; }
+.anno-stripe-orange { --anno-c: 245 140 50; }
+
+.anno-card-selected {
+  box-shadow: 0 0 0 2px var(--dms-accent);
+}
+
+.anno-card-resolved {
+  opacity: 0.75;
+}
+
+.anno-composer {
+  border-left-color: var(--dms-accent);
+}
+
+.anno-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--dms-space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.anno-author {
+  font-size: var(--dms-font-size-sm);
+  font-weight: 600;
+}
+
+.anno-meta {
+  font-size: var(--dms-font-size-xs);
+  opacity: 0.7;
+}
+
+.anno-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dms-space-1);
+  font-size: var(--dms-font-size-xs);
+}
+
+.anno-quote {
+  margin: 0;
+  padding-left: var(--dms-space-2);
+  border-left: 2px solid var(--dms-border);
+  font-size: var(--dms-font-size-sm);
+  font-style: italic;
+  opacity: 0.85;
+}
+
+.anno-text {
+  margin: 0;
+  font-size: var(--dms-font-size-sm);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.anno-replies {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dms-space-1);
+  margin: 0;
+  padding: 0 0 0 var(--dms-space-3);
+  border-left: 2px solid var(--dms-border);
+  list-style: none;
+}
+
+.anno-inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dms-space-1);
+}
+
+.anno-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dms-space-1) var(--dms-space-3);
+}
+
+.anno-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dms-accent);
+  font-size: var(--dms-font-size-sm);
+  cursor: pointer;
+}
+
+.anno-link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.anno-link:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.anno-link-danger {
+  color: var(--dms-danger);
+}
+
+.anno-swatches {
+  display: flex;
+  gap: var(--dms-space-1);
+}
+
+.anno-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid var(--dms-border);
+  border-radius: 50%;
+  background: rgb(var(--anno-c));
+  cursor: pointer;
+}
+
+.anno-swatch-active {
+  border-color: var(--dms-fg);
+  box-shadow: 0 0 0 2px var(--dms-bg) inset;
+}

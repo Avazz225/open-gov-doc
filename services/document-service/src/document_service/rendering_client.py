@@ -28,6 +28,7 @@ class RenderingClient:
         history_position: str,
         history: list[dict],
         x_dms_principal: str,
+        annotations: list[dict] | None = None,
     ) -> bytes:
         files = {"file": (filename, data, content_type or "application/octet-stream")}
         form = {
@@ -35,6 +36,9 @@ class RenderingClient:
             "history_position": history_position,
             "history": json.dumps(history),
         }
+        if annotations:
+            # P102-S3 (ADR 0275 Decision 6): written as native PDF annotations.
+            form["annotations"] = json.dumps(annotations)
         try:
             response = await self._client.post(
                 "/render/export/document",

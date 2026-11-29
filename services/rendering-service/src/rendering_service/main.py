@@ -23,6 +23,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rendering_service import metrics, repository
+from rendering_service.annotations_pdf import add_annotations
 from rendering_service.consumer import start_consuming, start_consuming_ocr
 from rendering_service.document_client import DocumentServiceClient
 from rendering_service.export_pdf import (
@@ -598,6 +599,7 @@ async def render_export_document(
     title: str = Form(...),
     history_position: str = Form(...),
     history: str = Form("[]"),
+    annotations: str = Form("[]"),
     x_dms_principal: str = Header(default=""),
 ) -> Response:
     """Pass A of the PDF export feature (post-roadmap phase 28, ADR 0107) -
@@ -615,6 +617,12 @@ async def render_export_document(
         entries_in = [ExportHistoryEntryIn.model_validate(item) for item in json.loads(history)]
     except (json.JSONDecodeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=f"history ungültig: {exc}") from exc
+    try:
+        annotation_entries = json.loads(annotations)
+        if not isinstance(annotation_entries, list):
+            raise ValueError("eine Liste erwartet")
+    except (json.JSONDecodeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=f"annotations ungültig: {exc}") from exc
 
     filename = file.filename or title
     renderer = PdfArchiveRenderer()
@@ -637,8 +645,11 @@ async def render_export_document(
             for e in entries_in
         ],
     )
+    # P102-S3 (ADR 0275 Decision 6): annotations onto the document's own
+    # pages, before the history pages shift the numbering.
+    document_pdf = add_annotations(converted.data, annotation_entries)
     export_pdf = build_document_export(
-        document_pdf=converted.data, history_pdf=history_pdf, history_position=history_position
+        document_pdf=document_pdf, history_pdf=history_pdf, history_position=history_position
     )
     return Response(content=export_pdf, media_type="application/pdf")
 

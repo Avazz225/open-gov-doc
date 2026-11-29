@@ -523,9 +523,14 @@ export function ExplorerPane({
     if (result === "pending_approval") setDeleteMessage(t("explorer.deleteRequestPending"));
   }
 
-  async function handleExportFolder(folder: Folder) {
+  async function handleExportFolder(folder: Folder, withAnnotations = false) {
     setFolderExportName(folder.name);
-    const job = await exportFolder(token, folder.id);
+    const job = await exportFolder(
+      token,
+      folder.id,
+      undefined,
+      withAnnotations ? "visible" : "none"
+    );
     setFolderExportJob(job);
   }
 
@@ -585,6 +590,10 @@ export function ExplorerPane({
           onSelect: () => handleExportFolder(folder),
         },
         {
+          label: t("explorer.exportFolderWithAnnotations", { name: folder.name }),
+          onSelect: () => handleExportFolder(folder, true),
+        },
+        {
           label: t("explorer.copyLink", { name: folder.name }),
           onSelect: () => handleCopyLink("folder", folder.id),
         },
@@ -608,6 +617,7 @@ export function ExplorerPane({
               [
                 ["download", "explorer.downloadDocument"],
                 ["export", "explorer.exportDocument"],
+                ["exportWithAnnotations", "explorer.exportDocumentWithAnnotations"],
                 ["xdomea", "explorer.xdomeaExportDocument"],
                 ["xjustiz", "explorer.xjustizExportDocument"],
               ] as const

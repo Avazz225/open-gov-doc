@@ -552,6 +552,9 @@ class FolderExportJob(Base):
     stamp_type: Mapped[str] = mapped_column(String(16), default="qr")
     stamp_value_template: Mapped[str] = mapped_column(String(256), default="{kennzeichen}")
     stamp_position: Mapped[str] = mapped_column(String(16), default="bottom-right")
+    # P102-S3 (ADR 0275 Decision 6): `none` or `visible` (those the job's
+    # creator may see), written as native PDF annotations.
+    annotations: Mapped[str] = mapped_column(String(16), default="none")
     status: Mapped[str] = mapped_column(String(16), default="pending")
     storage_object_key: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     error_message: Mapped[str | None] = mapped_column(String(1024), nullable=True)
@@ -586,6 +589,9 @@ class DocumentAnnotation(Base):
     visibility: Mapped[str] = mapped_column(String(16))  # private | group | all
     group_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     author: Mapped[str] = mapped_column(String(128), index=True)
+    # The author's display name when writing (P102-S3) - for the UI and the
+    # exported PDF; the id stays the reference.
+    author_name: Mapped[str | None] = mapped_column(String(256), nullable=True)
     parent_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     copied_from_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     # `kept` / `found` (re-anchored by quote) / `not_found` after a takeover.

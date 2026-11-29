@@ -39,7 +39,12 @@ class AuditServiceClient:
             {
                 "happened_at": _as_iso(event["occurred_at"]),
                 "actor": event.get("actor"),
-                "action": "exported",
+                # P102-S3 (ADR 0275 Decision 6): the history notes the option.
+                "action": (
+                    "exported with annotations"
+                    if (event.get("payload") or {}).get("annotations") == "visible"
+                    else "exported"
+                ),
             }
             for event in events
         ]

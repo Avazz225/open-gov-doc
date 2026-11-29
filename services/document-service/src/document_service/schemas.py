@@ -608,6 +608,7 @@ class FolderExportJobOut(BaseModel):
     stamp_type: str
     stamp_value_template: str
     stamp_position: str
+    annotations: str = "none"
     status: Literal["pending", "processing", "completed", "failed_permanent"]
     error_message: str | None
     attempts: int
@@ -666,6 +667,8 @@ class AnnotationUpdate(BaseModel):
     body: str | None = None
     color: str | None = None
     rects: list[AnnotationRect] | None = None
+    # A highlight placed again on other words takes their text (P102-S3).
+    quote: str | None = Field(default=None, max_length=2000)
     visibility: Literal["private", "group", "all"] | None = None
     group_id: str | None = None
 
@@ -687,6 +690,7 @@ class AnnotationOut(BaseModel):
     visibility: str
     group_id: str | None
     author: str
+    author_name: str | None = None
     parent_id: str | None
     copied_from_id: str | None
     anchor_status: str | None
@@ -707,3 +711,7 @@ class AnnotationListOut(BaseModel):
     items: list[AnnotationOut]
     # Annotatable at all: the caller's right to share (`document.annotate`).
     can_share: bool
+    # Version -> the version whose pages it shows (P102-S3): an OCR text-layer
+    # version has the same pages as the one it was made from, so their
+    # annotations share a page view.
+    page_groups: dict[int, int] = Field(default_factory=dict)

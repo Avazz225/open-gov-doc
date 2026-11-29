@@ -384,7 +384,13 @@ rewritten — same boundary already drawn for raises above.
   `hard_delete_document`.
 - **Events:** `document.annotation.created|updated|deleted|resolved|reopened` with id, version, page,
   kind, visibility, group and text length, never the text; a reply also `root_author`/`replier_name`.
-- **Tests:** `test_annotations.py` (12), plus one in `test_repository.py` (purge).
+- **Same pages (P102-S3):** an OCR text-layer version (`created_by` `system:ocr-service`) shares the page
+  view of the version it is based on (`annotations.page_groups`); `?version=n` returns the page view, the
+  list carries `page_groups`, and a takeover within one page view is refused.
+- **`author_name`** (P102-S3): the display name when writing, for the UI and the export.
+- **Export option (P102-S3):** `?annotations=visible` on `POST /documents/{id}/export` and
+  `POST /folders/{id}/export` (job column `annotations`) - see "PDF export" and ADR 0275 Decision 6.
+- **Tests:** `test_annotations.py` (16), plus one in `test_repository.py` (purge).
 
 ## Document Redaction (14.2, Post-Roadmap Phase 31 Session 4, [ADR 0115](../adr/0115-document-redaction-genuine-content-removal.md))
 

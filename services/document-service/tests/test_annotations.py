@@ -371,6 +371,7 @@ def test_annotations_stay_with_their_version_until_taken_over(client, monkeypatc
     kept = take_over(area).json()
     assert kept["version_number"] == 2 and kept["anchor_status"] == "kept"
     assert kept["rects"] == area["rects"] and kept["copied_from_id"] == area["id"]
+    assert kept["created_at"] == area["created_at"]  # written then, taken over now
     found = take_over(mark).json()
     assert found["anchor_status"] == "found" and found["page"] == 2
     assert found["rects"][1] == {"x": 20.0, "y": 50.0, "w": 12.0, "h": 3.0}
@@ -381,10 +382,10 @@ def test_annotations_stay_with_their_version_until_taken_over(client, monkeypatc
     # Placed again by hand: no longer flagged.
     placed = client.patch(
         f"/documents/{document_id}/annotations/{not_found['id']}",
-        json={"rects": [{"x": 2, "y": 2, "w": 5, "h": 1}]},
+        json={"rects": [{"x": 2, "y": 2, "w": 5, "h": 1}], "quote": "neue Stelle"},
         headers=_as(alice),
     ).json()
-    assert placed["anchor_status"] == "kept"
+    assert placed["anchor_status"] == "kept" and placed["quote"] == "neue Stelle"
     assert len(_list(client, document_id, alice, version=1)["items"]) == 3  # originals stay
 
 
@@ -481,3 +482,143 @@ def test_events_carry_no_text_and_the_principal_as_actor(client, monkeypatch):
     reply = events[1][2]
     assert reply["root_author"] == alice and reply["replier_name"] == "Bob B."
     assert events[2][2]["deleted"] == 2
+
+
+# --- Same pages, author name, export (P102-S3) ------------------------------------------
+
+
+def test_page_groups_follow_ocr_text_layer_versions():
+    def version(number, created_by="alice", based_on=None):
+        return SimpleNamespace(
+            version_number=number, created_by=created_by, based_on_version_number=based_on
+        )
+
+    groups = annotations.page_groups(
+        [
+            version(1),
+            version(2, annotations.OCR_TEXT_LAYER_ACTOR, based_on=1),
+            version(3),
+            version(4, annotations.OCR_TEXT_LAYER_ACTOR, based_on=3),
+            version(5, annotations.OCR_TEXT_LAYER_ACTOR),  # based on 4, so on 3
+        ]
+    )
+    assert groups == {1: 1, 2: 1, 3: 3, 4: 3, 5: 3}
+
+
+def test_an_ocr_text_layer_version_shows_the_annotations_of_its_original(client):
+    alice = _user()
+    document_id = _upload(client)
+    note = _note(client, document_id, alice).json()
+    # ocr-service checks in the searchable copy as itself.
+    response = client.post(
+        f"/documents/{document_id}/versions",
+        data={"expected_base_version_number": 1, "comment": "OCR: Textlayer"},
+        files={"file": ("akte.pdf", _pdf(), "application/pdf")},
+        headers={"X-DMS-Principal": annotations.OCR_TEXT_LAYER_ACTOR},
+    )
+    assert response.status_code == 201, response.text
+    listing = _list(client, document_id, alice, version=2)
+    assert [a["id"] for a in listing["items"]] == [note["id"]]
+    assert listing["page_groups"] == {"1": 1, "2": 1}
+    taken = client.post(
+        f"/documents/{document_id}/annotations/{note['id']}/take-over",
+        json={},
+        headers=_as(alice),
+    )
+    assert taken.status_code == 422 and "dieselben Seiten" in taken.json()["detail"]
+
+    response = client.post(
+        f"/documents/{document_id}/versions",
+        data={"expected_base_version_number": 2},
+        files={"file": ("akte.pdf", _pdf("Neu"), "application/pdf")},
+        headers={"X-DMS-Principal": "alice"},
+    )
+    assert response.status_code == 201
+    assert _list(client, document_id, alice, version=3)["items"] == []
+
+
+def test_the_author_name_is_kept_for_display(client):
+    alice = _user()
+    document_id = _upload(client)
+    created = client.post(
+        f"/documents/{document_id}/annotations",
+        json={"page": 1, "kind": "note", "rects": [{"x": 1, "y": 1, "w": 2, "h": 2}], "body": "x"},
+        headers={"X-DMS-Principal": alice, "X-DMS-Username": "anna.alt"},
+    ).json()
+    assert created["author"] == alice and created["author_name"] == "anna.alt"
+
+
+def _grant_export(principal: str) -> None:
+    role = httpx.post(
+        f"{PERMISSION_SERVICE_URL}/roles",
+        json={
+            "name": f"anno-export-{uuid.uuid4().hex[:8]}",
+            "permissions": ["document.export.read"],
+        },
+        headers={"X-DMS-Principal": ROLE_ADMIN_PRINCIPAL_ID},
+        timeout=30,
+    )
+    role.raise_for_status()
+    httpx.post(
+        f"{PERMISSION_SERVICE_URL}/role-assignments",
+        json={
+            "principal_type": "user",
+            "principal_id": principal,
+            "role_id": role.json()["role"]["id"],
+            "resource_id": "root",
+        },
+        timeout=30,
+    ).raise_for_status()
+
+
+def test_the_export_writes_only_what_the_exporter_may_see_and_only_on_request(client, monkeypatch):
+    import document_service.main as main
+
+    alice, bob = _user(), _user()
+    _grant_export(bob)
+    document_id = _upload(client)
+    _note(client, document_id, alice, body="privat von alice")
+    shared = _note(client, document_id, alice, body="für alle", visibility="all").json()
+    client.post(
+        f"/documents/{document_id}/annotations/{shared['id']}/replies",
+        json={"body": "gesehen"},
+        headers={"X-DMS-Principal": bob, "X-DMS-Username": "ben"},
+    )
+    _note(client, document_id, bob, body="privat von bob")
+
+    calls, events = [], []
+    original = app.state.rendering_client.export_document
+
+    async def capture(**kwargs):
+        calls.append(kwargs.get("annotations"))
+        return await original(**kwargs)
+
+    async def capture_event(event_type, subject, payload, actor=None, on_behalf_of=None):
+        events.append((event_type, payload))
+
+    monkeypatch.setattr(app.state.rendering_client, "export_document", capture)
+    monkeypatch.setattr(main, "publish_event", capture_event)
+
+    plain = client.post(f"/documents/{document_id}/export", headers=_as(bob))
+    assert plain.status_code == 200, plain.text
+    with_notes = client.post(
+        f"/documents/{document_id}/export", params={"annotations": "visible"}, headers=_as(bob)
+    )
+    assert with_notes.status_code == 200, with_notes.text
+
+    assert calls[0] is None
+    assert sorted(e["body"] for e in calls[1]) == ["für alle", "privat von bob"]
+    replies = next(e for e in calls[1] if e["body"] == "für alle")["replies"]
+    assert replies == [{"author": "ben", "body": "gesehen", "created_at": replies[0]["created_at"]}]
+    exported = [p for t, p in events if t == "document.exported"]
+    assert [(p["annotations"], p["annotation_count"]) for p in exported] == [
+        ("none", 0),
+        ("visible", 2),
+    ]
+    # Native PDF annotations in the delivered file.
+    from pypdf import PdfReader
+
+    pages = PdfReader(BytesIO(with_notes.content)).pages
+    subtypes = [a.get_object()["/Subtype"] for page in pages for a in page.get("/Annots") or []]
+    # 2 notes + 1 reply; each text note also brings its popup window
+    assert sorted(t for t in subtypes if t != "/Popup") == ["/Text", "/Text", "/Text"]
