@@ -5841,10 +5841,37 @@ covered at all.
   - whether annotations follow a new version;
   - export (burned into the PDF export as an option, never into the archive copy);
   - search and audit.
-- **P102-S2 — Annotations: backend** (document-service or a new small service, per S1), events, audit,
-  tests.
-- **P102-S3 — Annotations: user UI** (highlights and notes in the preview, a side list, filters), and
-  the PDF export option.
+  - **Result** ([ADR 0275](docs/adr/0275-document-annotations.md)):
+    - **User decisions:**
+      - private notes with read access, shared ones with the new right `document.annotate`;
+      - visibility private / group / everyone who may read;
+      - annotations stay with their version, taken over on request;
+      - replies one level deep.
+    - **Storage and form:** in document-service, table `document_annotation`, W3C Web Annotation as
+      output.
+    - **Geometry:** percent of the page image of the version's PDF form (as redaction and OCR overlay);
+      text markings from OCR words.
+    - **Rights:** `document.annotate` goes where `document.write` is (everyone; seed step), and
+      `annotation.moderate` lets a moderator delete shared annotations.
+    - **Lifecycle:** with the document (trash, quarantine, purge, hold); a redacted copy takes none.
+    - **Export:** native PDF annotations as an option, never into the archive or share links.
+    - **Search, audit, notifications:** no full-text index; audit without the text; a reply notifies the
+      author.
+- **P102-S2 — Annotations: backend** (ADR 0275).
+  - **Storage:** table and endpoints (`GET/POST/PATCH/DELETE /documents/{id}/annotations`, replies,
+    resolve/reopen, `format=w3c`).
+  - **Rights:** visibility filter (memberships from permission-service), `document.annotate` and
+    `annotation.moderate` with the seed step.
+  - **Versions:** takeover to a newer version with re-anchoring by quote.
+  - **Page images:** generalized to any version (`/versions/{n}/pages`, PDF form or rendition).
+  - **Lifecycle:** hooks for trash, quarantine and purge; a redacted copy takes none.
+  - **Events** without text, a notification on a reply, CLI basics, tests.
+- **P102-S3 — Annotations: user UI and export.**
+  - **Preview:** markings (OCR word selection), areas and notes; side list with filters, replies,
+    resolve, takeover; „zu Version n" and „Stelle nicht gefunden".
+  - **Export:** the option in the single and folder export, with rendering-service writing native PDF
+    annotations.
+  - **Live:** two users, group visibility, a version change, an export opened in a PDF reader.
 - **P102-S4 — Computed attributes (ADR 0276).**
   - Attributes whose value follows from others, e.g. a deadline = received date + 14 days, or a
     reference composed of fields.

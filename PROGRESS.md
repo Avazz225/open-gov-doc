@@ -72,6 +72,44 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P102-S1, annotations: scoping ([ADR 0275](docs/adr/0275-document-annotations.md)).
+
+**What was decided:**
+- **User decisions:**
+  - private notes need only read access; shared ones need the new right `document.annotate`;
+  - visibility private / group / everyone who may read (in a teamspace that is the team);
+  - annotations stay with their version and are taken over to a newer one on request, with text
+    markings re-anchored by their quote;
+  - one level of replies, resolvable.
+- **Storage:** in document-service (one lifecycle with the document), table `document_annotation`,
+  W3C Web Annotation as an exchange format.
+- **Geometry:** percent of the page image of the version's PDF form, the same reference system as
+  redaction (ADR 0115) and the OCR overlay. Text markings come from OCR word boxes; redaction's preview
+  endpoints are generalized to any version.
+- **Rights:** `document.annotate` is granted where `document.write` already is (role "everyone", seed
+  step for running installations). `annotation.moderate` (role `domain-admin-annotations`) may delete
+  shared annotations; only the author edits.
+- **Lifecycle:** trash, restore, quarantine, purge and legal hold with the document; a redacted copy takes
+  none.
+- **Export:** an option for native PDF annotations (PyMuPDF), only what the exporter may see; never in
+  archive copies or share links.
+- **Search, audit, notifications:**
+  - no full-text index (visibility per row);
+  - audit events without the text (private notes are personal);
+  - a reply notifies the root's author in the app.
+- **Limits:** 4,000 characters, 50 rectangles, 1,000 annotations per version.
+
+**Found while scoping:**
+- teamspace membership is a role on the teamspace root, so "everyone who may read" already equals the
+  team for teamspace documents;
+- group memberships come from `GET /principals/{id}/memberships`.
+
+**Checks:** a scoping session, no code changes.
+
+**Next session:** P102-S2 (annotations: backend).
+
+---
+
 **Last completed:** P101-S4, finer permission-cache invalidation and small open items. **Phase 101 is
 closed.**
 
