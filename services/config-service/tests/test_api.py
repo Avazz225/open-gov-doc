@@ -1341,3 +1341,37 @@ def test_folder_templates_roundtrip_by_type_name(authorized_principal):
         for t in httpx.get(f"{OBJECT_TYPE_SERVICE_URL}/object-types").json():
             if t["name"] in (team, vorgang):
                 httpx.delete(f"{OBJECT_TYPE_SERVICE_URL}/object-types/{t['id']}", headers=admin)
+
+
+def test_import_carries_computed_attributes_and_names_a_broken_expression(authorized_principal):
+    """P102-S4 (ADR 0276): a computed attribute's expression travels inside
+    `attributes`; a broken one is refused by object-type-service with its
+    reason, and the import result says which type and why."""
+    good, bad = (f"config-computed-{uuid.uuid4().hex[:8]}" for _ in range(2))
+    attributes = [
+        {"name": "Eingangsdatum", "type": "date"},
+        {"name": "Frist", "type": "date", "computed": "Eingangsdatum + 14"},
+    ]
+    payload = {
+        "schema_version": "1.0",
+        "exported_at": "2026-01-01T00:00:00Z",
+        "object_types": [
+            {"name": good, "applies_to": "document", "attributes": attributes},
+            {
+                "name": bad,
+                "applies_to": "document",
+                "attributes": [{"name": "Frist", "type": "date", "computed": "Eingangsdatm + 14"}],
+            },
+        ],
+    }
+    with _client() as client:
+        response = client.post(
+            "/config/import", json=payload, headers={"X-DMS-Principal": authorized_principal}
+        )
+        assert response.status_code == 200
+        result = response.json()["result"]["results"]["object_types"]
+        assert result["created"] == 1
+        assert any(bad in e and "Eingangsdatm" in e for e in result["errors"]), result
+        export = client.get("/config/export", params={"categories": "object_types"})
+    exported = next(t for t in export.json()["object_types"] if t["name"] == good)
+    assert exported["attributes"][1]["computed"] == "Eingangsdatum + 14"

@@ -13,8 +13,22 @@ from dms_constraint_engine.engine import (
     validate_child,
     validate_parent,
 )
+from dms_constraint_engine.expressions import (
+    ExpressionError,
+    check_definitions,
+    compute,
+    computed_names,
+    evaluate,
+    field_types_of,
+)
 
 __all__ = [
+    "ExpressionError",
+    "check_definitions",
+    "compute",
+    "computed_names",
+    "evaluate",
+    "field_types_of",
     "CONDITION_OPERATORS",
     "REQUIRE_PREFIX",
     "ROOT_LABEL",

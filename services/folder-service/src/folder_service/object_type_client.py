@@ -19,6 +19,26 @@ class ObjectTypeClient:
         parent_object_type_id: int | None = None,
         parent_is_root: bool = False,
     ) -> list[str]:
+        result = await self.validate_full(
+            object_type_id,
+            name=name,
+            attributes=attributes,
+            parent_object_type_id=parent_object_type_id,
+            parent_is_root=parent_is_root,
+        )
+        return result["errors"]
+
+    async def validate_full(
+        self,
+        object_type_id: int,
+        *,
+        name: str,
+        attributes: dict,
+        parent_object_type_id: int | None = None,
+        parent_is_root: bool = False,
+    ) -> dict:
+        """`errors` plus `attributes`, the values to store: computed
+        attributes set from their expressions (P102-S4, ADR 0276)."""
         response = await self._client.post(
             f"/object-types/{object_type_id}/validate",
             json={
@@ -29,7 +49,9 @@ class ObjectTypeClient:
             },
         )
         response.raise_for_status()
-        return response.json()["errors"]
+        result = response.json()
+        result.setdefault("attributes", attributes)
+        return result
 
     async def get(self, object_type_id: int) -> dict | None:
         """Retention (5.2, since P7-S1b): reads `default_retention_days`/

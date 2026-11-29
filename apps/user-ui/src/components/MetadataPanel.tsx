@@ -18,6 +18,8 @@ import { useAuth } from "@/lib/auth-context";
 import { KENNZEICHEN_ATTRIBUTE } from "@/lib/kennzeichen";
 import { ClassificationPanel } from "./ClassificationPanel";
 import { DerivedDocumentsPanel } from "./DerivedDocumentsPanel";
+import { ComputedField } from "./ComputedField";
+import { useComputedPreview } from "@/lib/computed";
 import { LayoutFormFields } from "./LayoutFormFields";
 import { RecordsQuarantinePanel } from "./RecordsQuarantinePanel";
 import { RetentionPanel } from "./RetentionPanel";
@@ -64,6 +66,8 @@ export function MetadataPanel({
   const [isRegistering, setIsRegistering] = useState(false);
   const [isPromoting, setIsPromoting] = useState(false);
   const [promoteTargetFolderId, setPromoteTargetFolderId] = useState("");
+  // Computed attributes (P102-S4, ADR 0276): recomputed while typing.
+  const computedPreview = useComputedPreview(accessToken, objectType, values);
 
   useEffect(() => {
     setError(null);
@@ -246,6 +250,21 @@ export function MetadataPanel({
             layout={layout}
             renderField={(field) => {
               const attribute = objectType.attributes.find((a) => a.name === field.attribute);
+              if (typeof attribute?.computed === "string") {
+                return (
+                  <ComputedField
+                    label={field.label}
+                    value={
+                      computedPreview
+                        ? computedPreview[field.attribute]
+                        : activeDocument.attributes[field.attribute]
+                    }
+                    expression={attribute.computed}
+                    type={attribute.type}
+                    fieldInput={fieldInput}
+                  />
+                );
+              }
               return (
                 <label>
                   {field.label}

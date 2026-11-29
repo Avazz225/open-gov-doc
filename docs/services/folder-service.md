@@ -315,6 +315,12 @@ An expired trash folder is also deferred while any document - deleted or under l
 at it. The answer comes from document-service's `POST /documents/folders-in-use`, one call per tick; if
 it is missing, nothing is purged.
 
+## Computed attributes (P102-S4, [ADR 0276](../adr/0276-computed-attributes.md))
+
+Create and update store the attributes as object-type-service's `/validate` returns them, so computed
+attributes are the server's (`ObjectTypeClient.validate_full`). Bulk retype computes the new type's
+attributes with `dms_constraint_engine.compute`.
+
 ## Open Points
 
 - ~~**Untyped folders bypass the structure rules, and the root accepts anything.**~~ Rules and

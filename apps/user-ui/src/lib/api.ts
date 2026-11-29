@@ -559,6 +559,29 @@ export interface ObjectTypeAttribute {
   min?: number;
   max?: number;
   pattern?: string;
+  // Computed attribute (P102-S4, ADR 0276): the server sets the value from
+  // this expression on every save - read-only in forms.
+  computed?: string;
+}
+
+// Live preview of a type's computed attributes for the values entered so
+// far (P102-S4). Stores nothing; saving computes again on the server.
+export async function computeAttributes(
+  token: string,
+  objectTypeId: number,
+  attributes: Record<string, unknown>
+): Promise<{ attributes: Record<string, unknown>; computed: string[] }> {
+  const response = await request(
+    "object-type-service",
+    `object-types/${objectTypeId}/compute`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attributes }),
+    },
+    token
+  );
+  return response.json();
 }
 
 export interface ObjectType {

@@ -962,5 +962,11 @@
     "exportWith": "Export with annotations",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out"
+  },
+  "computed": {
+    "badge": "computed",
+    "emptyPlaceholder": "computed once the inputs are there",
+    "hint": "Computed on save: {expression}",
+    "perDocument": "computed per document"
   }
 }

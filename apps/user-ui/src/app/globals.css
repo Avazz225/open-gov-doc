@@ -1683,3 +1683,22 @@ body {
   border-color: var(--dms-fg);
   box-shadow: 0 0 0 2px var(--dms-bg) inset;
 }
+
+/* Computed attributes in forms (P102-S4, ADR 0276): read-only, marked. */
+.computed-field-label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dms-space-1);
+}
+
+.computed-badge {
+  font-size: var(--dms-font-size-xs);
+  cursor: help;
+}
+
+.computed-field-input {
+  background: var(--dms-hover-bg);
+  color: var(--dms-fg);
+  cursor: default;
+}

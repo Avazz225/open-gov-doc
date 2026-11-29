@@ -206,6 +206,44 @@ class AllowedChildrenOut(BaseModel):
 class ValidateResult(BaseModel):
     valid: bool
     errors: list[str]
+    # P102-S4 (ADR 0276): the values as they are to be stored - computed
+    # attributes set from their expressions (checked like any other value).
+    attributes: dict = {}
+    computed: list[str] = []
+
+
+class ComputeRequest(BaseModel):
+    """Live preview for a form: the values entered so far."""
+
+    attributes: dict = {}
+
+
+class ComputeResult(BaseModel):
+    attributes: dict
+    computed: list[str]
+
+
+class ExpressionCheckRequest(BaseModel):
+    """The object-type editor's check of one expression (P102-S4): the
+    attribute list as edited (not yet saved), the expression, the target
+    attribute type and sample values to evaluate it with."""
+
+    attributes: list[dict] = []
+    expression: str
+    type: str = "string"
+    # The attribute being edited: its definition is replaced, so a reference
+    # to itself or a cycle through it is found.
+    name: str | None = None
+    values: dict = {}
+
+
+class ExpressionCheckResult(BaseModel):
+    ok: bool
+    error: str | None = None
+    value: object = None
+    # The values it was evaluated with - the sample values when none were
+    # given, so the editor can say what the result is based on.
+    values: dict = {}
 
 
 class LayoutField(BaseModel):

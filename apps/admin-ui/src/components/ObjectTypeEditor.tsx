@@ -35,6 +35,7 @@ import {
 } from "@/components/ObjectTypeRules";
 import { ObjectTypeMetadataMappings, mappingsError } from "@/components/ObjectTypeMetadataMappings";
 import { BoundedList, useListFilter } from "@/components/BoundedList";
+import { ComputedAttributeField } from "@/components/ComputedAttributeField";
 
 const ATTRIBUTE_TYPES: AttributeType[] = [
   "string",
@@ -82,6 +83,9 @@ interface AttributeDraft {
   // as an empty `name`), otherwise one of the two fixed instance-holding
   // services this backend actually validates against.
   referenceTarget: "" | "document" | "folder";
+  // Computed attribute (P102-S4, ADR 0276): on, with the expression.
+  computed: boolean;
+  expression: string;
 }
 
 function emptyAttribute(): AttributeDraft {
@@ -95,15 +99,22 @@ function emptyAttribute(): AttributeDraft {
     max: "",
     personalData: false,
     referenceTarget: "",
+    computed: false,
+    expression: "",
   };
 }
 
 function toBackendAttribute(draft: AttributeDraft): ObjectTypeAttribute {
+  const isComputed = draft.computed && draft.expression.trim() !== "";
   const attribute: ObjectTypeAttribute = {
     name: draft.name.trim(),
     type: draft.type,
-    required: draft.required,
+    // A computed attribute is never required (ADR 0276).
+    required: isComputed ? false : draft.required,
   };
+  if (isComputed) {
+    attribute.computed = draft.expression.trim();
+  }
   if (draft.personalData) {
     attribute.personal_data = true;
   }
@@ -253,6 +264,8 @@ export function ObjectTypeEditor() {
         max: a.max !== undefined ? String(a.max) : "",
         personalData: Boolean(a.personal_data),
         referenceTarget: a.reference_target ?? "",
+        computed: a.computed !== undefined && a.computed !== null,
+        expression: a.computed ?? "",
       }))
     );
     setIcon(ot.icon ?? "");
@@ -315,6 +328,11 @@ export function ObjectTypeEditor() {
 
     if (attributes.some((a) => !a.name.trim())) {
       setError(t("objectTypes.invalidAttributeName"));
+      return;
+    }
+    const withoutExpression = attributes.find((a) => a.computed && !a.expression.trim());
+    if (withoutExpression) {
+      setError(t("objectTypes.computed.missingExpression", { name: withoutExpression.name.trim() }));
       return;
     }
     const ruleProblem = rulesError(
@@ -677,11 +695,21 @@ export function ObjectTypeEditor() {
                 <label className="checkbox-label">
                   <input
                     type="checkbox"
-                    checked={attribute.required}
+                    checked={attribute.required && !attribute.computed}
+                    disabled={attribute.computed}
                     onChange={(e) => updateAttribute(index, { required: e.target.checked })}
                     className={checkbox}
                   />
                   {t("objectTypes.attributeRequired")}
+                </label>
+                <label className="checkbox-label" title={t("objectTypes.computed.toggleHint")}>
+                  <input
+                    type="checkbox"
+                    checked={attribute.computed}
+                    onChange={(e) => updateAttribute(index, { computed: e.target.checked })}
+                    className={checkbox}
+                  />
+                  {t("objectTypes.computed.toggle")}
                 </label>
                 <label className="checkbox-label">
                   <input
@@ -747,6 +775,19 @@ export function ObjectTypeEditor() {
                   </label>
                 )}
               </div>
+              {attribute.computed && (
+                <ComputedAttributeField
+                  name={attribute.name}
+                  type={attribute.type}
+                  expression={attribute.expression}
+                  attributes={attributes
+                    .filter((a) => a.name.trim())
+                    .map((a) => toBackendAttribute(a))}
+                  onChange={(expression) => updateAttribute(index, { expression })}
+                  fieldInput={fieldInput}
+                  secondaryBtn={secondaryBtn}
+                />
+              )}
               <button
                 type="button"
                 onClick={() => removeAttribute(index)}

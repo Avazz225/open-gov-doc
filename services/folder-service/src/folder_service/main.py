@@ -16,6 +16,7 @@ from dms_common import (
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_constraint_engine import ROOT_PARENT_TYPE, validate_parent
+from dms_constraint_engine import compute as compute_attributes
 from dms_db_base import build_engine, make_session_factory
 from dms_eventbus_client import Event, NatsEventBusClient
 from dms_metrics_client import (
@@ -507,18 +508,23 @@ async def _validate_against_object_type(
     parent_object_type_id: int | None = None,
     parent_is_root: bool = False,
     x_dms_principal: str = "",
-):
+) -> dict:
+    """Returns the attributes to store: computed attributes set from their
+    expressions (P102-S4, ADR 0276) - the values a client sent for them never
+    reach the database."""
     if object_type_id is None:
-        return
-    errors = await app.state.object_type_client.validate(
+        return attributes
+    result = await app.state.object_type_client.validate_full(
         object_type_id,
         name=name,
         attributes=attributes,
         parent_object_type_id=parent_object_type_id,
         parent_is_root=parent_is_root,
     )
+    errors = result["errors"]
     if errors:
         raise HTTPException(status_code=400, detail={"errors": errors})
+    attributes = result["attributes"]
 
     # Reference-existence check (P64-S1, 4.5) - `object_type_client.
     # validate()` above only checks the VALUE's shape (non-empty string,
@@ -547,6 +553,7 @@ async def _validate_against_object_type(
             )
     if reference_errors:
         raise HTTPException(status_code=422, detail={"errors": reference_errors})
+    return attributes
 
 
 @app.get("/healthz")
@@ -630,7 +637,7 @@ async def create_folder(
             defaulted = True
 
     if not defaulted:
-        await _validate_against_object_type(
+        payload.attributes = await _validate_against_object_type(
             payload.object_type_id,
             session=session,
             name=payload.name,
@@ -947,7 +954,7 @@ async def update_folder(
                 "parent_object_type_id": new_parent.object_type_id,
                 "parent_is_root": payload.parent_id == ROOT_FOLDER_ID,
             }
-        await _validate_against_object_type(
+        stored = await _validate_against_object_type(
             current.object_type_id,
             session=session,
             name=payload.name if payload.name is not None else current.name,
@@ -955,6 +962,8 @@ async def update_folder(
             x_dms_principal=x_dms_principal,
             **placement_kwargs,
         )
+        if payload.attributes is not None:
+            payload.attributes = stored
 
     try:
         folder, moved = await repository.update_folder(
@@ -2055,6 +2064,11 @@ async def retype_folders(
             continue
         folder = await repository.get_folder(session, folder_id)
         folder.object_type_id = payload.object_type_id
+        if new_type is not None:
+            # The new type's computed attributes (P102-S4, ADR 0276).
+            folder.attributes = compute_attributes(
+                new_type.get("attributes") or [], folder.attributes or {}
+            )
         row["object_type_id"] = payload.object_type_id
         updated.append(folder_id)
     await session.commit()

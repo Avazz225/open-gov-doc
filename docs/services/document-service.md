@@ -392,6 +392,16 @@ rewritten — same boundary already drawn for raises above.
   `POST /folders/{id}/export` (job column `annotations`) - see "PDF export" and ADR 0275 Decision 6.
 - **Tests:** `test_annotations.py` (16), plus one in `test_repository.py` (purge).
 
+## Computed attributes (P102-S4, [ADR 0276](../adr/0276-computed-attributes.md))
+
+- **Upload and metadata change** store the attributes as object-type-service's `/validate` returns them
+  (`ObjectTypeClient.validate_full`). A value sent for a computed attribute is replaced, and an empty
+  result removes it.
+- **Bulk retype** computes the new type's attributes with `dms_constraint_engine.compute`.
+- **At upload** a computed attribute can't read `Kennzeichen` yet (assigned after the check); it sees it
+  from the next save.
+- **Tests:** `test_computed_attributes.py` (2).
+
 ## Document Redaction (14.2, Post-Roadmap Phase 31 Session 4, [ADR 0115](../adr/0115-document-redaction-genuine-content-removal.md))
 
 `POST /documents/{id}/redact` (`regions`: list of `{page_number, x, y, width, height}` fractions,

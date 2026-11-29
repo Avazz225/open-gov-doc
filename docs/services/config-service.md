@@ -266,6 +266,12 @@ read-only/diagnostic, changes nothing on either side (7.5). See
   (`-o json` returns the full `CompareResult`, the default table a
   category summary with counts).
 
+## Computed attributes in packages (P102-S4, [ADR 0276](../adr/0276-computed-attributes.md))
+
+A computed attribute's expression travels inside `attributes`. When object-type-service refuses a type,
+for example over a broken expression, the import result now carries the service's reason
+(`clients._raise_with_detail`) instead of the bare HTTP status.
+
 ## Deliberate Limitations
 
 - **No selection of individual entries within a category** — only coarse-grained category

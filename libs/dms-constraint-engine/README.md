@@ -40,6 +40,17 @@ is only checked for format (non-empty string), not for actual
 existence at the referenced service - see
 `docs/services/object-type-service.md`.
 
+## Computed attributes (P102-S4, ADR 0276)
+
+`expressions.py` holds a small expression language for attribute values that follow from others. It is
+parsed and evaluated here, never handed to `eval`.
+- `check_definitions(attributes)`: definition-time check (syntax, fields, types, cycles, never required);
+- `compute(attributes, values)`: the values with every computed attribute set, in dependency order;
+- `evaluate(expression, values, types)`, `computed_names`, `field_types_of`, `ExpressionError`.
+
+The syntax, value rules and functions are described in the module docstring and in ADR 0276. Tests:
+`tests/test_expressions.py`.
+
 ## Tests
 
 ```bash

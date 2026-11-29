@@ -510,6 +510,27 @@
         "last_modified_by": "Zuletzt geändert von",
         "application": "Anwendung"
       }
+    },
+    "computed": {
+      "toggle": "Berechnet",
+      "toggleHint": "Der Wert folgt bei jedem Speichern aus einem Ausdruck und ist in Formularen nicht änderbar",
+      "expressionLabel": "Ausdruck",
+      "placeholder": "z. B. Eingangsdatum + 14",
+      "check": "Prüfen",
+      "checking": "Prüfe …",
+      "checkFailed": "Der Ausdruck konnte nicht geprüft werden.",
+      "result": "Ergibt: {value}",
+      "empty": "(leer)",
+      "samples": "Mit Beispielwerten: {values}",
+      "helpSummary": "So schreiben Sie Ausdrücke",
+      "helpDays": "Tage zu einem Datum addieren",
+      "helpNumbers": "rechnen und kaufmännisch runden",
+      "helpText": "Texte und Felder zusammensetzen",
+      "helpIf": "je nach Bedingung",
+      "helpBraces": "Feldnamen mit Leerzeichen in geschweiften Klammern",
+      "helpFunctions": "Funktionen:",
+      "helpEmpty": "Ist ein Eingabefeld leer, bleibt das Ergebnis leer - außer mit coalesce, if, empty oder concat.",
+      "missingExpression": "Das berechnete Attribut „{name}“ braucht einen Ausdruck."
     }
   },
   "layoutDesigner": {

@@ -4,7 +4,10 @@ from datetime import UTC, datetime
 from dms_constraint_engine import (
     REQUIRE_PREFIX,
     ROOT_PARENT_TYPE,
+    ExpressionError,
     allowed_children,
+    check_definitions,
+    computed_names,
     parse_condition,
     validate_child,
     validate_parent,
@@ -334,6 +337,23 @@ def _validate_reference_targets(attributes: list[dict]) -> None:
             )
 
 
+def _validate_computed(attributes: list[dict], mappings: list[dict]) -> None:
+    """Computed attributes (P102-S4, ADR 0276): every expression parses,
+    reads known attributes with fitting types, has no cycle and isn't on a
+    required attribute. A file property can't fill a computed attribute."""
+    try:
+        check_definitions(attributes)
+    except ExpressionError as exc:
+        raise InvalidFieldError(str(exc)) from exc
+    computed = set(computed_names(attributes))
+    for mapping in mappings or []:
+        if mapping.get("attribute") in computed:
+            raise InvalidFieldError(
+                f"Attribut {mapping['attribute']!r} wird berechnet und kann nicht aus "
+                "Dateieigenschaften gefüllt werden"
+            )
+
+
 def _validate_icon(applies_to: str, icon: str | None) -> None:
     if icon is not None and applies_to != "folder":
         raise InvalidFieldError("icon ist nur für Ordnerklassen (applies_to='folder') zulässig")
@@ -430,6 +450,7 @@ async def create_object_type(session: AsyncSession, payload: ObjectTypeCreate) -
     _validate_conditions(payload.conditions)
     _validate_reference_targets(payload.attributes)
     _validate_metadata_mappings(payload.applies_to, payload.attributes, payload.metadata_mappings)
+    _validate_computed(payload.attributes, payload.metadata_mappings)
     structure = {field: getattr(payload, field) for field in STRUCTURE_FIELDS}
     await _validate_structure_fields(session, payload.applies_to, structure)
 
@@ -515,6 +536,7 @@ async def update_object_type(
         else object_type.metadata_mappings or []
     )
     _validate_metadata_mappings(object_type.applies_to, payload.attributes, mappings)
+    _validate_computed(payload.attributes, mappings)
     # Structure fields (P91-S2a): only those actually sent change.
     structure = {
         field: (

@@ -197,6 +197,21 @@ It is for the "Neuer Ordner"/upload forms (P91-S3). The rule logic is pure in `d
 
 None — a pure reference-data service, queried synchronously over HTTP, not consumed/published via events.
 
+## Computed Attributes (P102-S4, [ADR 0276](../adr/0276-computed-attributes.md))
+
+- **Definition:** an attribute with `computed: "<expression>"` gets its value from the expression on every
+  save.
+- **On save of the type:** `_validate_computed` checks syntax, known attributes, types, cycles and
+  "never required", and refuses a metadata mapping onto a computed attribute (422 naming the attribute).
+- **`POST /object-types/{id}/validate`:** computes first (`dms_constraint_engine.compute`), then checks,
+  and returns `attributes` (the values to store) and `computed`.
+- **`POST /object-types/{id}/compute`:** the live preview for forms; stores nothing.
+- **`POST /expressions/check`** (the type editor's „Prüfen"):
+  - input: `attributes` as edited, `name`, `type`, `expression`, optional `values`;
+  - without values it evaluates with sample values and returns them;
+  - reads and stores nothing.
+- **Tests:** `test_computed.py` (4).
+
 ## Self-Registration (Concept 3.2a, since P4-S1)
 
 Registers itself with the registry on startup (`libs/dms-registry-client`: register, periodic heartbeat, deregister on shutdown) — the basis for the API gateway's routing (`docs/services/gateway-service.md`). Opt-in via `DMS_REGISTRY_SERVICE_BASE_URL`/`DMS_SELF_ADDRESS`; without both values the service runs unchanged, without discovery.

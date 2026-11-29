@@ -510,6 +510,27 @@
         "last_modified_by": "Last modified by",
         "application": "Application"
       }
+    },
+    "computed": {
+      "toggle": "Computed",
+      "toggleHint": "The value follows from an expression on every save and can't be changed in forms",
+      "expressionLabel": "Expression",
+      "placeholder": "e.g. Eingangsdatum + 14",
+      "check": "Check",
+      "checking": "Checking …",
+      "checkFailed": "The expression could not be checked.",
+      "result": "Gives: {value}",
+      "empty": "(empty)",
+      "samples": "With sample values: {values}",
+      "helpSummary": "How to write expressions",
+      "helpDays": "add days to a date",
+      "helpNumbers": "calculate and round commercially",
+      "helpText": "combine texts and fields",
+      "helpIf": "depending on a condition",
+      "helpBraces": "field names with spaces in braces",
+      "helpFunctions": "Functions:",
+      "helpEmpty": "If an input is empty, the result stays empty - except with coalesce, if, empty or concat.",
+      "missingExpression": "The computed attribute “{name}” needs an expression."
     }
   },
   "layoutDesigner": {

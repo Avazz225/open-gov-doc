@@ -72,6 +72,63 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P102-S4, computed attributes ([ADR 0276](docs/adr/0276-computed-attributes.md)).
+
+**What was built:**
+- **Definition:** an attribute with `computed: "<expression>"` gets its value on every save, e.g.
+  `Eingangsdatum + 14`, `round(Netto * 1.19, 2)` or
+  `upper(Abteilung) + "-" + year(Eingangsdatum) + "/" + pad(Nummer, 4)`.
+- **dms-constraint-engine** (`expressions.py`):
+  - its own tokenizer, recursive-descent parser and evaluator, never `eval`;
+  - date arithmetic, text joining, `if`/`coalesce`/`empty`, commercial rounding (half up);
+  - an empty input gives an empty result;
+  - definition check: syntax, known fields and functions, types against the attribute, cycles, never
+    required;
+  - evaluation in dependency order.
+- **object-type-service:**
+  - the check on save (also: no metadata mapping onto a computed attribute);
+  - `/validate` computes first and returns `attributes` and `computed`;
+  - `POST /object-types/{id}/compute` (form preview);
+  - `POST /expressions/check` (editor, with sample values).
+- **document-service and folder-service:** upload, change, create and retype store the server's values;
+  what a client sends for a computed attribute is replaced.
+- **admin-ui:** „Berechnet" per attribute (disables „Pflichtfeld"), expression with „Prüfen" (result
+  and sample values), a short reference.
+- **user-ui:** read-only computed fields („berechnet", the expression on hover, dates shown like the
+  inputs) with a live preview in the metadata panel and upload form; bulk edit marks them.
+- **config-service:** the expression travels with the type, and a refused import names
+  object-type-service's reason instead of the bare 422.
+
+**Found and fixed while checking:**
+- **Dates:** date values are ISO text, so `Eingangsdatum + 14` would have joined texts. Attribute values
+  are now typed by their attribute before evaluating.
+- **Rounding:** `round(10.5 * 1.19, 2)` gave 12.49 (float plus banker's rounding); it is now commercial
+  rounding via `Decimal`.
+- **Empty values:** `pad()` turned an empty value into „0000"; empty stays empty now.
+- **Admin editor:** it rebuilt attributes from known fields only, so `computed` would have been dropped
+  on the next save. It is in the draft now.
+- **Display:** a computed date showed as ISO text next to German date inputs; it is formatted now.
+- **Tests:** four object-type-service tests compared the `/validate` answer exactly; they now check the
+  fields.
+- **Prettier:** it reformatted unrelated lines in `ObjectTypeEditor.tsx`. Reverted, and my changes
+  applied by hand.
+
+**Checks:**
+- **Tests:** dms-constraint-engine 41 (+6), object-type-service 145 (+4), document-service 477 (+2),
+  folder-service 201 (+1), config-service 73 (+1), admin-ui 447 (+2), user-ui 357 (+2); ruff, tsc and
+  eslint green.
+- **Live** (`config-admin`):
+  - **type editor:** a type with two computed attributes; „Prüfen" showed „Ergibt: 2026-12-13" with
+    its sample values, and a typo was named („Unbekanntes Attribut 'Neto'");
+  - **upload:** the dialog previewed Frist/Brutto while typing, and the stored values matched;
+  - **metadata panel:** a change recomputed live and was stored (Frist 2027-03-06, Brutto 238);
+  - 390 px without horizontal scroll, no page errors.
+- **Cleaned up:** the probe document is in the trash, the type is deleted.
+
+**Next session:** P102-S5 (form letters: scoping and backend, ADR 0277).
+
+---
+
 **Last completed:** P102-S3, annotations: user UI and export ([ADR 0275](docs/adr/0275-document-annotations.md),
 section „Built in P102-S3").
 

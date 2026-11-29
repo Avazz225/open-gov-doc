@@ -11,6 +11,8 @@ import {
 } from "@/lib/api";
 import { ApiError } from "@/lib/auth-context";
 import { allowedSubset, useAllowedChildren } from "@/lib/structure";
+import { ComputedField } from "./ComputedField";
+import { useComputedPreview } from "@/lib/computed";
 import { LayoutFormFields } from "./LayoutFormFields";
 
 function attributeInputType(attrType: string | undefined): string {
@@ -87,6 +89,8 @@ export function UploadForm({
   }, [defaultTypeName, objectTypes]);
 
   const selectedObjectType = objectTypes.find((ot) => String(ot.id) === objectTypeId);
+  // Computed attributes (P102-S4, ADR 0276): previewed while typing.
+  const computedPreview = useComputedPreview(token, selectedObjectType, values);
   const heading = targetName ? t("upload.formLabelInto", { name: targetName }) : t("upload.formLabel");
 
   useEffect(() => {
@@ -283,6 +287,17 @@ export function UploadForm({
                 const attribute = selectedObjectType.attributes.find(
                   (a) => a.name === field.attribute
                 );
+                if (typeof attribute?.computed === "string") {
+                  return (
+                    <ComputedField
+                      label={field.label}
+                      value={computedPreview?.[field.attribute]}
+                      expression={attribute.computed}
+                      type={attribute.type}
+                      fieldInput={fieldInput}
+                    />
+                  );
+                }
                 return (
                   <label>
                     {field.label}

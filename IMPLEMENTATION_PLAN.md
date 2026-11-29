@@ -5915,6 +5915,22 @@ covered at all.
   - A small, safe expression language (no code execution) in the object-type schema, evaluated
     server-side on save.
   - Read-only in forms; recomputed when inputs change; config-package category support.
+  - ✅ **Result** ([ADR 0276](docs/adr/0276-computed-attributes.md)):
+    - **dms-constraint-engine:** `expressions.py` (own tokenizer/parser, no `eval`), with dates, numbers,
+      texts, `if`/`coalesce`, commercial rounding, and checks for types and cycles at definition time.
+    - **object-type-service:**
+      - expressions checked on save;
+      - `/validate` computes before it checks and returns the values to store;
+      - `/object-types/{id}/compute` (form preview) and `/expressions/check` (editor, with sample values).
+    - **document-service and folder-service:** store the server's values on upload, change and retype.
+    - **Forms and editor:**
+      - admin-ui: „Berechnet" with an expression and „Prüfen";
+      - user-ui: read-only fields with a live preview (metadata, upload; bulk edit marks them);
+      - config packages carry the expression, and a refused import names the reason.
+    - **Tests:** engine 41, object-type-service 145, document-service 477, folder-service 201,
+      config-service 73, admin-ui 447, user-ui 357.
+    - **Live:** type created in the admin editor (check result, typo named), upload with live preview,
+      metadata change recomputed and stored; 1440/390 px.
 - **P102-S5 — Form letters: scoping and backend (ADR 0277).** Letters from templates with fields from a
   case, folder or document; distinct from the existing folder-structure templates („Vorlagen").
   - **Template format:** DOCX/ODT with fields, rendered by the existing LibreOffice in

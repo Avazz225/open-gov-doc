@@ -966,6 +966,41 @@ export interface ObjectTypeAttribute {
   // no per-object-type reference target, only these two fixed services -
   // see `object_type_service.repository._REFERENCE_TARGETS`).
   reference_target?: "document" | "folder";
+  // Computed attribute (P102-S4, ADR 0276): the value follows from this
+  // expression on every save; never required, read-only in forms.
+  computed?: string;
+}
+
+export interface ExpressionCheck {
+  ok: boolean;
+  error: string | null;
+  value: unknown;
+  // What it was evaluated with: the sample values when none were given.
+  values: Record<string, unknown>;
+}
+
+// The type editor's „Prüfen" for one computed attribute (P102-S4): checked
+// against the attribute list as edited, evaluated with sample values.
+export async function checkAttributeExpression(
+  token: string,
+  payload: {
+    attributes: ObjectTypeAttribute[];
+    name?: string;
+    type: AttributeType;
+    expression: string;
+  }
+): Promise<ExpressionCheck> {
+  const response = await request(
+    "object-type-service",
+    "expressions/check",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    token
+  );
+  return response.json();
 }
 
 // Sentinel for "can be placed directly under the root" (2.2a, ADR 0013) -

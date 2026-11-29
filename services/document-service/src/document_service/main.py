@@ -21,6 +21,7 @@ from dms_common import (
 )
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
+from dms_constraint_engine import compute as compute_attributes
 from dms_db_base import build_engine, make_session_factory
 from dms_eventbus_client import Event, NatsEventBusClient
 from dms_metrics_client import (
@@ -1705,6 +1706,11 @@ async def retype_documents(
             continue
         document = await repository.get_document(session, document_id)
         document.object_type_id = payload.object_type_id
+        if new_type is not None:
+            # The new type's computed attributes (P102-S4, ADR 0276).
+            document.attributes = compute_attributes(
+                new_type.get("attributes") or [], document.attributes or {}
+            )
         updated.append(document_id)
     await session.commit()
     for document_id in updated:
@@ -1816,7 +1822,17 @@ async def _prepare_document_fields(
                         ", ".join(applied),
                     )
 
-        errors = [] if defaulted else await _validate(parsed_attributes)
+        # Computed attributes (P102-S4, ADR 0276): `/validate` sets them from
+        # their expressions; what the uploader sent for them is replaced.
+        checked = await app.state.object_type_client.validate_full(
+            object_type_id,
+            name=title,
+            attributes=parsed_attributes,
+            parent_object_type_id=parent_folder["object_type_id"] if parent_folder else None,
+            parent_is_root=folder_id is None or folder_id == "root",
+        )
+        parsed_attributes = checked["attributes"]
+        errors = [] if defaulted else checked["errors"]
         if errors:
             raise HTTPException(status_code=400, detail={"errors": errors})
 
@@ -2764,14 +2780,18 @@ async def update_document(
         effective_attributes = (
             payload.attributes if payload.attributes is not None else document.attributes
         )
-        errors = await app.state.object_type_client.validate(
+        checked = await app.state.object_type_client.validate_full(
             document.object_type_id,
             name=payload.title if payload.title is not None else document.title,
             attributes=effective_attributes,
             **placement_kwargs,
         )
-        if errors:
-            raise HTTPException(status_code=400, detail={"errors": errors})
+        if checked["errors"]:
+            raise HTTPException(status_code=400, detail={"errors": checked["errors"]})
+        if payload.attributes is not None:
+            # Computed attributes as the server computed them (P102-S4).
+            effective_attributes = checked["attributes"]
+            payload.attributes = effective_attributes
 
         # Reference-existence check (P64-S1, 4.5): only when attribute
         # VALUES are actually being supplied - not on a pure move

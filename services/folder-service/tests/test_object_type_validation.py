@@ -479,3 +479,49 @@ def test_update_folder_rejects_a_reference_attribute_pointing_at_a_nonexistent_f
         json={"attributes": {"Verweis": "00000000-0000-0000-0000-000000000000"}},
     )
     assert response.status_code == 422
+
+
+def test_computed_folder_attributes_are_stored_as_computed(client):
+    """P102-S4 (ADR 0276): a folder's computed attribute is set by the server
+    on create and update, whatever the client sent for it."""
+    with httpx.Client(
+        base_url=OBJECT_TYPE_SERVICE_URL, timeout=10.0, headers=OBJECT_CONFIG_ADMIN_HEADERS
+    ) as oc:
+        type_id = oc.post(
+            "/object-types",
+            json={
+                "name": "Bauakte-berechnet",
+                "applies_to": "folder",
+                "attributes": [
+                    {"name": "Bezirk", "type": "string"},
+                    {"name": "Nummer", "type": "integer"},
+                    {
+                        "name": "Aktenzeichen",
+                        "type": "string",
+                        "computed": 'upper(Bezirk) + "-" + pad(Nummer, 5)',
+                    },
+                ],
+            },
+        ).json()["id"]
+        try:
+            created = client.post(
+                "/folders",
+                json={
+                    "name": "Bauakte Nord",
+                    "created_by": "alice",
+                    "object_type_id": type_id,
+                    "attributes": {"Bezirk": "nord", "Nummer": 42, "Aktenzeichen": "gefälscht"},
+                },
+                headers={"X-DMS-Principal": "alice"},
+            )
+            assert created.status_code == 201, created.text
+            assert created.json()["attributes"]["Aktenzeichen"] == "NORD-00042"
+            updated = client.patch(
+                f"/folders/{created.json()['id']}",
+                json={"attributes": {"Bezirk": "süd", "Nummer": 7}},
+                headers={"X-DMS-Principal": "alice"},
+            )
+            assert updated.status_code == 200, updated.text
+            assert updated.json()["attributes"]["Aktenzeichen"] == "SÜD-00007"
+        finally:
+            oc.delete(f"/object-types/{type_id}")

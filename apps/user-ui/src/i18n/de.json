@@ -962,5 +962,11 @@
     "exportWith": "Exportieren mit Anmerkungen",
     "zoomIn": "Vergrößern",
     "zoomOut": "Verkleinern"
+  },
+  "computed": {
+    "badge": "berechnet",
+    "emptyPlaceholder": "wird berechnet, sobald die Angaben vorliegen",
+    "hint": "Wird beim Speichern berechnet: {expression}",
+    "perDocument": "wird je Dokument berechnet"
   }
 }

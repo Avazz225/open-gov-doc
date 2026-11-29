@@ -379,3 +379,25 @@
   z-index: 1;
   background: var(--dms-bg);
 }
+
+/* Computed attribute (P102-S4, ADR 0276): the expression under its attribute
+   row, monospaced, with the check result and a short reference. */
+.computed-attribute {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dms-space-2, 0.5rem);
+  margin-top: var(--dms-space-2, 0.5rem);
+  padding: var(--dms-space-2, 0.5rem) var(--dms-space-3, 0.75rem);
+  border-left: 3px solid var(--dms-accent);
+  background: var(--dms-surface);
+}
+
+.computed-attribute-input {
+  width: 100%;
+  font-family: var(--dms-font-family-mono, ui-monospace, monospace);
+}
+
+.computed-attribute-help {
+  margin: var(--dms-space-1, 0.25rem) 0;
+  padding-left: var(--dms-space-4, 1rem);
+}

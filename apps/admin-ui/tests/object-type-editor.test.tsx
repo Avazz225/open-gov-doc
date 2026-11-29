@@ -16,6 +16,7 @@ const createObjectTypeMock = vi.fn();
 const updateObjectTypeMock = vi.fn();
 const deleteObjectTypeMock = vi.fn();
 const putObjectTypeLayoutMock = vi.fn();
+const checkAttributeExpressionMock = vi.fn();
 
 vi.mock("@/lib/api", () => ({
   ROOT_PARENT_TYPE: "$ROOT",
@@ -24,6 +25,7 @@ vi.mock("@/lib/api", () => ({
   updateObjectType: (...args: unknown[]) => updateObjectTypeMock(...args),
   deleteObjectType: (...args: unknown[]) => deleteObjectTypeMock(...args),
   putObjectTypeLayout: (...args: unknown[]) => putObjectTypeLayoutMock(...args),
+  checkAttributeExpression: (...args: unknown[]) => checkAttributeExpressionMock(...args),
   ApiError: class ApiError extends Error {
     status: number;
     constructor(status: number, message: string) {
@@ -260,6 +262,93 @@ describe("ObjectTypeEditor", () => {
     fireEvent.click(screen.getAllByText("Bearbeiten")[0]);
 
     expect((screen.getByLabelText("Referenzziel") as HTMLSelectElement).value).toBe("folder");
+  });
+
+  it("defines a computed attribute, checks its expression and saves it never required (P102-S4)", async () => {
+    createObjectTypeMock.mockResolvedValue({ ...RECHNUNG, id: 99 });
+    checkAttributeExpressionMock.mockResolvedValue({
+      ok: true,
+      error: null,
+      value: "2026-12-13",
+      values: { Eingangsdatum: "2026-11-29" },
+    });
+    renderObjectTypeEditor();
+    await waitFor(() => expect(listObjectTypesMock).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Antrag" } });
+    fireEvent.click(screen.getByText("Attribut hinzufügen"));
+    fireEvent.click(screen.getByText("Attribut hinzufügen"));
+    const [first, second] = screen.getAllByLabelText("Technischer Name");
+    fireEvent.change(first, { target: { value: "Eingangsdatum" } });
+    fireEvent.change(second, { target: { value: "Frist" } });
+    const types = screen.getAllByLabelText("Typ");
+    fireEvent.change(types[0], { target: { value: "date" } });
+    fireEvent.change(types[1], { target: { value: "date" } });
+    fireEvent.click(screen.getAllByLabelText("Pflichtfeld")[1]);
+    fireEvent.click(screen.getAllByLabelText("Berechnet")[1]);
+    expect(screen.getAllByLabelText("Pflichtfeld")[1]).toBeDisabled();
+
+    // Saving without an expression is refused with the attribute named.
+    fireEvent.submit(screen.getByRole("form", { name: "Objekttyp anlegen" }));
+    expect(await screen.findByText(/„Frist“ braucht einen Ausdruck/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Ausdruck"), {
+      target: { value: "Eingangsdatum + 14" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Prüfen" }));
+    expect(await screen.findByText("Ergibt: 2026-12-13")).toBeInTheDocument();
+    expect(screen.getByText("Mit Beispielwerten: Eingangsdatum = 2026-11-29")).toBeInTheDocument();
+    expect(checkAttributeExpressionMock).toHaveBeenCalledWith("token-123", {
+      attributes: [
+        { name: "Eingangsdatum", type: "date", required: false },
+        { name: "Frist", type: "date", required: false, computed: "Eingangsdatum + 14" },
+      ],
+      name: "Frist",
+      type: "date",
+      expression: "Eingangsdatum + 14",
+    });
+
+    fireEvent.submit(screen.getByRole("form", { name: "Objekttyp anlegen" }));
+    await waitFor(() => expect(createObjectTypeMock).toHaveBeenCalled());
+    expect(createObjectTypeMock.mock.calls[0][1].attributes).toEqual([
+      { name: "Eingangsdatum", type: "date", required: false },
+      { name: "Frist", type: "date", required: false, computed: "Eingangsdatum + 14" },
+    ]);
+  });
+
+  it("loads a computed attribute's expression for editing and keeps it on save (P102-S4)", async () => {
+    const withComputed = {
+      ...RECHNUNG,
+      attributes: [
+        { name: "Betrag", type: "decimal", required: true },
+        { name: "Brutto", type: "decimal", required: false, computed: "round(Betrag * 1.19, 2)" },
+      ],
+    };
+    listObjectTypesMock.mockResolvedValue([withComputed, PROJEKTORDNER]);
+    updateObjectTypeMock.mockResolvedValue(withComputed);
+    checkAttributeExpressionMock.mockResolvedValue({
+      ok: false,
+      error: "Unbekanntes Attribut 'Betrg'",
+      value: null,
+      values: {},
+    });
+    renderObjectTypeEditor();
+    await waitFor(() => expect(listObjectTypesMock).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getAllByText("Bearbeiten")[0]);
+
+    expect((screen.getByLabelText("Ausdruck") as HTMLTextAreaElement).value).toBe(
+      "round(Betrag * 1.19, 2)"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Prüfen" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unbekanntes Attribut 'Betrg'");
+    fireEvent.submit(screen.getByRole("form", { name: "Objekttyp speichern" }));
+    await waitFor(() => expect(updateObjectTypeMock).toHaveBeenCalled());
+    expect(updateObjectTypeMock.mock.calls[0][2].attributes[1]).toEqual({
+      name: "Brutto",
+      type: "decimal",
+      required: false,
+      computed: "round(Betrag * 1.19, 2)",
+    });
   });
 
   it("persists an initial smart layout for all three purposes when a display label differs", async () => {

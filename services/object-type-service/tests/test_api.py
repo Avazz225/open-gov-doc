@@ -86,7 +86,9 @@ def test_validate_endpoint_reports_errors(client):
             "attributes": {"Rechnungsnummer": "RE-123456", "Betrag": 5},
         },
     )
-    assert valid.json() == {"valid": True, "errors": []}
+    assert valid.json()["valid"] is True and valid.json()["errors"] == []
+    # P102-S4: the values to store come back (no computed attributes here).
+    assert valid.json()["attributes"] == {"Rechnungsnummer": "RE-123456", "Betrag": 5}
 
 
 def test_validate_conditional_requirement(client):
@@ -147,14 +149,14 @@ def test_create_and_validate_status_transitions(client):
             "to_status": "closed",
         },
     )
-    assert allowed.json() == {"valid": True, "errors": []}
+    assert allowed.json()["valid"] is True and allowed.json()["errors"] == []
 
     # No from_status/to_status at all - unaffected by the transition rule,
     # same behavior as before this field existed (e.g. plain creation).
     creation_check = client.post(
         f"/object-types/{object_type_id}/validate", json={"name": "irrelevant", "attributes": {}}
     )
-    assert creation_check.json() == {"valid": True, "errors": []}
+    assert creation_check.json()["valid"] is True and creation_check.json()["errors"] == []
 
 
 def test_create_with_status_transition_referencing_unknown_attribute_returns_422(client):
@@ -244,7 +246,7 @@ def test_validate_endpoint_accepts_placement_under_root(client):
         f"/object-types/{object_type_id}/validate",
         json={"name": "x", "attributes": {}, "parent_is_root": True},
     )
-    assert at_root.json() == {"valid": True, "errors": []}
+    assert at_root.json()["valid"] is True and at_root.json()["errors"] == []
 
     not_at_root = client.post(
         f"/object-types/{object_type_id}/validate",
@@ -270,7 +272,7 @@ def test_validate_endpoint_resolves_parent_object_type_id_to_name(client):
         f"/object-types/{child_id}/validate",
         json={"name": "x", "attributes": {}, "parent_object_type_id": parent_id},
     )
-    assert matching.json() == {"valid": True, "errors": []}
+    assert matching.json()["valid"] is True and matching.json()["errors"] == []
 
     other_id = client.post(
         "/object-types", json={"name": "AndereOrdnerklasse", "applies_to": "folder"}

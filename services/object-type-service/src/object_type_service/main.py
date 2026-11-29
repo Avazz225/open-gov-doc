@@ -2,11 +2,18 @@ import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from dms_common import configure_logging
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
-from dms_constraint_engine import ROOT_PARENT_TYPE
+from dms_constraint_engine import (
+    ROOT_PARENT_TYPE,
+    ExpressionError,
+    check_definitions,
+    compute,
+    computed_names,
+)
 from dms_constraint_engine import validate as run_validation
 from dms_db_base import build_engine, make_session_factory
 from dms_metrics_client import (
@@ -26,6 +33,10 @@ from object_type_service.layout import generate_smart_layout
 from object_type_service.models import Base, ObjectType
 from object_type_service.schemas import (
     AllowedChildrenOut,
+    ComputeRequest,
+    ComputeResult,
+    ExpressionCheckRequest,
+    ExpressionCheckResult,
     KennzeichenConfigIn,
     KennzeichenConfigOut,
     KennzeichenOut,
@@ -341,15 +352,76 @@ async def validate_against_object_type(
         "allowedParentTypes": object_type.allowed_parent_types,
         "statusTransitions": object_type.status_transitions,
     }
+    # Computed attributes first (P102-S4, ADR 0276): what a client sent for
+    # them is replaced, and the computed values are checked like any other.
+    attributes = compute(object_type.attributes, payload.attributes)
     errors = run_validation(
         schema,
         name=payload.name,
-        attributes=payload.attributes,
+        attributes=attributes,
         parent_type_name=parent_type_name,
         from_status=payload.from_status,
         to_status=payload.to_status,
     )
-    return ValidateResult(valid=not errors, errors=errors)
+    return ValidateResult(
+        valid=not errors,
+        errors=errors,
+        attributes=attributes,
+        computed=computed_names(object_type.attributes),
+    )
+
+
+@app.post("/object-types/{object_type_id}/compute", response_model=ComputeResult)
+async def compute_attributes(
+    object_type_id: int, payload: ComputeRequest, session: AsyncSession = Depends(get_session)
+) -> ComputeResult:
+    """Live preview for forms (P102-S4): the computed attributes for the
+    values entered so far. Stores nothing; saving computes again."""
+    try:
+        object_type: ObjectType = await repository.get_object_type(session, object_type_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return ComputeResult(
+        attributes=compute(object_type.attributes, payload.attributes),
+        computed=computed_names(object_type.attributes),
+    )
+
+
+@app.post("/expressions/check", response_model=ExpressionCheckResult)
+async def check_expression(payload: ExpressionCheckRequest) -> ExpressionCheckResult:
+    """The object-type editor's „Prüfen" (P102-S4): checks one expression
+    against the attribute list being edited, as saving would, and evaluates
+    it with the sample values. Reads and stores nothing."""
+    target = payload.name or "__ausdruck__"
+    definitions = [d for d in payload.attributes if d.get("name") != target]
+    definitions.append({"name": target, "type": payload.type, "computed": payload.expression})
+    try:
+        check_definitions(definitions)
+    except ExpressionError as exc:
+        return ExpressionCheckResult(ok=False, error=str(exc).replace(f"Attribut {target!r}: ", ""))
+    values = payload.values or _sample_values(definitions)
+    value = compute(definitions, values).get(target)
+    return ExpressionCheckResult(ok=True, value=value, values=values)
+
+
+# Sample values per attribute type for the editor's check (P102-S4).
+_SAMPLES = {"string": "Beispiel", "reference": "Beispiel", "integer": 100, "decimal": 100}
+
+
+def _sample_values(definitions: list[dict]) -> dict:
+    today = datetime.now(UTC).date().isoformat()
+    values: dict = {}
+    for definition in definitions:
+        if definition.get("computed") is not None or not definition.get("name"):
+            continue
+        kind = definition.get("type", "string")
+        if kind == "date":
+            values[definition["name"]] = today
+        elif kind == "boolean":
+            values[definition["name"]] = True
+        elif kind in _SAMPLES:
+            values[definition["name"]] = _SAMPLES[kind]
+    return values
 
 
 @app.post("/object-types/{object_type_id}/next-kennzeichen", response_model=KennzeichenOut)

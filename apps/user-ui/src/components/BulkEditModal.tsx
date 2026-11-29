@@ -11,6 +11,7 @@ import {
   type LayoutData,
   type ObjectType,
 } from "@/lib/api";
+import { ComputedField } from "./ComputedField";
 import { LayoutFormFields } from "./LayoutFormFields";
 
 export interface BulkEditItem {
@@ -201,6 +202,18 @@ export function BulkEditModal({
                 layout={layout}
                 renderField={(field) => {
                   const attribute = objectType.attributes.find((a) => a.name === field.attribute);
+                  if (typeof attribute?.computed === "string") {
+                    // Computed per document on save (P102-S4, ADR 0276).
+                    return (
+                      <ComputedField
+                        label={field.label}
+                        value={t("computed.perDocument")}
+                        expression={attribute.computed}
+                        type={attribute.type}
+                        fieldInput={fieldInput}
+                      />
+                    );
+                  }
                   return (
                     <label>
                       {field.label}

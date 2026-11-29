@@ -872,6 +872,14 @@ least 40px tall. Before, wide layouts showed all of these inline next to the nam
 `AccountMenu.tsx` is copied into reviewer-ui, migration-console, process-designer and user-ui (ADR 0006).
 `e2e/login.spec.ts` logs out through the menu at desktop width.
 
+## Computed attributes in the type editor (P102-S4, [ADR 0276](../adr/0276-computed-attributes.md))
+
+- **„Berechnet" on an attribute row:** disables „Pflichtfeld" and opens `ComputedAttributeField`, with the
+  expression, „Prüfen" (`POST /object-type-service/expressions/check`, which shows the result and the
+  sample values) and a short reference of the language.
+- **Saving:** without an expression is refused, naming the attribute. The draft keeps `computed`, so
+  editing a type never drops it.
+
 ## Tests
 
 - `npm run typecheck` / `npm run lint` / `npm run build`.

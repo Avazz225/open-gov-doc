@@ -6,6 +6,25 @@ each category reads/writes directly at its respective owner service
 import httpx
 
 
+class RefusedError(RuntimeError):
+    """The target service refused an entry; the message is its reason."""
+
+
+def _raise_with_detail(response: httpx.Response) -> None:
+    """A refused entry names the service's reason (P102-S4: a broken
+    computed-attribute expression in a package says which attribute and
+    why), not just the HTTP status."""
+    if response.status_code < 400:
+        return
+    try:
+        detail = response.json().get("detail")
+    except ValueError:
+        detail = None
+    if response.status_code < 500 and isinstance(detail, str):
+        raise RefusedError(detail)
+    response.raise_for_status()
+
+
 class ObjectTypeServiceClient:
     # Post-Roadmap Phase 38 Session 3: `POST`/`PUT /object-types` and `PUT
     # .../layouts/{purpose}` now require `admin.object_config` - same fixed
@@ -36,12 +55,12 @@ class ObjectTypeServiceClient:
 
     async def create_object_type(self, payload: dict) -> dict:
         response = await self._client.post("/object-types", json=payload)
-        response.raise_for_status()
+        _raise_with_detail(response)
         return response.json()
 
     async def update_object_type(self, object_type_id: int, payload: dict) -> dict:
         response = await self._client.put(f"/object-types/{object_type_id}", json=payload)
-        response.raise_for_status()
+        _raise_with_detail(response)
         return response.json()
 
     async def put_layout(self, object_type_id: int, purpose: str, payload: dict) -> dict:

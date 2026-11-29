@@ -704,6 +704,15 @@ pane 2 × space-4 taller than its container, and dockview clips the overflow (`o
 the last entry was cut off when scrolled to the end. The panes and `.preview-text`
 (`max-height: 100%` plus padding and border) now use `box-sizing: border-box`.
 
+## Computed attributes in forms (P102-S4, [ADR 0276](../adr/0276-computed-attributes.md))
+
+- **Display:** in the metadata panel and the upload form a computed attribute is a read-only
+  `ComputedField`, marked „berechnet" with the expression on hover; a date shows like the date inputs.
+- **Live preview:** `useComputedPreview` (`lib/computed.ts`) asks `POST /object-types/{id}/compute`
+  400 ms after the last keystroke; the value shown is the one saving will store.
+- **Bulk edit:** shows „wird je Dokument berechnet".
+- **Tests:** `computed-attributes.test.tsx` (2).
+
 ## Annotations (P102-S3, [ADR 0275](../adr/0275-document-annotations.md))
 
 - **Opening:** „Anmerkungen (n)" in the preview toolbar (n = open annotations of the version on screen)
