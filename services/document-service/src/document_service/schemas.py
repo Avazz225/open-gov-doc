@@ -811,3 +811,30 @@ class FormLetterJobOut(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+# --- Storage quotas (P102-S7, ADR 0278) ------------------------------------------------
+
+
+class StorageQuotaIn(BaseModel):
+    limit_bytes: int = Field(gt=0)
+    warn_percent: int = Field(default=80, ge=50, le=99)
+
+
+class StorageQuotaOut(BaseModel):
+    folder_id: str
+    label: str
+    limit_bytes: int
+    warn_percent: int
+    used_bytes: int
+    percent: float
+    # 0 fine, 1 warning threshold reached, 2 full.
+    level: int
+    computed_at: datetime | None
+    updated_at: datetime
+
+
+class StorageAreaOut(BaseModel):
+    folder_id: str
+    name: str
+    quota: StorageQuotaOut | None = None

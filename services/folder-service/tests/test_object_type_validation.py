@@ -525,3 +525,34 @@ def test_computed_folder_attributes_are_stored_as_computed(client):
             assert updated.json()["attributes"]["Aktenzeichen"] == "SÜD-00007"
         finally:
             oc.delete(f"/object-types/{type_id}")
+
+
+def test_area_and_subtree_ids_for_storage_quotas(client):
+    """P102-S7 (ADR 0278): document-service asks which filing area a folder
+    belongs to and which folders an area spans (trashed ones included).
+    Services only."""
+    headers = {"X-DMS-Principal": "alice"}
+    area = client.post(
+        "/folders", json={"name": "Bereich", "created_by": "alice"}, headers=headers
+    ).json()
+    child = client.post(
+        "/folders",
+        json={"name": "Unter", "parent_id": area["id"], "created_by": "alice"},
+        headers=headers,
+    ).json()
+    grandchild = client.post(
+        "/folders",
+        json={"name": "Tiefer", "parent_id": child["id"], "created_by": "alice"},
+        headers=headers,
+    ).json()
+    client.post(f"/folders/{grandchild['id']}/trash", json={}, headers=headers)
+
+    service = {"X-DMS-Principal": "document-service"}
+    assert client.get(f"/folders/{child['id']}/area", headers=headers).status_code == 403
+    assert client.get(f"/folders/{child['id']}/area", headers=service).json() == {
+        "area_id": area["id"],
+        "area_name": "Bereich",
+    }
+    ids = client.get(f"/folders/{area['id']}/subtree-ids", headers=service).json()["ids"]
+    assert set(ids) == {area["id"], child["id"], grandchild["id"]}
+    assert client.get("/folders/nope/area", headers=service).status_code == 404

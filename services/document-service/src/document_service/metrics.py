@@ -10,8 +10,8 @@ from dms_metrics_client import (
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from document_service import repository
-from document_service.models import Document, DocumentLock
+from document_service import quotas, repository
+from document_service.models import Document, DocumentLock, StorageQuota
 
 # document-service was one of the two original sensor pilots (10.1,
 # P11-S1, see P11-S0 finding) - both bespoke sensor names below are
@@ -64,6 +64,23 @@ COUNT_BY_TYPE = SensorSpec(
 )
 
 
+# P102-S7 (ADR 0278): storage quotas of the filing areas, one series per area.
+# `level` carries each quota's own warning threshold (0 fine, 1 warning, 2
+# full), so one alert rule fits every quota.
+QUOTA_USED_PERCENT = SensorSpec(
+    name="storage.quota.used_percent",
+    group="capacity",
+    cost=2,
+    description="Belegung eines Speicherkontingents (Ablagebereich/Teamspace) in Prozent",
+)
+QUOTA_LEVEL = SensorSpec(
+    name="storage.quota.level",
+    group="capacity",
+    cost=2,
+    description="Stand eines Speicherkontingents: 0 in Ordnung, 1 Warnschwelle erreicht, 2 voll",
+)
+
+
 def build_scrape_sensors(registry: SensorRegistry, app) -> None:
     """Pull-on-scrape (P88-S2b); `app` is read at scrape time."""
 
@@ -100,6 +117,29 @@ def build_scrape_sensors(registry: SensorRegistry, app) -> None:
     registry.on_scrape_async(
         registry.gauge(COUNT_BY_TYPE, labelnames=("object_type_id",)), count_by_type
     )
+
+    async def quota_rows() -> list[StorageQuota]:
+        async with app.state.session_factory() as session:
+            return list((await session.scalars(select(StorageQuota))).all())
+
+    async def quota_used_percent() -> dict[tuple[str, ...], float]:
+        return {
+            (q.label or q.folder_id,): quotas.percent(q.used_bytes, q.limit_bytes)
+            for q in await quota_rows()
+        }
+
+    async def quota_level() -> dict[tuple[str, ...], float]:
+        return {
+            (q.label or q.folder_id,): float(
+                quotas.level(q.used_bytes, q.limit_bytes, q.warn_percent)
+            )
+            for q in await quota_rows()
+        }
+
+    registry.on_scrape_async(
+        registry.gauge(QUOTA_USED_PERCENT, labelnames=("area",)), quota_used_percent
+    )
+    registry.on_scrape_async(registry.gauge(QUOTA_LEVEL, labelnames=("area",)), quota_level)
     registry.on_scrape_async(registry.gauge(OLDEST_LOCK_HOURS), oldest_lock_hours)
     registry.on_scrape_async(registry.gauge(TRASH_OVERDUE), trash_overdue)
 

@@ -6,11 +6,13 @@ import {
   type LayoutData,
   type ObjectType,
   getObjectTypeLayout,
+  getStorageQuotaForFolder,
   listObjectTypes,
   uploadDocument,
 } from "@/lib/api";
 import { ApiError } from "@/lib/auth-context";
 import { allowedSubset, useAllowedChildren } from "@/lib/structure";
+import type { StorageQuotaInfo } from "@/lib/api";
 import { ComputedField } from "./ComputedField";
 import { useComputedPreview } from "@/lib/computed";
 import { LayoutFormFields } from "./LayoutFormFields";
@@ -67,6 +69,24 @@ export function UploadForm({
   // ADR 0113) - opt-in, defaults to off so the reference number is still
   // assigned immediately unless a user deliberately chooses otherwise.
   const [draft, setDraft] = useState(false);
+  // Storage quota of the target's area (P102-S7, ADR 0278): a notice from the
+  // warning threshold on, the reason when it is full.
+  const [quota, setQuota] = useState<StorageQuotaInfo | null>(null);
+
+  useEffect(() => {
+    if (!token || !folderId) return;
+    let cancelled = false;
+    getStorageQuotaForFolder(token, folderId)
+      .then((info) => {
+        if (!cancelled) setQuota(info);
+      })
+      .catch(() => {
+        if (!cancelled) setQuota(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, folderId]);
 
   useEffect(() => {
     if (!token) return;
@@ -206,6 +226,19 @@ export function UploadForm({
         </div>
         <p className="italic opacity-70">{t("upload.dropHint")}</p>
 
+        {quota && quota.level > 0 && (
+          <p
+            className={`upload-quota-notice${quota.level === 2 ? " upload-quota-full" : ""}`}
+            role="status"
+          >
+            {quota.level === 2
+              ? t("upload.quotaFull", { area: quota.label })
+              : t("upload.quotaWarning", {
+                  area: quota.label,
+                  percent: Math.round(quota.percent),
+                })}
+          </p>
+        )}
         <form onSubmit={handleSubmit} aria-label={t("upload.formLabel")}>
           <input
             type="file"

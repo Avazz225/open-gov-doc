@@ -127,6 +127,7 @@ vi.mock("@/lib/api", () => ({
   getFolderExport: (...args: unknown[]) => getFolderExportMock(...args),
   downloadFolderExportContent: (...args: unknown[]) => downloadFolderExportContentMock(...args),
   uploadDocument: (...args: unknown[]) => uploadDocumentMock(...args),
+  getStorageQuotaForFolder: vi.fn().mockResolvedValue(null),
   createFolder: (...args: unknown[]) => createFolderMock(...args),
   renameFolder: (...args: unknown[]) => renameFolderMock(...args),
   moveFolder: (...args: unknown[]) => moveFolderMock(...args),

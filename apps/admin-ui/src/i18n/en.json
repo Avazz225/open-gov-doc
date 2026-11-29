@@ -94,7 +94,8 @@
     "components": "Components",
     "vulnerabilities": "Vulnerabilities",
     "auditArchive": "Audit archive",
-    "formLetters": "Form letters"
+    "formLetters": "Form letters",
+    "storageQuotas": "Storage quotas"
   },
   "components": {
     "pageTitle": "Components",
@@ -2085,5 +2086,34 @@
     "helpParagraph": "as paragraphs of their own: show or hide whole paragraphs",
     "helpRows": "as table rows of their own: one row per entry",
     "helpSeries": "Contacts give Name, Email, Telefon and Notiz; documents and folders of a series Titel, Name and their attributes."
+  },
+  "storageQuotas": {
+    "pageTitle": "Storage quotas",
+    "intro": "A quota applies to a filing area (a folder directly below the root) or a teamspace, with everything beneath. Every stored version counts, the trash included. When an area is full, users can't upload there; versions made automatically (OCR, signatures) go on. From the warning threshold the alert “Speicherkontingent” fires.",
+    "loadError": "The areas could not be loaded.",
+    "saveError": "That didn't work.",
+    "noAreas": "There are no filing areas yet.",
+    "refresh": "Recount usage",
+    "refreshed": "Usage recounted.",
+    "area": "Area",
+    "usage": "Usage",
+    "limit": "Quota",
+    "warn": "Warning threshold",
+    "actions": "Actions",
+    "none": "no quota",
+    "usedOf": "{used} of {limit} ({percent} %)",
+    "meterLabel": "Usage of {name}",
+    "levelOk": "fine",
+    "levelWarn": "warning",
+    "levelFull": "full",
+    "limitFor": "Quota for {name} in GB",
+    "warnFor": "Warning threshold for {name} in percent",
+    "set": "Set",
+    "save": "Save",
+    "remove": "Remove",
+    "saved": "Quota for “{name}” saved.",
+    "removeConfirm": "Remove the quota for “{name}”? The area is then unlimited.",
+    "limitInvalid": "Please give a quota above 0 GB.",
+    "warnInvalid": "The warning threshold is between 50 and 99 %."
   }
 }

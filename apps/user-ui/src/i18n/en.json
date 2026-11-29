@@ -70,7 +70,9 @@
     "signatureLabel": "Detached signature (.p7s)",
     "signatureHint": "A detached signature of this file – checked together with it.",
     "signatureError": "The document was filed, but not its signature file: {reason}",
-    "signatureAdd": "+ Add a detached signature (.p7s)"
+    "signatureAdd": "+ Add a detached signature (.p7s)",
+    "quotaWarning": "The area “{area}” is {percent} % full.",
+    "quotaFull": "The area “{area}” is full - nothing more can be uploaded here. Please free up space or ask the administrators for more storage."
   },
   "iconRail": {
     "label": "Cross-cutting navigation",

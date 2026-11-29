@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 
 from dms_db_base import make_declarative_base
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, LargeBinary, String
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, LargeBinary, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 Base = make_declarative_base("document")
@@ -656,5 +656,25 @@ class FormLetterJob(Base):
     errors: Mapped[list] = mapped_column(JSON, default=list)
     created_by: Mapped[str] = mapped_column(String(128))
     created_by_name: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class StorageQuota(Base):
+    """A storage quota on a filing area (P102-S7, ADR 0278): a folder directly
+    below the root - a teamspace root is one too - with everything beneath.
+    `used_bytes` counts every stored version of its documents, trashed ones
+    included (renditions and archive copies not); recomputed regularly and
+    raised right away when something is added."""
+
+    __tablename__ = "storage_quota"
+
+    folder_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    label: Mapped[str] = mapped_column(String(512), default="")
+    limit_bytes: Mapped[int] = mapped_column(BigInteger)
+    warn_percent: Mapped[int] = mapped_column(Integer, default=80)
+    used_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    computed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

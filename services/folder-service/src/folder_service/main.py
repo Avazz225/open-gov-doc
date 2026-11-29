@@ -847,6 +847,47 @@ async def list_children(
     return visible
 
 
+def _require_service_caller(x_dms_principal: str) -> None:
+    if x_dms_principal not in SERVICE_PRINCIPALS:
+        raise HTTPException(status_code=403, detail="Nur für Dienste")
+
+
+@app.get("/folders/{folder_id}/area")
+async def get_folder_area(
+    folder_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """The filing area a folder belongs to (P102-S7, ADR 0278): its ancestor
+    directly below the root (a teamspace root is one too). Services only:
+    document-service checks storage quotas with it."""
+    _require_service_caller(x_dms_principal)
+    try:
+        chain = await repository.get_breadcrumb(session, folder_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    area = next((f for f in chain if f.parent_id == ROOT_FOLDER_ID), None)
+    if area is None:
+        return {"area_id": None, "area_name": None}
+    return {"area_id": area.id, "area_name": area.name}
+
+
+@app.get("/folders/{folder_id}/subtree-ids")
+async def get_folder_subtree_ids(
+    folder_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """The folder and every folder below it, trashed ones included (P102-S7):
+    what a storage quota counts. Services only."""
+    _require_service_caller(x_dms_principal)
+    try:
+        await repository.get_folder(session, folder_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"ids": await repository.list_subtree_ids_with_deleted(session, folder_id)}
+
+
 @app.get("/folders/{folder_id}/breadcrumb", response_model=list[FolderOut])
 async def get_breadcrumb(
     folder_id: str,

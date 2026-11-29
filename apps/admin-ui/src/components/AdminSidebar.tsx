@@ -121,6 +121,12 @@ export const GROUPS: NavGroup[] = [
     labelKey: "nav.groupStorage",
     items: [
       { href: "/storage-guard/", labelKey: "nav.storageGuard", requiresCapability: "admin.storage" },
+      // P102-S7 (ADR 0278): quotas per filing area.
+      {
+        href: "/storage-quotas/",
+        labelKey: "nav.storageQuotas",
+        requiresCapability: "admin.storage",
+      },
       {
         href: "/storage-operational-config/",
         labelKey: "nav.storageOperationalConfig",

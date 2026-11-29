@@ -32,6 +32,7 @@ from dms_cli.commands import (
     registry,
     retention,
     role,
+    storage_quotas,
     user,
     vulnerabilities,
     workflow,
@@ -87,6 +88,7 @@ retention.register(app)
 failures.register(app)
 annotations.register(app)
 form_letters.register(app)
+storage_quotas.register(app)
 
 
 def run() -> None:

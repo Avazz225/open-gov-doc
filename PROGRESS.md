@@ -72,6 +72,64 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P102-S7, storage quotas ([ADR 0278](docs/adr/0278-storage-quotas.md)). **Phase 102 is
+closed.**
+
+**User decisions:**
+- quotas on filing areas (folders directly below the root) and teamspaces;
+- every stored version counts, the trash included;
+- users' writes are blocked, services' versions not;
+- administrators learn of it through a monitoring alert, users through a notice when uploading.
+
+**What was built:**
+- **The usage comes from document-service:** storage-service knows object keys only, not folders, unlike
+  the plan's sketch.
+- **document-service:**
+  - table `storage_quota`;
+  - 507 for a user's upload, new version, move into the area, form letter, redacted copy or quarantine
+    release that would exceed the quota (message „ist voll", or „nicht genug Platz: … frei, …
+    gebraucht");
+  - versions by services (OCR text layer, signatures) pass and count;
+  - running counter plus a recount every 5 minutes;
+  - endpoints `storage-quotas` (list, areas, set, remove, refresh, for-folder);
+  - sensors `storage.quota.used_percent{area}` and `storage.quota.level{area}` (0/1/2);
+  - events `document.storage_quota.set|removed`.
+- **folder-service:** `GET /folders/{id}/area` and `/subtree-ids` (services only).
+- **Monitoring package 1.4.0:** rule „Speicherkontingent" (warning at level 1, error at 2).
+- **Frontends and tools:**
+  - admin-ui „Speicherkontingente" (`admin.storage`): usage bar, state, limit in GB, threshold;
+  - user-ui upload notice from the threshold on;
+  - CLI `dms storage-quotas list|set|remove|refresh`;
+  - skill recipe 17.
+
+**Found and fixed while checking:**
+- a document moved out of an area with a quota into one without stayed counted in the source; the
+  counter now moves whenever the areas differ;
+- „ist voll" also showed when the area wasn't full and only the file didn't fit; the two cases are told
+  apart now;
+- the admin form's field names included the visible units („GB", „%"); the name is now on the input;
+- `dms-connector-sdk`'s lock test still expected the passed name as lock holder, out of date since
+  P85-S4 (the holder is the verified principal). The test is updated: the conflict now comes from
+  another principal. The library isn't part of the service regression.
+
+**Checks:**
+- **Phase-close regression:** 32 services, 3,515 tests, all green; ruff green; test debris removed by
+  the script (the new rules for `Kontingent-…`, `Serienbriefe-…`, `Vorlagen-…` included).
+- **Libraries:** all green (dms-connector-sdk 19 after the fix, dms-constraint-engine 41, dms-common 44,
+  …). CLI 327; admin-ui 453; user-ui 363; tsc and eslint green.
+- **Live** (probe account with storage and monitoring roles):
+  - 1 MB quota on an area holding 900 KB;
+  - admin-ui showed 87,9 % (warning);
+  - the upload dialog said „zu 88 % belegt";
+  - a 200 KB upload was refused with the numbers;
+  - a probe copy of the rule fired a warning and the admin e-mail went out.
+- **Cleaned up:** the account, role assignments, probe rule and quota are removed; the documents and
+  folder are in the trash.
+
+**Next session:** P103-S1 (Microsoft 365 mailboxes: build). `graphify update .` runs at the end of P103.
+
+---
+
 **Last completed:** P102-S6, form letters: admin UI, user UI, CLI, skill recipe
 ([ADR 0277](docs/adr/0277-form-letters.md), section „Built in P102-S6").
 

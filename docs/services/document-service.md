@@ -429,6 +429,21 @@ rewritten — same boundary already drawn for raises above.
   - an empty record value counts as missing.
 - **Tests:** `test_form_letters.py` (12).
 
+## Storage quotas (P102-S7, [ADR 0278](../adr/0278-storage-quotas.md))
+
+- **Table:** `storage_quota` (`folder_id` of a filing area, limit, warning threshold, running usage).
+- **Usage:** every stored version of the area's documents, trash included (`quotas.usage`, folders from
+  folder-service's `subtree-ids`).
+- **Enforcement:** `_enforce_quota` in `_persist_new_document` (upload, redaction, quarantine release,
+  form letters), `checkin_version` and a document move. It refuses users' writes with 507; services'
+  versions pass and count. `_count_quota` raises/lowers the counter at once.
+- **Recount:** `_storage_quota_poll_loop` every `storage_quota_refresh_seconds` (300).
+- **Endpoints:** `GET /storage-quotas`, `GET /storage-quotas/areas`, `PUT|DELETE /storage-quotas/{folder_id}`
+  (`admin.storage`), `POST /storage-quotas/refresh`, `GET /storage-quotas/for-folder/{id}` (any reader).
+- **Sensors:** `storage.quota.used_percent{area}`, `storage.quota.level{area}` (0/1/2).
+- **Events:** `document.storage_quota.set|removed`.
+- **Tests:** `test_storage_quotas.py` (5).
+
 ## Document Redaction (14.2, Post-Roadmap Phase 31 Session 4, [ADR 0115](../adr/0115-document-redaction-genuine-content-removal.md))
 
 `POST /documents/{id}/redact` (`regions`: list of `{page_number, x, y, width, height}` fractions,

@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   listFolderTemplates: vi.fn(),
   getFolderTemplate: vi.fn(),
   applyFolderTemplate: vi.fn(),
+  getStorageQuotaForFolder: vi.fn(),
 }));
 
 vi.mock("@/lib/api", async () => {
@@ -55,6 +56,7 @@ beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset());
   api.getFolder.mockResolvedValue({ id: "f1", name: "Vorgang 7", object_type_id: 1 });
   api.getObjectTypeLayout.mockResolvedValue({ rows: [] });
+  api.getStorageQuotaForFolder.mockResolvedValue(null);
 });
 
 describe("UploadForm", () => {
@@ -116,5 +118,47 @@ describe("TemplateApplyModal", () => {
     fireEvent.click(apply);
     await waitFor(() => expect(onApplied).toHaveBeenCalledWith(3));
     expect(api.applyFolderTemplate).toHaveBeenCalledWith("token-123", "t1", { targetParentId: "f1" });
+  });
+});
+
+describe("UploadForm and the storage quota (P102-S7, ADR 0278)", () => {
+  function renderForm() {
+    api.listObjectTypes.mockResolvedValue([]);
+    api.getAllowedChildren.mockResolvedValue(allowed());
+    render(
+      <I18nProvider>
+        <UploadForm token="token-123" folderId="f1" onUploaded={() => {}} onClose={() => {}} />
+      </I18nProvider>
+    );
+  }
+
+  const quota = (level: number, percent: number) => ({
+    folder_id: "a1",
+    label: "Bauamt",
+    limit_bytes: 100,
+    used_bytes: percent,
+    percent,
+    warn_percent: 80,
+    level,
+  });
+
+  it("names a nearly full area", async () => {
+    api.getStorageQuotaForFolder.mockResolvedValue(quota(1, 85.4));
+    renderForm();
+    expect(await screen.findByText("Der Bereich „Bauamt“ ist zu 85 % belegt.")).toBeInTheDocument();
+    expect(api.getStorageQuotaForFolder).toHaveBeenCalledWith("token-123", "f1");
+  });
+
+  it("says when the area is full, and nothing below the threshold", async () => {
+    api.getStorageQuotaForFolder.mockResolvedValue(quota(2, 100));
+    renderForm();
+    expect(await screen.findByText(/Bereich „Bauamt“ ist voll/)).toBeInTheDocument();
+  });
+
+  it("shows nothing below the warning threshold", async () => {
+    api.getStorageQuotaForFolder.mockResolvedValue(quota(0, 20));
+    renderForm();
+    await screen.findByLabelText("Objekttyp");
+    expect(screen.queryByText(/Bauamt/)).not.toBeInTheDocument();
   });
 });

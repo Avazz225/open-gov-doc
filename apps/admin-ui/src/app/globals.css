@@ -454,3 +454,47 @@
 .form-letter-help code {
   font-size: var(--dms-font-size-xs, 0.75rem);
 }
+
+/* Storage quotas (P102-S7, ADR 0278): a usage bar per area. */
+.storage-quotas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dms-space-3, 0.75rem);
+}
+
+.storage-quota-table {
+  overflow-x: auto;
+}
+
+.storage-quota-usage {
+  min-width: 220px;
+}
+
+.storage-quota-bar {
+  width: 100%;
+  max-width: 260px;
+  height: 8px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--dms-surface);
+}
+
+.storage-quota-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--dms-success, #2e8b57);
+}
+
+.storage-quota-bar.level-1 > span {
+  background: var(--dms-warn, #c98a00);
+}
+
+.storage-quota-bar.level-2 > span {
+  background: var(--dms-danger, #c0392b);
+}
+
+.storage-quota-field {
+  white-space: nowrap;
+}

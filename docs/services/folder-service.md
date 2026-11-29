@@ -321,6 +321,15 @@ Create and update store the attributes as object-type-service's `/validate` retu
 attributes are the server's (`ObjectTypeClient.validate_full`). Bulk retype computes the new type's
 attributes with `dms_constraint_engine.compute`.
 
+## Area lookups for storage quotas (P102-S7, [ADR 0278](../adr/0278-storage-quotas.md))
+
+Services only:
+- `GET /folders/{id}/area`: the folder's filing area, its ancestor directly below the root;
+- `GET /folders/{id}/subtree-ids`: an area and all folders below it, trashed ones included
+  (`repository.list_subtree_ids_with_deleted`).
+
+document-service uses them to check and count storage quotas.
+
 ## Open Points
 
 - ~~**Untyped folders bypass the structure rules, and the root accepts anything.**~~ Rules and

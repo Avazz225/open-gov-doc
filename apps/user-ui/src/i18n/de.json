@@ -70,7 +70,9 @@
     "signatureLabel": "Abgesetzte Signatur (.p7s)",
     "signatureHint": "Eine abgesetzte Signatur zu dieser Datei – sie wird mit ihr zusammen geprüft.",
     "signatureError": "Das Dokument wurde abgelegt, die Signaturdatei aber nicht: {reason}",
-    "signatureAdd": "+ Abgesetzte Signatur (.p7s) hinzufügen"
+    "signatureAdd": "+ Abgesetzte Signatur (.p7s) hinzufügen",
+    "quotaWarning": "Der Bereich „{area}“ ist zu {percent} % belegt.",
+    "quotaFull": "Der Bereich „{area}“ ist voll - hier kann nichts mehr hochgeladen werden. Bitte Platz schaffen oder die Administration um mehr Speicher bitten."
   },
   "iconRail": {
     "label": "Cross-Cutting-Navigation",

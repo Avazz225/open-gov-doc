@@ -4926,3 +4926,67 @@ export async function getFormLetterTemplateFields(
   );
   return response.json();
 }
+
+// Storage quotas (P102-S7, ADR 0278): limits per filing area (a folder
+// directly below the root; a teamspace root is one too). Needs `admin.storage`.
+export interface StorageQuota {
+  folder_id: string;
+  label: string;
+  limit_bytes: number;
+  warn_percent: number;
+  used_bytes: number;
+  percent: number;
+  // 0 fine, 1 warning threshold reached, 2 full.
+  level: number;
+  computed_at: string | null;
+  updated_at: string;
+}
+
+export interface StorageArea {
+  folder_id: string;
+  name: string;
+  quota: StorageQuota | null;
+}
+
+export async function listStorageAreas(token: string): Promise<StorageArea[]> {
+  const response = await request("document-service", "storage-quotas/areas", {}, token);
+  return response.json();
+}
+
+export async function setStorageQuota(
+  token: string,
+  folderId: string,
+  limitBytes: number,
+  warnPercent: number
+): Promise<StorageQuota> {
+  const response = await request(
+    "document-service",
+    `storage-quotas/${encodeURIComponent(folderId)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ limit_bytes: limitBytes, warn_percent: warnPercent }),
+    },
+    token
+  );
+  return response.json();
+}
+
+export async function deleteStorageQuota(token: string, folderId: string): Promise<void> {
+  await request(
+    "document-service",
+    `storage-quotas/${encodeURIComponent(folderId)}`,
+    { method: "DELETE" },
+    token
+  );
+}
+
+export async function refreshStorageQuotas(token: string): Promise<StorageQuota[]> {
+  const response = await request(
+    "document-service",
+    "storage-quotas/refresh",
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}

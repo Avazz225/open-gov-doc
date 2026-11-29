@@ -45,7 +45,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from document_service import (
@@ -53,6 +53,7 @@ from document_service import (
     crypto,
     form_letters,
     metrics,
+    quotas,
     repository,
     retention_actions,
     structure_report,
@@ -76,6 +77,7 @@ from document_service.models import (
     FolderExportJob,
     FormLetterJob,
     FormLetterTemplate,
+    StorageQuota,
 )
 from document_service.object_type_client import MissingKennzeichenAttributeError, ObjectTypeClient
 from document_service.ocr_client import OcrClient
@@ -158,6 +160,9 @@ from document_service.schemas import (
     ShareLinkConfigOut,
     ShareLinkCreate,
     ShareLinkOut,
+    StorageAreaOut,
+    StorageQuotaIn,
+    StorageQuotaOut,
     TrashConfigIn,
     TrashConfigOut,
     TrashRequest,
@@ -1100,6 +1105,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     # Form-letter series (P102-S5, ADR 0277).
     form_letter_poll_task = asyncio.create_task(_form_letter_poll_loop(app.state.session_factory))
+    # Storage quotas (P102-S7, ADR 0278).
+    storage_quota_poll_task = asyncio.create_task(
+        _storage_quota_poll_loop(app.state.session_factory)
+    )
 
     startup_end = time.time()
     millis = round((startup_end - startup_start) * 1000, 3)
@@ -1117,6 +1126,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         folder_export_poll_task,
         lock_reminder_poll_task,
         form_letter_poll_task,
+        storage_quota_poll_task,
         sensor_sampler_task,
     ):
         task.cancel()
@@ -1935,6 +1945,8 @@ async def _persist_new_document(
     # any future caller too).
     if await app.state.license_limit_client.is_exceeded("storage_gb"):
         raise HTTPException(status_code=403, detail="Speicherlimit der Lizenz überschritten")
+    # Storage quota of the filing area (P102-S7, ADR 0278).
+    quota = await _enforce_quota(session, folder_id, len(data), created_by)
 
     checksum = compute_checksum(data)
     document_id = str(uuid.uuid4())
@@ -1983,6 +1995,7 @@ async def _persist_new_document(
     await app.state.permission_client.create_resource_node(
         resource_id=document_id, parent_id=folder_id or "root", resource_type="document"
     )
+    await _count_quota(session, quota, len(data))
     # Also published for symmetry with `folder-service`/`case-service`'s own
     # structure-event contract and as a self-healing mechanism (see the
     # startup backfill loop in `lifespan`) - a harmless no-op here since the
@@ -2784,6 +2797,18 @@ async def update_document(
         await _require_document_permission(
             x_dms_principal, payload.folder_id or "root", access_type="write"
         )
+        # Storage quota (P102-S7, ADR 0278): a move into another area brings
+        # all its versions along.
+        source_quota = await _area_quota(session, document.folder_id)
+        target_quota = await _area_quota(session, payload.folder_id)
+        moved_bytes = 0
+        source_area = source_quota.folder_id if source_quota else None
+        target_area = target_quota.folder_id if target_quota else None
+        if source_area != target_area:
+            # Leaving one quota or entering another: its versions move along.
+            moved_bytes = await quotas.document_bytes(session, document.id)
+            if target_quota is not None:
+                await _enforce_quota(session, payload.folder_id, moved_bytes, x_dms_principal)
         # Filing structure (P91-S2a): the moved document against its new
         # folder. A move never applies a default type.
         await _check_document_structure(
@@ -2839,6 +2864,9 @@ async def update_document(
         folder_id=payload.folder_id if is_move else None,
     )
     await session.commit()
+    if is_move and moved_bytes:
+        await _count_quota(session, target_quota, moved_bytes)
+        await _count_quota(session, source_quota, -moved_bytes)
     await publish_event(
         "document.metadata.updated",
         subject=document_id,
@@ -4749,6 +4777,15 @@ async def checkin_version(
     # from the permission check above instead of a second round trip.
     retention_until = target_document.retention_until if target_document is not None else None
 
+    # Storage quota (P102-S7, ADR 0278): a user's new version is refused in a
+    # full area; one a service makes (OCR text layer, signature) counts.
+    quota = await _enforce_quota(
+        session,
+        target_document.folder_id if target_document is not None else None,
+        len(data),
+        identity.principal,
+    )
+
     checksum = compute_checksum(data)
     key = _object_key(document_id, checksum)
     await app.state.storage.upload(key, data, content_type, retain_until=retention_until)
@@ -4772,6 +4809,7 @@ async def checkin_version(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     await session.commit()
+    await _count_quota(session, quota, len(data))
     await publish_event(
         "document.version.created",
         subject=document_id,
@@ -6537,3 +6575,228 @@ async def _form_letter_poll_loop(session_factory) -> None:
                 "Serienbrief-Tick fehlgeschlagen - nächster Versuch beim nächsten Tick."
             )
         await asyncio.sleep(settings.form_letter_poll_interval_seconds)
+
+
+# --- Storage quotas (P102-S7, ADR 0278) ------------------------------------------------
+#
+# A quota on a filing area (a folder directly below the root; a teamspace root
+# is one too). User actions that add bytes - upload, new version, a move into
+# the area, a form letter - are refused (507) when they would exceed it;
+# versions made by services (OCR text layer, signatures) go through and count.
+# `admin.storage` manages quotas.
+
+QUOTA_ADMIN = "admin.storage"
+
+
+def _is_system_principal(principal: str | None) -> bool:
+    return not principal or principal in SERVICE_PRINCIPALS or principal.startswith("system:")
+
+
+def _quota_out(quota: StorageQuota) -> StorageQuotaOut:
+    return StorageQuotaOut(
+        folder_id=quota.folder_id,
+        label=quota.label,
+        limit_bytes=quota.limit_bytes,
+        warn_percent=quota.warn_percent,
+        used_bytes=quota.used_bytes,
+        percent=quotas.percent(quota.used_bytes, quota.limit_bytes),
+        level=quotas.level(quota.used_bytes, quota.limit_bytes, quota.warn_percent),
+        computed_at=quota.computed_at,
+        updated_at=quota.updated_at,
+    )
+
+
+async def _area_quota(session: AsyncSession, folder_id: str | None) -> StorageQuota | None:
+    """The quota of the area a folder belongs to; no request to folder-service
+    while no quota exists at all."""
+    if not folder_id or folder_id == "root":
+        return None
+    if not await session.scalar(select(func.count()).select_from(StorageQuota)):
+        return None
+    try:
+        area = await app.state.folder_client.area(folder_id)
+    except httpx.HTTPError:
+        logger.warning("storage quota: area of %s unknown", folder_id, exc_info=True)
+        return None
+    if not area or not area.get("area_id"):
+        return None
+    return await session.get(StorageQuota, area["area_id"])
+
+
+async def _enforce_quota(
+    session: AsyncSession, folder_id: str | None, added: int, principal: str | None
+) -> StorageQuota | None:
+    """Refuses (507) a user action that would exceed its area's quota.
+    Returns the quota to count the bytes on afterwards."""
+    quota = await _area_quota(session, folder_id)
+    if quota is None:
+        return None
+    if not _is_system_principal(principal) and quota.used_bytes + added > quota.limit_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_507_INSUFFICIENT_STORAGE,
+            detail=quotas.full_message(quota.label, quota.used_bytes, quota.limit_bytes, added),
+        )
+    return quota
+
+
+async def _count_quota(session: AsyncSession, quota: StorageQuota | None, added: int) -> None:
+    if quota is None or added == 0:
+        return
+    await session.execute(
+        update(StorageQuota)
+        .where(StorageQuota.folder_id == quota.folder_id)
+        .values(used_bytes=StorageQuota.used_bytes + added)
+    )
+    await session.commit()
+
+
+async def _recompute_quota(session: AsyncSession, quota: StorageQuota) -> None:
+    ids = await app.state.folder_client.subtree_ids(quota.folder_id)
+    if ids is None:
+        return
+    area = await app.state.folder_client.area(quota.folder_id)
+    if area and area.get("area_name"):
+        quota.label = area["area_name"]
+    quota.used_bytes = await quotas.usage(session, ids)
+    quota.computed_at = datetime.now(UTC)
+
+
+async def _require_quota_admin(x_dms_principal: str) -> None:
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    if not await app.state.permission_client.has_permission(x_dms_principal, QUOTA_ADMIN):
+        raise HTTPException(status_code=403, detail=f"Fehlende Berechtigung {QUOTA_ADMIN!r}")
+
+
+@app.get("/storage-quotas", response_model=list[StorageQuotaOut])
+async def list_storage_quotas(
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> list[StorageQuotaOut]:
+    await _require_quota_admin(x_dms_principal)
+    rows = await session.scalars(select(StorageQuota).order_by(StorageQuota.label))
+    return [_quota_out(q) for q in rows.all()]
+
+
+@app.get("/storage-quotas/areas", response_model=list[StorageAreaOut])
+async def list_storage_areas(
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> list[StorageAreaOut]:
+    """Every filing area (the root's folders, teamspace roots included) with
+    its quota, if any - what the admin UI offers."""
+    await _require_quota_admin(x_dms_principal)
+    folders = await app.state.folder_client.children("root", x_dms_principal="document-service")
+    by_id = {q.folder_id: q for q in (await session.scalars(select(StorageQuota))).all()}
+    return [
+        StorageAreaOut(
+            folder_id=f["id"],
+            name=f.get("name") or f["id"],
+            quota=_quota_out(by_id[f["id"]]) if f["id"] in by_id else None,
+        )
+        for f in sorted(folders, key=lambda f: (f.get("name") or "").lower())
+        if not f.get("deleted_at")
+    ]
+
+
+@app.put("/storage-quotas/{folder_id}", response_model=StorageQuotaOut)
+async def set_storage_quota(
+    folder_id: str,
+    payload: StorageQuotaIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> StorageQuotaOut:
+    """Sets the quota of a filing area and computes its usage right away."""
+    await _require_quota_admin(x_dms_principal)
+    area = await app.state.folder_client.area(folder_id)
+    if area is None:
+        raise HTTPException(status_code=404, detail=f"Ordner {folder_id!r} nicht gefunden")
+    if area.get("area_id") != folder_id:
+        raise HTTPException(
+            status_code=422,
+            detail="Ein Kontingent gilt für einen Ablagebereich: einen Ordner direkt unter der "
+            "Ablage oder einen Teamspace",
+        )
+    now = datetime.now(UTC)
+    quota = await session.get(StorageQuota, folder_id)
+    if quota is None:
+        quota = StorageQuota(folder_id=folder_id, created_by=x_dms_principal, created_at=now)
+        session.add(quota)
+    quota.limit_bytes = payload.limit_bytes
+    quota.warn_percent = payload.warn_percent
+    quota.label = area.get("area_name") or folder_id
+    quota.updated_at = now
+    await _recompute_quota(session, quota)
+    await publish_event(
+        "document.storage_quota.set",
+        folder_id,
+        {
+            "label": quota.label,
+            "limit_bytes": quota.limit_bytes,
+            "warn_percent": quota.warn_percent,
+            "used_bytes": quota.used_bytes,
+        },
+        actor=x_dms_principal,
+    )
+    await session.commit()
+    return _quota_out(quota)
+
+
+@app.delete("/storage-quotas/{folder_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_storage_quota(
+    folder_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    await _require_quota_admin(x_dms_principal)
+    quota = await session.get(StorageQuota, folder_id)
+    if quota is None:
+        raise HTTPException(status_code=404, detail="Kein Kontingent für diesen Bereich")
+    await session.delete(quota)
+    await publish_event(
+        "document.storage_quota.removed", folder_id, {"label": quota.label}, actor=x_dms_principal
+    )
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@app.post("/storage-quotas/refresh", response_model=list[StorageQuotaOut])
+async def refresh_storage_quotas(
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> list[StorageQuotaOut]:
+    """Recomputes every quota now instead of at the next regular pass."""
+    await _require_quota_admin(x_dms_principal)
+    rows = list((await session.scalars(select(StorageQuota).order_by(StorageQuota.label))).all())
+    for quota in rows:
+        await _recompute_quota(session, quota)
+    await session.commit()
+    return [_quota_out(q) for q in rows]
+
+
+@app.get("/storage-quotas/for-folder/{folder_id}", response_model=StorageQuotaOut | None)
+async def storage_quota_for_folder(
+    folder_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> StorageQuotaOut | None:
+    """The quota of the area a folder lies in, for the upload form's notice
+    (any reader of the folder); null without one."""
+    if folder_id != "root":
+        await _require_document_permission(x_dms_principal, folder_id, access_type="read")
+    quota = await _area_quota(session, folder_id)
+    return _quota_out(quota) if quota else None
+
+
+async def _storage_quota_poll_loop(session_factory) -> None:
+    """Recomputes every quota regularly: what was deleted, purged or moved out
+    frees space again; what services added is counted."""
+    while True:
+        await asyncio.sleep(settings.storage_quota_refresh_seconds)
+        try:
+            async with session_factory() as session:
+                for quota in (await session.scalars(select(StorageQuota))).all():
+                    await _recompute_quota(session, quota)
+                await session.commit()
+        except Exception:
+            logger.exception("Kontingent-Neuberechnung fehlgeschlagen - nächster Versuch später.")

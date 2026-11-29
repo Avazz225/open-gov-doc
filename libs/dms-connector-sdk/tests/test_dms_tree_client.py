@@ -190,11 +190,16 @@ def test_lock_lifecycle(sdk_client):
     assert sdk_client.get_lock(document["id"]) is None
 
     lock = sdk_client.acquire_lock(document["id"], locked_by="alice", session_id="session-1")
-    assert lock.locked_by == "alice"
+    # Since P85-S4 (ADR 0240) the lock holder is the caller's verified
+    # principal, not the name a client passes.
+    assert lock.locked_by == "connector-sdk-tests"
     assert sdk_client.get_lock(document["id"]).session_id == "session-1"
 
+    # Someone else - another principal - can't take it.
     with pytest.raises(LockConflictError):
-        sdk_client.acquire_lock(document["id"], locked_by="bob", session_id="session-2")
+        sdk_client.acquire_lock(
+            document["id"], locked_by="bob", session_id="session-2", x_dms_principal="bob"
+        )
 
     sdk_client.release_lock(document["id"], released_by="alice")
     assert sdk_client.get_lock(document["id"]) is None

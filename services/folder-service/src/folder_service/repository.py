@@ -305,6 +305,19 @@ async def list_active_subtree_ids(session: AsyncSession, folder_id: str) -> list
     return ids
 
 
+async def list_subtree_ids_with_deleted(session: AsyncSession, folder_id: str) -> list[str]:
+    """Like `list_active_subtree_ids`, but trashed folders included (P102-S7,
+    ADR 0278): their documents still occupy storage until purged."""
+    ids = [folder_id]
+    frontier = [folder_id]
+    while frontier:
+        result = await session.execute(select(Folder.id).where(Folder.parent_id.in_(frontier)))
+        children = [row[0] for row in result.all()]
+        ids.extend(children)
+        frontier = children
+    return ids
+
+
 async def has_any_child_folder_row(session: AsyncSession, folder_id: str) -> bool:
     """Not-empty check before forced deletion, part 2 (5.2a, since P7-S1b) -
     unlike `list_active_subtree_ids`, deliberately WITHOUT a `deleted_at`

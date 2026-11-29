@@ -36,6 +36,27 @@ class FolderClient:
         response.raise_for_status()
         return response.json()
 
+    async def area(self, folder_id: str) -> dict | None:
+        """The filing area of a folder (P102-S7): `{area_id, area_name}`, read
+        as document-service itself. None for an unknown folder."""
+        response = await self._client.get(
+            f"/folders/{folder_id}/area", headers={"X-DMS-Principal": "document-service"}
+        )
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return response.json()
+
+    async def subtree_ids(self, folder_id: str) -> list[str] | None:
+        """A folder and all below it, trashed ones included (P102-S7)."""
+        response = await self._client.get(
+            f"/folders/{folder_id}/subtree-ids", headers={"X-DMS-Principal": "document-service"}
+        )
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return response.json()["ids"]
+
     async def folder_types(self, folder_ids: list[str]) -> dict[str, int | None]:
         """`{id: object_type_id}` for many folders at once (P91-S2b, the
         conformity report and bulk retype)."""

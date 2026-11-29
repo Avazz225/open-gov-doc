@@ -5984,6 +5984,21 @@ covered at all.
   - A warning at a threshold, blocking uploads beyond the limit.
   - Usage from storage-service; admin UI and CLI; monitoring sensor and alert.
   - **Phase close:** regression.
+  - ✅ **Result** ([ADR 0278](docs/adr/0278-storage-quotas.md)):
+    - **User decisions:** quotas on filing areas and teamspaces; all versions incl. trash count; users
+      blocked, services not; admins by alert, users by an upload notice.
+    - **Usage:** comes from document-service (storage-service doesn't know folders).
+    - **document-service:**
+      - `storage_quota`, enforcement (507) on upload, version, move, form letters;
+      - running counter plus a recount every 5 minutes;
+      - endpoints and sensors `storage.quota.used_percent`/`level`.
+    - **folder-service:** `area` and `subtree-ids` lookups.
+    - **Monitoring package 1.4.0:** rule „Speicherkontingent".
+    - **Frontends and tools:** admin-ui „Speicherkontingente", upload notice in user-ui,
+      `dms storage-quotas`, skill recipe 17.
+    - **Live:** 1 MB quota on an area with 900 KB; admin view 87,9 % (warning), upload notice 88 %, a
+      200 KB upload refused with the numbers; the probe rule fired a warning and the admin e-mail went
+      out.
 
 ## Phase 103 — Integrations
 

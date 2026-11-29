@@ -101,6 +101,7 @@ only if the admin wants one, then follow the workflow above.
 | "Läuft alles?" | `recipes/14-health.md` |
 | Log level for a service or one area ("Debug-Logs für …") | `recipes/15-log-levels.md` |
 | Form-letter template: register, check its fields ("Briefvorlage einrichten") | `recipes/16-form-letters.md` |
+| Storage quota for an area/teamspace; "keiner kann mehr hochladen" | `recipes/17-storage-quota.md` |
 | "Warum sieht X den Ordner Y (nicht)?" | `recipes/d1-permission.md` |
 | "Was ist fehlgeschlagen?" | `recipes/d2-failures.md` |
 | "Welche Alarme sind aktiv?" | `recipes/d3-alerts.md` |

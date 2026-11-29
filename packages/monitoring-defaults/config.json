@@ -3,9 +3,9 @@
   "exported_at": "2026-11-21T00:00:00Z",
   "manifest": {
     "name": "Monitoring-Standardpaket",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "compatibility_range": ">=1.0",
-    "description": "Standard-Alarmregeln für die mitgelieferten Sensoren (ADR 0245/0252): Speicher, Replikation, Dienst-Replikate, Lizenz, Virenfunde, OCR, Benachrichtigungen, Aussonderung, Papierkorb, Suche, Anmeldungen, Ressourcen, unzustellbare Ereignisse, bekannte Schwachstellen und die Audit-Kette. Dazu ein deaktiviertes Beispiel-Wartungsfenster. Wird bewusst eingespielt, nicht automatisch.",
+    "description": "Standard-Alarmregeln für die mitgelieferten Sensoren (ADR 0245/0252): Speicher, Speicherkontingente, Replikation, Dienst-Replikate, Lizenz, Virenfunde, OCR, Benachrichtigungen, Aussonderung, Papierkorb, Suche, Anmeldungen, Ressourcen, unzustellbare Ereignisse, bekannte Schwachstellen und die Audit-Kette. Dazu ein deaktiviertes Beispiel-Wartungsfenster. Wird bewusst eingespielt, nicht automatisch.",
     "origin": "dms-project",
     "license": "MIT"
   },
@@ -37,6 +37,20 @@
       "error_repeat": 2,
       "enabled": true,
       "description": "Ein Speicherziel antwortet nicht (1 erreichbar, 0 nicht)."
+    },
+    {
+      "name": "Speicherkontingent",
+      "sensor": "storage.quota.level",
+      "label_filter": {},
+      "aggregation": "max",
+      "min_error": null,
+      "min_warning": null,
+      "max_warning": 0.5,
+      "max_error": 1.5,
+      "warning_repeat": 1,
+      "error_repeat": 1,
+      "enabled": true,
+      "description": "Ein Ablagebereich oder Teamspace hat seine Warnschwelle erreicht (Warnung) oder sein Speicherkontingent ausgeschöpft (Fehler; Nutzer können dort nichts mehr hochladen). Belegung unter Verwaltung → Speicherkontingente (ADR 0278)."
     },
     {
       "name": "Replikationsrückstand",

@@ -27,6 +27,7 @@ Rules you created yourself under other names are left alone.
 |---|---|---|---|---|---|
 | Speicherziel fast voll | `storage.target.used_percent` | max | > 80 % | > 90 % | 3 / 2 |
 | Speicherziel nicht erreichbar | `storage.target.healthy` | min | — | < 0.5 (unreachable) | – / 2 |
+| Speicherkontingent | `storage.quota.level` | max | ≥ 1 (Warnschwelle des Kontingents) | ≥ 2 (voll) | 1 / 1 |
 | Replikationsrückstand | `storage.replication.backlog` | sum | > 100 | > 1000 | 10 / 10 |
 | Replikation endgültig fehlgeschlagen | `storage.replication.failed_permanent` | sum | — | > 0 | – / 1 |
 | Dienst-Replikate fehlen | `registry.replicas.state` | min | — | < -0.5 (too few) | – / 2 |

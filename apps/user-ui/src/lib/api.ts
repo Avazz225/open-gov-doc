@@ -3836,3 +3836,29 @@ export async function getFormLetterJob(token: string, jobId: string): Promise<Fo
   );
   return response.json();
 }
+
+// Storage quota of a filing area (P102-S7, ADR 0278): the upload form's
+// notice. `null` when the folder's area has none.
+export interface StorageQuotaInfo {
+  folder_id: string;
+  label: string;
+  limit_bytes: number;
+  used_bytes: number;
+  percent: number;
+  warn_percent: number;
+  // 0 fine, 1 warning threshold reached, 2 full.
+  level: number;
+}
+
+export async function getStorageQuotaForFolder(
+  token: string,
+  folderId: string
+): Promise<StorageQuotaInfo | null> {
+  const response = await request(
+    "document-service",
+    `storage-quotas/for-folder/${encodeURIComponent(folderId)}`,
+    {},
+    token
+  );
+  return response.json();
+}

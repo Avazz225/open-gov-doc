@@ -888,6 +888,13 @@ least 40px tall. Before, wide layouts showed all of these inline next to the nam
   format, object type, active; a placeholder reference.
 - **Tests:** `form-letter-templates.test.tsx` (3).
 
+## Storage quotas (P102-S7, [ADR 0278](../adr/0278-storage-quotas.md))
+
+- **Page:** `/storage-quotas/` (`admin.storage`, storage group), component `StorageQuotas`.
+- **Content:** one row per filing area: a usage bar with state (fine/warning/full), the limit in GB and the
+  warning threshold; set, change, remove; recount now.
+- **Tests:** `storage-quotas.test.tsx` (3).
+
 ## Tests
 
 - `npm run typecheck` / `npm run lint` / `npm run build`.

@@ -94,7 +94,8 @@
     "components": "Komponenten",
     "vulnerabilities": "Schwachstellen",
     "auditArchive": "Audit-Archiv",
-    "formLetters": "Serienbriefe"
+    "formLetters": "Serienbriefe",
+    "storageQuotas": "Speicherkontingente"
   },
   "components": {
     "pageTitle": "Komponenten",
@@ -2085,5 +2086,34 @@
     "helpParagraph": "als eigene Absätze: ganze Absätze ein- oder ausblenden",
     "helpRows": "als eigene Tabellenzeilen: eine Zeile je Eintrag",
     "helpSeries": "Kontakte liefern Name, Email, Telefon und Notiz; Dokumente und Ordner einer Serie Titel, Name und ihre Attribute."
+  },
+  "storageQuotas": {
+    "pageTitle": "Speicherkontingente",
+    "intro": "Ein Kontingent gilt für einen Ablagebereich (Ordner direkt unter der Ablage) oder einen Teamspace, mit allem darunter. Es zählen alle gespeicherten Versionen, auch im Papierkorb. Ist ein Bereich voll, können Nutzer dort nichts mehr hochladen; automatisch erzeugte Versionen (OCR, Signaturen) laufen weiter. Ab der Warnschwelle meldet der Alarm „Speicherkontingent“.",
+    "loadError": "Die Bereiche konnten nicht geladen werden.",
+    "saveError": "Das hat nicht geklappt.",
+    "noAreas": "Es gibt noch keine Ablagebereiche.",
+    "refresh": "Belegung neu berechnen",
+    "refreshed": "Belegung neu berechnet.",
+    "area": "Bereich",
+    "usage": "Belegung",
+    "limit": "Kontingent",
+    "warn": "Warnschwelle",
+    "actions": "Aktionen",
+    "none": "kein Kontingent",
+    "usedOf": "{used} von {limit} ({percent} %)",
+    "meterLabel": "Belegung von {name}",
+    "levelOk": "in Ordnung",
+    "levelWarn": "Warnschwelle",
+    "levelFull": "voll",
+    "limitFor": "Kontingent für {name} in GB",
+    "warnFor": "Warnschwelle für {name} in Prozent",
+    "set": "Festlegen",
+    "save": "Speichern",
+    "remove": "Entfernen",
+    "saved": "Kontingent für „{name}“ gespeichert.",
+    "removeConfirm": "Das Kontingent für „{name}“ entfernen? Der Bereich ist dann unbegrenzt.",
+    "limitInvalid": "Bitte ein Kontingent größer als 0 GB angeben.",
+    "warnInvalid": "Die Warnschwelle liegt zwischen 50 und 99 %."
   }
 }

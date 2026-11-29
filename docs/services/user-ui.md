@@ -704,6 +704,14 @@ pane 2 × space-4 taller than its container, and dockview clips the overflow (`o
 the last entry was cut off when scrolled to the end. The panes and `.preview-text`
 (`max-height: 100%` plus padding and border) now use `box-sizing: border-box`.
 
+## Storage quota notice (P102-S7, [ADR 0278](../adr/0278-storage-quotas.md))
+
+- **Notice:** the upload form asks `storage-quotas/for-folder/{id}` for the target's area. From the warning
+  threshold it says „Der Bereich „…" ist zu 85 % belegt."; when full, that nothing more can be uploaded
+  there.
+- **Refusal:** document-service's 507 message is shown as it is.
+- **Tests:** in `structure.test.tsx` (3).
+
 ## Form letters (P102-S6, [ADR 0277](../adr/0277-form-letters.md))
 
 - **„Brief erstellen …" (`FormLetterModal`):** in the preview's menu and the tree/list context menu
