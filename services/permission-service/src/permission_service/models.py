@@ -335,3 +335,16 @@ class SystemMaintenanceMode(Base):
     activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     lifted_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     lifted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SeedStep(Base):
+    """A one-time change to seeded data (P101-S3a): applied once and recorded,
+    so an admin's later, deliberate change isn't undone on the next start.
+    The project has no migration framework; this covers the rare case where a
+    shipped default must change on running installations, e.g. a right that
+    must leave the "everyone" role for security reasons."""
+
+    __tablename__ = "seed_step"
+
+    name: Mapped[str] = mapped_column(String(128), primary_key=True)
+    applied_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

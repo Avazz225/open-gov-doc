@@ -1,4 +1,7 @@
+from datetime import datetime
+
 from dms_common import BaseServiceSettings
+from pydantic import Field
 
 
 class Settings(BaseServiceSettings):
@@ -95,3 +98,30 @@ class Settings(BaseServiceSettings):
     # authenticated principal" - readable by anyone with plain network
     # access, see docs/services/audit-service.md "Open Points".
     permission_service_base_url: str = "http://localhost:8004"
+
+    # Archive and verification (P101-S3a, ADR 0274). Closed months older than
+    # the live window leave the table as signed segments on storage-service's
+    # archive targets (`role=archive`); the manifest is timestamped by
+    # signature-service's TSA (only its SHA-256 is sent).
+    storage_service_base_url: str = "http://localhost:8005"
+    signature_service_base_url: str = "http://localhost:8017"
+    archive_enabled: bool = True
+    archive_live_months: int = Field(default=6, ge=3)
+    # Tests and live checks only: offload every month that ended at least
+    # this many days ago, instead of the month window above.
+    archive_live_window_days: int | None = Field(default=None, ge=0)
+    archive_max_rows: int = Field(default=100_000, ge=100)
+    # How often the job looks for an eligible month (a month becomes eligible
+    # once a month, so hourly is plenty).
+    archive_check_seconds: float = 3600.0
+    # Incremental live verification from the last checkpoint.
+    verify_interval_seconds: float = 3600.0
+    # Readers that filter rows themselves and call as their own service
+    # (ADR 0274 Decision 6); everyone else needs `audit.read`.
+    trusted_readers: list[str] = ["reporting-service", "query-service", "document-service"]
+    # P101-S3b: restored months stay this many days (extendable up to the max).
+    restore_default_days: int = Field(default=30, ge=1)
+    restore_max_days: int = Field(default=365, ge=1)
+    # Tests and live checks only: run expiry as if it were this date. Never
+    # set in production - it would expire events before their time.
+    archive_expiry_as_of: datetime | None = None

@@ -377,6 +377,10 @@ services:
       # under which other containers reach this service.
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://audit-service:8000
+      # Archive of closed months (P101-S3a, ADR 0274): segments on the archive
+      # target, manifests timestamped by signature-service's TSA.
+      DMS_STORAGE_SERVICE_BASE_URL: http://storage-service:8000
+      DMS_SIGNATURE_SERVICE_BASE_URL: http://signature-service:8000
       # RBAC (Post-Roadmap Phase 38 Session 2) - `GET /events`/`.../verify`
       # previously had NO permission check at all.
       DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000

@@ -3,9 +3,9 @@
   "exported_at": "2026-11-21T00:00:00Z",
   "manifest": {
     "name": "Monitoring-Standardpaket",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "compatibility_range": ">=1.0",
-    "description": "Standard-Alarmregeln für die mitgelieferten Sensoren (ADR 0245/0252): Speicher, Replikation, Dienst-Replikate, Lizenz, Virenfunde, OCR, Benachrichtigungen, Aussonderung, Papierkorb, Suche, Anmeldungen, Ressourcen, unzustellbare Ereignisse und bekannte Schwachstellen. Dazu ein deaktiviertes Beispiel-Wartungsfenster. Wird bewusst eingespielt, nicht automatisch.",
+    "description": "Standard-Alarmregeln für die mitgelieferten Sensoren (ADR 0245/0252): Speicher, Replikation, Dienst-Replikate, Lizenz, Virenfunde, OCR, Benachrichtigungen, Aussonderung, Papierkorb, Suche, Anmeldungen, Ressourcen, unzustellbare Ereignisse, bekannte Schwachstellen und die Audit-Kette. Dazu ein deaktiviertes Beispiel-Wartungsfenster. Wird bewusst eingespielt, nicht automatisch.",
     "origin": "dms-project",
     "license": "MIT"
   },
@@ -353,6 +353,34 @@
       "error_repeat": 1,
       "enabled": true,
       "description": "Der Datenstand einer eingespielten OSV-Datenbank (air-gapped) ist älter als 30 Tage: aktuelle Dumps einspielen (ADR 0272). Ohne eingespielte Datenbank bleibt die Regel 'unbekannt'."
+    },
+    {
+      "label_filter": {},
+      "min_error": 0.5,
+      "min_warning": null,
+      "max_warning": null,
+      "max_error": null,
+      "warning_repeat": 1,
+      "error_repeat": 1,
+      "enabled": true,
+      "name": "Audit-Kette gebrochen",
+      "sensor": "audit.chain.ok",
+      "aggregation": "min",
+      "description": "Die stündliche Prüfung der Audit-Hash-Kette hat einen veränderten oder fehlenden Eintrag gefunden (ADR 0274). Mögliche Manipulation: sofort prüfen (dms audit verify), Sicherheitsverantwortliche informieren."
+    },
+    {
+      "label_filter": {},
+      "min_error": null,
+      "min_warning": null,
+      "max_warning": 6,
+      "max_error": null,
+      "warning_repeat": 1,
+      "error_repeat": 1,
+      "enabled": true,
+      "name": "Audit-Prüfung veraltet",
+      "sensor": "audit.chain.verified_age_hours",
+      "aggregation": "max",
+      "description": "Die Audit-Kette wurde seit über 6 Stunden nicht geprüft (sonst stündlich): audit-service-Logs prüfen."
     }
   ],
   "alert_downtime_windows": [

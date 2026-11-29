@@ -92,7 +92,8 @@
     "groupUpgrade": "Mit Lizenzerweiterung",
     "workflowInstances": "Prozessinstanzen",
     "components": "Komponenten",
-    "vulnerabilities": "Schwachstellen"
+    "vulnerabilities": "Schwachstellen",
+    "auditArchive": "Audit-Archiv"
   },
   "components": {
     "pageTitle": "Komponenten",
@@ -1941,5 +1942,71 @@
     "importFailed": "{name}: fehlgeschlagen – {error}",
     "importDone": "{name} eingespielt: {ecosystems}",
     "databaseAsOf": "Datenstand"
+  },
+  "auditArchive": {
+    "pageTitle": "Audit-Archiv",
+    "statusTitle": "Stand",
+    "windowMonths": "Live gehalten werden {months} Monate;",
+    "windowDays": "Live-Fenster {days} Tage (Testbetrieb);",
+    "boundary": "ausgelagert wird, was vor dem {date} liegt.",
+    "liveRows": "Live: {count} Einträge, ältester vom {date}.",
+    "chainOk": "Hash-Kette intakt",
+    "chainBroken": "Hash-Kette GEBROCHEN bei Eintrag {id}: {error}",
+    "chainUnknown": "Hash-Kette noch nicht geprüft",
+    "lastCheck": "zuletzt geprüft {when}",
+    "verifyAll": "Alles prüfen (Archiv und live)",
+    "verifying": "Prüfung läuft …",
+    "archiveNow": "Jetzt auslagern",
+    "archiveStarted": "Auslagerung gestartet.",
+    "verifyOk": "Intakt: {segments} Segmente mit {archived} Einträgen, {live} Einträge live.",
+    "verifyFailed": "Nicht intakt:",
+    "segmentLabel": "Segment {number}",
+    "liveLabel": "Live-Tabelle",
+    "segmentsTitle": "Ausgelagerte Segmente",
+    "noSegments": "Noch nichts ausgelagert.",
+    "month": "Monat",
+    "events": "Einträge",
+    "pinned": "live gehalten",
+    "redacted": "nach Fristablauf geschwärzt",
+    "version": "Version",
+    "timestamp": "Zeitstempel",
+    "restoresTitle": "Rückholung",
+    "restoresHint": "Ein zurückgeholter Monat steht Forensik-Trace, Query-Konsole und Berichten für die gewählte Zeit zur Verfügung. Jedes Segment wird vorher gegen Hash und Zeitstempel geprüft.",
+    "days": "Tage",
+    "restore": "Zurückholen",
+    "restoreStatus": "Status",
+    "until": "bis",
+    "endRestore": "Beenden",
+    "restoreState": {
+      "running": "wird geladen",
+      "active": "aktiv",
+      "failed": "fehlgeschlagen",
+      "ended": "beendet"
+    },
+    "retentionTitle": "Aufbewahrungsfristen",
+    "retentionHint": "Nach Ablauf wird ein Ereignis im Archiv durch einen Platzhalter ersetzt: Inhalt, Person und Objekt verschwinden, die Kette bleibt prüfbar. Fristen lassen sich nur verlängern (nie unter die Mindestfrist); Ereignisse unter Legal Hold bleiben erhalten.",
+    "class": {
+      "permanent": "Dauerhaft",
+      "standard": "Standard",
+      "operational": "Technisch"
+    },
+    "forever": "wird nie gelöscht",
+    "floor": "mindestens {days} Tage",
+    "ownRules": "Eigene Zuordnungen (Ereignistyp oder Familie mit Punkt am Ende, z. B. document.viewed):",
+    "prefix": "Ereignistyp",
+    "retentionClass": "Klasse",
+    "removeRule": "Entfernen",
+    "addRule": "Zuordnung hinzufügen",
+    "saveRetention": "Fristen speichern",
+    "retentionSaved": "Fristen gespeichert.",
+    "pinnedHint": "Immer live gehalten: dauerhafte Ereignisse und {types}."
+  },
+  "auditCoverage": {
+    "liveSince": "Live vollständig ab {date}.",
+    "missing": "Ausgelagert und möglicherweise mit Treffern: {months}.",
+    "noneMissing": "Ausgelagerte Monate enthalten keine passenden Einträge.",
+    "restored": "Zurückgeholt: {months}.",
+    "restoreLink": "Im Audit-Archiv zurückholen",
+    "allRestored": "Ausgelagerte Monate mit möglichen Treffern sind zurückgeholt und im Ergebnis enthalten."
   }
 }

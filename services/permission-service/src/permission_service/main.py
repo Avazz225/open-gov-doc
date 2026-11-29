@@ -174,6 +174,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # update) made the whole cache cold for everyone.
         await repository.ensure_domain_admin_roles(session)
         await repository.ensure_everyone_role(session)
+        for step in await repository.apply_seed_steps(session):
+            logger.info("seed_step_applied", extra={"step": step})
         # Break-glass activation (4.6) mandatorily requires the four-eyes
         # principle with group binding - unlike force-unlock/scope locks
         # (P6-S4), deliberately pre-seeded already with `requires_approval=

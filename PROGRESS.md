@@ -72,6 +72,147 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P101-S3b, audit-trail retention: classes, expiry, restore, readers
+([ADR 0274](docs/adr/0274-audit-trail-retention-and-offloading.md)).
+
+**What changed:**
+- **Retention:**
+  - `retention.py` holds the periods per class (standard 3650 days, floor 2190; operational 730,
+    floor 183) and `validate`: nothing permanent can be moved to a shorter class;
+  - `GET/PUT /retention` (`audit.retention`) with table `audit_retention_config`, each change recorded
+    as `audit.retention.changed`.
+- **Expiry** (hourly maintenance, `run_expiry`):
+  - a new segment version with stubs; the manifest carries version, original and previous version,
+    redaction count and reason, and is timestamped again;
+  - the old version is removed only after a read-back check, through storage-service's new
+    `DELETE /objects/{key}/archive-copy` (audit-service only, governance bypass);
+  - pinned and restored copies of expired events go too;
+  - legal holds are derived from the stream;
+  - verify: stubs are checked by their links; the manifest chain points to version 1; the stub count
+    must match the manifest.
+- **Key index** `audit_segment_key`: older segments are indexed on the next run.
+- **Coverage:** `GET /events/coverage` (complete since, archived months, restored until, `missing`).
+- **Restore:** `POST/GET/DELETE /archive/restores`. Each segment is checked before loading into
+  `audit_event_restored`, 30 days by default (at most 365), and a repeat extends it. `GET /events` reads
+  both tables (`archived: true`).
+- **Readers:** reporting-service (forensic trace) and query-service (query console) return `coverage`
+  (fail-open). Admin UI `AuditCoverageNotice` with a link to the restore.
+- **Admin UI:** page „Audit-Archiv" (Sicherheit) with state, chain, full verify, offload now, segments,
+  restore and retention form.
+- **CLI:** `dms audit restore|restores|end-restore|retention`; `status` shows version and redacted
+  counts.
+- **Skill:** recipe d4 gained "older than 6 months".
+- **Docs:** ADR 0274 (S3b section); audit-, storage-service, cli and admin-ui docs.
+
+**Checks:**
+- **Tests:** audit-service 58 (`test_archive.py` 25: retention, coverage/restore, a tampered segment
+  isn't restored, expiry with legal hold and a verify across stubs, key backfill, parameter limits,
+  short errors; API: retention and restore requests), storage-service 171 (+1), reporting 82 (+1),
+  query 58 (+1), CLI 311 (+1), admin-ui vitest 444 (+5). tsc, eslint and ruff green.
+- **Live** (probe account with `domain-admin-audit`, removed):
+  - **Key index:** the September segment was indexed after the fact (1,866 actors, 17,466 subjects).
+  - **Coverage:** a forensic trace for an actor who only appears in September found 0 live and named
+    `missing: ["2026-09"]`.
+  - **Restore:** `dms audit restore 2026-09` took 4.4 s for 51,176 rows; the trace then finds the entry
+    and the notice says „zurückgeholt".
+  - **Expiry** as of 2029-01-01 (scratchpad override, removed): 9,807 operational events became stubs
+    in version 2, version 1 was removed, and the restored copies dropped to 41,369. `verify --full` is
+    intact across the stubs; a stub holds only ids, times, type and hashes.
+  - `end-restore` works.
+  - **Admin UI:** forensic trace notice and archive page checked at 1400/390, preselected month,
+    no horizontal scroll.
+- **Found and fixed live:**
+  1. Restoring 51,000 rows exceeded Postgres' 32,767 parameters per statement (an `IN` list, and insert
+     blocks of 5,000 × 13 columns). Fixed with id-range deletes and blocks of 2,000, and a test checks
+     the limits.
+  2. A failed restore stored the whole SQL statement as its error; errors are now one short line
+     (`short_error`), and the UI and CLI clamp them.
+  3. The notice said "no matches" when every possibly matching month was already restored.
+  4. `dms audit status` didn't show the new columns (an earlier replace hadn't applied).
+- **Wobbly test:** storage-service's `test_bulk_verify_process_pending_checks_a_never_verified_object`
+  failed once with `KeyError: 'archive'`, from leftover archive copies of other runs in the test
+  database. It passed in two runs after that; it's unrelated to this change.
+- **Open:**
+  - retention isn't a category of the configuration export (config-service) yet;
+  - a folder's legal hold protects only the folder's own audit events (the trail doesn't know the
+    folder tree).
+- **Dev stack:** September is now version 2 of segment 1, with 9,807 stubs; a failed restore from
+  before the fix stays in the list.
+
+**Next session:** P101-S4 (finer permission-cache invalidation, plus the small open items).
+
+---
+
+**Last completed:** P101-S3a, audit-trail retention: segments, verification, fixes
+([ADR 0274](docs/adr/0274-audit-trail-retention-and-offloading.md)).
+
+**What changed:**
+- **signature-service:** `POST /timestamps` and `/timestamps/verify`, an RFC 3161 token over a SHA-256
+  from the internal TSA (`timestamps.py`). Only audit-service may call them, and only the hash is
+  sent.
+- **audit-service:**
+  - **Offloading** (`archive.py`, hourly, advisory lock, resumable): closed months older than 6 months
+    become segments (`jsonl.gz` + manifest + `.tsr`, at most 100,000 rows each) on storage-service's
+    archive targets. The manifests form a hash chain. The rows are deleted only after a read-back
+    check; permanent events and `document.exported` stay live as copies (`retention.py`). The run is
+    recorded as `audit.segment.archived`.
+  - **Verification:** streamed from the archive anchor with a checkpoint (`verify_live`); until now
+    every row was loaded at once. `GET /events/verify` (`incremental`/`live`); `POST /verify-runs`
+    (`all`/`live`) in the background checks manifests, files, timestamps, inner chains, the junction and
+    the live table. An hourly incremental run keeps the sensors current.
+  - `GET /archive`; `POST /archive/run` (`audit.archive`).
+  - **Sensors:** `audit.chain.ok`, `.verified_age_hours`, `audit.archive.segments`. Default rules
+    „Audit-Kette gebrochen" and „Audit-Prüfung veraltet" (monitoring package 1.3.0).
+  - **Robustness:** a lock on the chain head (`pg_advisory_xact_lock`); indexes on `(subject, id)`,
+    `(actor, id)` and `occurred_at`.
+- **Security:** `audit.read` left the role "everyone".
+  - Any logged-in user could read the whole audit trail directly. A one-time seed step in
+    permission-service (`SEED_STEPS`, table `seed_step`) removes the right from running installations;
+    an admin who grants it again later keeps it.
+  - New role `domain-admin-audit` (`audit.read`, `audit.archive`, `audit.retention`).
+  - reporting-service and query-service now call as their service on behalf of the user, and
+    audit-service trusts them for reading.
+- **Export history:** document-service's audit client sends its principal. The PDF export history had
+  been empty since Phase 38 (401, swallowed); a test now checks it.
+- **Helm:** audit-service gets permission-, monitoring-, storage- and signature-service as
+  `dependsOnServices`. Its permission-service URL used to point at `localhost`.
+- **CLI:** `dms audit status|verify [--live|--full]|archive-run`.
+- **Docs:** ADR 0274 (S3a section); audit-, signature-, storage- and permission-service docs; cli; the
+  monitoring-defaults README.
+
+**Checks:**
+- **Tests:** audit-service 49 (`test_archive.py` 13, API reworked), signature-service 111 (+3),
+  permission-service 235 (+2), document-service 457 (+2), CLI 310 (+1); reporting-, query- and
+  storage-service green; ruff green; Helm lint green.
+- **Live:**
+  - **Seed step:** applied; "everyone" no longer has `audit.read`; the new role and indexes exist
+    (startup 4.3 s).
+  - **First hourly verification:** 1.76 M rows intact, about 45 s, about 200 MB.
+  - **Access:** `config-admin` gets 403 at `/api/audit-service/events`, while the forensic trace
+    answers 200 with events.
+  - **Offloading** with a shortened window (scratchpad override, removed again): September went out as
+    63,263 events in a 6.6 MB segment, 12,087 pinned stay live.
+  - **Verify:** incremental 0.27 s, `--live` 40 s, `--full` 48 s, all intact (real timestamps from
+    signature-service).
+  - **Tampering:** one `subject` changed in the archived file was caught by `--full` ("Segmentdatei
+    verändert", "Hash stimmt nicht"); after restoring the file, intact again.
+  - The sensors deliver, and the rule preview says ok.
+  - The probe account was removed.
+- **Found and fixed live:**
+  1. `GET /archive` threw a 500 (session rolled back before the response was built). There is now a
+     positive test.
+  2. A synchronous whole-live verify exceeds the gateway's 30 s, so `--live` became a background run.
+- **Noted, not fixed:** in Helm almost no service gets `DMS_MONITORING_SERVICE_BASE_URL` (only via
+  `dependsOnServices`). The sensor configuration then falls back to `localhost` (fail-open). This is a
+  broader Helm cleanup.
+- **Dev stack:** September now lives in segment 1 on the dev archive target, and the live table keeps
+  its 12,087 pinned events.
+
+**Next session:** P101-S3b (retention classes and expiry, restore, coverage in the readers, CLI and
+admin UI).
+
+---
+
 **Last completed:** P101-S2, audit-trail retention: scoping
 ([ADR 0274](docs/adr/0274-audit-trail-retention-and-offloading.md)).
 

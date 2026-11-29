@@ -1,0 +1,41 @@
+"""One-time changes to seeded data (P101-S3a, ADR 0274): `audit.read` leaves
+"everyone" once; an admin who grants it again later keeps it."""
+
+from permission_service import repository
+
+
+async def test_audit_read_leaves_everyone_once(session):
+    # An installation from before P101-S3a: "everyone" still holds audit.read.
+    await repository.create_role(
+        session,
+        repository.EVERYONE_ROLE_NAME,
+        repository.EVERYONE_ROLE_DESCRIPTION,
+        [*repository.EVERYONE_ROLE_PERMISSIONS, "audit.read"],
+    )
+    applied = await repository.apply_seed_steps(session)
+    await session.commit()
+    assert applied == ["p101-s3a-audit-read-out-of-everyone"]
+    role = await repository.get_role_by_name(session, repository.EVERYONE_ROLE_NAME)
+    assert "audit.read" not in role.permissions
+    assert "case.read" in role.permissions  # nothing else touched
+
+    # An admin deliberately grants it again: the next start leaves it alone.
+    await repository.update_role(
+        session,
+        role.id,
+        description=role.description,
+        permissions=[*role.permissions, "audit.read"],
+    )
+    assert await repository.apply_seed_steps(session) == []
+    role = await repository.get_role_by_name(session, repository.EVERYONE_ROLE_NAME)
+    assert "audit.read" in role.permissions
+
+
+async def test_new_installations_and_the_audit_role(session):
+    await repository.ensure_domain_admin_roles(session)
+    await repository.ensure_everyone_role(session)
+    await repository.apply_seed_steps(session)
+    everyone = await repository.get_role_by_name(session, repository.EVERYONE_ROLE_NAME)
+    assert "audit.read" not in everyone.permissions
+    audit = await repository.get_role_by_name(session, "domain-admin-audit")
+    assert set(audit.permissions) == {"audit.read", "audit.archive", "audit.retention"}

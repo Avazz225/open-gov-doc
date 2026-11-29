@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useState, type FormEvent } from "react";
+import { AuditCoverageNotice } from "@/components/AuditCoverageNotice";
 import { useI18n } from "@/i18n";
 import {
+  type AuditCoverage,
   ApiError,
   exportForensicTrace,
   getForensicTrace,
@@ -45,6 +47,7 @@ export function ForensicTraceView() {
   const [anomalies, setAnomalies] = useState<string[]>([]);
   const [totalBeforeFilter, setTotalBeforeFilter] = useState(0);
   const [isSuperuser, setIsSuperuser] = useState(false);
+  const [coverage, setCoverage] = useState<AuditCoverage | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [hasQueried, setHasQueried] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +75,7 @@ export function ForensicTraceView() {
       setAnomalies(result.anomalies);
       setTotalBeforeFilter(result.total_before_filter);
       setIsSuperuser(result.superuser);
+      setCoverage(result.coverage ?? null);
       setHasQueried(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("forensicTrace.loadError"));
@@ -184,6 +188,7 @@ export function ForensicTraceView() {
           </p>
         )}
 
+        {hasQueried && !error && <AuditCoverageNotice coverage={coverage} />}
         {hasQueried && !error && (
           <p className="text-sm opacity-80">
             {isSuperuser

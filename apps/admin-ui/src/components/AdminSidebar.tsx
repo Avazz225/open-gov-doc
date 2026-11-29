@@ -146,6 +146,8 @@ export const GROUPS: NavGroup[] = [
       { href: "/superuser/", labelKey: "nav.superuser", requiresCapability: "breakglass.approve" },
       // P100-S1 (ADR 0271): software components per service, CycloneDX export.
       { href: "/components/", labelKey: "nav.components", requiresCapability: "admin.monitoring" },
+      // P101-S3b (ADR 0274): the audit trail's archive, verification, restore, retention.
+      { href: "/audit-archive/", labelKey: "nav.auditArchive", requiresCapability: "audit.read" },
       // P100-S2/S3 (ADR 0272): known vulnerabilities - scan, offline database, single id.
       {
         href: "/vulnerabilities/",

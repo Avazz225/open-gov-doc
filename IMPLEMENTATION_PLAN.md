@@ -5757,6 +5757,24 @@ covered at all.
     `domain-admin-audit`, document-service principal plus a content test, indexes);
   - live: offload with a shortened window, verify end to end, tamper with one segment byte and see
     verify catch it.
+  - **Result:** as planned, plus:
+    - **Verify modes:** incremental verification synchronous; whole-live and full runs in the
+      background (`POST /verify-runs`), since 1.7 M rows take 40 s and the gateway gives up after 30 s.
+    - **Ids may have gaps** after a rollback; the hash links prove completeness.
+    - **Fixes:** a one-time seed step mechanism in permission-service (`seed_step`); Helm gives
+      audit-service its service addresses (permission-service pointed at `localhost`); the archive
+      overview endpoint threw a 500, found live.
+    - **CLI:** `dms audit status|verify [--live|--full]|archive-run`.
+    - **Default rules:** „Audit-Kette gebrochen", „Audit-Prüfung veraltet" (monitoring package 1.3.0).
+    - **Tests:** audit-service 49 (`test_archive.py` 13), signature-service 111 (+3),
+      permission-service 235 (+2), document-service 457 (+2), CLI 310 (+1); reporting, query and
+      storage green.
+    - **Live:**
+      - September of the dev stack offloaded: 63,263 events, 6.6 MB, 12,087 pinned;
+      - verify incremental 0.27 s, `--live` 40 s at about 200 MB, `--full` 48 s, all intact;
+      - a changed `subject` in the archived file was caught;
+      - a user without the role gets 403 at `/api/audit-service/events`, and the forensic trace still
+        answers.
 - **P101-S3b — Audit-trail retention: classes, expiry, restore, readers.**
   - retention classes (config with floors, config export), expiry with redacted segment versions,
     legal hold from the stream;
@@ -5765,6 +5783,24 @@ covered at all.
   - CLI `dms audit segments|verify|restore|retention`, admin UI „Audit-Archiv";
   - live: expire an operational class in a test segment and verify the chain across stubs; restore a
     month and find it in the forensic trace.
+  - **Result** ([ADR 0274](docs/adr/0274-audit-trail-retention-and-offloading.md), section S3b):
+    - **Retention:** periods with floors (`GET/PUT /retention`, audited).
+    - **Expiry:** segment versions with stubs; legal hold derived from the stream; storage-service's
+      `DELETE …/archive-copy` for audit-service only.
+    - **Reading:** key index; `GET /events/coverage`; restore with checks (`audit_event_restored`, 30
+      days); `GET /events` includes restored events; forensic trace and query console pass the
+      coverage through.
+    - **CLI:** `dms audit restore|restores|end-restore|retention`. **Admin UI:** page „Audit-Archiv"
+      and `AuditCoverageNotice`.
+    - **Found live:** Postgres' limit of 32,767 parameters per statement (restoring 51,000 rows),
+      error text with the whole SQL statement, a misleading notice wording.
+    - **Tests:** audit-service 58, storage-service 171 (+1), reporting-service 82 (+1), query-service
+      58 (+1), CLI 311 (+1), admin-ui 444 (+5).
+    - **Live:**
+      - the September of the dev stack restored in 4.4 s (51,176 rows) and found in the forensic
+        trace;
+      - expiry as of 2029: 9,807 stubs in version 2, the full verify intact.
+    - **Not done:** retention as a category of the configuration export (config-service).
 - **P101-S4 — Finer permission-cache invalidation, plus the small open items.**
   - **Measure first:** today a role-definition, "everyone" or structure change clears the whole cache
     (ADR 0263). Narrow it to the affected subtree or principals only where the load test shows it

@@ -322,6 +322,16 @@ verified `X-DMS-Username` (P59-S3) stays.
 **P85-S4:** the signed version is checked in on behalf of the signer's principal; before, the
 `created_by` field carried the signer's display name, which is not an identity.
 
+## Timestamps over a hash (P101-S3a, [ADR 0274](../adr/0274-audit-trail-retention-and-offloading.md))
+
+- `POST /timestamps {sha256}` returns an RFC 3161 token (Base64 DER) from the **same internal TSA** that
+  timestamps PAdES signatures. `POST /timestamps/verify {sha256, token}` checks the signature, the chain
+  to the internal root CA and the message imprint.
+- **Service-only:** callers are limited to `audit-service`, which timestamps the manifests of its
+  archived segments. Only the digest is sent, never content.
+- **Module:** `timestamps.py` (`HashTimestamper`).
+- **Tests:** `test_timestamps.py` (3): valid, other content, foreign TSA, tampered token, callers.
+
 ## Open Points
 
 - ~~**Incoming (foreign) signatures are not validated** - `GET /signatures/{id}/verify` trusts only the internal CA and only covers signatures this service made. Scoped in P90-S6 ([ADR 0248](../adr/0248-validating-externally-signed-incoming-documents.md), built in Phase 92): asynchronous validation of every ingested version with EU trusted lists, installation anchors and a stored ETSI report.~~ — **closed in P92-S1 to P92-S3**: `incoming.py`/`incoming_repository.py` and `validation/` validate ingested versions, and `user-ui`'s `IncomingSignaturesSection.tsx` shows the result, see "Validating Incoming Signatures" above.

@@ -15,7 +15,8 @@ def client():
     # RBAC (Post-Roadmap Phase 38 Session 2, see test_api.py) - `GET
     # /events`/`.../verify` now require `X-DMS-Principal` + `audit.read`
     # ("everyone" grants the latter to any authenticated principal).
-    with TestClient(app, headers={"X-DMS-Principal": "audit-service-consumer-tests"}) as c:
+    # P101-S3a: `audit.read` left "everyone"; read as a trusted reader.
+    with TestClient(app, headers={"X-DMS-Principal": "reporting-service"}) as c:
         yield c
 
 

@@ -256,3 +256,119 @@ def test_database_import_filters_the_dump(
     assert [r["id"] for r in upload["body"]["records"]] == ["GHSA-a"]
     assert upload["body"]["ecosystems"] == {"PyPI": 2, "Go": 1}
     assert "eingespielt" in result.output
+
+
+def test_audit_status_and_full_verify(cli_home, runner, logged_in, mock_transport_factory):
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/archive"):
+            return httpx.Response(
+                200,
+                json={
+                    "enabled": True,
+                    "live_months": 6,
+                    "live_window_days": None,
+                    "boundary": "2026-05-01T00:00:00+00:00",
+                    "live_rows": 12,
+                    "oldest_live": "2026-05-02T00:00:00+00:00",
+                    "verification": {
+                        "last_run_at": "2026-11-28T10:00:00+00:00",
+                        "ok": True,
+                        "checkpoint_id": 99,
+                        "broken_at_id": None,
+                        "error": None,
+                    },
+                    "segments": [
+                        {
+                            "number": 1,
+                            "month": "2026-04",
+                            "first_id": 1,
+                            "last_id": 50,
+                            "count": 50,
+                            "pinned": 2,
+                            "status": "offloaded",
+                            "timestamp": "2026-11-28T09:00:00+00:00",
+                        }
+                    ],
+                },
+            )
+        if request.method == "POST":
+            return httpx.Response(202, json={"id": "r1", "status": "running"})
+        return httpx.Response(
+            200,
+            json={
+                "id": "r1",
+                "status": "done",
+                "result": {
+                    "ok": False,
+                    "segments": 1,
+                    "archived_events": 50,
+                    "live_events": 12,
+                    "problems": [{"segment": 1, "error": "Segmentdatei verändert"}],
+                },
+            },
+        )
+
+    mock_transport_factory(handler)
+    status = runner.invoke(app, ["audit", "status"])
+    assert status.exit_code == 0, status.output
+    assert "Kette: intakt" in status.output and "2026-04" in status.output
+    full = runner.invoke(app, ["audit", "verify", "--full"])
+    assert full.exit_code == 1
+    assert "Segment 1: Segmentdatei verändert" in full.output
+
+
+def test_audit_restore_and_retention(cli_home, runner, logged_in, mock_transport_factory):
+    sent: list[tuple[str, str, dict | None]] = []
+    retention = {
+        "classes": [
+            {"name": "permanent", "days": None, "default_days": None, "floor_days": None},
+            {"name": "standard", "days": 3650, "default_days": 3650, "floor_days": 2190},
+            {"name": "operational", "days": 730, "default_days": 730, "floor_days": 183},
+        ],
+        "rules": [],
+        "pinned_types": ["document.exported"],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.content else None
+        sent.append((request.method, request.url.path, body))
+        if request.url.path.endswith("/archive/restores") and request.method == "POST":
+            return httpx.Response(
+                202,
+                json={
+                    "id": "r1",
+                    "month": "2026-09",
+                    "status": "active",
+                    "rows": 51176,
+                    "expires_at": "2026-12-29T00:00:00+00:00",
+                    "error": None,
+                },
+            )
+        return httpx.Response(200, json=retention)
+
+    mock_transport_factory(handler)
+    restored = runner.invoke(app, ["audit", "restore", "2026-09", "--days", "10"])
+    assert restored.exit_code == 0, restored.output
+    assert "51176 Einträge" in restored.output
+    assert sent[0][2] == {"month": "2026-09", "days": 10}
+
+    shown = runner.invoke(app, ["audit", "retention"])
+    assert "operational  730 Tage (mindestens 183)" in shown.output
+    changed = runner.invoke(
+        app,
+        [
+            "audit",
+            "retention",
+            "--period",
+            "operational=1095",
+            "--rule",
+            "document.viewed=operational",
+        ],
+    )
+    assert changed.exit_code == 0, changed.output
+    put = next(body for method, _, body in sent if method == "PUT")
+    assert put == {
+        "periods": {"operational": 1095},
+        "rules": [{"prefix": "document.viewed", "class": "operational"}],
+    }

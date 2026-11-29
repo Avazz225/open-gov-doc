@@ -17,6 +17,7 @@ def client():
     with TestClient(app) as c:
         app.state.audit_client = AsyncMock()
         app.state.audit_client.list_events.return_value = []
+        app.state.audit_client.coverage.return_value = None
         app.state.document_client = AsyncMock()
         app.state.document_client.get_document.return_value = None
         app.state.object_type_client = AsyncMock()
@@ -57,6 +58,7 @@ def test_query_events_returns_empty_result_with_role(client):
         "total_before_filter": 0,
         "total_after_filter": 0,
         "superuser": False,
+        "coverage": None,
     }
 
 
@@ -425,3 +427,17 @@ def test_execute_rejects_invalid_dry_run_token(client):
         headers={"x-dms-principal": "alice"},
     )
     assert response.status_code == 400
+
+
+def test_query_reports_what_the_archive_holds(client):
+    """P101-S3b (ADR 0274)."""
+    coverage = {
+        "complete_since": "2026-06-01T00:00:00+00:00",
+        "archived_months": [{"month": "2026-03", "restored_until": None, "possible_hits": True}],
+        "missing": ["2026-03"],
+    }
+    app.state.audit_client.coverage.return_value = coverage
+    body = client.get(
+        "/query/events", params={"subject": "doc-1"}, headers={"x-dms-principal": "alice"}
+    ).json()
+    assert body["coverage"] == coverage

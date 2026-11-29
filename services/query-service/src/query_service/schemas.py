@@ -17,6 +17,8 @@ class QueryResult(BaseModel):
     total_before_filter: int
     total_after_filter: int
     superuser: bool
+    # P101-S3b (ADR 0274): archived months this query couldn't see.
+    coverage: dict | None = None
 
 
 class QueryTextRequest(BaseModel):

@@ -1,6 +1,7 @@
 from datetime import datetime
 
 import httpx
+from dms_common import acting_headers
 
 
 class WorkflowClient:
@@ -58,16 +59,50 @@ class AuditClient:
             params["since"] = since.isoformat()
         if until is not None:
             params["until"] = until.isoformat()
-        # Post-Roadmap Phase 38 Session 2: audit-service now requires
-        # `X-DMS-Principal` + `audit.read` (previously fully ungated) -
-        # forwards the ALREADY-authenticated calling principal whose own
-        # `reporting.read`/`reporting.forensic_trace` gate already ran, one
-        # level up in `main.py`, rather than asserting a separate service
-        # identity.
+        # P101-S3a (ADR 0274): as this service itself, on behalf of the caller.
+        # `audit.read` left "everyone" (any user could read the whole trail
+        # past this service's row filter); audit-service trusts this service,
+        # whose own `reporting.read`/`reporting.forensic_trace` gate already ran in `main.py`.
         response = await self._client.get(
-            "/events", params=params, headers={"X-DMS-Principal": principal_id}
+            "/events",
+            params=params,
+            headers=acting_headers("reporting-service", on_behalf_of=principal_id),
         )
         response.raise_for_status()
+        return response.json()
+
+    async def coverage(
+        self,
+        *,
+        principal_id: str,
+        actor: str | None = None,
+        subject: str | None = None,
+        event_type: str | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> dict | None:
+        """Which archived months the same query can't see (P101-S3b, ADR
+        0274). Fail-open: without it the result just carries no notice."""
+        params = {
+            key: value.isoformat() if isinstance(value, datetime) else value
+            for key, value in (
+                ("actor", actor),
+                ("subject", subject),
+                ("event_type", event_type),
+                ("since", since),
+                ("until", until),
+            )
+            if value is not None
+        }
+        try:
+            response = await self._client.get(
+                "/events/coverage",
+                params=params,
+                headers=acting_headers("reporting-service", on_behalf_of=principal_id),
+            )
+            response.raise_for_status()
+        except httpx.HTTPError:
+            return None
         return response.json()
 
     async def close(self) -> None:

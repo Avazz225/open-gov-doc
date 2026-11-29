@@ -92,7 +92,8 @@
     "groupUpgrade": "With a licence extension",
     "workflowInstances": "Process instances",
     "components": "Components",
-    "vulnerabilities": "Vulnerabilities"
+    "vulnerabilities": "Vulnerabilities",
+    "auditArchive": "Audit archive"
   },
   "components": {
     "pageTitle": "Components",
@@ -1941,5 +1942,71 @@
     "importFailed": "{name}: failed – {error}",
     "importDone": "{name} imported: {ecosystems}",
     "databaseAsOf": "Data as of"
+  },
+  "auditArchive": {
+    "pageTitle": "Audit archive",
+    "statusTitle": "State",
+    "windowMonths": "{months} months are kept live;",
+    "windowDays": "live window {days} days (test mode);",
+    "boundary": "everything before {date} is offloaded.",
+    "liveRows": "Live: {count} entries, oldest from {date}.",
+    "chainOk": "Hash chain intact",
+    "chainBroken": "Hash chain BROKEN at entry {id}: {error}",
+    "chainUnknown": "Hash chain not checked yet",
+    "lastCheck": "last checked {when}",
+    "verifyAll": "Check everything (archive and live)",
+    "verifying": "Checking …",
+    "archiveNow": "Offload now",
+    "archiveStarted": "Offloading started.",
+    "verifyOk": "Intact: {segments} segments with {archived} entries, {live} entries live.",
+    "verifyFailed": "Not intact:",
+    "segmentLabel": "Segment {number}",
+    "liveLabel": "Live table",
+    "segmentsTitle": "Offloaded segments",
+    "noSegments": "Nothing offloaded yet.",
+    "month": "Month",
+    "events": "Entries",
+    "pinned": "kept live",
+    "redacted": "redacted after expiry",
+    "version": "Version",
+    "timestamp": "Timestamp",
+    "restoresTitle": "Restore",
+    "restoresHint": "A restored month is available to forensic trace, query console and reports for the chosen time. Each segment is checked against its hash and timestamp first.",
+    "days": "Days",
+    "restore": "Restore",
+    "restoreStatus": "Status",
+    "until": "until",
+    "endRestore": "End",
+    "restoreState": {
+      "running": "loading",
+      "active": "active",
+      "failed": "failed",
+      "ended": "ended"
+    },
+    "retentionTitle": "Retention periods",
+    "retentionHint": "When the period ends, an archived event is replaced by a stub: content, person and object are gone, the chain stays verifiable. Periods can only be lengthened (never below the floor); events under legal hold are kept.",
+    "class": {
+      "permanent": "Permanent",
+      "standard": "Standard",
+      "operational": "Technical"
+    },
+    "forever": "never deleted",
+    "floor": "at least {days} days",
+    "ownRules": "Own assignments (an event type, or a family ending in a dot, e.g. document.viewed):",
+    "prefix": "Event type",
+    "retentionClass": "Class",
+    "removeRule": "Remove",
+    "addRule": "Add assignment",
+    "saveRetention": "Save periods",
+    "retentionSaved": "Periods saved.",
+    "pinnedHint": "Always kept live: permanent events and {types}."
+  },
+  "auditCoverage": {
+    "liveSince": "Complete live since {date}.",
+    "missing": "Archived and possibly matching: {months}.",
+    "noneMissing": "Archived months hold no matching entries.",
+    "restored": "Restored: {months}.",
+    "restoreLink": "Restore in the audit archive",
+    "allRestored": "Archived months with possible matches are restored and included."
   }
 }

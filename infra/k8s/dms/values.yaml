@@ -303,6 +303,14 @@ services:
     podDisruptionBudget:
       enabled: false
       minAvailable: 1
+    # P101-S3a (ADR 0274): RBAC (permission-service, until now unset here and
+    # so pointing at localhost), the archive targets (storage-service) and the
+    # timestamps of the segment manifests (signature-service).
+    dependsOnServices:
+      - permission-service
+      - monitoring-service
+      - storage-service
+      - signature-service
     env: {}
 
   # SSO/Keycloak frontend + federated contact search (concept 2.5/4.4/7.4).

@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -20,6 +21,7 @@ from dms_metrics_client import (
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Response, UploadFile, status
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -54,6 +56,7 @@ from signature_service.schemas import (
 )
 from signature_service.settings import Settings, SignatureProviderConfig
 from signature_service.storage_client import StorageClient
+from signature_service.timestamps import HashTimestamper
 from signature_service.validation.trust import (
     InvalidAnchorError,
     der_of,
@@ -194,6 +197,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         ca_private_key_pem=ca_private_key_pem,
         tsa_certificate_pem=tsa_certificate_pem,
         tsa_private_key_pem=tsa_private_key_pem,
+    )
+    # Timestamps over a hash (P101-S3a, ADR 0274): the same internal TSA.
+    app.state.hash_timestamper = HashTimestamper(
+        ca_certificate_pem, tsa_certificate_pem, tsa_private_key_pem
     )
     app.state.document_client = DocumentServiceClient(settings.document_service_base_url)
     app.state.object_type_client = ObjectTypeServiceClient(settings.object_type_service_base_url)
@@ -358,6 +365,56 @@ async def publish_event(
         actor=actor,
     )
     await app.state.producer.publish(event_type, event.to_bytes())
+
+
+# --- Timestamps over a hash (P101-S3a, ADR 0274) ------------------------------
+# Service-only: the audit trail's archived segments are evidenced by a
+# timestamp over their manifest hash. The gateway puts the caller's own
+# identity into X-DMS-Principal, so a user can't pose as a service here.
+_TIMESTAMP_CALLERS = frozenset({"audit-service"})
+
+
+class TimestampIn(BaseModel):
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class TimestampVerifyIn(TimestampIn):
+    token: str = Field(min_length=1, max_length=20000)
+
+
+def _require_timestamp_caller(x_dms_principal: str) -> None:
+    if x_dms_principal not in _TIMESTAMP_CALLERS:
+        raise HTTPException(status_code=403, detail="Nur für interne Dienste")
+
+
+@app.post("/timestamps", status_code=201)
+async def issue_timestamp(payload: TimestampIn, x_dms_principal: str = Header(default="")) -> dict:
+    """An RFC 3161 token over the given SHA-256 (only the hash is sent)."""
+    _require_timestamp_caller(x_dms_principal)
+    token, gen_time = await app.state.hash_timestamper.issue(bytes.fromhex(payload.sha256))
+    return {
+        "token": base64.b64encode(token).decode("ascii"),
+        "gen_time": gen_time.isoformat(),
+        "algorithm": "sha256",
+        "tsa": "internal",
+    }
+
+
+@app.post("/timestamps/verify")
+async def verify_timestamp(
+    payload: TimestampVerifyIn, x_dms_principal: str = Header(default="")
+) -> dict:
+    _require_timestamp_caller(x_dms_principal)
+    try:
+        token = base64.b64decode(payload.token, validate=True)
+    except ValueError:
+        return {"valid": False, "gen_time": None, "errors": ["Token ist kein Base64"]}
+    check = await app.state.hash_timestamper.verify(token, bytes.fromhex(payload.sha256))
+    return {
+        "valid": check.valid,
+        "gen_time": check.gen_time.isoformat() if check.gen_time else None,
+        "errors": check.errors,
+    }
 
 
 @app.get("/healthz")

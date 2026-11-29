@@ -2730,6 +2730,8 @@ export interface ForensicTraceResult {
   total_before_filter: number;
   total_after_filter: number;
   superuser: boolean;
+  // P101-S3b (ADR 0274): archived months the trace couldn't see.
+  coverage?: AuditCoverage | null;
 }
 
 export interface ForensicTraceFilters {
@@ -3567,6 +3569,8 @@ export interface QueryResult {
   total_before_filter: number;
   total_after_filter: number;
   superuser: boolean;
+  // P101-S3b (ADR 0274): archived months this query couldn't see.
+  coverage?: AuditCoverage | null;
 }
 
 export interface QueryEventFilters {
@@ -4647,3 +4651,133 @@ export async function migrateWorkflowInstance(
   );
   return response.json();
 }
+
+// Audit archive (P101-S3a/S3b, ADR 0274): closed months older than the live
+// window are signed segments on archive storage; a month can be restored
+// for the readers; expired events become stubs in a new segment version.
+export interface AuditCoverage {
+  complete_since: string | null;
+  archived_months: { month: string; restored_until: string | null; possible_hits: boolean }[];
+  missing: string[];
+}
+
+export interface AuditSegment {
+  number: number;
+  month: string;
+  first_id: number;
+  last_id: number;
+  count: number;
+  pinned: number;
+  file_size: number;
+  status: string;
+  manifest_sha256: string;
+  timestamp: string;
+  offloaded_at: string | null;
+  version: number;
+  redacted: number;
+}
+
+export interface AuditArchiveStatus {
+  enabled: boolean;
+  live_months: number;
+  live_window_days: number | null;
+  boundary: string;
+  live_rows: number;
+  oldest_live: string | null;
+  verification: {
+    last_run_at: string | null;
+    ok: boolean | null;
+    checkpoint_id: number;
+    broken_at_id: number | null;
+    error: string | null;
+  };
+  segments: AuditSegment[];
+}
+
+export interface AuditVerifyRun {
+  id: string;
+  scope: "all" | "live";
+  status: "running" | "done" | "failed";
+  actor: string;
+  started_at: string;
+  finished_at: string | null;
+  result: {
+    ok: boolean;
+    segments?: number | null;
+    archived_events?: number | null;
+    live_events?: number;
+    problems?: { segment: number | null; error: string; broken_at_id?: number }[];
+    error?: string;
+  } | null;
+}
+
+export interface AuditRestore {
+  id: string;
+  month: string;
+  status: "running" | "active" | "failed" | "ended";
+  requested_by: string;
+  created_at: string;
+  expires_at: string;
+  rows: number;
+  error: string | null;
+}
+
+export interface AuditRetentionClass {
+  name: "permanent" | "standard" | "operational";
+  days: number | null;
+  default_days: number | null;
+  floor_days: number | null;
+}
+
+export interface AuditRetention {
+  classes: AuditRetentionClass[];
+  default_rules: { prefix: string; class: string }[];
+  rules: { prefix: string; class: string }[];
+  pinned_types: string[];
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+export async function getAuditArchive(token: string): Promise<AuditArchiveStatus> {
+  return (await request("audit-service", "archive", {}, token)).json();
+}
+
+export async function runAuditArchive(token: string): Promise<void> {
+  await request("audit-service", "archive/run", { method: "POST" }, token);
+}
+
+export async function startAuditVerifyRun(token: string, scope: "all" | "live" = "all"): Promise<AuditVerifyRun> {
+  const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope }) };
+  return (await request("audit-service", "verify-runs", init, token)).json();
+}
+
+export async function getAuditVerifyRun(token: string, id: string): Promise<AuditVerifyRun> {
+  return (await request("audit-service", `verify-runs/${encodeURIComponent(id)}`, {}, token)).json();
+}
+
+export async function listAuditRestores(token: string): Promise<AuditRestore[]> {
+  return (await request("audit-service", "archive/restores", {}, token)).json();
+}
+
+export async function requestAuditRestore(token: string, month: string, days?: number): Promise<AuditRestore> {
+  const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(days ? { month, days } : { month }) };
+  return (await request("audit-service", "archive/restores", init, token)).json();
+}
+
+export async function endAuditRestore(token: string, id: string): Promise<void> {
+  await request("audit-service", `archive/restores/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+}
+
+export async function getAuditRetention(token: string): Promise<AuditRetention> {
+  return (await request("audit-service", "retention", {}, token)).json();
+}
+
+export async function putAuditRetention(
+  token: string,
+  periods: Record<string, number>,
+  rules: { prefix: string; class: string }[]
+): Promise<AuditRetention> {
+  const init: RequestInit = { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ periods, rules }) };
+  return (await request("audit-service", "retention", init, token)).json();
+}
+

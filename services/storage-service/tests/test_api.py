@@ -839,6 +839,23 @@ def test_archive_copy_upload_download_verify_roundtrip(archive_client):
     assert entries[0]["ok"] is True
 
 
+def test_only_audit_service_removes_an_archive_copy(archive_client):
+    """P101-S3b (ADR 0274): a redacted audit segment replaces its old
+    version; every other archive copy stays immutable."""
+    key = _key()
+    archive_client.put(f"/objects/{key}/archive-copy", content=b"segment v1").raise_for_status()
+    for principal in ("archival-service", "document-service", ""):
+        denied = archive_client.delete(
+            f"/objects/{key}/archive-copy", headers={"X-DMS-Principal": principal}
+        )
+        assert denied.status_code == 403
+    removed = archive_client.delete(
+        f"/objects/{key}/archive-copy", headers={"X-DMS-Principal": "audit-service"}
+    )
+    assert removed.status_code == 204
+    assert archive_client.get(f"/objects/{key}/archive-copy").status_code == 404
+
+
 def test_live_copies_dehydration_preserves_archive_copy(archive_client):
     """Kernverhalten des "Dehydrierens": die Live-Kopie verschwindet, die
     Archiv-Kopie bleibt unberührt erhalten und weiterhin abrufbar."""

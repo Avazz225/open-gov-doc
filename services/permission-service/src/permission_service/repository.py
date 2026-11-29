@@ -22,6 +22,7 @@ from permission_service.models import (
     Role,
     RoleAssignment,
     ScopeLock,
+    SeedStep,
     SupervisorAssignment,
     SystemMaintenanceMode,
 )
@@ -724,6 +725,16 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
         "Laufende Prozessinstanzen ändern",
         ["workflow.instance_modify"],
     ),
+    # P101-S3a (ADR 0274): reading the audit trail directly, and (S3b) its
+    # archive and retention. Until now `audit.read` sat in "everyone", which
+    # let any logged-in user read the whole trail past the readers' row
+    # filters; the readers (forensic trace, query console, export history)
+    # now call audit-service as themselves.
+    (
+        "domain-admin-audit",
+        "Audit-Trail und Audit-Archiv",
+        ["audit.read", "audit.archive", "audit.retention"],
+    ),
 ]
 
 
@@ -811,7 +822,7 @@ EVERYONE_ROLE_PERMISSIONS: list[str] = [
     # the already-everyone-granted `reporting.forensic_trace`) while closing
     # the actual gap (direct, unauthenticated network access) and making the
     # permission admin-editable going forward.
-    "audit.read",
+    # "audit.read" left this list in P101-S3a (ADR 0274), see SEED_STEPS.
     # Post-Roadmap Phase 38 Session 4 (ADR 0149): `folder-service`'s core
     # folder CRUD and `document-service`'s primary document read/write
     # paths previously had NO permission check at all (not the "checked
@@ -877,6 +888,35 @@ async def ensure_everyone_role(session: AsyncSession) -> None:
             role_id=role.id,
             resource_id=ROOT_RESOURCE_ID,
         )
+
+
+# One-time changes to seeded data on running installations (P101-S3a).
+# Each runs once and is recorded in `seed_step`; see `SeedStep`.
+SEED_STEPS: list[tuple[str, str]] = [
+    # ADR 0274 Decision 6: any logged-in user could read the whole audit
+    # trail at /api/audit-service/events. Remove the right from "everyone"
+    # once; readers call audit-service with their service principal.
+    ("p101-s3a-audit-read-out-of-everyone", "audit.read"),
+]
+
+
+async def apply_seed_steps(session: AsyncSession) -> list[str]:
+    """Applies the seed steps not yet recorded; returns their names. Under an
+    advisory lock, so replicas starting together apply a step once."""
+    await session.execute(select(func.pg_advisory_xact_lock(0x5EED_57E9)))
+    applied: list[str] = []
+    for name, permission in SEED_STEPS:
+        if await session.get(SeedStep, name) is not None:
+            continue
+        role = await get_role_by_name(session, EVERYONE_ROLE_NAME)
+        if role is not None and permission in (role.permissions or []):
+            role.permissions = [p for p in role.permissions if p != permission]
+            await session.flush()
+            await invalidate_cache(session)
+        session.add(SeedStep(name=name, applied_at=datetime.now(UTC)))
+        applied.append(name)
+    await session.flush()
+    return applied
 
 
 # Admin-creatable groups (Post-Roadmap Phase 22 Session 2) - complement the

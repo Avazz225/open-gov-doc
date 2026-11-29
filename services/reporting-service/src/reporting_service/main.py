@@ -810,12 +810,21 @@ async def get_forensic_trace(
         since=since,
         until=until,
     )
+    coverage = await app.state.audit_client.coverage(
+        principal_id=x_dms_principal,
+        actor=actor,
+        subject=subject,
+        event_type=event_type,
+        since=since,
+        until=until,
+    )
     return ForensicTraceResult(
         entries=entries,
         anomalies=anomalies,
         total_before_filter=total_before_filter,
         total_after_filter=len(entries),
         superuser=is_superuser,
+        coverage=coverage,
     )
 
 

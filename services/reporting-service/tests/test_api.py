@@ -148,6 +148,7 @@ def client():
         app.state.workflow_client.list_active_instances.return_value = []
         app.state.audit_client = AsyncMock()
         app.state.audit_client.list_events.return_value = []
+        app.state.audit_client.coverage.return_value = None
         app.state.storage_client = AsyncMock()
         app.state.storage_client.get_usage.return_value = []
         app.state.notification_client = AsyncMock()
@@ -867,3 +868,17 @@ async def test_poll_tick_still_processes_other_due_schedules_after_one_fails(pol
     async with session_factory() as session:
         updated_healthy = await repository.get_schedule(session, healthy_id)
         assert updated_healthy.last_status == "sent"
+
+
+def test_forensic_trace_reports_what_the_archive_holds(client):
+    """P101-S3b (ADR 0274): archived months the trace couldn't see."""
+    coverage = {
+        "complete_since": "2026-06-01T00:00:00+00:00",
+        "archived_months": [{"month": "2026-03", "restored_until": None, "possible_hits": True}],
+        "missing": ["2026-03"],
+    }
+    app.state.audit_client.coverage.return_value = coverage
+    body = client.get("/forensic-trace", params={"actor": "alice"}).json()
+    assert body["coverage"] == coverage
+    kwargs = app.state.audit_client.coverage.call_args.kwargs
+    assert kwargs["actor"] == "alice"

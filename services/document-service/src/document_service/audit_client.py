@@ -10,7 +10,12 @@ class AuditServiceClient:
     storage of its own (see docs/services/document-service.md)."""
 
     def __init__(self, base_url: str) -> None:
-        self._client = httpx.AsyncClient(base_url=base_url, timeout=15.0)
+        # P101-S3a (ADR 0274): audit-service has required a principal since
+        # Phase 38; without it every call got a 401, swallowed below, and
+        # every PDF export carried an empty export history.
+        self._client = httpx.AsyncClient(
+            base_url=base_url, timeout=15.0, headers={"X-DMS-Principal": "document-service"}
+        )
 
     async def list_export_history(self, document_id: str) -> list[dict]:
         """Returns `[]` on any error (fail-open, same convention as

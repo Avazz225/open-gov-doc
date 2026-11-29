@@ -208,11 +208,20 @@ async def _run_query(
         total_before=len(events),
         total_after=len(filtered),
     )
+    coverage = await app.state.audit_client.coverage(
+        principal_id=principal_id,
+        actor=actor,
+        subject=subject,
+        event_type=event_type,
+        since=since,
+        until=until,
+    )
     return QueryResult(
         events=filtered,
         total_before_filter=len(events),
         total_after_filter=len(filtered),
         superuser=is_superuser,
+        coverage=coverage,
     )
 
 

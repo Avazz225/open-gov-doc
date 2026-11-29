@@ -60,7 +60,7 @@ async def _clean_tables():
                 "permission.role, permission.scope_lock, permission.resource_node, "
                 "permission.approval_request, permission.approval_action_config, "
                 "permission.system_maintenance_mode, permission.delegation, "
-                "permission.group_membership, permission.group CASCADE"
+                "permission.group_membership, permission.group, permission.seed_step CASCADE"
             )
         )
     await eng.dispose()

@@ -11,6 +11,7 @@ from dms_cli.client import ApiError, AuthRequiredError
 from dms_cli.commands import (
     approvals,
     archival,
+    audit,
     auth,
     components,
     config,
@@ -76,6 +77,7 @@ monitoring.register(app)
 log_levels.register(app)
 events.register(app)
 components.register(app)
+audit.register(app)
 vulnerabilities.register(app)
 approvals.register(app)
 mailbox.register(app)

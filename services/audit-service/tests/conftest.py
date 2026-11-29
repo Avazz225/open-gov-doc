@@ -46,6 +46,26 @@ async def _clean_audit_table():
             )
         )
         await conn.execute(text("DELETE FROM audit.audit_event"))
+        # P101-S3a: archive segments, verification state and runs.
+        for column in (
+            "version INTEGER NOT NULL DEFAULT 1",
+            "original_manifest_sha256 VARCHAR(64)",
+            "redacted_count INTEGER NOT NULL DEFAULT 0",
+            "keys_indexed BOOLEAN NOT NULL DEFAULT FALSE",
+        ):
+            await conn.execute(
+                text(f"ALTER TABLE audit.audit_segment ADD COLUMN IF NOT EXISTS {column}")
+            )
+        for table in (
+            "audit_segment",
+            "audit_verify_state",
+            "audit_verify_run",
+            "audit_segment_key",
+            "audit_retention_config",
+            "audit_restore",
+            "audit_event_restored",
+        ):
+            await conn.execute(text(f"DELETE FROM audit.{table}"))
         # Cutover-Zeile ebenfalls zuruecksetzen (P7-S2) - sonst leckt der
         # Cutover-Wert eines Tests in den naechsten, dessen Erwartungen an
         # get_actor_field_cutover_id() dann falsch waeren.

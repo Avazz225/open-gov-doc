@@ -374,6 +374,9 @@ _TRUSTED_STORAGE_CALLERS = frozenset(
         # P92-S2 (ADR 0248): ETSI validation reports of incoming-signature
         # runs, one object per run.
         "signature-service",
+        # P101-S3a (ADR 0274): the audit trail's archived segments, on the
+        # archive targets only (`/objects/{key}/archive-copy`).
+        "audit-service",
         # The Helm chart's storage CronJob (`storageCronJob`, ADR 0101) -
         # already sends this exact identity, anticipating this gate before
         # it existed ("even if storage-service later gates this endpoint").
@@ -468,6 +471,38 @@ async def upload_archive_copy(
 
     await session.commit()
     return metadata
+
+
+# Removing an archive copy (P101-S3b, ADR 0274 Decision 3): archive copies are
+# otherwise never deleted. The one exception is the audit trail, which replaces
+# a segment by a redacted version once events in it have passed their
+# retention period - the new version is written and verified first, then the
+# old one goes. Governance-mode Object Lock (5.2a) is bypassed for exactly
+# this caller; no user reaches it (the gateway never forwards a service name).
+_ARCHIVE_DELETE_CALLERS = frozenset({"audit-service"})
+
+
+@app.delete("/objects/{key:path}/archive-copy", status_code=204)
+async def delete_archive_copy(
+    key: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    if x_dms_principal not in _ARCHIVE_DELETE_CALLERS:
+        raise HTTPException(status_code=403, detail="Archivkopien sind unveränderlich")
+    try:
+        await repository.get_metadata(session, key)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Objekt nicht gefunden") from exc
+    await replication.delete_from_targets(
+        session,
+        backends=app.state.backends,
+        targets=app.state.archive_targets,
+        key=key,
+        bypass_governance=True,
+    )
+    await repository.delete_metadata(session, key)
+    await session.commit()
 
 
 @app.get("/objects/{key:path}/archive-copy", dependencies=[Depends(_require_storage_caller)])

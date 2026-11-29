@@ -1,8 +1,10 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
+import { AuditCoverageNotice } from "@/components/AuditCoverageNotice";
 import { useI18n } from "@/i18n";
 import {
+  type AuditCoverage,
   ApiError,
   activateManipulationMode,
   approveApprovalRequest,
@@ -61,6 +63,7 @@ function QueryEventsSection() {
   const [events, setEvents] = useState<QueryEvent[]>([]);
   const [totalBeforeFilter, setTotalBeforeFilter] = useState(0);
   const [isSuperuser, setIsSuperuser] = useState(false);
+  const [coverage, setCoverage] = useState<AuditCoverage | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [hasQueried, setHasQueried] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +89,7 @@ function QueryEventsSection() {
       setEvents(result.events);
       setTotalBeforeFilter(result.total_before_filter);
       setIsSuperuser(result.superuser);
+      setCoverage(result.coverage ?? null);
       setHasQueried(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("queryConsole.loadError"));
@@ -158,6 +162,7 @@ function QueryEventsSection() {
           </p>
         )}
 
+        {hasQueried && !error && <AuditCoverageNotice coverage={coverage} />}
         {hasQueried && !error && (
           <p className="text-sm opacity-80">
             {isSuperuser

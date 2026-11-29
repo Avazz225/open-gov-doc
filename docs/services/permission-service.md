@@ -501,6 +501,18 @@ Two read-only endpoints for workflow-service's lanes:
 Seeded domain-admin role `domain-admin-workflow-instances` ("Laufende Prozessinstanzen ändern") with the
 capability `workflow.instance_modify` - workflow-service's skip / send back / migrate (ADR 0249).
 
+## Audit role and one-time seed steps (P101-S3a, [ADR 0274](../adr/0274-audit-trail-retention-and-offloading.md))
+
+- **New role** `domain-admin-audit` („Audit-Trail und Audit-Archiv"): `audit.read`, `audit.archive`,
+  `audit.retention`.
+- **`audit.read` left "everyone":** any logged-in user could read the whole audit trail directly. The
+  readers (reporting-service, query-service, document-service) now call as their own service, and
+  audit-service trusts them for reading.
+- **Seed steps:** running installations get this through `SEED_STEPS` / `apply_seed_steps` at startup,
+  a named one-time change recorded in `permission.seed_step`, under an advisory lock. An admin who later
+  grants the right again deliberately keeps it.
+- **Tests:** `test_seed_steps.py` (2).
+
 ## Open Points
 
 - ~~Real, custom group membership continues to go unresolved~~ — **admin-defined groups with real membership resolution added in Post-Roadmap Phase 22 Session 2**, see "Admin-Creatable Groups" above. **Reworded during Phase 65+'s gap-analysis round** (the "planned as a standalone Phase 24 Session 2" framing was stale — that phase shipped long ago and was extended twice more, ADR 0153/ADR 0171): AD group → internal **role** mapping is real and live (since **P24-S2**, [ADR 0093](../adr/0093-ad-group-role-mapping-simple-1to1-scope-cut.md), extended by ADR 0153/0171), but it maps straight to roles, bypassing this service's own `Group`/`GroupMembership` model entirely — an AD group membership change does NOT automatically populate/sync an admin-defined `Group`'s membership here. That narrower gap remains genuinely open, no concrete trigger identified.

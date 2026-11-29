@@ -79,18 +79,44 @@ None yet — follows in Phase 11.
 - ~~No role check for `GET /events`/`GET /events/verify`~~ — **resolved in Post-Roadmap Phase 38 Session 2**, see "Authorization" above.
 - ~~**`on_behalf_of` (4.4a, since P14-S11) currently has exactly one producer** (`workflow-service`'s task completion "on behalf of") — remains `None` for every other event schema, exactly the same deliberate boundary as the original `actor` field above (first-class-instead-of-ad-hoc retrofit only where such an action already actually exists).~~ — **closed in P85-S2**: services that act for a user now set the envelope's `on_behalf_of` (for example `document-service`'s and `permission-service`'s `publish_event(..., on_behalf_of=...)`), see [ADR 0240](../adr/0240-acting-identity-from-verified-principal.md).
 
-## Retention and offloading (planned, [ADR 0274](../adr/0274-audit-trail-retention-and-offloading.md))
+## Retention, archive and verification (P101-S3a, [ADR 0274](../adr/0274-audit-trail-retention-and-offloading.md))
 
-Scoped in P101-S2 and built in P101-S3a/S3b:
-- three retention classes (permanent / 10 years / 2 years);
-- 6 months in the live table, older months as signed monthly segments on archive storage;
-- expiry by redacted segment versions;
-- streamed verification;
-- restore on demand for the readers.
-
-Known issues from the scoping, fixed in S3a:
-- `audit.read` sits in the role "everyone";
-- document-service's export-history call sends no principal (empty export history);
-- `verify_chain` loads every row at once;
-- the chain head is read without a lock;
-- subject/actor/occurred_at have no index.
+- **Offloading** (`archive.py`, hourly, advisory lock, resumable):
+  - closed months older than `DMS_ARCHIVE_LIVE_MONTHS` (6, at least 3) leave the live table as
+    segments: `audit/segments/NNNNNN-YYYY-MM.jsonl.gz`, `.manifest.json` and `.manifest.tsr`, at most
+    `DMS_ARCHIVE_MAX_ROWS` (100,000) rows each;
+  - storage goes through storage-service onto the archive targets (`role=archive`); the manifest's
+    SHA-256 is timestamped by signature-service (RFC 3161);
+  - the rows are deleted only after a read-back check. Permanent events and `document.exported` stay
+    live as copies (`retention.py`);
+  - `DMS_ARCHIVE_LIVE_WINDOW_DAYS` is for tests only;
+  - the service records its own runs as `audit.segment.archived` in the chain.
+- **Verification:**
+  - `GET /events/verify` (`incremental` from the checkpoint, or `live`) streams from the archive
+    anchor;
+  - `POST /verify-runs {scope: all|live}` runs in the background: manifest chain, file hashes,
+    timestamps, the inner chain of every segment, the junction to the live table and the live table
+    itself;
+  - an hourly incremental run (`DMS_VERIFY_INTERVAL_SECONDS`) keeps the sensors current.
+- **`GET /archive`:** window, boundary, segments, verification state. **`POST /archive/run`** needs
+  `audit.archive`.
+- **Reading:** `audit.read` (role `domain-admin-audit`). The readers reporting-service, query-service
+  and document-service are trusted for reading (`DMS_TRUSTED_READERS`), since they filter rows
+  themselves.
+- **Chain head:** written under `pg_advisory_xact_lock`, so even several writers can't fork the chain.
+- **Indexes:** `(subject, id)`, `(actor, id)`, `occurred_at`.
+- **Sensors:** `audit.chain.ok`, `audit.chain.verified_age_hours`, `audit.archive.segments`; default rules
+  „Audit-Kette gebrochen" and „Audit-Prüfung veraltet".
+- **CLI:** `dms audit status|verify [--live|--full]|archive-run`.
+- **Tests:** `test_archive.py` (13), `test_api.py`.
+- **Retention (P101-S3b):**
+  - classes permanent / standard (3650 days, floor 2190) / operational (730, floor 183);
+  - `GET/PUT /retention` (`audit.retention`, never below a floor, nothing permanent moved shorter);
+  - expiry in the hourly maintenance writes a new segment version with stubs (legal hold respected,
+    the old version removed after a read-back check). `DMS_ARCHIVE_EXPIRY_AS_OF` is for tests only.
+- **Restore (P101-S3b):**
+  - `POST /archive/restores {month, days?}` (`audit.archive`, 30 days by default, at most 365),
+    `GET`, `DELETE /archive/restores/{id}`;
+  - each segment is checked before loading into `audit_event_restored`;
+  - `GET /events` includes restored events (`archived: true`); `GET /events/coverage` names what's
+    archived and possibly matching (key index `audit_segment_key`).

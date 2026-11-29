@@ -148,3 +148,6 @@ class ForensicTraceResult(BaseModel):
     total_before_filter: int = 0
     total_after_filter: int = 0
     superuser: bool = False
+    # P101-S3b (ADR 0274): archived months the trace couldn't see, and which
+    # of them may hold matches - the UI offers to restore those.
+    coverage: dict | None = None
