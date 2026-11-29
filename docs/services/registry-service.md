@@ -146,6 +146,12 @@ statically configuring backend addresses.
 - **Gateway routing needed a new mechanism**: every previous `public_routes` entry in `gateway-service` was either strictly read-only on its own path or used only pre-auth on a path with no authenticated counterpart. `GET`/`PUT /installation/branding` share the exact same path with different authorization needs — the gateway's route matching gained an optional `"<METHOD> "` prefix so a public entry can be scoped to one HTTP method instead of every method on that path (`"GET registry-service:installation/branding"` in `settings.public_routes`/`maintenance_mode_allowed_routes`, matched by a new `method_route_key` alongside the existing bare `route_key`). See `docs/services/gateway-service.md`.
 - Five of the six frontend apps (`user-ui`/`admin-ui`/`reviewer-ui`/`process-designer`/`migration-console`) fetch this once at load and apply `product_name`/`accent_color` on top of the static `libs/dms-ui` tokens; `office-addin` deliberately does not (see `docs/services/office-addin.md` "follow the host" reasoning). `libreoffice-addin` was never in scope (no browser DOM).
 
+## Applied log levels (P101-S4, [ADR 0267](../adr/0267-central-log-levels.md) addendum)
+
+The heartbeat may carry `{"log_levels": {"root": …, "loggers": {…}}}`, which `dms-registry-client` sends
+from `dms_common.logging.applied_log_levels`. It is kept per instance (`service_instance.log_levels`) and
+returned in `GET /instances`; a heartbeat without it keeps the last report.
+
 ## Open Points
 
 - Actively pinging the reported `health_endpoint` (instead of pure heartbeat push) as a possible later addition, not part of this session.

@@ -1410,7 +1410,12 @@
         "service": "Dienst",
         "global": "global",
         "env": "eigene Einstellung des Dienstes"
-      }
+      },
+      "instances": "Je Instanz angewendet",
+      "instance": "Instanz",
+      "asSet": "wie vorgegeben",
+      "matchYes": "ja",
+      "matchNo": "nein – noch nicht übernommen"
     }
   },
   "license": {

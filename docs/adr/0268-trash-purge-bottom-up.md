@@ -62,6 +62,11 @@ lock's own create/release events.
 - **Not changed:** documents in a trashed subtree are purged by document-service on its own schedule;
   there is no cross-schema FK between the two. A document under hold keeps pointing at a folder id that
   may already be gone, as before P98. If that matters, it needs its own decision.
+- **Addendum (P101-S4):** a folder is now also deferred while any document (deleted or under legal
+  hold) still points at it. folder-service asks document-service once per tick
+  (`POST /documents/folders-in-use`, only for folder-service) and defers everything if the answer is
+  missing. A held document therefore never loses its folder, and permission-service no longer removes its
+  node with the folder's subtree. Tests: folder-service 2, document-service 1.
 - Tests: bottom-up across three levels, a parent deferred behind a held child, a failing entry skipped
   (folder-service, 3); subtree delete with assignments and a lock, unknown resource (permission-service,
   2).

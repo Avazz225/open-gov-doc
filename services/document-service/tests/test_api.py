@@ -3597,3 +3597,29 @@ def test_p88_s2c_breakdown_is_off_by_default_and_on_with_its_cost_level(client):
         assert active() is True
     finally:
         config._overrides = {}
+
+
+def test_folders_in_use_counts_deleted_and_held_documents_and_only_for_folder_service(client):
+    """P101-S4: folder-service keeps a trashed folder while any document -
+    deleted or under legal hold - still points at it."""
+    import uuid as _uuid
+
+    used, unused = "root", f"f-{_uuid.uuid4().hex[:8]}"
+    created = upload(client, title="Gesperrt", folder_id=used)
+    assert created.status_code == 201, created.text
+    doc_id = created.json()["id"]
+    # Trashed - still points at the folder.
+    client.delete(f"/documents/{doc_id}", params={"deleted_by": "alice"})
+    answer = client.post(
+        "/documents/folders-in-use",
+        json={"folder_ids": [used, unused]},
+        headers={"X-DMS-Principal": "folder-service"},
+    )
+    assert answer.status_code == 200
+    assert answer.json()["folder_ids"] == [used]
+    denied = client.post(
+        "/documents/folders-in-use",
+        json={"folder_ids": [used]},
+        headers={"X-DMS-Principal": "someone"},
+    )
+    assert denied.status_code == 403

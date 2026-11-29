@@ -513,6 +513,18 @@ capability `workflow.instance_modify` - workflow-service's skip / send back / mi
   grants the right again deliberately keeps it.
 - **Tests:** `test_seed_steps.py` (2).
 
+## Narrower invalidation (P101-S4, [ADR 0263](../adr/0263-scoped-permission-cache-and-pool-sizing.md) addendum)
+
+- **Role definitions:** creating a role invalidates nothing; changing or deleting one invalidates only its
+  holders (`invalidate_role_holders`, role row `FOR UPDATE`). A role held by "everyone" still clears
+  everything.
+- **Structure:** moves, deletions and `inherit` changes delete the cache rows of their subtree only
+  (`invalidate_subtree`, advisory lock exclusive), and every cache-miss computation holds the lock shared
+  until commit (`hold_structure_shared`).
+- **Measured:** after an unrelated move a 1,000-child batch stays warm (17 ms instead of 142 ms cold).
+- **Sensor:** `permission.cache.invalidations{scope="subtree"}`.
+- **Tests:** `test_narrow_invalidation.py` (5).
+
 ## Open Points
 
 - ~~Real, custom group membership continues to go unresolved~~ — **admin-defined groups with real membership resolution added in Post-Roadmap Phase 22 Session 2**, see "Admin-Creatable Groups" above. **Reworded during Phase 65+'s gap-analysis round** (the "planned as a standalone Phase 24 Session 2" framing was stale — that phase shipped long ago and was extended twice more, ADR 0153/ADR 0171): AD group → internal **role** mapping is real and live (since **P24-S2**, [ADR 0093](../adr/0093-ad-group-role-mapping-simple-1to1-scope-cut.md), extended by ADR 0153/0171), but it maps straight to roles, bypassing this service's own `Group`/`GroupMembership` model entirely — an AD group membership change does NOT automatically populate/sync an admin-defined `Group`'s membership here. That narrower gap remains genuinely open, no concrete trigger identified.

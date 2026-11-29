@@ -218,3 +218,84 @@ def effective(config: dict, services: list[str]) -> dict[str, dict]:
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
+
+
+def compare_instances(instances: list[dict], effective_levels: dict[str, dict]) -> list[dict]:
+    """Each instance's applied levels next to what should apply (P101-S4).
+    `matches` is `None` when the instance didn't report (older image) or the
+    service isn't known here; the root level is only compared when it is set
+    centrally (otherwise the service's own DMS_LOG_LEVEL applies)."""
+    rows = []
+    for item in sorted(instances, key=lambda i: (i["service"], i["instance_id"])):
+        applied = item.get("log_levels")
+        expected = effective_levels.get(item["service"])
+        matches = None
+        if applied is not None and expected is not None:
+            wanted_loggers = {n: v["level"] for n, v in (expected.get("loggers") or {}).items()}
+            root_ok = expected.get("root_level") in (None, applied.get("root"))
+            matches = root_ok and (applied.get("loggers") or {}) == wanted_loggers
+        rows.append(
+            {
+                "service": item["service"],
+                "instance_id": item["instance_id"],
+                "root": applied.get("root") if applied else None,
+                "loggers": (applied or {}).get("loggers") or {},
+                "matches": matches,
+            }
+        )
+    return rows
+
+
+# Friendly area names (P101-S4, ADR 0267 "where the catalog shows a need").
+# The catalog's 440 loggers are mostly the same shared building blocks in
+# every service; their module names say little to an administrator. Exact
+# names first, then the common module patterns of a service's own code.
+_SHARED_LABELS = {
+    "httpx": "Ausgehende HTTP-Aufrufe",
+    "sqlalchemy": "Datenbank (SQL)",
+    "sqlalchemy.engine": "Datenbank (SQL-Anweisungen)",
+    "uvicorn": "Webserver",
+    "uvicorn.access": "Webserver: Zugriffsprotokoll",
+    "uvicorn.error": "Webserver: Start und Fehler",
+    "dms_common.otel": "Tracing (OpenTelemetry)",
+    "dms_common.shutdown": "Herunterfahren",
+    "dms_metrics_client.config_client": "Sensor- und Log-Level-Abruf",
+    "dms_metrics_client.loop": "Sensor-Messschleifen",
+    "dms_metrics_client.sensors": "Sensoren",
+    "dms_registry_client.client": "Anmeldung bei der Registry (Heartbeat)",
+    "dms_eventbus_client.nats_backend": "Ereignisbus (NATS)",
+}
+_MODULE_LABELS = {
+    "main": "API und Start",
+    "consumer": "Ereignisverarbeitung",
+    "repository": "Datenzugriff",
+    "pipeline": "Verarbeitungsablauf",
+    "retention_actions": "Aufbewahrung und Löschung",
+    "poll_loop": "Abrufschleife",
+    "approval_consumer": "Ereignisverarbeitung: Freigaben",
+    "structure_consumer": "Ereignisverarbeitung: Ordnerstruktur",
+    "watch_consumer": "Ereignisverarbeitung: Beobachtungen",
+}
+
+
+def logger_label(name: str) -> str | None:
+    """A German area name for a logger, or None where the name speaks for
+    itself or no pattern fits."""
+    if name in _SHARED_LABELS:
+        return _SHARED_LABELS[name]
+    if "." not in name:
+        return None
+    package, module = name.split(".", 1)
+    if not package.endswith(("_service", "_connector")):
+        return None
+    if module in _MODULE_LABELS:
+        return _MODULE_LABELS[module]
+    if module.endswith("_client"):
+        target = module.removesuffix("_client").replace("_", "-")
+        return f"Aufrufe an {target}"
+    return None
+
+
+def labels_for(catalog: dict[str, list[str]]) -> dict[str, str]:
+    names = {name for loggers in catalog.values() for name in loggers}
+    return {name: label for name in sorted(names) if (label := logger_label(name))}

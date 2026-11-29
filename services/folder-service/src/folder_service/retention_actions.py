@@ -49,7 +49,7 @@ class TrashPurgeResult:
 
 
 async def purge_expired_trash(
-    session: AsyncSession, *, restore_period_days: int
+    session: AsyncSession, *, restore_period_days: int, document_client=None
 ) -> TrashPurgeResult:
     """Permanently removes every trash entry past its restore period (P98-S1,
     ADR 0268).
@@ -65,6 +65,11 @@ async def purge_expired_trash(
     deferred: a parent is only due when every child is. Each entry commits on
     its own, and a failing entry is rolled back and skipped, so it neither
     undoes nor blocks the others.
+
+    Since P101-S4 the same holds for documents: a folder that any document
+    still points at (one under legal hold, or one document-service hasn't
+    purged yet) is deferred too, so a held document never points at a folder
+    that is gone. If document-service can't be asked, every candidate waits.
     """
     result = TrashPurgeResult()
     candidates = await repository.list_expired_trash(
@@ -72,8 +77,15 @@ async def purge_expired_trash(
     )
     # Plain ids: a rollback below expires the ORM objects.
     ordered_ids = [f.id for f in await repository.order_deepest_first(session, candidates)]
+    in_use: set[str] = set()
+    if document_client is not None and ordered_ids:
+        try:
+            in_use = await document_client.folders_in_use(ordered_ids)
+        except Exception:  # noqa: BLE001 - fail closed: nothing is purged blind
+            logger.warning("trash_purge_documents_unknown", exc_info=True)
+            in_use = set(ordered_ids)
     for folder_id in ordered_ids:
-        if await repository.has_any_child_folder_row(session, folder_id):
+        if folder_id in in_use or await repository.has_any_child_folder_row(session, folder_id):
             result.deferred.append(folder_id)
             continue
         try:
@@ -89,6 +101,6 @@ async def purge_expired_trash(
     if result.deferred:
         logger.info(
             "trash_purge_deferred",
-            extra={"folder_ids": result.deferred, "reason": "subfolder still present"},
+            extra={"folder_ids": result.deferred, "reason": "subfolder or document still present"},
         )
     return result

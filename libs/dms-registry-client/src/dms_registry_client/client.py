@@ -29,6 +29,19 @@ _CATALOG_THIRD_PARTY = (
 _CATALOG_LIMIT = 1000
 
 
+def _heartbeat_body() -> dict:
+    """The log levels this process runs with (P101-S4), if dms-common is
+    there (every service has it; this library doesn't depend on it)."""
+    try:
+        from dms_common.logging import applied_log_levels
+    except ImportError:
+        return {}
+    try:
+        return {"log_levels": applied_log_levels()}
+    except Exception:  # noqa: BLE001 - a heartbeat must never fail on this
+        return {}
+
+
 def collect_logger_names(service_type: str) -> list[str]:
     """The logger catalog of this process (P97-S1, ADR 0267): every logger
     created so far under the service's own package (`workflow-service` ->
@@ -128,7 +141,9 @@ class RegistryRegistration:
         while True:
             await asyncio.sleep(self._heartbeat_interval)
             try:
-                response = await self._client.post(f"/instances/{self._instance_id}/heartbeat")
+                response = await self._client.post(
+                    f"/instances/{self._instance_id}/heartbeat", json=_heartbeat_body()
+                )
                 if response.status_code == 404:
                     await self._client.post("/instances", json=self._payload)
             except httpx.HTTPError:

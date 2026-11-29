@@ -661,6 +661,18 @@ async def count_active_by_folder_ids(session: AsyncSession, folder_ids: list[str
     return result.scalar_one()
 
 
+async def folders_with_documents(session: AsyncSession, folder_ids: list[str]) -> list[str]:
+    """Which of these folders any document still points at - also a deleted
+    one, or one under legal hold (P101-S4): folder-service keeps a trashed
+    folder until none is left, so a held document never loses its folder."""
+    if not folder_ids:
+        return []
+    result = await session.execute(
+        select(Document.folder_id).where(Document.folder_id.in_(folder_ids)).distinct()
+    )
+    return sorted(result.scalars().all())
+
+
 async def count_active_total(session: AsyncSession) -> int:
     """Installation-wide document count (9.1, since P9-S1) - for the
     `license-service`'s usage check. Deliberately a separate function

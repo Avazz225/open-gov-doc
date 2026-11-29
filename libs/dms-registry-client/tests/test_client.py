@@ -241,3 +241,11 @@ async def test_start_registers_the_logger_catalog():
         assert own_logger in instance["loggers"]
     finally:
         await registration.stop()
+
+
+def test_the_heartbeat_reports_the_applied_log_levels():
+    """P101-S4: the body comes from dms-common when it is installed."""
+    from dms_registry_client.client import _heartbeat_body
+
+    body = _heartbeat_body()
+    assert set(body["log_levels"]) == {"root", "loggers"}

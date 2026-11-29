@@ -104,3 +104,20 @@ check is skipped. Logger names aren't checked against the catalog: loggers can a
     its level;
   - after the restart and the expiry all three fell back within one poll, and the audit trail holds the
     expiry exactly once.
+
+## Addendum (P101-S4)
+
+- **Applied levels per instance:**
+  - every instance sends the levels it runs with in its registry heartbeat (`{"root": "INFO",
+    "loggers": {…}}`, from `dms_common.logging.applied_log_levels`); registry-service keeps them per
+    instance (`service_instance.log_levels`);
+  - monitoring-service's `GET /log-levels` compares them with what should apply (`instances[].matches`,
+    `null` for an image that doesn't report);
+  - `dms logging show` and the admin UI list them, so a replica that hasn't picked up a change yet is
+    visible.
+- **Area names:** the catalog has 440 loggers in 30 services, mostly the same shared building blocks.
+  `GET /log-levels` now carries `labels`: German area names for those blocks (`httpx`, `sqlalchemy`,
+  `uvicorn.access`, `dms_registry_client.client`, …) and for the common module patterns of a service's
+  own code (`*.main`, `*.consumer`, `*.repository`, `*_client` → „Aufrufe an …"). The admin UI shows them
+  in the logger selection. Loggers whose name speaks for itself get none.
+

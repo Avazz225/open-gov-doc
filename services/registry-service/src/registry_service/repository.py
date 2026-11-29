@@ -33,6 +33,7 @@ def _to_out(instance: ServiceInstance, timeout_seconds: float, now: datetime) ->
         capabilities=instance.capabilities,
         sensors=instance.sensors,
         loggers=instance.loggers or [],
+        log_levels=instance.log_levels,
         health_endpoint=instance.health_endpoint,
         address=instance.address,
         registered_at=instance.registered_at,
@@ -72,7 +73,13 @@ async def register(session: AsyncSession, payload: RegisterRequest) -> InstanceO
     return _to_out(instance, timeout_seconds=0, now=now)
 
 
-async def heartbeat(session: AsyncSession, instance_id: str, x_dms_principal: str) -> InstanceOut:
+async def heartbeat(
+    session: AsyncSession,
+    instance_id: str,
+    x_dms_principal: str,
+    *,
+    log_levels: dict | None = None,
+) -> InstanceOut:
     instance = await session.get(ServiceInstance, instance_id)
     if instance is None:
         raise InstanceNotFoundError(instance_id)
@@ -80,6 +87,8 @@ async def heartbeat(session: AsyncSession, instance_id: str, x_dms_principal: st
         raise PermissionDeniedError(instance_id)
     now = datetime.now(UTC)
     instance.last_heartbeat_at = now
+    if log_levels is not None:
+        instance.log_levels = log_levels
     await session.flush()
     return _to_out(instance, timeout_seconds=0, now=now)
 

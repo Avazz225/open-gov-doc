@@ -113,6 +113,71 @@ async def invalidate_principals(session: AsyncSession, principal_ids: set[str]) 
     )
 
 
+# Structure changes (P101-S4): a move, a deletion or an `inherit` change only
+# affects the resources of its subtree. Instead of clearing the whole cache it
+# deletes just their rows, under this lock in exclusive mode; every cache-miss
+# computation holds it in shared mode until it commits. So no computation that
+# read the old structure can leave its row behind after the deletion: either it
+# commits first (and its row is deleted), or it waits and reads the new tree.
+STRUCTURE_LOCK_KEY = 0x0E57_1C7E
+
+
+async def hold_structure_shared(session: AsyncSession) -> None:
+    """Taken by a cache-miss computation, held until its transaction ends."""
+    await session.execute(select(func.pg_advisory_xact_lock_shared(STRUCTURE_LOCK_KEY)))
+
+
+def _subtree_cte(resource_id: str):
+    base = select(ResourceNode.resource_id).where(ResourceNode.resource_id == resource_id)
+    tree = base.cte("subtree", recursive=True)
+    return tree.union_all(
+        select(ResourceNode.resource_id).where(ResourceNode.parent_id == tree.c.resource_id)
+    )
+
+
+async def invalidate_subtree(session: AsyncSession, resource_id: str) -> int:
+    """Deletes the cache rows of a resource and everything below it, for
+    every principal, under the exclusive structure lock (held until commit).
+    The subtree is walked in SQL, so its size doesn't matter."""
+    await session.execute(select(func.pg_advisory_xact_lock(STRUCTURE_LOCK_KEY)))
+    tree = _subtree_cte(resource_id)
+    result = await session.execute(
+        delete(EffectivePermissionCache).where(
+            EffectivePermissionCache.resource_id.in_(select(tree.c.resource_id))
+        )
+    )
+    metrics.count_invalidation("subtree")
+    return result.rowcount or 0
+
+
+async def invalidate_role_holders(session: AsyncSession, role_id: int) -> None:
+    """A role's definition changed (P101-S4): only its holders are affected.
+    The role row is locked FOR UPDATE first - an assignment being created
+    holds FOR KEY SHARE on it (foreign key), so the two serialize and a new
+    holder is invalidated either here or by its own assignment, after. A role
+    held by "everyone" still clears everything."""
+    await session.get(Role, role_id, with_for_update=True, populate_existing=True)
+    holders = (
+        await session.execute(
+            select(RoleAssignment.principal_type, RoleAssignment.principal_id)
+            .where(RoleAssignment.role_id == role_id)
+            .distinct()
+        )
+    ).all()
+    if any(
+        principal_type == EVERYONE_PRINCIPAL_TYPE and principal_id == EVERYONE_PRINCIPAL_ID
+        for principal_type, principal_id in holders
+    ):
+        await invalidate_cache(session)
+        return
+    affected: set[str] = set()
+    for principal_type, principal_id in holders:
+        affected.add(principal_id)
+        if principal_type == "group":
+            affected |= await _lock_group_members(session, principal_id) or set()
+    await invalidate_principals(session, affected)
+
+
 async def _lock_group_members(session: AsyncSession, group_id: str) -> set[str] | None:
     """Locks the group row (FOR UPDATE) and returns its members, or `None`
     for an unknown group. Every change to a group's members or to its role
@@ -357,10 +422,11 @@ async def update_role(
     role = await session.get(Role, role_id)
     if role is None:
         raise NotFoundError(f"role_id {role_id!r} unbekannt")
+    # P101-S4: only the role's holders (before: the whole cache).
+    await invalidate_role_holders(session, role_id)
     role.description = description
     role.permissions = permissions
     await session.flush()
-    await invalidate_cache(session)
     return role
 
 
@@ -388,10 +454,11 @@ async def delete_role(session: AsyncSession, role_id: int) -> Role:
         raise ProtectedRoleError(
             f"Rolle {role.name!r} ist systemseitig angelegt und nicht löschbar"
         )
+    # P101-S4: only the holders, computed before their assignments go.
+    await invalidate_role_holders(session, role_id)
     await session.execute(delete(RoleAssignment).where(RoleAssignment.role_id == role_id))
     await session.delete(role)
     await session.flush()
-    await invalidate_cache(session)
     return role
 
 
@@ -1219,9 +1286,10 @@ async def set_resource_inherit(
     resource = await session.get(ResourceNode, resource_id)
     if resource is None:
         raise NotFoundError(f"resource_id {resource_id!r} unbekannt")
+    # P101-S4: what inherits changes only below this node.
+    await invalidate_subtree(session, resource_id)
     resource.inherit = inherit
     await session.flush()
-    await invalidate_cache(session)
     return resource
 
 
@@ -1317,6 +1385,8 @@ async def get_effective_permissions(
     # Timed only while the (expensive) sensor is on - not even the clock
     # read otherwise (10.1).
     started = time.monotonic() if metrics.rebuild_timing_active() else None
+    # P101-S4: hold the structure lock (shared) until this transaction ends.
+    await hold_structure_shared(session)
     roles, registered = await _collect_effective_roles(session, principal_id, resource_id)
     permissions = sorted({p for role in roles for p in role.permissions})
     roles_out = sorted(role.name for role in roles)
@@ -1636,6 +1706,7 @@ async def get_effective_permissions_batch(
         metrics.count_lookup(hit=True)
     misses = [resource_id for resource_id in resource_ids if resource_id not in entries]
     if misses:
+        await hold_structure_shared(session)  # P101-S4, see invalidate_subtree
         entries.update(
             await _compute_batch(session, principal_id, misses, generation, principal_generation)
         )

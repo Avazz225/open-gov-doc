@@ -49,6 +49,19 @@ class DocumentClient:
         response.raise_for_status()
         return response.json()["count"]
 
+    async def folders_in_use(self, folder_ids: list[str]) -> set[str]:
+        """Folders any document still points at, deleted or held ones too
+        (P101-S4)."""
+        if not folder_ids:
+            return set()
+        response = await self._client.post(
+            "/documents/folders-in-use",
+            json={"folder_ids": folder_ids},
+            headers={"X-DMS-Principal": "folder-service"},
+        )
+        response.raise_for_status()
+        return set(response.json()["folder_ids"])
+
     async def get(self, document_id: str, *, x_dms_principal: str = "") -> dict | None:
         """Hand folder reference resolution (14.2, post-roadmap phase 31
         session 7, ADR 0118) - exact mirror of case-service's own

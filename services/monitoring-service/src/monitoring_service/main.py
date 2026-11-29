@@ -1179,10 +1179,20 @@ async def _log_levels_view(session: AsyncSession) -> LogLevelsOut:
         | set(config["services"])
         | {e["service"] for e in config["loggers"] if e["service"] != log_levels.ALL_SERVICES}
     )
+    effective = log_levels.effective(config, services)
+    try:
+        instances = log_levels.compare_instances(
+            await app.state.registry_client.instance_log_levels(), effective
+        )
+    except Exception:  # noqa: BLE001 - the view works without the registry
+        logger.warning("instance_log_levels_unavailable", exc_info=True)
+        instances = []
     return LogLevelsOut(
         settings=[_setting_out(row) for row in rows],
-        effective=log_levels.effective(config, services),
+        effective=effective,
+        instances=instances,
         catalog=catalog,
+        labels=log_levels.labels_for(catalog),
         debug_default_minutes=settings.log_level_debug_default_minutes,
         debug_max_minutes=settings.log_level_debug_max_minutes,
     )

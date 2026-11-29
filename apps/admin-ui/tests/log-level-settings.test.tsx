@@ -169,4 +169,40 @@ describe("LogLevelSettings", () => {
     expect(screen.queryByRole("button", { name: "Setzen" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /entfernen/ })).not.toBeInTheDocument();
   });
+
+  it("shows per instance what it runs with and names logger areas", async () => {
+    mocks.getLogLevels.mockReset().mockResolvedValue({
+      ...VIEW,
+      labels: { "workflow_service.repository": "Datenzugriff" },
+      instances: [
+        {
+          service: "workflow-service",
+          instance_id: "workflow-service-aaaa1111",
+          root: "INFO",
+          loggers: { "workflow_service.repository": "DEBUG" },
+          matches: true,
+        },
+        {
+          service: "workflow-service",
+          instance_id: "workflow-service-bbbb2222",
+          root: "INFO",
+          loggers: {},
+          matches: false,
+        },
+      ],
+    });
+    renderSection();
+    const table = await waitFor(() => {
+      const element = document.getElementById("log-level-instances");
+      if (!element) throw new Error("not yet");
+      return element;
+    });
+    const rows = within(table).getAllByRole("row");
+    expect(rows[2]).toHaveTextContent("nein – noch nicht übernommen");
+    expect(rows[1]).toHaveTextContent("workflow_service.repository = DEBUG");
+    const option = document.querySelector(
+      '#log-level-logger-options option[value="workflow_service.repository"]'
+    );
+    expect(option?.getAttribute("label")).toBe("Datenzugriff");
+  });
 });

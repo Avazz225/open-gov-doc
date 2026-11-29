@@ -172,3 +172,27 @@ def test_apply_is_wired_to_the_sensor_config_poll():
 
     configure_logging(ExampleSettings(_env_file=None))
     assert apply_log_levels in config_client._log_levels_listeners
+
+
+def test_the_applied_levels_are_reported(capsys):
+    """P101-S4: what the heartbeat sends, so `dms logging show` can tell an
+    instance that hasn't picked up a change."""
+    from dms_common.logging import applied_log_levels, apply_log_levels
+
+    configure_logging(ExampleSettings(_env_file=None))
+    apply_log_levels(_levels())
+    assert applied_log_levels() == {"root": "INFO", "loggers": {}}
+    apply_log_levels(
+        _levels(
+            services={"example-service": "WARNING"},
+            loggers=[
+                {"service": "example-service", "logger": "example_service.db", "level": "DEBUG"}
+            ],
+        )
+    )
+    assert applied_log_levels() == {
+        "root": "WARNING",
+        "loggers": {"example_service.db": "DEBUG"},
+    }
+    apply_log_levels(_levels())
+    logging.getLogger("example_service.db").setLevel(logging.NOTSET)

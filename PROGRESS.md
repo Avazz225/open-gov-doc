@@ -72,6 +72,62 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P101-S4, finer permission-cache invalidation and small open items. **Phase 101 is
+closed.**
+
+**What changed:**
+- **permission-service: narrower invalidation** ([ADR 0263](docs/adr/0263-scoped-permission-cache-and-pool-sizing.md)
+  addendum).
+  - **Measured first:** the global generation stood at 72,058 and the cache held 3 rows; it was
+    practically never warm. The causes were role changes (27,910 updates, 5,289 creations, 3,352 deletions,
+    largely from test runs) and about 1,700 moves and deletions; in production every user move cleared the
+    cache for everyone.
+  - **Role definitions:** a new role invalidates nothing; a change or deletion invalidates only its holders
+    (users, services, group members; `invalidate_role_holders`). The role row is locked `FOR UPDATE`
+    against concurrent new assignments, which hold `FOR KEY SHARE` through their foreign key. "everyone"
+    stays global.
+  - **Structure:** move, deletion and `inherit` delete only the cache rows of their subtree
+    (`invalidate_subtree`, recursive query) under an advisory lock in exclusive mode; every cache-miss
+    computation holds it shared until commit (`hold_structure_shared`). The structure consumer no longer
+    clears everything.
+  - **Sensor:** `permission.cache.invalidations{scope="subtree"}`.
+- **folder-service / document-service:** the trash purge also defers a folder while any document (deleted
+  or under legal hold) points at it (`POST /documents/folders-in-use`, only for folder-service; fail-closed
+  if it can't be asked). A held document no longer loses its folder, and permission-service no longer
+  removes its node with the folder's subtree ([ADR 0268](docs/adr/0268-trash-purge-bottom-up.md) addendum).
+- **Log levels per instance** ([ADR 0267](docs/adr/0267-central-log-levels.md) addendum):
+  - **Reporting:** `dms_common.logging.applied_log_levels`; `dms-registry-client` sends it with every
+    heartbeat; registry-service stores `service_instance.log_levels`; monitoring-service's
+    `GET /log-levels` returns `instances[]` with `matches`.
+  - **Display:** `dms logging show` ("Je Instanz angewendet", "NEIN - noch nicht übernommen") and the
+    admin UI's log-level section.
+- **Area names:** `GET /log-levels` carries `labels`. There are 79 German names for the shared building
+  blocks (`httpx`, `sqlalchemy`, `uvicorn.*`, `dms_*` clients) and the module patterns `*.main`,
+  `*.consumer`, `*.repository` and `*_client`; the admin UI shows them in the logger selection.
+- **Docs:** ADR addenda 0263, 0267 and 0268; permission-, folder-, document-, registry- and
+  monitoring-service docs; cli.
+
+**Checks:**
+- **Phase-close regression:** 32 services, 3,459 tests, all green; ruff green; test debris removed.
+- **Libraries and tools:** dms-common 44 (+1), dms-registry-client 12 (+1), dms-metrics-client 31, CLI
+  315 (+2), license-tool 10. admin-ui vitest 445 (+1); tsc and eslint green.
+- **New tests:**
+  - permission-service `test_narrow_invalidation.py` (5). The two race tests fail with the locks switched
+    off (control run);
+  - folder-service 2, document-service 1, registry-service 1, monitoring-service 3.
+- **Measurements:** a batch over 1,000 children (5 principals, median) takes 142 ms cold and 14 ms warm.
+  After moving an unrelated folder through NATS it stays warm (17 ms); before, every move made it cold.
+- **Live (all images rebuilt):**
+  - 30 instances report their levels, all matching;
+  - a logger set to DEBUG showed "NEIN - noch nicht übernommen" right after, then "ja";
+  - `folders-in-use` answers `["root"]` for a folder with documents, and 403 for any caller other than
+    folder-service;
+  - the probe account was removed.
+
+**Next session:** P102-S1 (annotations: scoping, ADR 0275).
+
+---
+
 **Last completed:** P101-S3b, audit-trail retention: classes, expiry, restore, readers
 ([ADR 0274](docs/adr/0274-audit-trail-retention-and-offloading.md)).
 

@@ -30,6 +30,7 @@ from registry_service.schemas import (
     BrandingConfigOut,
     BrandingConfigUpdate,
     ExpectedReplicasUpdate,
+    HeartbeatIn,
     InstanceOut,
     LicensableComponentOut,
     LicenseStatusForServiceOut,
@@ -203,6 +204,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 "ALTER TABLE registry.service_instance "
                 "ADD COLUMN IF NOT EXISTS loggers JSON DEFAULT '[]'::json NOT NULL"
             )
+        )
+        # Applied log levels per instance (P101-S4), from the heartbeat.
+        await conn.execute(
+            text("ALTER TABLE registry.service_instance ADD COLUMN IF NOT EXISTS log_levels JSON")
         )
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
@@ -456,6 +461,7 @@ async def register_instance(
 @app.post("/instances/{instance_id}/heartbeat", response_model=InstanceOut)
 async def send_heartbeat(
     instance_id: str,
+    payload: HeartbeatIn | None = None,
     x_dms_principal: str = Header(default=""),
     session: AsyncSession = Depends(get_session),
 ) -> InstanceOut:
@@ -469,7 +475,12 @@ async def send_heartbeat(
     to a single `403` rather than a separate `401` pre-check that would
     have to run before the existence check to keep the same ordering."""
     try:
-        result = await repository.heartbeat(session, instance_id, x_dms_principal)
+        result = await repository.heartbeat(
+            session,
+            instance_id,
+            x_dms_principal,
+            log_levels=payload.log_levels if payload else None,
+        )
     except repository.InstanceNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Instance not registered") from exc
     except repository.PermissionDeniedError as exc:

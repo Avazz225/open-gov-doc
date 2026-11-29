@@ -39,6 +39,9 @@ class ServiceInstance(Base):
     sensors: Mapped[list[dict]] = mapped_column(JSON, default=list)
     # Logger catalog (P97-S1, ADR 0267), passed through like `sensors`.
     loggers: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # What the instance runs with (P101-S4), sent with every heartbeat:
+    # `{"root": "INFO", "loggers": {...}}`. `None` until the first one.
+    log_levels: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class BrandingConfig(Base):

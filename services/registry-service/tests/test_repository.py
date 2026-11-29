@@ -68,6 +68,20 @@ async def test_heartbeat_updates_timestamp(session):
     assert result.instance_id == req.instance_id
 
 
+async def test_heartbeat_carries_the_applied_log_levels(session):
+    """P101-S4: kept per instance until the next heartbeat with levels."""
+    req = make_request()
+    await repository.register(session, req)
+    levels = {"root": "INFO", "loggers": {"x.y": "DEBUG"}}
+    result = await repository.heartbeat(
+        session, req.instance_id, req.service_type, log_levels=levels
+    )
+    assert result.log_levels == levels
+    # A heartbeat without them (an older client) keeps the last report.
+    result = await repository.heartbeat(session, req.instance_id, req.service_type)
+    assert result.log_levels == levels
+
+
 async def test_heartbeat_unknown_instance_raises(session):
     with pytest.raises(repository.InstanceNotFoundError):
         await repository.heartbeat(session, "does-not-exist", "document-service")

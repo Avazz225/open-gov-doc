@@ -1410,7 +1410,12 @@
         "service": "service",
         "global": "global",
         "env": "the service's own setting"
-      }
+      },
+      "instances": "Applied per instance",
+      "instance": "Instance",
+      "asSet": "as set",
+      "matchYes": "yes",
+      "matchNo": "no – not picked up yet"
     }
   },
   "license": {

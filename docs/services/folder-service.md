@@ -309,6 +309,12 @@ evaluated in memory with the pure helpers in `dms_constraint_engine` (`placement
 - `GET /folders/{id}/breadcrumb` returns an unreadable ancestor as a placeholder (`restricted: true`;
   empty name, no type, attributes or creator, fixed timestamp).
 
+## Trash purge waits for documents (P101-S4, [ADR 0268](../adr/0268-trash-purge-bottom-up.md) addendum)
+
+An expired trash folder is also deferred while any document - deleted or under legal hold - still points
+at it. The answer comes from document-service's `POST /documents/folders-in-use`, one call per tick; if
+it is missing, nothing is purged.
+
 ## Open Points
 
 - ~~**Untyped folders bypass the structure rules, and the root accepts anything.**~~ Rules and

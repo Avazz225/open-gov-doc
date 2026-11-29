@@ -43,6 +43,13 @@ class RegisterRequest(BaseModel):
     address: str
 
 
+class HeartbeatIn(BaseModel):
+    """Optional heartbeat body (P101-S4): the log levels the instance runs
+    with, `{"root": "INFO", "loggers": {"name": "DEBUG"}}`."""
+
+    log_levels: dict | None = None
+
+
 class InstanceOut(BaseModel):
     instance_id: str
     service_type: str
@@ -50,6 +57,8 @@ class InstanceOut(BaseModel):
     capabilities: list[str]
     sensors: list[SensorDeclaration] = []
     loggers: list[str] = []
+    # P101-S4: what the instance runs with, from its last heartbeat.
+    log_levels: dict | None = None
     health_endpoint: str
     address: str
     registered_at: datetime

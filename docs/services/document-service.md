@@ -750,6 +750,12 @@ trash, `DELETE /documents/{id}`, cascade trash/restore, legal holds (set/release
   ocr-service acts as itself.
 - **Inbound migration** writes on behalf of `peer:<installation>/<remote creator>` (ADR 0240 Decision 8).
 
+## Folders in use (P101-S4)
+
+`POST /documents/folders-in-use {folder_ids}` (only `X-DMS-Principal: folder-service`) returns the folders
+any document still points at, deleted and held ones included. folder-service keeps an expired trash folder
+until none is left (ADR 0268 addendum).
+
 ## Open Points
 
 - ~~**Reference number display in the frontend** (before the filename, globally or overridable per object type) not yet wired up — follows with P5e-S3.~~ — **closed at P5e-S3**: `apps/user-ui/src/lib/kennzeichen.ts` (`resolveKennzeichenDisplay`/`formatDocumentTitle`) is wired into `ExplorerPane.tsx`/`FolderTree.tsx`, plus admin-ui's `ObjectTypeEditor`/`/kennzeichen-settings/` page. Stale forward-reference, found and struck during Phase 65+'s gap-analysis round.

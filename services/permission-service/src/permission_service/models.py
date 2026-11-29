@@ -144,9 +144,11 @@ class EffectivePermissionCache(Base):
     """Materialized cache (4.1). Since P95-S1d (ADR 0263) invalidated per
     principal where a change can only affect certain principals (role
     assignments to users or groups, group membership - see
-    repository.invalidate_principals); role definitions, the "everyone"
-    group and structure changes (move, delete, `inherit`) still clear
-    everything (repository.invalidate_cache).
+    repository.invalidate_principals). Since P101-S4 a role's definition
+    invalidates only its holders, and structure changes (move, delete,
+    `inherit`) only their subtree (repository.invalidate_subtree, under the
+    structure lock). Only the "everyone" group still clears everything
+    (repository.invalidate_cache).
 
     ``generation`` (P84-S1, ADR 0239): the cache generation the entry was
     computed under. An entry only counts as a hit while it equals the

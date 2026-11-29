@@ -2224,12 +2224,24 @@ export interface EffectiveLogLevels {
   loggers: Record<string, { level: string; source: "service" | "all" }>;
 }
 
+export interface LogLevelInstance {
+  service: string;
+  instance_id: string;
+  root: string | null;
+  loggers: Record<string, string>;
+  // null: the instance doesn't report (older image) or the service is unknown.
+  matches: boolean | null;
+}
+
 export interface LogLevels {
   settings: LogLevelSetting[];
   effective: Record<string, EffectiveLogLevels>;
   catalog: Record<string, string[]>;
   debug_default_minutes: number;
   debug_max_minutes: number;
+  // P101-S4: what every instance runs with (heartbeat), and area names.
+  instances?: LogLevelInstance[];
+  labels?: Record<string, string>;
 }
 
 export interface LogLevelInput {

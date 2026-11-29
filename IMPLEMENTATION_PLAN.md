@@ -5811,6 +5811,25 @@ covered at all.
     - each instance reports the log levels it runs (heartbeat field), shown in `dms logging show`;
     - friendly area names for loggers where the catalog shows a need.
   - **Phase close:** regression.
+  - **Result:**
+    - **Measured:** global cache generation 72,058, 3 rows in the cache (practically never warm). Role
+      changes (mostly test runs) and every move or delete in everyday use cleared everything. A batch over
+      1,000 children takes 142 ms cold vs 14 ms warm.
+    - **Narrowed** ([ADR 0263](docs/adr/0263-scoped-permission-cache-and-pool-sizing.md) addendum):
+      - a role change reaches only its holders (role row `FOR UPDATE` against new assignments), and a new
+        role invalidates nothing;
+      - structure changes reach only their subtree (advisory lock exclusive, cache misses shared);
+      - "everyone" stays global;
+      - after an unrelated move the batch stays warm (17 ms); 5 tests, the two race tests fail without
+        the locks.
+    - **Held documents keep their folder** ([ADR 0268](docs/adr/0268-trash-purge-bottom-up.md)
+      addendum): the trash purge defers a folder while any document points at it
+      (`POST /documents/folders-in-use`), and fails closed.
+    - **Log levels** ([ADR 0267](docs/adr/0267-central-log-levels.md) addendum):
+      - every instance reports its applied levels in the heartbeat; `dms logging show` and the admin
+        UI mark a replica that hasn't picked up a change;
+      - 79 area names for shared loggers and module patterns.
+    - **Phase-close regression:** 32 services, 3,459 tests, all green; libraries and tools green.
 
 ## Phase 102 — Document Features
 

@@ -257,3 +257,10 @@ Log levels (`tests/test_log_levels.py`, 8):
 - registry down;
 - this service applies its own levels;
 - scope round trip.
+
+## Log levels per instance and area names (P101-S4, ADR 0267 addendum)
+
+`GET /log-levels` also returns:
+- `instances`: per healthy instance the levels from its heartbeat and `matches` against `effective`
+  (`null` without a report);
+- `labels`: German area names for catalog loggers that need one (`log_levels.logger_label`).

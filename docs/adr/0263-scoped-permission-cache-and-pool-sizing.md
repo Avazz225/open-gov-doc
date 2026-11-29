@@ -126,3 +126,54 @@ to about 400, within `postgresql.maxConnections: 500`.
 
 **Not yet measured in isolation:** the run after the change started on the first run's leftovers and
 isn't comparable. P95-S1f measures it.
+
+## Addendum (P101-S4): role definitions and structure no longer clear everything
+
+**Measured first.** The dev stack's global cache generation stood at 72,058. The cache held 3 rows: it
+was practically never warm.
+- **Role changes:** most global invalidations came from them (27,910 updates, 5,289 creations and 3,352
+  deletions, largely from test runs).
+- **Structure:** about 1,700 moves and deletions. In production these are the everyday case: every move
+  of a folder or a document by a user cleared the cache for everyone.
+
+A batch check over 1,000 children took 142 ms cold against 14 ms warm (5 principals, median).
+
+**Role definitions now reach only their holders:**
+- **Creation:** a new role invalidates nothing, since nobody holds it.
+- **Change or deletion:** invalidates the principals assigned the role directly, and the members of
+  groups holding it; only a role held by "everyone" still clears everything.
+- **Race:** `invalidate_role_holders` locks the role row `FOR UPDATE`. An assignment being created holds
+  `FOR KEY SHARE` on it through its foreign key, so the two serialize, and a new holder is invalidated
+  either by the role change or by its own assignment, after it.
+
+**Structure changes now reach only their subtree:**
+- **What is invalidated:** a move, a deletion or an `inherit` change deletes the cache rows of the node
+  and everything below it (a recursive query, so the subtree's size doesn't matter).
+- **Race:** this happens under an advisory lock in exclusive mode (`STRUCTURE_LOCK_KEY`), and every
+  cache-miss computation holds the same lock in shared mode until it commits. A computation that read the
+  old tree therefore either commits first, and its row is deleted, or waits and reads the new tree. Hits
+  take no lock.
+- The earlier objection (a generation per resource and a walk on every lookup) doesn't apply: there is
+  no generation for the subtree, only the lock that keeps the deletion and the computations apart.
+
+**Only "everyone" stays global** (an assignment to the group, or a change of a role it holds).
+
+**Results:**
+- after a move of an unrelated folder (published through NATS like folder-service does), the batch over
+  1,000 children stays warm at 17 ms instead of going cold at 142 ms;
+- the sensor counts `scope="subtree"`;
+- **Tests** (`test_narrow_invalidation.py`, 5):
+  - holders only, a new role without invalidation, role deletion;
+  - move and delete through the structure consumer;
+  - `inherit`;
+  - a running computation holds off a move, and a role change waits for a new assignment of the role.
+
+  With the two locks switched off, the last two fail.
+
+**Consequences:**
+- A move or deletion waits for computations in flight (milliseconds), and computations wait while one
+  runs.
+- Two transactions that each hold the shared lock (from a check) and then want the exclusive one
+  (an `inherit` change in the same request) would deadlock. Postgres detects that and aborts one; no
+  current path does both.
+

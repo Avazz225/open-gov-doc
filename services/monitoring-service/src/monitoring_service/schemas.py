@@ -116,6 +116,11 @@ class LogLevelsOut(BaseModel):
     catalog: dict[str, list[str]]
     debug_default_minutes: int
     debug_max_minutes: int
+    # P101-S4: per instance what it runs with (from its heartbeat) and
+    # whether that matches `effective`.
+    instances: list[dict] = []
+    # P101-S4: friendly area names for catalog loggers that need one.
+    labels: dict[str, str] = {}
 
 
 class TracingConfigOut(BaseModel):

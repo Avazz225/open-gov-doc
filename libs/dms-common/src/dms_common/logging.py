@@ -132,6 +132,14 @@ def _announce(message: str, **extra) -> None:
     root.handle(record)
 
 
+def applied_log_levels() -> dict:
+    """What this process runs with (P101-S4): the root level and the loggers
+    set centrally. Sent with each registry heartbeat, so `dms logging show`
+    can tell an instance that hasn't picked up a change yet."""
+    root = _applied.get("") or logging.getLevelName(_bootstrap_level)
+    return {"root": root, "loggers": {k: v for k, v in sorted(_applied.items()) if k}}
+
+
 def apply_log_levels(config: dict) -> None:
     """Applies the central levels to this process; idempotent (called on
     every poll), announces only actual changes."""

@@ -28,8 +28,8 @@ def make_handler(
         async with session_factory() as session:
             if event.event_type.endswith(".resource.created"):
                 # No cache invalidation for a new node (P89-S4, ADR 0254),
-                # see `main.create_resource`; moves and deletes still clear
-                # the cache - a move changes what a whole subtree inherits.
+                # see `main.create_resource`; moves and deletes clear the
+                # cache rows of their subtree (P101-S4).
                 # Post-Roadmap Phase 35 Session 2 (ADR 0144): shares its
                 # create-if-missing logic with the new, synchronous
                 # `POST /resources` REST path via `repository.
@@ -47,10 +47,14 @@ def make_handler(
             elif event.event_type.endswith(".resource.moved"):
                 node = await session.get(ResourceNode, event.payload["resource_id"])
                 if node is not None:
+                    # P101-S4: only the moved subtree's cache rows (before:
+                    # the whole cache, for every user, on every move).
+                    await repository.invalidate_subtree(session, node.resource_id)
                     node.parent_id = event.payload["new_parent_id"]
             elif event.event_type.endswith(".resource.deleted"):
                 node = await session.get(ResourceNode, event.payload["resource_id"])
                 if node is not None:
+                    await repository.invalidate_subtree(session, node.resource_id)
                     # P98-S1 (ADR 0268): role assignments and scope locks on
                     # the node or any descendant have no ON DELETE CASCADE.
                     # Deleting the node alone failed with
@@ -66,7 +70,6 @@ def make_handler(
             else:
                 return
 
-            await repository.invalidate_cache(session)
             await session.commit()
 
     return handle

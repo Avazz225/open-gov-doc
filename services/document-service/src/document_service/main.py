@@ -2587,6 +2587,21 @@ async def count_active(
     return CountActiveResult(count=count)
 
 
+@app.post("/documents/folders-in-use")
+async def folders_in_use(
+    payload: CountActiveRequest,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """The folders of the list that any document still points at, deleted
+    and held ones included (P101-S4). folder-service asks before purging an
+    expired trash folder: ADR 0268 kept a folder for a held subfolder, but
+    not for a held document, which then pointed at a folder that was gone."""
+    if x_dms_principal != "folder-service":
+        raise HTTPException(status_code=403, detail="Nur für folder-service")
+    return {"folder_ids": await repository.folders_with_documents(session, payload.folder_ids)}
+
+
 @app.get("/documents/count-active-total", response_model=CountActiveResult)
 async def count_active_total(session: AsyncSession = Depends(get_session)) -> CountActiveResult:
     """Installation-wide document count (9.1, since P9-S1) - ungated for

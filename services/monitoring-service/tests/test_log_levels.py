@@ -27,6 +27,7 @@ def client():
         app.state.registry_client = AsyncMock()
         app.state.registry_client.list_active_instances.return_value = []
         app.state.registry_client.service_loggers.return_value = CATALOG
+        app.state.registry_client.instance_log_levels.return_value = []
         yield c
     # Leave this test process's own loggers as they were.
     logging.getLogger().setLevel(logging.INFO)
@@ -186,3 +187,52 @@ def test_scope_parsing_round_trips():
         scope = log_levels.make_scope(service, logger)
         assert log_levels.Scope.parse(scope.key) == scope
     assert log_levels.make_scope(None, "httpx").key == "logger:*:httpx"
+
+
+def test_each_instance_is_compared_with_what_should_apply(client):
+    """P101-S4: from the heartbeats - one replica that hasn't picked up a
+    change yet, one up to date, one from an image that doesn't report."""
+    client.put(
+        "/log-levels",
+        json={"service": "workflow-service", "logger": "workflow_service.engine", "level": "DEBUG"},
+        headers=ADMIN,
+    )
+    app.state.registry_client.instance_log_levels.return_value = [
+        {
+            "service": "workflow-service",
+            "instance_id": "wf-2",
+            "log_levels": {"root": "INFO", "loggers": {}},
+        },
+        {
+            "service": "workflow-service",
+            "instance_id": "wf-1",
+            "log_levels": {"root": "INFO", "loggers": {"workflow_service.engine": "DEBUG"}},
+        },
+        {"service": "document-service", "instance_id": "doc-1", "log_levels": None},
+    ]
+    rows = client.get("/log-levels").json()["instances"]
+    assert [(r["service"], r["instance_id"], r["matches"]) for r in rows] == [
+        ("document-service", "doc-1", None),
+        ("workflow-service", "wf-1", True),
+        ("workflow-service", "wf-2", False),
+    ]
+
+
+def test_loggers_get_area_names_where_their_name_says_little():
+    """P101-S4: shared building blocks and the common module patterns."""
+    assert log_levels.logger_label("dms_registry_client.client") == (
+        "Anmeldung bei der Registry (Heartbeat)"
+    )
+    assert log_levels.logger_label("uvicorn.access") == "Webserver: Zugriffsprotokoll"
+    assert log_levels.logger_label("workflow_service.main") == "API und Start"
+    assert log_levels.logger_label("cmis_connector.main") == "API und Start"
+    assert log_levels.logger_label("auth_service.teamspace_client") == "Aufrufe an teamspace"
+    assert log_levels.logger_label("signature_service.validation.pades") is None
+    assert log_levels.logger_label("random") is None
+    labels = log_levels.labels_for({"a-service": ["httpx", "a_service.main", "a_service.odd"]})
+    assert labels == {"a_service.main": "API und Start", "httpx": "Ausgehende HTTP-Aufrufe"}
+
+
+def test_the_view_carries_the_labels(client):
+    labels = client.get("/log-levels").json()["labels"]
+    assert all(isinstance(v, str) for v in labels.values())

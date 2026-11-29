@@ -142,3 +142,34 @@ def test_durations(text, minutes):
 def test_bad_durations(text):
     with pytest.raises(typer.BadParameter):
         parse_duration(text)
+
+
+def test_show_tells_which_instance_has_not_picked_up_a_change(
+    cli_home, runner, logged_in, mock_transport_factory
+):
+    """P101-S4: per instance what it runs with, from its heartbeat."""
+    view = {
+        **VIEW,
+        "instances": [
+            {
+                "service": "workflow-service",
+                "instance_id": "workflow-service-aaaa1111",
+                "root": "INFO",
+                "loggers": {"workflow_service.repository": "DEBUG"},
+                "matches": True,
+            },
+            {
+                "service": "workflow-service",
+                "instance_id": "workflow-service-bbbb2222",
+                "root": "INFO",
+                "loggers": {},
+                "matches": False,
+            },
+        ],
+    }
+    mock_transport_factory(Recorder({f"GET {PATH}": (200, view)}))
+    overview = runner.invoke(app, ["logging", "show"])
+    assert "Je Instanz angewendet:" in overview.output
+    assert "NEIN - noch nicht übernommen" in overview.output
+    detail = runner.invoke(app, ["logging", "show", "--service", "permission-service"])
+    assert "Je Instanz" not in detail.output

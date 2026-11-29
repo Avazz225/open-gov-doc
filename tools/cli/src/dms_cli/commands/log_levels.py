@@ -89,6 +89,7 @@ def show(
                     for name, v in effective["loggers"].items()
                 ]
             )
+        _print_instances(data, service)
         return
     if output_format(ctx) == "json":
         emit(data, output_format="json")
@@ -108,6 +109,33 @@ def show(
         typer.echo("")
         typer.echo("Einstellungen:")
         print_table(_settings_rows(data["settings"]))
+    _print_instances(data, None)
+
+
+_MATCH = {True: "ja", False: "NEIN - noch nicht übernommen", None: "–"}
+
+
+def _print_instances(data: dict, service: str | None) -> None:
+    """What every instance runs with, from its heartbeat (P101-S4). A
+    replica that hasn't picked up a change yet shows `NEIN`; it follows with
+    its next poll (15 s)."""
+    rows = [i for i in data.get("instances") or [] if service in (None, i["service"])]
+    if not rows:
+        return
+    typer.echo("")
+    typer.echo("Je Instanz angewendet:")
+    print_table(
+        [
+            {
+                "dienst": i["service"],
+                "instanz": i["instance_id"][-12:],
+                "grund-level": i["root"] or "–",
+                "logger": ", ".join(f"{k}={v}" for k, v in i["loggers"].items()),
+                "wie vorgegeben": _MATCH[i["matches"]],
+            }
+            for i in rows
+        ]
+    )
 
 
 @logging_app.command("set")

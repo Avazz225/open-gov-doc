@@ -386,6 +386,54 @@ async def test_purge_defers_a_parent_while_a_held_child_remains(session):
     assert await session.get(Folder, held.id) is not None
 
 
+class _Documents:
+    """document-service's answer: which folders a document still points at."""
+
+    def __init__(self, in_use=(), fail=False):
+        self.in_use, self.fail, self.asked = set(in_use), fail, []
+
+    async def folders_in_use(self, folder_ids):
+        self.asked.append(list(folder_ids))
+        if self.fail:
+            raise RuntimeError("document-service down")
+        return self.in_use & set(folder_ids)
+
+
+async def test_purge_keeps_a_folder_that_a_held_document_points_at(session):
+    """P101-S4: ADR 0268 kept a folder for a held subfolder, not for a held
+    document - which then pointed at a folder that was gone."""
+    from folder_service import retention_actions
+
+    parent = await _make_folder(session, name="Akte mit gesperrtem Dokument")
+    with_doc = await _make_folder(session, name="Mit Dokument", parent_id=parent.id)
+    empty = await _make_folder(session, name="Leer", parent_id=parent.id)
+    await _trash_subtree(session, parent)
+    await session.commit()
+
+    documents = _Documents(in_use={with_doc.id})
+    result = await retention_actions.purge_expired_trash(
+        session, restore_period_days=30, document_client=documents
+    )
+
+    assert empty.id in result.purged
+    assert with_doc.id in result.deferred and parent.id in result.deferred
+    assert await session.get(Folder, with_doc.id) is not None
+    assert len(documents.asked) == 1  # one question for all candidates
+
+
+async def test_purge_waits_when_document_service_cannot_answer(session):
+    from folder_service import retention_actions
+
+    folder = await _make_folder(session, name="Unklar")
+    await _trash_subtree(session, folder)
+    await session.commit()
+    result = await retention_actions.purge_expired_trash(
+        session, restore_period_days=30, document_client=_Documents(fail=True)
+    )
+    assert folder.id in result.deferred and folder.id not in result.purged
+    assert await session.get(Folder, folder.id) is not None
+
+
 async def test_purge_goes_on_after_a_failing_entry(session, monkeypatch):
     from folder_service import retention_actions
 

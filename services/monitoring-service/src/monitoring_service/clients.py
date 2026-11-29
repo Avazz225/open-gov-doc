@@ -88,6 +88,22 @@ class RegistryClient:
             if i["healthy"] and i["status"] == "active"
         ]
 
+    async def instance_log_levels(self) -> list[dict]:
+        """What every healthy instance runs with, from its last heartbeat
+        (P101-S4); `log_levels` is `None` for an instance that hasn't sent
+        them (an image before P101-S4)."""
+        response = await self._client.get("/instances")
+        response.raise_for_status()
+        return [
+            {
+                "service": i["service_type"],
+                "instance_id": i["instance_id"],
+                "log_levels": i.get("log_levels"),
+            }
+            for i in response.json()
+            if i["healthy"]
+        ]
+
     async def service_loggers(self) -> dict[str, list[str]]:
         """The logger catalog per service type (P97-S1, ADR 0267): the union
         over every healthy instance, so a replica that has created a logger

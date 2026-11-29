@@ -224,7 +224,7 @@ export function LogLevelSettings({ canManage }: { canManage: boolean }) {
                 />
                 <datalist id="log-level-logger-options">
                   {loggerOptions.map((name) => (
-                    <option key={name} value={name} />
+                    <option key={name} value={name} label={data?.labels?.[name]} />
                   ))}
                 </datalist>
               </div>
@@ -316,6 +316,54 @@ export function LogLevelSettings({ canManage }: { canManage: boolean }) {
               </table>
             </div>
           </details>
+          {(data.instances ?? []).length > 0 && (
+            <details
+              className="mt-3"
+              open={(data.instances ?? []).some((i) => i.matches === false)}
+            >
+              <summary className="cursor-pointer text-sm font-semibold">
+                {t("sensors.logLevels.instances")}
+              </summary>
+              <div className="mt-2 overflow-x-auto">
+                <table className="w-full border-collapse text-sm" id="log-level-instances">
+                  <thead>
+                    <tr className="text-left">
+                      <th className="py-1 pr-3">{t("sensors.logLevels.service")}</th>
+                      <th className="py-1 pr-3">{t("sensors.logLevels.instance")}</th>
+                      <th className="py-1 pr-3">{t("sensors.logLevels.rootLevel")}</th>
+                      <th className="py-1 pr-3">{t("sensors.logLevels.loggerLevels")}</th>
+                      <th className="py-1">{t("sensors.logLevels.asSet")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.instances ?? []).map((instance) => (
+                      <tr key={instance.instance_id} className="border-t border-border">
+                        <td className="py-1 pr-3">{instance.service}</td>
+                        <td className="py-1 pr-3 whitespace-nowrap">
+                          {instance.instance_id.slice(-12)}
+                        </td>
+                        <td className="py-1 pr-3">{instance.root ?? "–"}</td>
+                        <td className="py-1 pr-3 break-all">
+                          {Object.entries(instance.loggers)
+                            .map(([name, level]) => `${name} = ${level}`)
+                            .join(", ") || "–"}
+                        </td>
+                        <td
+                          className={`py-1 ${instance.matches === false ? "text-danger font-semibold" : ""}`}
+                        >
+                          {instance.matches === null
+                            ? "–"
+                            : instance.matches
+                              ? t("sensors.logLevels.matchYes")
+                              : t("sensors.logLevels.matchNo")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          )}
         </>
       )}
     </section>

@@ -250,7 +250,9 @@ async def _retention_poll_loop(session_factory) -> None:
                 # P98-S1 (ADR 0268): bottom-up, a parent only once its
                 # subfolders are gone; each entry commits on its own.
                 purge = await retention_actions.purge_expired_trash(
-                    session, restore_period_days=trash_config.restore_period_days
+                    session,
+                    restore_period_days=trash_config.restore_period_days,
+                    document_client=app.state.document_client,
                 )
                 for folder_id in purge.purged:
                     await publish_event(
