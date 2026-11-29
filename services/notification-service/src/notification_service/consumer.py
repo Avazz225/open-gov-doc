@@ -35,6 +35,8 @@ _SHARED_STREAM_DURABLE_OVERRIDES: dict[str, str] = {
     # P71-S1: third/fourth subjects on the "document" stream.
     "document.lock.force_released": "notification-service-lock-force-released",
     "document.force_unlock.failed": "notification-service-force-unlock-failed",
+    # P102-S2 (ADR 0275): replies to annotations, on the "document" stream.
+    "document.annotation.created": "notification-service-annotation-reply",
     # P71-S1: second/third subjects on the "permission" stream.
     "permission.approval.approved": "notification-service-approval-approved",
     "permission.approval.rejected": "notification-service-approval-rejected",
@@ -109,6 +111,11 @@ def make_handler(
             return
         if event.event_type == "favorite.reminder.due":
             await _handle_reminder_due(
+                session_factory, settings, publish_event, rate_limiter, event
+            )
+            return
+        if event.event_type == "document.annotation.created":
+            await _handle_annotation_reply(
                 session_factory, settings, publish_event, rate_limiter, event
             )
             return
@@ -760,6 +767,53 @@ async def _handle_lock_reminder(
             settings,
             channel="in_app",
             recipient=locked_by,
+            subject=subject,
+            body=body,
+            rate_limiter=rate_limiter,
+        )
+        await session.commit()
+        await publish_notification_result(publish_event, notification)
+
+
+async def _handle_annotation_reply(
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    publish_event: Callable[[str, str, dict], Awaitable[None]],
+    rate_limiter: RecipientRateLimiter,
+    event: Event,
+) -> None:
+    """A reply to an annotation tells the author of the annotation, in-app
+    (P102-S2, ADR 0275 Decision 7). Only replies (`parent_id`) by someone
+    else; the event carries no text, so neither does the notification."""
+    data = event.payload
+    root_author = data.get("root_author")
+    if not data.get("parent_id") or not root_author or root_author == event.actor:
+        return
+    replier = data.get("replier_name") or event.actor or "?"
+    page = data.get("page")
+    where = f" (Seite {page})" if page else ""
+    fallback_subject = "Neue Antwort auf Ihre Anmerkung"
+    fallback_body = f"{replier} hat auf Ihre Anmerkung{where} geantwortet."
+    link = build_resource_link(settings.user_ui_public_base_url, "document", event.subject)
+    if link:
+        fallback_body += f"\n\nDokument öffnen: {link}"
+    async with session_factory() as session:
+        subject, body = await _render_or_fallback(
+            session,
+            use_case="document.annotation.reply",
+            recipient=root_author,
+            fallback_subject=fallback_subject,
+            fallback_body=fallback_body,
+            document_id=event.subject,
+            replier=replier,
+            page=str(page or ""),
+            link=link or "",
+        )
+        notification = await repository.create_and_send(
+            session,
+            settings,
+            channel="in_app",
+            recipient=root_author,
             subject=subject,
             body=body,
             rate_limiter=rate_limiter,

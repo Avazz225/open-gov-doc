@@ -642,6 +642,7 @@ services:
       # depends_on: both calls are only made on-demand (export endpoints),
       # not during startup.
       DMS_RENDERING_SERVICE_BASE_URL: http://rendering-service:8000
+      DMS_OCR_SERVICE_BASE_URL: http://ocr-service:8000
       DMS_AUDIT_SERVICE_BASE_URL: http://audit-service:8000
     ports:
       - "127.0.0.1:${DOCUMENT_SERVICE_PORT:-8006}:8000"

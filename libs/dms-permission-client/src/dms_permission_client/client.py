@@ -86,6 +86,13 @@ class PermissionServiceClient:
         response.raise_for_status()
         return permission in response.json()["permissions"]
 
+    async def group_ids(self, principal_id: str) -> set[str]:
+        """The groups a principal belongs to (P102-S2: annotations visible to
+        a group). From `GET /principals/{id}/memberships`."""
+        response = await self._client.get(f"/principals/{principal_id}/memberships")
+        response.raise_for_status()
+        return {group["id"] for group in response.json().get("groups") or []}
+
     async def is_maintenance_active(self) -> bool:
         """Post-Roadmap Phase 44 Session 3 (ADR 0164) - extends this shared
         client with the one method `workflow-service`'s own, still-local

@@ -9,6 +9,7 @@ import typer
 
 from dms_cli.client import ApiError, AuthRequiredError
 from dms_cli.commands import (
+    annotations,
     approvals,
     archival,
     audit,
@@ -83,6 +84,7 @@ approvals.register(app)
 mailbox.register(app)
 retention.register(app)
 failures.register(app)
+annotations.register(app)
 
 
 def run() -> None:

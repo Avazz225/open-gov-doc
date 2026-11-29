@@ -229,10 +229,18 @@ def test_metrics_endpoint_exposes_own_pilot_sensors(client):
 
 
 def test_upload_sensor_records_duration_when_active(client, monkeypatch):
+    """Before/after like the test below: the module-level sensor registry
+    keeps counts from earlier test files' uploads (since P102-S2
+    `test_annotations.py` runs first)."""
     monkeypatch.setattr(app.state.upload_duration_sensor, "_is_active", lambda name: True)
+    count_before = _extract_metric_value(
+        client.get("/metrics").text, "document_upload_duration_count"
+    )
     upload(client)
-    response = client.get("/metrics")
-    assert "document_upload_duration_count 1.0" in response.text
+    count_after = _extract_metric_value(
+        client.get("/metrics").text, "document_upload_duration_count"
+    )
+    assert count_after == count_before + 1
 
 
 def test_upload_sensor_skips_recording_when_inactive(client, monkeypatch):

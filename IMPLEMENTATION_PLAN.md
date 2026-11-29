@@ -5866,6 +5866,26 @@ covered at all.
   - **Page images:** generalized to any version (`/versions/{n}/pages`, PDF form or rendition).
   - **Lifecycle:** hooks for trash, quarantine and purge; a redacted copy takes none.
   - **Events** without text, a notification on a reply, CLI basics, tests.
+  - ✅ **Result:**
+    - **document-service:**
+      - table `document_annotation` and the endpoints as planned;
+      - entries carry `can_edit`/`can_delete`/`can_reply`, the list `can_share`;
+      - takeover with `anchor_status` (`kept`/`found`/`not_found`), re-anchored from the OCR words
+        (new `OcrClient`);
+      - page images of any version (`RenderingClient.pdf_rendition`, images as one page);
+      - 404 while trashed or quarantined; purged with the document.
+    - **permission-service:** `document.annotate` in "everyone" through a seed step that adds; role
+      `domain-admin-annotations`.
+    - **notification-service:** in-app notice on a reply by someone else.
+    - **CLI:** `dms annotations …`.
+    - **Tests:** document-service 471, notification 125, permission 241, permission-client 17, CLI 316.
+    - **Live:** two probe users through the gateway, including a takeover re-anchored by real OCR.
+    - **Found:**
+      - `actor` was the username while `root_author` was the id, so a reply to oneself would have
+        notified; now the id;
+      - a sensor test assumed absolute counts.
+    - **Open for S3:** a scan's OCR text-layer version (same pages) makes fresh annotations „zu
+      Version 1" (ADR 0275 addendum).
 - **P102-S3 — Annotations: user UI and export.**
   - **Preview:** markings (OCR word selection), areas and notes; side list with filters, replies,
     resolve, takeover; „zu Version n" and „Stelle nicht gefunden".

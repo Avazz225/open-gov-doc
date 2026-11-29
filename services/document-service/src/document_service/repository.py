@@ -758,6 +758,10 @@ async def hard_delete_document(session: AsyncSession, document_id: str) -> None:
         await session.delete(lock)
     for hold in await list_holds(session, document_id):
         await session.delete(hold)
+    # P102-S2 (ADR 0275): annotations go with the document, physically.
+    from document_service.annotations import delete_all_for_document
+
+    await delete_all_for_document(session, document_id)
     for quarantine in await list_records_quarantine(session, document_id=document_id):
         await session.delete(quarantine)
     for vault_entry in await list_pseudonymized_attributes(session, document_id):

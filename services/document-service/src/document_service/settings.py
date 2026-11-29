@@ -125,6 +125,8 @@ class Settings(BaseServiceSettings):
     # (conversion/merge/TOC/bookmarks), audit-service is queried for a
     # document's `document.exported` history.
     rendering_service_base_url: str = "http://localhost:8011"
+    # Re-anchoring annotations by their quote (P102-S2, ADR 0275).
+    ocr_service_base_url: str = "http://localhost:8012"
     audit_service_base_url: str = "http://localhost:8002"
 
     # Same numeric value/rationale as archival-service's

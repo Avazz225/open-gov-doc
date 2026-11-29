@@ -17,6 +17,12 @@
 | `POST` | `/documents/{id}/redact` | Burns the given regions into a new, independent redacted copy (14.2, Post-Roadmap Phase 31 Session 4, ADR 0115) — requires `document.redaction.read` on the original (dedicated permission since ADR 0149, was plain `document.read`), `422` for a non-PDF source, see "Document Redaction" below |
 | `GET` | `/documents/{id}/derived` | Documents derived from this one (currently only redacted copies) — the first actual reader of the P6-S3 `derived_from_document_id` field, see below |
 | `GET` | `/documents/{id}/redaction-preview/page-count` | Proxies to rendering-service's `/render/pdf-page-count` — requires `document.redaction.read` (dedicated permission since ADR 0149) |
+| `GET` | `/documents/{id}/annotations` | Annotations the caller may see, roots with replies (P102-S2, ADR 0275) — `version`, `q`, `author`, `state=open\|resolved`, `format=w3c`; see "Annotations" below |
+| `POST` | `/documents/{id}/annotations` | Create a highlight, area or note; `group`/`all` need `document.annotate` |
+| `POST` | `/documents/{id}/annotations/{aid}/replies` | Reply (one level; a reply to a reply lands on the root) |
+| `PATCH`/`DELETE` | `/documents/{id}/annotations/{aid}` | Change (author) / delete with replies (author, or `annotation.moderate` for a shared one) |
+| `POST` | `/documents/{id}/annotations/{aid}/resolve`, `…/reopen`, `…/take-over` | Resolve/reopen a root; copy it to a newer version, re-anchored by its quote |
+| `GET` | `/documents/{id}/versions/{n}/pages`, `…/pages/{p}/image` | Page count and page images of any version for annotating: the PDF, an image as one page, or the `pdf_archive` rendition |
 | `GET` | `/documents/{id}/redaction-preview/page-image?page_number=...` | Proxies to rendering-service's `/render/pdf-page-image` — requires `document.redaction.read` (dedicated permission since ADR 0149) |
 | `GET` | `/documents/{id}/export/accessibility-check` | `{is_pdf, is_tagged, issues}` for the document's current version (`issues` since P89-S3: PDF/UA rules a tagged PDF still breaks, passed through from rendering-service; an older rendering-service yields `[]`) (14.2, Post-Roadmap Phase 31 Session 8, ADR 0119) — requires `document.export.read` (dedicated permission since ADR 0149), same gate as the export action itself; see "Accessibility: Export Warning for Untagged PDFs" below |
 | `POST` | `/documents/from-quarantine-release` | Internal creation path exclusively for `virus-scan-service` (2.5/10.3, since P15-S2) — identical fields to `POST /documents` plus `source_scan_id`, but deliberately triggers NO virus scan. `401`/`403` without `X-DMS-Principal`/`quarantine_release_admin_role` (default `dms-admin`). See "Quarantine Area" below and [ADR 0052](../adr/0052-quarantaene-bereich-internal-creation-endpoint-bypasses-rescan.md) |
@@ -356,6 +362,29 @@ On execution, republishes `document.classification.changed` with `direction: "lo
 type raises use, distinguished by the payload marker — no new audit-service plumbing needed, it already
 subscribes to the whole `document.>` wildcard). `DocumentVersion` snapshots are **not** retroactively
 rewritten — same boundary already drawn for raises above.
+
+## Annotations (P102-S2, [ADR 0275](../adr/0275-document-annotations.md))
+
+- **Table `document_annotation`:** per version and page; `rects` in percent of the page image,
+  `quote`, `body` (≤ 4,000), `color` (5 colors), `visibility` (`private` | `group` | `all`) with
+  `group_id`, `author`, `parent_id` (replies), `copied_from_id`/`anchor_status` (takeover),
+  `resolved_at/by`, `deleted_at`. At most 50 rectangles per annotation and 1,000 annotations per version.
+- **Seeing:** `document.read`, then the visibility. Group memberships come from permission-service once
+  per request (`PermissionServiceClient.group_ids`). An unseen annotation answers 404.
+- **Rights:** private needs only read; sharing needs `document.annotate` (for a group also membership);
+  only the author changes; deleting someone else's shared one needs `annotation.moderate`. The list
+  returns `can_edit`/`can_delete`/`can_reply` per entry and `can_share`.
+- **Takeover:** `POST …/take-over` copies a root (and its replies) to a newer version. A highlight is
+  re-anchored by its quote in the target version's OCR words (`OcrClient`, ocr-service,
+  `DMS_OCR_SERVICE_BASE_URL`): the same page first, then outwards. Not found keeps the place and sets
+  `anchor_status=not_found`; one takeover per version.
+- **Page images:** `RenderingClient.pdf_rendition` fetches the ready `pdf_archive` rendition for
+  non-PDF formats; images are served as they are. Browser caching for an hour.
+- **Lifecycle:** 404 while the document is trashed or in quarantine; physically removed by
+  `hard_delete_document`.
+- **Events:** `document.annotation.created|updated|deleted|resolved|reopened` with id, version, page,
+  kind, visibility, group and text length, never the text; a reply also `root_author`/`replier_name`.
+- **Tests:** `test_annotations.py` (12), plus one in `test_repository.py` (purge).
 
 ## Document Redaction (14.2, Post-Roadmap Phase 31 Session 4, [ADR 0115](../adr/0115-document-redaction-genuine-content-removal.md))
 

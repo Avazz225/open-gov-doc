@@ -85,6 +85,9 @@ class Settings(BaseServiceSettings):
         # `document.lock.reminder` above.
         "document.lock.force_released",
         "document.force_unlock.failed",
+        # Replies to annotations (P102-S2, ADR 0275) - only those with a
+        # `parent_id` notify; the consumer drops every other creation.
+        "document.annotation.created",
         # Four-eyes approval lifecycle feedback (4.3, P71-S1) - the
         # initiator of an approval request previously had no way to learn
         # its outcome except by polling `GET /approval-requests/{id}`.

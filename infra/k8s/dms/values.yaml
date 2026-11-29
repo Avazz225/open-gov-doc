@@ -230,6 +230,9 @@ services:
       - storage-service
       - folder-service
       - object-type-service
+      # P102-S2 (ADR 0275): page images and re-anchoring of annotations.
+      - rendering-service
+      - ocr-service
 
   # --- Example 4: storage-service — populates storageService.targets (below)
   # via DMS_TARGETS/DMS_WRITE_STRATEGY/DMS_QUORUM_COUNT, see

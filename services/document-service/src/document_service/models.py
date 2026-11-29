@@ -560,3 +560,38 @@ class FolderExportJob(Base):
     created_by: Mapped[str] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DocumentAnnotation(Base):
+    """A note or marking on a page of a document version (P102-S2, ADR 0275)
+    - never part of the document's content. `rects` are in percent of the
+    page image of the version's PDF form (the reference system of redaction
+    and the OCR overlay). A reply has `parent_id` (one level: its parent is
+    always a root) and inherits visibility and group from it. Deleted ones
+    keep their row (`deleted_at`) until the document itself is purged."""
+
+    __tablename__ = "document_annotation"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    document_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("document.document.id"), index=True
+    )
+    version_number: Mapped[int] = mapped_column(Integer)
+    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kind: Mapped[str] = mapped_column(String(16))  # highlight | area | note | reply
+    rects: Mapped[list] = mapped_column(JSON, default=list)
+    quote: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    body: Mapped[str] = mapped_column(String(4000), default="")
+    color: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    visibility: Mapped[str] = mapped_column(String(16))  # private | group | all
+    group_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    author: Mapped[str] = mapped_column(String(128), index=True)
+    parent_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    copied_from_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # `kept` / `found` (re-anchored by quote) / `not_found` after a takeover.
+    anchor_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

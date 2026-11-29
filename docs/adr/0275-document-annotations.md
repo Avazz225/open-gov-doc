@@ -1,6 +1,6 @@
 # 0275 — Document annotations: notes and markings on pages, never in the original
 
-**Status:** accepted (P102-S1, scoping; built in P102-S2/S3)
+**Status:** accepted (P102-S1, scoping; backend built in P102-S2, UI and export in P102-S3)
 **Context:** a user asked for comments and markings on document pages that don't change the original, as
 other DMS offer. OG Doc has nothing comparable yet; the one related field is a version's `comment` (an
 upload note). There are building blocks:
@@ -129,3 +129,52 @@ and version, `FragmentSelector` with page and `xywh=percent:…`, `TextQuoteSele
     re-anchoring, lifecycle hooks, events, W3C output, generalized page images;
   - **S3, user UI and export:** markings and notes in the preview, side list with filters and replies,
     takeover, export option in rendering-service.
+
+## Built in P102-S2 (backend)
+
+- **document-service:**
+  - table `document_annotation` (created by `create_all`) with an extra `anchor_status`
+    (`kept` | `found` | `not_found`) for takeovers; helpers in `annotations.py`;
+  - `GET /documents/{id}/annotations` (`version`, `q`, `author`, `state=open|resolved`,
+    `format=json|w3c`): roots with their replies; each carries `can_edit`, `can_delete` and
+    `can_reply`, and the list carries `can_share`, so the UI doesn't repeat the rules;
+  - `POST …/annotations`, `POST …/{aid}/replies`, `PATCH …/{aid}` (author only), `DELETE …/{aid}`,
+    `POST …/{aid}/resolve|reopen`, `POST …/{aid}/take-over`;
+  - `GET /documents/{id}/versions/{n}/pages` (`{page_count, source}` with `source` = `original` |
+    `image` | `rendition`) and `…/pages/{p}/image`. PNG, JPEG, GIF and WebP are one page, the image
+    itself. Other formats use the ready `pdf_archive` rendition (422 if there is none yet). Page
+    images may be cached by the browser for an hour (`Cache-Control: private`): a version never
+    changes, so nothing has to be cached on the server.
+- **Rights as decided:**
+  - an annotation the caller may not see answers 404, as if it didn't exist;
+  - a reply to a reply lands on the root;
+  - a takeover of someone else's annotation keeps its author and so needs the right to share.
+- **Takeover:**
+  - re-anchoring uses the newest usable OCR result (`ready`/`needs_review`) of the target version
+    from ocr-service, read with the caller's principal;
+  - not found means the same place, flagged `not_found`; placing it again by hand (`PATCH rects`)
+    sets `kept`;
+  - replies go along; a second takeover to the same version is refused (409).
+- **Lifecycle:**
+  - all endpoints answer 404 while the document is in the trash or in quarantine; the annotations
+    reappear with a restore;
+  - `hard_delete_document` removes the rows physically, deleted ones included;
+  - a redacted copy is a new document and takes none.
+- **Events:** `actor` is the principal id, as for every document event. A reply also carries
+  `root_author` and `replier_name` for the notification; no event carries the text.
+- **permission-service:** `document.annotate` in "everyone", role `domain-admin-annotations`
+  (`annotation.moderate`), seed step `p102-s2-document-annotate-for-everyone` (`apply_seed_steps` now
+  adds as well as removes).
+- **notification-service:** consumes `document.annotation.created` (own durable name on the
+  "document" stream). Only a reply by someone else notifies, in-app, use case
+  `document.annotation.reply` (placeholders `document_id`, `replier`, `page`, `link`).
+- **CLI:** `dms annotations list|add|reply|resolve|reopen|delete|take-over`; `add` places a note,
+  since markings need the OCR words from the UI.
+
+**Found live:** for a scan (Tesseract runs), ocr-service embeds a searchable text layer as a version
+of its own („OCR: durchsuchbarer Textlayer eingebettet", see the ocr-service docs, „Searchable PDF").
+Such an upload soon has a version 2 whose pages look the same, but by Decision 4 an annotation made on
+version 1 in the meantime then shows as „zu Version 1". (The live test PDF had under 20 characters of
+text and so counted as a scan.) P102-S3 has to decide whether the UI
+treats such a text-layer version as the same page geometry (show and take over without asking) or
+leaves it at the one-click takeover.

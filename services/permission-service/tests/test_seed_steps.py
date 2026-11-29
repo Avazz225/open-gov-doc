@@ -14,7 +14,7 @@ async def test_audit_read_leaves_everyone_once(session):
     )
     applied = await repository.apply_seed_steps(session)
     await session.commit()
-    assert applied == ["p101-s3a-audit-read-out-of-everyone"]
+    assert "p101-s3a-audit-read-out-of-everyone" in applied
     role = await repository.get_role_by_name(session, repository.EVERYONE_ROLE_NAME)
     assert "audit.read" not in role.permissions
     assert "case.read" in role.permissions  # nothing else touched
@@ -39,3 +39,28 @@ async def test_new_installations_and_the_audit_role(session):
     assert "audit.read" not in everyone.permissions
     audit = await repository.get_role_by_name(session, "domain-admin-audit")
     assert set(audit.permissions) == {"audit.read", "audit.archive", "audit.retention"}
+    assert "document.annotate" in everyone.permissions
+    moderation = await repository.get_role_by_name(session, "domain-admin-annotations")
+    assert moderation.permissions == ["annotation.moderate"]
+
+
+async def test_document_annotate_is_added_to_everyone_once(session):
+    """P102-S2 (ADR 0275): an installation from before gets the right once;
+    an admin who removes it later keeps it removed."""
+    base = [p for p in repository.EVERYONE_ROLE_PERMISSIONS if p != "document.annotate"]
+    await repository.create_role(
+        session, repository.EVERYONE_ROLE_NAME, repository.EVERYONE_ROLE_DESCRIPTION, base
+    )
+    applied = await repository.apply_seed_steps(session)
+    assert "p102-s2-document-annotate-for-everyone" in applied
+    role = await repository.get_role_by_name(session, repository.EVERYONE_ROLE_NAME)
+    assert "document.annotate" in role.permissions
+    await repository.update_role(
+        session,
+        role.id,
+        description=role.description,
+        permissions=[p for p in role.permissions if p != "document.annotate"],
+    )
+    assert await repository.apply_seed_steps(session) == []
+    role = await repository.get_role_by_name(session, repository.EVERYONE_ROLE_NAME)
+    assert "document.annotate" not in role.permissions

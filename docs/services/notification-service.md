@@ -159,6 +159,15 @@ the `"permission"` stream) carries the recipients permission-service resolved.
 - **Fallback subject:** "Beobachtet: <Objekt> – <Änderung>".
 - **Link:** the new document for "neues Dokument", the watched object otherwise, none for a deletion.
 
+## Annotation reply consumer (P102-S2, [ADR 0275](../adr/0275-document-annotations.md))
+
+- **Subject:** `document.annotation.created` on the "document" stream, own durable name
+  `notification-service-annotation-reply`.
+- **Who:** only a reply (`parent_id`) by someone else notifies the author of the annotation
+  (`root_author`, a principal id), in-app. A new annotation or a reply to oneself notifies nobody.
+- **Template:** use case `document.annotation.reply` (`document_id`, `replier`, `page`, `link`). The
+  event carries no text, so neither does the notification.
+
 ## Follow-up reminder consumer (P90-S1, [ADR 0246](../adr/0246-follow-up-reminders-in-favorite-service.md))
 
 `favorite.reminder.due` (the first subject of this service on the `"favorite"` stream, default durable)

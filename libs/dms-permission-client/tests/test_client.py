@@ -222,3 +222,20 @@ async def test_close_closes_the_underlying_httpx_client():
     await client.close()
 
     assert client._client.is_closed
+
+
+async def test_group_ids_reads_the_principals_memberships():
+    """P102-S2 (ADR 0275): annotations visible to a group."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/principals/user-1/memberships"
+        return httpx.Response(
+            200,
+            json={
+                "principal_id": "user-1",
+                "groups": [{"id": "g1", "name": "Redaktion"}, {"id": "g2", "name": "Recht"}],
+                "roles": ["everyone"],
+            },
+        )
+
+    assert await _client(handler).group_ids("user-1") == {"g1", "g2"}

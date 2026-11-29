@@ -669,6 +669,42 @@ async def test_hard_delete_document_removes_legal_hold_history(session):
         await repository.get_document(session, document.id)
 
 
+async def test_hard_delete_document_removes_its_annotations(session):
+    """P102-S2 (ADR 0275 Decision 5): annotations, deleted ones included,
+    go physically with the document (they reference it by foreign key)."""
+    from document_service.models import DocumentAnnotation
+    from sqlalchemy import func, select
+
+    document = await _make_document(session)
+    now = datetime.now(UTC)
+    for deleted_at in (None, now):
+        session.add(
+            DocumentAnnotation(
+                document_id=document.id,
+                version_number=1,
+                page=1,
+                kind="note",
+                rects=[{"x": 1, "y": 1, "w": 1, "h": 1}],
+                body="x",
+                visibility="private",
+                author="alice",
+                created_at=now,
+                updated_at=now,
+                deleted_at=deleted_at,
+            )
+        )
+    await session.flush()
+
+    await repository.hard_delete_document(session, document.id)
+
+    remaining = await session.scalar(
+        select(func.count())
+        .select_from(DocumentAnnotation)
+        .where(DocumentAnnotation.document_id == document.id)
+    )
+    assert remaining == 0
+
+
 async def test_create_and_release_legal_hold(session):
     document = await _make_document(session)
 

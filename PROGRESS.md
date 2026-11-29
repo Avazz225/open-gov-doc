@@ -72,6 +72,64 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P102-S2, annotations: backend ([ADR 0275](docs/adr/0275-document-annotations.md),
+section „Built in P102-S2").
+
+**What was built:**
+- **document-service:**
+  - table `document_annotation` and `annotations.py`;
+  - `GET/POST /documents/{id}/annotations` (filters `version`, `q`, `author`, `state`; `format=w3c`),
+    replies, `PATCH`/`DELETE`, resolve/reopen, take-over;
+  - `GET /documents/{id}/versions/{n}/pages` and `…/pages/{p}/image`: the PDF, an image as one page,
+    or the `pdf_archive` rendition;
+  - every entry says what the caller may do (`can_edit`/`can_delete`/`can_reply`, list `can_share`);
+  - an annotation the caller may not see answers 404.
+- **Takeover:**
+  - copies a root with its replies to a newer version;
+  - a highlight is re-anchored by its quote in the target version's OCR words (new `OcrClient`,
+    `DMS_OCR_SERVICE_BASE_URL`, Helm dependsOn ocr- and rendering-service);
+  - not found keeps the place, flagged `not_found`, until it is placed again.
+- **Lifecycle:** 404 while trashed or in quarantine, back with a restore; `hard_delete_document`
+  removes the rows.
+- **Events:** `document.annotation.*` without text; `actor` is the principal id.
+- **permission-service:** `document.annotate` for "everyone" through the seed step
+  `p102-s2-document-annotate-for-everyone` (seed steps can now add); role `domain-admin-annotations`
+  (`annotation.moderate`).
+- **notification-service:** a reply by someone else notifies the annotation's author in-app (use case
+  `document.annotation.reply`).
+- **dms-permission-client:** `group_ids(principal)`.
+- **CLI:** `dms annotations list|add|reply|resolve|reopen|delete|take-over`.
+
+**Found and fixed:**
+- the events first had the username as `actor` but the id as `root_author`, so a reply to one's own
+  annotation would have notified oneself; now both are ids, plus `replier_name` for the text;
+- `test_upload_sensor_records_duration_when_active` asserted an absolute count, and the module-level
+  sensor registry kept the uploads of `test_annotations.py`, which runs first. It now compares before
+  and after, like its sibling test.
+
+**Found live, open for S3:** for a scan, ocr-service checks in a version of its own with an embedded
+text layer (same pages). An annotation made on version 1 meanwhile then shows as „zu Version 1". S3
+decides whether the UI treats such a version as the same geometry.
+
+**Checks:**
+- **Tests:** document-service 471 (+13), notification-service 125 (+1), permission-service 241,
+  dms-permission-client 17 (+1), CLI 316 (+1); ruff green.
+- **Live** (two probe accounts through the gateway, deleted again; the probe document is in the
+  trash):
+  - private/shared visibility;
+  - a foreign `PATCH` → 403;
+  - reply, resolve, W3C output;
+  - page count and page image;
+  - audit entries without text;
+  - exactly one notification (for the other person's reply, none for the own one);
+  - a takeover to the OCR'd version: re-anchored on page 2 by real OCR, a second one → 409;
+  - trash → 404, restore → back;
+  - the CLI as the second user.
+
+**Next session:** P102-S3 (annotations: user UI and export).
+
+---
+
 **Last completed:** P102-S1, annotations: scoping ([ADR 0275](docs/adr/0275-document-annotations.md)).
 
 **What was decided:**

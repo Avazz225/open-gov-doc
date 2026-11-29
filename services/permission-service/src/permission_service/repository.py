@@ -802,6 +802,13 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
         "Audit-Trail und Audit-Archiv",
         ["audit.read", "audit.archive", "audit.retention"],
     ),
+    # P102-S2 (ADR 0275): deleting shared annotations of others (only the
+    # author edits).
+    (
+        "domain-admin-annotations",
+        "Anmerkungen moderieren",
+        ["annotation.moderate"],
+    ),
 ]
 
 
@@ -925,6 +932,9 @@ EVERYONE_ROLE_PERMISSIONS: list[str] = [
     # narrowing for teamspaces specifically (via their root folder's
     # `inherit=False` isolation), not a new restriction project-wide.
     "folder.delete",
+    # P102-S2 (ADR 0275): annotations others can see go where document.write
+    # is; running installations get it through SEED_STEPS.
+    "document.annotate",
 ]
 
 
@@ -959,11 +969,13 @@ async def ensure_everyone_role(session: AsyncSession) -> None:
 
 # One-time changes to seeded data on running installations (P101-S3a).
 # Each runs once and is recorded in `seed_step`; see `SeedStep`.
-SEED_STEPS: list[tuple[str, str]] = [
+SEED_STEPS: list[tuple[str, str, str]] = [
     # ADR 0274 Decision 6: any logged-in user could read the whole audit
     # trail at /api/audit-service/events. Remove the right from "everyone"
     # once; readers call audit-service with their service principal.
-    ("p101-s3a-audit-read-out-of-everyone", "audit.read"),
+    ("p101-s3a-audit-read-out-of-everyone", "remove", "audit.read"),
+    # ADR 0275: shared annotations, granted where document.write is.
+    ("p102-s2-document-annotate-for-everyone", "add", "document.annotate"),
 ]
 
 
@@ -972,12 +984,17 @@ async def apply_seed_steps(session: AsyncSession) -> list[str]:
     advisory lock, so replicas starting together apply a step once."""
     await session.execute(select(func.pg_advisory_xact_lock(0x5EED_57E9)))
     applied: list[str] = []
-    for name, permission in SEED_STEPS:
+    for name, action, permission in SEED_STEPS:
         if await session.get(SeedStep, name) is not None:
             continue
         role = await get_role_by_name(session, EVERYONE_ROLE_NAME)
-        if role is not None and permission in (role.permissions or []):
-            role.permissions = [p for p in role.permissions if p != permission]
+        current = list(role.permissions or []) if role is not None else []
+        changed = False
+        if role is not None and action == "remove" and permission in current:
+            role.permissions, changed = [p for p in current if p != permission], True
+        elif role is not None and action == "add" and permission not in current:
+            role.permissions, changed = [*current, permission], True
+        if changed:
             await session.flush()
             await invalidate_cache(session)
         session.add(SeedStep(name=name, applied_at=datetime.now(UTC)))

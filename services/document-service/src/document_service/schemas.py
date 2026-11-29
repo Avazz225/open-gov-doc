@@ -632,3 +632,78 @@ class DocumentRetypeFailure(BaseModel):
 class DocumentRetypeResult(BaseModel):
     updated: list[str]
     failed: list[DocumentRetypeFailure]
+
+
+# --- Annotations (P102-S2, ADR 0275) -------------------------------------------------
+
+
+class AnnotationRect(BaseModel):
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class AnnotationCreate(BaseModel):
+    version_number: int | None = None  # default: the current version
+    page: int = Field(ge=1)
+    kind: Literal["highlight", "area", "note"]
+    rects: list[AnnotationRect] = Field(default_factory=list)
+    quote: str | None = Field(default=None, max_length=2000)
+    body: str = ""
+    color: str | None = None
+    visibility: Literal["private", "group", "all"] = "private"
+    group_id: str | None = None
+
+
+class AnnotationReplyCreate(BaseModel):
+    body: str = Field(min_length=1)
+
+
+class AnnotationUpdate(BaseModel):
+    """Only the author. Fields left out stay as they are."""
+
+    body: str | None = None
+    color: str | None = None
+    rects: list[AnnotationRect] | None = None
+    visibility: Literal["private", "group", "all"] | None = None
+    group_id: str | None = None
+
+
+class AnnotationTakeOver(BaseModel):
+    version_number: int | None = None  # default: the current version
+
+
+class AnnotationOut(BaseModel):
+    id: str
+    document_id: str
+    version_number: int
+    page: int | None
+    kind: str
+    rects: list[dict]
+    quote: str | None
+    body: str
+    color: str | None
+    visibility: str
+    group_id: str | None
+    author: str
+    parent_id: str | None
+    copied_from_id: str | None
+    anchor_status: str | None
+    resolved_at: datetime | None
+    resolved_by: str | None
+    created_at: datetime
+    updated_at: datetime
+    # What the caller may do - so the UI doesn't repeat the rules.
+    can_edit: bool = False
+    can_delete: bool = False
+    can_reply: bool = False
+    replies: list["AnnotationOut"] = Field(default_factory=list)
+
+    model_config = {"from_attributes": True}
+
+
+class AnnotationListOut(BaseModel):
+    items: list[AnnotationOut]
+    # Annotatable at all: the caller's right to share (`document.annotate`).
+    can_share: bool

@@ -513,6 +513,14 @@ capability `workflow.instance_modify` - workflow-service's skip / send back / mi
   grants the right again deliberately keeps it.
 - **Tests:** `test_seed_steps.py` (2).
 
+## Annotation rights (P102-S2, [ADR 0275](../adr/0275-document-annotations.md))
+
+- **`document.annotate`** (share an annotation with a group or everyone) is granted to "everyone",
+  like `document.write`; running installations get it through the seed step
+  `p102-s2-document-annotate-for-everyone`. `apply_seed_steps` handles `add` as well as `remove`.
+- **New role** `domain-admin-annotations` („Anmerkungen moderieren"): `annotation.moderate`.
+- **Tests:** `test_seed_steps.py` (now 3).
+
 ## Narrower invalidation (P101-S4, [ADR 0263](../adr/0263-scoped-permission-cache-and-pool-sizing.md) addendum)
 
 - **Role definitions:** creating a role invalidates nothing; changing or deleting one invalidates only its

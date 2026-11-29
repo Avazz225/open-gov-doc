@@ -8,7 +8,9 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 import httpx
 from dms_common import (
@@ -41,10 +43,17 @@ from fastapi import (
     UploadFile,
     status,
 )
-from sqlalchemy import text
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from document_service import crypto, metrics, repository, retention_actions, structure_report
+from document_service import (
+    annotations,
+    crypto,
+    metrics,
+    repository,
+    retention_actions,
+    structure_report,
+)
 from document_service.approval_client import ApprovalClient
 from document_service.audit_client import AuditServiceClient
 from document_service.auth_client import AuthServiceClient
@@ -55,11 +64,24 @@ from document_service.embedded_metadata import extract as extract_embedded_metad
 from document_service.folder_client import FolderClient
 from document_service.html_preview_guard import rewrite_external_references
 from document_service.license_client import LicenseLimitClient
-from document_service.models import Base, Document, DocumentVersion, FolderExportJob
+from document_service.models import (
+    Base,
+    Document,
+    DocumentAnnotation,
+    DocumentVersion,
+    FolderExportJob,
+)
 from document_service.object_type_client import MissingKennzeichenAttributeError, ObjectTypeClient
+from document_service.ocr_client import OcrClient
 from document_service.rendering_client import RenderingClient, RenderingUnavailableError
 from document_service.schemas import (
     AccessibilityCheckOut,
+    AnnotationCreate,
+    AnnotationListOut,
+    AnnotationOut,
+    AnnotationReplyCreate,
+    AnnotationTakeOver,
+    AnnotationUpdate,
     ArchiveStatusOut,
     AuditTraceConfigIn,
     AuditTraceConfigOut,
@@ -964,6 +986,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.license_service_base_url, settings.license_limit_cache_ttl_seconds
     )
     app.state.rendering_client = RenderingClient(settings.rendering_service_base_url)
+    app.state.ocr_client = OcrClient(settings.ocr_service_base_url)
     app.state.audit_client = AuditServiceClient(settings.audit_service_base_url)
 
     # Sensor concept (10.1): document-service was one of the original two
@@ -1064,6 +1087,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         "auth_client",
         "license_limit_client",
         "rendering_client",
+        "ocr_client",
         "audit_client",
     ):
         await bounded_shutdown_step(f"{name}.close", getattr(app.state, name).close())
@@ -5062,3 +5086,625 @@ async def get_folder_export_content(
             status_code=404, detail="Inhalt im Storage Service nicht (mehr) vorhanden"
         ) from exc
     return Response(content=data, media_type="application/pdf")
+
+
+# --- Annotations (P102-S2, ADR 0275) -------------------------------------------------
+#
+# Notes and markings on the pages of a version, never in its content. Seeing
+# needs `document.read` plus the annotation's visibility; sharing (`group`/
+# `all`) needs `document.annotate`; changing is the author's; deleting a
+# shared one also `annotation.moderate`. Events never carry the text.
+
+# Image formats a browser shows as they are: one page, the image itself.
+ANNOTATABLE_IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp"})
+
+
+@dataclass
+class _AnnotationCaller:
+    principal: str
+    # The display name (username) - only for the reply notification; the
+    # event's `actor` is the principal id, as for every document event.
+    name: str
+    groups: set[str]
+    can_share: bool
+    can_moderate: bool
+
+
+async def _annotation_document(
+    session: AsyncSession, document_id: str, x_dms_principal: str
+) -> Document:
+    """The document, readable by the caller, neither trashed nor in quarantine
+    (its annotations are trashed and hidden with it, Decision 5)."""
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    try:
+        document = await repository.get_document(session, document_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await _require_document_permission(x_dms_principal, document.id, access_type="read")
+    if document.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Das Dokument liegt im Papierkorb")
+    if await repository.has_active_quarantine(session, document_id):
+        raise HTTPException(status_code=404, detail="Das Dokument ist in Quarantäne")
+    return document
+
+
+async def _annotation_caller(
+    document: Document, x_dms_principal: str, x_dms_username: str | None
+) -> _AnnotationCaller:
+    client = app.state.permission_client
+    can_share = await client.check(
+        principal_id=x_dms_principal,
+        resource_id=document.id,
+        permission="document.annotate",
+        access_type="write",
+    )
+    return _AnnotationCaller(
+        principal=x_dms_principal,
+        name=x_dms_username or x_dms_principal,
+        groups=await client.group_ids(x_dms_principal),
+        can_share=can_share,
+        can_moderate=await client.has_permission(x_dms_principal, "annotation.moderate"),
+    )
+
+
+def _require_share_right(caller: _AnnotationCaller, visibility: str, group_id: str | None) -> None:
+    if visibility == "private":
+        return
+    if not caller.can_share:
+        raise HTTPException(
+            status_code=403,
+            detail="Geteilte Anmerkungen brauchen das Recht 'document.annotate'",
+        )
+    if visibility == "group" and group_id not in caller.groups:
+        raise HTTPException(status_code=403, detail="Nur für eine eigene Gruppe")
+
+
+def _annotation_out(row, caller: _AnnotationCaller, root=None, replies=()) -> AnnotationOut:
+    root = root or row
+    own = row.author == caller.principal
+    out = AnnotationOut.model_validate(row)
+    out.can_edit = own
+    out.can_delete = own or (caller.can_moderate and root.visibility != "private")
+    out.can_reply = root.parent_id is None and (root.visibility == "private" or caller.can_share)
+    out.replies = [_annotation_out(r, caller, root=row) for r in replies]
+    return out
+
+
+async def _annotation_event(event_type: str, row, caller: _AnnotationCaller, **extra) -> None:
+    """Without the text (Decision 7): private notes are personal, and the
+    audit trail is read by many."""
+    payload = {
+        "annotation_id": row.id,
+        "version_number": row.version_number,
+        "page": row.page,
+        "kind": row.kind,
+        "visibility": row.visibility,
+        "group_id": row.group_id,
+        "parent_id": row.parent_id,
+        "body_length": len(row.body or ""),
+        **extra,
+    }
+    await publish_event(event_type, row.document_id, payload, actor=caller.principal)
+
+
+async def _load_annotation(session: AsyncSession, document_id: str, annotation_id: str, caller):
+    """The annotation and its root, if the caller may see it (else 404 - an
+    unseen note doesn't exist for them)."""
+    try:
+        row = await annotations.get(session, document_id, annotation_id)
+        root = await annotations.get(session, document_id, row.parent_id) if row.parent_id else row
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Anmerkung nicht gefunden") from exc
+    if not annotations.can_see(root, caller.principal, caller.groups):
+        raise HTTPException(status_code=404, detail="Anmerkung nicht gefunden")
+    return row, root
+
+
+async def _version_or_404(session: AsyncSession, document: Document, number: int | None):
+    try:
+        return await repository.get_version(
+            session, document.id, number or document.current_version_number
+        )
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/documents/{document_id}/annotations")
+async def list_annotations(
+    document_id: str,
+    version: int | None = None,
+    q: str | None = None,
+    author: str | None = None,
+    state: Literal["open", "resolved"] | None = None,
+    format: Literal["json", "w3c"] = "json",
+    x_dms_principal: str = Header(default=""),
+    x_dms_username: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+):
+    """The annotations the caller may see, roots with their replies, all
+    versions unless `version` is given. `format=w3c`: W3C Web Annotations."""
+    document = await _annotation_document(session, document_id, x_dms_principal)
+    caller = await _annotation_caller(document, x_dms_principal, x_dms_username)
+    listing = await annotations.list_visible(
+        session,
+        document_id,
+        principal=caller.principal,
+        groups=caller.groups,
+        version=version,
+        q=q,
+        author=author,
+        state=state,
+    )
+    if format == "w3c":
+        items = []
+        for root in listing.roots:
+            items.append(annotations.to_w3c(root))
+            items += [annotations.to_w3c(r) for r in listing.replies.get(root.id, [])]
+        return {
+            "@context": "http://www.w3.org/ns/anno.jsonld",
+            "type": "AnnotationCollection",
+            "total": len(items),
+            "items": items,
+        }
+    return AnnotationListOut(
+        items=[
+            _annotation_out(root, caller, replies=listing.replies.get(root.id, []))
+            for root in listing.roots
+        ],
+        can_share=caller.can_share,
+    )
+
+
+@app.post(
+    "/documents/{document_id}/annotations",
+    response_model=AnnotationOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_annotation(
+    document_id: str,
+    payload: AnnotationCreate,
+    x_dms_principal: str = Header(default=""),
+    x_dms_username: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+) -> AnnotationOut:
+    document = await _annotation_document(session, document_id, x_dms_principal)
+    caller = await _annotation_caller(document, x_dms_principal, x_dms_username)
+    version = await _version_or_404(session, document, payload.version_number)
+    rects = [r.model_dump() for r in payload.rects]
+    try:
+        annotations.check_new(
+            kind=payload.kind,
+            rects=rects,
+            body=payload.body,
+            color=payload.color,
+            visibility=payload.visibility,
+            group_id=payload.group_id,
+        )
+        rects = annotations.check_rects(rects)
+    except annotations.AnnotationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    _require_share_right(caller, payload.visibility, payload.group_id)
+    if (
+        await annotations.count_for_version(session, document_id, version.version_number)
+        >= annotations.MAX_PER_VERSION
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Höchstens {annotations.MAX_PER_VERSION} Anmerkungen je Version",
+        )
+    now = datetime.now(UTC)
+    row = DocumentAnnotation(
+        document_id=document_id,
+        version_number=version.version_number,
+        page=payload.page,
+        kind=payload.kind,
+        rects=rects,
+        quote=(payload.quote or None) if payload.kind == "highlight" else None,
+        body=payload.body,
+        color=payload.color,
+        visibility=payload.visibility,
+        group_id=payload.group_id if payload.visibility == "group" else None,
+        author=caller.principal,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(row)
+    await session.flush()
+    await _annotation_event("document.annotation.created", row, caller)
+    await session.commit()
+    return _annotation_out(row, caller)
+
+
+@app.post(
+    "/documents/{document_id}/annotations/{annotation_id}/replies",
+    response_model=AnnotationOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def reply_to_annotation(
+    document_id: str,
+    annotation_id: str,
+    payload: AnnotationReplyCreate,
+    x_dms_principal: str = Header(default=""),
+    x_dms_username: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+) -> AnnotationOut:
+    """One level: a reply to a reply is a reply to its root."""
+    document = await _annotation_document(session, document_id, x_dms_principal)
+    caller = await _annotation_caller(document, x_dms_principal, x_dms_username)
+    _, root = await _load_annotation(session, document_id, annotation_id, caller)
+    _require_share_right(caller, root.visibility, root.group_id)
+    if len(payload.body) > annotations.MAX_BODY:
+        raise HTTPException(status_code=422, detail=f"Höchstens {annotations.MAX_BODY} Zeichen")
+    now = datetime.now(UTC)
+    row = DocumentAnnotation(
+        document_id=document_id,
+        version_number=root.version_number,
+        page=root.page,
+        kind="reply",
+        rects=[],
+        body=payload.body,
+        visibility=root.visibility,
+        group_id=root.group_id,
+        author=caller.principal,
+        parent_id=root.id,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(row)
+    await session.flush()
+    # `root_author` lets notification-service tell the root's author (and
+    # nobody else) - an id, no text.
+    await _annotation_event(
+        "document.annotation.created",
+        row,
+        caller,
+        root_author=root.author,
+        replier_name=caller.name,
+    )
+    await session.commit()
+    return _annotation_out(row, caller, root=root)
+
+
+@app.patch("/documents/{document_id}/annotations/{annotation_id}", response_model=AnnotationOut)
+async def update_annotation(
+    document_id: str,
+    annotation_id: str,
+    payload: AnnotationUpdate,
+    x_dms_principal: str = Header(default=""),
+    x_dms_username: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+) -> AnnotationOut:
+    document = await _annotation_document(session, document_id, x_dms_principal)
+    caller = await _annotation_caller(document, x_dms_principal, x_dms_username)
+    row, root = await _load_annotation(session, document_id, annotation_id, caller)
+    if row.author != caller.principal:
+        raise HTTPException(status_code=403, detail="Nur die Verfasserin oder der Verfasser")
+    fields = payload.model_fields_set
+    try:
+        if "body" in fields and payload.body is not None:
+            if len(payload.body) > annotations.MAX_BODY:
+                raise annotations.AnnotationError(f"Höchstens {annotations.MAX_BODY} Zeichen")
+            if row.kind == "note" or row.kind == "reply":
+                if not payload.body.strip():
+                    raise annotations.AnnotationError("Der Text darf nicht leer sein")
+            row.body = payload.body
+        if row.parent_id is None:
+            if "color" in fields:
+                if payload.color is not None and payload.color not in annotations.COLORS:
+                    raise annotations.AnnotationError(f"Unbekannte Farbe {payload.color!r}")
+                row.color = payload.color
+            if "rects" in fields and payload.rects is not None:
+                rects = annotations.check_rects([r.model_dump() for r in payload.rects])
+                if not rects or (row.kind == "note" and len(rects) != 1):
+                    raise annotations.AnnotationError("Ungültige Position")
+                row.rects = rects
+                # Placed again by hand: no longer "not found".
+                if row.anchor_status == "not_found":
+                    row.anchor_status = "kept"
+            if "visibility" in fields and payload.visibility is not None:
+                group_id = payload.group_id if payload.visibility == "group" else None
+                if payload.visibility == "group" and not group_id:
+                    raise annotations.AnnotationError("Für 'group' wird eine Gruppe gebraucht")
+                _require_share_right(caller, payload.visibility, group_id)
+                row.visibility, row.group_id = payload.visibility, group_id
+                # Replies inherit it.
+                await session.execute(
+                    update(DocumentAnnotation)
+                    .where(DocumentAnnotation.parent_id == row.id)
+                    .values(visibility=row.visibility, group_id=row.group_id)
+                )
+    except annotations.AnnotationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    row.updated_at = datetime.now(UTC)
+    await _annotation_event("document.annotation.updated", row, caller)
+    await session.commit()
+    return _annotation_out(row, caller, root=root)
+
+
+@app.delete(
+    "/documents/{document_id}/annotations/{annotation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_annotation(
+    document_id: str,
+    annotation_id: str,
+    x_dms_principal: str = Header(default=""),
+    x_dms_username: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """The author, or for a shared one `annotation.moderate`. A root takes its
+    replies with it."""
+    document = await _annotation_document(session, document_id, x_dms_principal)
+    caller = await _annotation_caller(document, x_dms_principal, x_dms_username)
+    row, root = await _load_annotation(session, document_id, annotation_id, caller)
+    moderated = row.author != caller.principal
+    if moderated and not (caller.can_moderate and root.visibility != "private"):
+        raise HTTPException(status_code=403, detail="Nur die Verfasserin oder der Verfasser")
+    count = await annotations.soft_delete(session, row)
+    await _annotation_event(
+        "document.annotation.deleted", row, caller, deleted=count, moderated=moderated
+    )
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+async def _set_resolved(
+    session, document_id, annotation_id, x_dms_principal, x_dms_username, resolved: bool
+) -> AnnotationOut:
+    document = await _annotation_document(session, document_id, x_dms_principal)
+    caller = await _annotation_caller(document, x_dms_principal, x_dms_username)
+    row, root = await _load_annotation(session, document_id, annotation_id, caller)
+    if row.parent_id is not None:
+        raise HTTPException(status_code=422, detail="Nur eine Anmerkung, keine Antwort")
+    _require_share_right(caller, row.visibility, row.group_id)
+    if (row.resolved_at is not None) == resolved:
+        raise HTTPException(
+            status_code=409, detail="Schon erledigt" if resolved else "Ist nicht erledigt"
+        )
+    now = datetime.now(UTC)
+    row.resolved_at, row.resolved_by = (now, caller.principal) if resolved else (None, None)
+    row.updated_at = now
+    await _annotation_event(
+        "document.annotation.resolved" if resolved else "document.annotation.reopened",
+        row,
+        caller,
+    )
+    await session.commit()
+    replies = await annotations.list_visible(
+        session, document_id, principal=caller.principal, groups=caller.groups
+    )
+    return _annotation_out(row, caller, replies=replies.replies.get(row.id, []))
+
+
+@app.post(
+    "/documents/{document_id}/annotations/{annotation_id}/resolve",
+    response_model=AnnotationOut,
+)
+async def resolve_annotation(
+    document_id: str,
+    annotation_id: str,
+    x_dms_principal: str = Header(default=""),
+    x_dms_username: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+) -> AnnotationOut:
+    return await _set_resolved(
+        session, document_id, annotation_id, x_dms_principal, x_dms_username, True
+    )
+
+
+@app.post(
+    "/documents/{document_id}/annotations/{annotation_id}/reopen",
+    response_model=AnnotationOut,
+)
+async def reopen_annotation(
+    document_id: str,
+    annotation_id: str,
+    x_dms_principal: str = Header(default=""),
+    x_dms_username: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+) -> AnnotationOut:
+    return await _set_resolved(
+        session, document_id, annotation_id, x_dms_principal, x_dms_username, False
+    )
+
+
+@app.post(
+    "/documents/{document_id}/annotations/{annotation_id}/take-over",
+    response_model=AnnotationOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def take_over_annotation(
+    document_id: str,
+    annotation_id: str,
+    payload: AnnotationTakeOver,
+    x_dms_principal: str = Header(default=""),
+    x_dms_username: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+) -> AnnotationOut:
+    """Copies an annotation (with its replies) to a newer version (Decision
+    4). A text marking is re-anchored by its quote in the OCR words of the
+    same page, then the neighbouring ones; an area or note keeps its
+    position. Not found: same place, flagged `not_found`."""
+    document = await _annotation_document(session, document_id, x_dms_principal)
+    caller = await _annotation_caller(document, x_dms_principal, x_dms_username)
+    source, _ = await _load_annotation(session, document_id, annotation_id, caller)
+    if source.parent_id is not None:
+        raise HTTPException(status_code=422, detail="Nur eine Anmerkung, keine Antwort")
+    if source.author != caller.principal:
+        # Someone else's: keeps its author, so only who may share at all.
+        _require_share_right(caller, source.visibility, source.group_id)
+    target = await _version_or_404(session, document, payload.version_number)
+    if target.version_number <= source.version_number:
+        raise HTTPException(status_code=422, detail="Nur zu einer neueren Version")
+    already = await session.scalar(
+        select(DocumentAnnotation.id).where(
+            DocumentAnnotation.copied_from_id == source.id,
+            DocumentAnnotation.version_number == target.version_number,
+            DocumentAnnotation.deleted_at.is_(None),
+        )
+    )
+    if already:
+        raise HTTPException(status_code=409, detail="Schon zu dieser Version übernommen")
+    if (
+        await annotations.count_for_version(session, document_id, target.version_number)
+        >= annotations.MAX_PER_VERSION
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Höchstens {annotations.MAX_PER_VERSION} Anmerkungen je Version",
+        )
+    page, rects, anchor = source.page, list(source.rects or []), "kept"
+    if source.kind == "highlight" and source.quote:
+        anchor = "not_found"
+        try:
+            pages = await app.state.ocr_client.pages(
+                document_id=document_id,
+                version_number=target.version_number,
+                x_dms_principal=x_dms_principal,
+            )
+        except httpx.HTTPError:
+            pages = None
+        found = annotations.reanchor(source.quote, source.page or 1, pages or [])
+        if found:
+            page, rects = found
+            anchor = "found"
+    now = datetime.now(UTC)
+
+    def copy(row, **overrides) -> DocumentAnnotation:
+        values = {
+            c: getattr(row, c)
+            for c in (
+                "document_id",
+                "page",
+                "kind",
+                "rects",
+                "quote",
+                "body",
+                "color",
+                "visibility",
+                "group_id",
+                "author",
+                "resolved_at",
+                "resolved_by",
+            )
+        }
+        values.update(
+            version_number=target.version_number,
+            copied_from_id=row.id,
+            created_at=now,
+            updated_at=now,
+            **overrides,
+        )
+        return DocumentAnnotation(**values)
+
+    new_root = copy(source, page=page, rects=rects, anchor_status=anchor)
+    session.add(new_root)
+    await session.flush()
+    replies = (
+        await annotations.list_visible(
+            session, document_id, principal=caller.principal, groups=caller.groups
+        )
+    ).replies.get(source.id, [])
+    new_replies = [copy(r, page=page, parent_id=new_root.id) for r in replies]
+    session.add_all(new_replies)
+    await session.flush()
+    await _annotation_event(
+        "document.annotation.created",
+        new_root,
+        caller,
+        copied_from_id=source.id,
+        anchor_status=anchor,
+    )
+    await session.commit()
+    return _annotation_out(new_root, caller, replies=new_replies)
+
+
+# --- Page images of any version (ADR 0275 Decision 2) ---------------------------------
+
+
+async def _pdf_form(document: Document, version, x_dms_principal: str) -> bytes:
+    """The PDF itself, or its `pdf_archive` rendition (422 if there is none
+    - the UI says the format can't be annotated yet)."""
+    if version.content_type == "application/pdf":
+        return await app.state.storage.download(version.storage_object_key)
+    try:
+        data = await app.state.rendering_client.pdf_rendition(
+            document_id=document.id,
+            version_number=version.version_number,
+            x_dms_principal=x_dms_principal,
+        )
+    except RenderingUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=f"Rendering-Dienst nicht erreichbar: {exc}"
+        ) from exc
+    if data is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Für diese Version gibt es (noch) keine PDF-Fassung zum Anmerken",
+        )
+    return data
+
+
+@app.get("/documents/{document_id}/versions/{version_number}/pages")
+async def get_version_pages(
+    document_id: str,
+    version_number: int,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """How many pages a version has for annotating, and from where: `original`
+    (a PDF), `image` (one page, the image itself) or `rendition`."""
+    document = await _annotation_document(session, document_id, x_dms_principal)
+    version = await _version_or_404(session, document, version_number)
+    if version.content_type in ANNOTATABLE_IMAGE_TYPES:
+        return {"page_count": 1, "source": "image"}
+    data = await _pdf_form(document, version, x_dms_principal)
+    try:
+        count = await app.state.rendering_client.pdf_page_count(
+            data=data, x_dms_principal="system:annotation-pages"
+        )
+    except RenderingUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=f"Rendering-Dienst nicht erreichbar: {exc}"
+        ) from exc
+    source = "original" if version.content_type == "application/pdf" else "rendition"
+    return {"page_count": count, "source": source}
+
+
+@app.get("/documents/{document_id}/versions/{version_number}/pages/{page}/image")
+async def get_version_page_image(
+    document_id: str,
+    version_number: int,
+    page: int,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    document = await _annotation_document(session, document_id, x_dms_principal)
+    version = await _version_or_404(session, document, version_number)
+    if page < 1:
+        raise HTTPException(status_code=422, detail="Seiten zählen ab 1")
+    if version.content_type in ANNOTATABLE_IMAGE_TYPES:
+        if page != 1:
+            raise HTTPException(status_code=404, detail="Ein Bild hat eine Seite")
+        data = await app.state.storage.download(version.storage_object_key)
+        return Response(
+            content=data,
+            media_type=version.content_type,
+            headers={"Cache-Control": "private, max-age=3600"},
+        )
+    data = await _pdf_form(document, version, x_dms_principal)
+    try:
+        image = await app.state.rendering_client.pdf_page_image(
+            data=data, page_number=page, x_dms_principal="system:annotation-pages"
+        )
+    except RenderingUnavailableError as exc:
+        raise HTTPException(
+            status_code=503, detail=f"Rendering-Dienst nicht erreichbar: {exc}"
+        ) from exc
+    # A version never changes: the browser may keep the image.
+    return Response(
+        content=image,
+        media_type="image/png",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )

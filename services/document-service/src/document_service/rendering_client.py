@@ -90,6 +90,37 @@ class RenderingClient:
             raise RenderingUnavailableError(str(exc)) from exc
         return response.json()["page_count"]
 
+    async def pdf_rendition(
+        self, *, document_id: str, version_number: int, x_dms_principal: str
+    ) -> bytes | None:
+        """The ready `pdf_archive` rendition of a version (P102-S2, ADR 0275):
+        the PDF form of an image or Office document for annotating. None if
+        there is none (yet)."""
+        try:
+            response = await self._client.get(
+                "/renditions",
+                params={
+                    "document_id": document_id,
+                    "version_number": version_number,
+                    "status": "ready",
+                },
+                headers={"X-DMS-Principal": x_dms_principal},
+            )
+            response.raise_for_status()
+            rendition = next(
+                (r for r in response.json() if r.get("rendition_type") == "pdf_archive"), None
+            )
+            if rendition is None:
+                return None
+            content = await self._client.get(
+                f"/renditions/{rendition['id']}/content",
+                headers={"X-DMS-Principal": x_dms_principal},
+            )
+            content.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise RenderingUnavailableError(str(exc)) from exc
+        return content.content
+
     async def pdf_page_image(self, *, data: bytes, page_number: int, x_dms_principal: str) -> bytes:
         try:
             response = await self._client.post(

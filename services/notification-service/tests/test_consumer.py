@@ -1973,3 +1973,33 @@ async def test_escalation_in_a_bound_lane_notifies_each_member(engine, settings,
     async with _session_factory(engine)() as session:
         notifications = await repository.list_notifications(session)
     assert sorted(n.recipient for n in notifications if n.channel == "in_app") == ["lars", "lena"]
+
+
+async def test_an_annotation_reply_notifies_the_root_author_only(engine, settings, rate_limiter):
+    """P102-S2 (ADR 0275): a reply by someone else tells the author of the
+    annotation; a new root annotation and a reply to oneself tell nobody.
+    No text in the event, none in the notification."""
+
+    async def fake_publish(event_type, subject, payload, actor=None):
+        pass
+
+    handler = consumer.make_handler(_session_factory(engine), settings, fake_publish, rate_limiter)
+
+    def created(actor, **payload):
+        return Event(
+            event_type="document.annotation.created",
+            service_name="document-service",
+            subject="doc-anno",
+            actor=actor,
+            payload={"annotation_id": "a1", "page": 3, "body_length": 12, **payload},
+        ).to_bytes()
+
+    # `actor` and `root_author` are principal ids; `replier_name` is shown.
+    await handler(created("id-bob"))  # a root annotation
+    await handler(created("id-alice", parent_id="r1", root_author="id-alice"))  # own reply
+    await handler(created("id-bob", parent_id="r1", root_author="id-alice", replier_name="bob"))
+
+    async with _session_factory(engine)() as session:
+        notifications = await repository.list_notifications(session)
+    assert [(n.channel, n.recipient) for n in notifications] == [("in_app", "id-alice")]
+    assert "bob" in notifications[0].body and "Seite 3" in notifications[0].body
