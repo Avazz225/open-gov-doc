@@ -637,6 +637,10 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
         "Beweiswerterhaltende Archivierung (TR-ESOR)",
         ["admin.preservation", "preservation.submit"],
     ),
+    # P105-S2 (ADR 0283): imports from legacy systems. A run writes many
+    # records at once on its starter's behalf and reads server paths, so it
+    # is its own domain - not migration-service's pairing role.
+    ("domain-admin-import", "Import aus Fremdsystemen", ["admin.import_management"]),
     # Phase 59 Session 1: `GET /notifications`/`GET /notifications/{id}` on
     # notification-service previously had NO permission check at all -
     # complete unauthenticated PII/content disclosure (any authenticated

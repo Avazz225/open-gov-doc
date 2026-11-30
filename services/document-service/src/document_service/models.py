@@ -142,6 +142,11 @@ class Document(Base):
     # capability (see main.py). Never automatically lowered; a downgrade is
     # deliberately not offered by that endpoint at all (see ADR 0114).
     classification_level: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Provenance of an imported record (P105-S2, ADR 0283): the legacy
+    # system, its id, the original creation date and author. Beside
+    # `created_at`/`created_by`, never over them - those stay the time and
+    # actor of the import. Only import-service may set it.
+    provenance: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_by: Mapped[str] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -176,6 +181,9 @@ class DocumentVersion(Base):
     # case-service: a later change to current state must not silently rewrite
     # already-recorded history).
     classification_level: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # The version's original date, author and comment in the legacy system
+    # (P105-S2, ADR 0283), as on `Document.provenance`.
+    provenance: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_by: Mapped[str] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

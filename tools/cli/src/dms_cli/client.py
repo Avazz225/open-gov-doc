@@ -95,6 +95,7 @@ class GatewayClient:
         json_body: Any = None,
         data: dict[str, Any] | None = None,
         files: dict[str, Any] | None = None,
+        content: bytes | None = None,
         _retry: bool = True,
     ) -> httpx.Response:
         if not self._creds.access_token:
@@ -110,6 +111,7 @@ class GatewayClient:
             json=json_body,
             data=data,
             files=files,
+            content=content,
             headers=headers,
         )
         if response.status_code == 401 and _retry:
@@ -122,6 +124,7 @@ class GatewayClient:
                 json_body=json_body,
                 data=data,
                 files=files,
+                content=content,
                 _retry=False,
             )
         if response.status_code >= 400:
@@ -147,6 +150,13 @@ class GatewayClient:
 
     def put(self, service_type: str, path: str, *, json_body: Any = None) -> Any:
         response = self.request("PUT", service_type, path, json_body=json_body)
+        return response.json() if response.content else None
+
+    def put_content(
+        self, service_type: str, path: str, *, content: bytes, params: dict | None = None
+    ) -> Any:
+        """A raw request body (P105-S2: files of a local directory for an import run)."""
+        response = self.request("PUT", service_type, path, content=content, params=params)
         return response.json() if response.content else None
 
     def patch(self, service_type: str, path: str, *, json_body: Any = None) -> Any:

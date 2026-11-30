@@ -693,6 +693,33 @@ services:
       - permission-service
     env: {}
 
+  # Migration from legacy systems (P105-S2, ADR 0283). The chart has no
+  # volumes yet: ZIP and CLI uploads land in the container's own file
+  # system, and mounted shares (DMS_IMPORT_ALLOWED_ROOTS) need a volume added
+  # by the operator - an open point in docs/services/import-service.md.
+  import-service:
+    enabled: true
+    image:
+      repository: dms/import-service
+      tag: "1.0.0"
+    port: 8000 # host mapping 8035 in infra/docker-compose.yml
+    replicas: 1
+    autoscaling:
+      enabled: false
+      minReplicas: 1
+      maxReplicas: 3
+      targetCPUUtilizationPercentage: 75
+    podDisruptionBudget:
+      enabled: false
+      minAvailable: 1
+    dependsOnServices:
+      - permission-service
+      - folder-service
+      - document-service
+      - object-type-service
+    env:
+      DMS_WORKSPACE_DIR: /tmp/import-work
+
   # DMS_GATEWAY_BASE_URL (settings.py default already "http://localhost:8009",
   # matching infra/docker-compose.yml) is deliberately NOT the
   # internal cluster address, but the gateway address reachable from
@@ -1444,6 +1471,7 @@ postgresql:
     favorite: favorite_dev_only
     federation: federation_dev_only
     fleet: fleet_dev_only
+    import: import_dev_only
     folder: folder_dev_only
     license: license_dev_only
     mail_connector: mail_connector_dev_only

@@ -285,6 +285,29 @@ CII) or a PDF embedding one (ZUGFeRD/Factur-X).
   trash through `POST /documents/{id}/trash`, on behalf too.
 - **Tests:** `test_batch_split_upload.py`.
 
+## Provenance of Imported Records (P105-S2, [ADR 0283](../adr/0283-third-party-migration-import-service-scoping.md))
+
+- **Columns:** `document.provenance` and `document_version.provenance` (JSON, nullable; added by
+  `ADD COLUMN IF NOT EXISTS` at startup). Both are in `DocumentOut` and `DocumentVersionOut`.
+- **Who may write them:**
+  - `POST /documents` takes `provenance` (the document) and `version_provenance` (version 1);
+  - `POST /documents/{id}/versions` takes `provenance` (the new version).
+
+  All three are accepted only from the `import-service` principal (`provenance.PROVENANCE_PRINCIPALS`).
+  Anyone else gets `403`, including another service acting for a user, so an ordinary upload can't
+  forge an origin.
+- **Content** (`provenance.py`): a JSON object of at most 8 KB.
+  - Text keys: `system`, `source_id`, `path`, `created_by`, `comment`, `run_id`.
+  - Date keys (ISO 8601, normalized): `created_at`, `modified_at`.
+  - `extra` (an object).
+
+  Other keys, non-text values and bad dates give `422`.
+- **Beside, not over:** `created_at`/`created_by` stay the time of the import and the user who started
+  the run (the actor of the on-behalf call). The legacy system's values are only in `provenance`.
+- **Events:** `document.created` carries `provenance` when present, so the audit trail shows the origin.
+- **Not yet:** search filters on provenance and a „Herkunft" view in user-ui (P105-S6).
+- **Tests:** `test_provenance.py` (8).
+
 ## Draft / Pre-Registration Lifecycle (Post-Roadmap Phase 31 Session 2, [ADR 0113](../adr/0113-draft-registration-lifecycle.md))
 
 `POST /documents` accepts an optional `draft` form field (`bool`, default `false`). When `true`, the

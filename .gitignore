@@ -69,3 +69,7 @@ uv.lock
 
 # Generated SBOMs (scripts/sbom.sh, P94-S3) - a CI artifact, not source.
 /sbom/
+
+# import-service dev sources (P105-S2): legacy shares to try an import with.
+infra/import-sources/*
+!infra/import-sources/README.md

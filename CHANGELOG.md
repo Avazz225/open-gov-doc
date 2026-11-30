@@ -9,6 +9,23 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Import from legacy systems** (P105-S2,
+  [ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md)) — new **import-service 1.0.0**:
+  - sources: a mounted file share (allow-listed), a ZIP upload, or files of a local directory;
+  - an optional `manifest.csv`/`manifest.json` naming versions, titles, folders, object types,
+    attributes and original dates;
+  - validate first, then load folders, documents and versions on the starter's behalf, through the
+    ordinary virus scan and quotas;
+  - an item ledger, so a broken run resumes without duplicates;
+  - a reconciliation report (JSON/CSV) with source and target SHA-256 per version;
+  - role `domain-admin-import` (permission-service);
+  - CLI `dms import start|load|runs|show|items|report|delete`.
+- **Provenance of imported records** — document-service 1.1.0:
+  - `provenance` on documents and versions (legacy system, source id, original date and author);
+  - kept beside `created_at`/`created_by`, never over them;
+  - only import-service may set it.
+- **Audit of import runs** (`import.>`) — audit-service 1.0.2.
+- **`import-service` as a service principal** — dms-common 1.1.1.
 - **Evidence-preserving storage through a TR-ESOR middleware, the connection** (P104-S1,
   [ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md)) — archival-service 1.1.0:
   - S.4 1.3 client over SOAP with mutual TLS;

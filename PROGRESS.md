@@ -72,6 +72,107 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S2, migration from third-party systems: the service and the first sources
+([ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md), "Built in P105-S2").
+The user asked for "P105-S3". S3 (rights, mapping, test runs) builds on the service S2 creates, so S2
+came first.
+
+**What changed:**
+- **import-service 1.0.0** (new; service 33, schema `"import"`, host port 8035, gateway
+  `/api/import-service/`):
+  - **Runs and an item ledger.** States `created` → `queued` → `running` → `validated` /
+    `completed` / `completed_with_errors` / `failed`.
+    - The loop claims runs with `FOR UPDATE SKIP LOCKED` and takes over a run whose heartbeat is older
+      than 5 minutes.
+    - Maintenance mode puts a load back into the queue.
+  - **Sources:**
+    - a mounted directory below `DMS_IMPORT_ALLOWED_ROOTS`, checked after resolving symlinks;
+    - a ZIP (zip-slip, symlinks, entry count and unpacked size refused);
+    - CLI files (`PUT /runs/{id}/files`).
+
+    Each takes an optional `manifest.csv`/`manifest.json` (versions, titles, folders, object types,
+    attributes, original dates; German dates and Ja/Nein understood). Files no row names are listed
+    as `unlisted_files`.
+  - **Validate, then production:**
+    - validate writes nothing and asks object-type-service's check;
+    - production reuses existing subfolders, loads versions oldest first, and compares OG Doc's
+      checksums with the source's;
+    - every step is committed, so a rerun resumes without duplicates.
+  - **Report:** JSON (summary, per folder, items) and CSV (semicolon, BOM, `ja`/`nein`).
+  - **Access:**
+    - `admin.import_management` (new role `domain-admin-import`);
+    - setting up and starting also needs the starter's own `folder.write` and `document.write` on the
+      target;
+    - the loader acts as `import-service` on the starter's behalf.
+  - **Events:** `import.run.created|started|finished|deleted`.
+- **document-service (1.1.0):** `provenance` on documents and versions.
+  - Accepted only from the `import-service` principal; anyone else gets `403`.
+  - Checked keys, ISO dates, 8 KB at most.
+  - `created_at`/`created_by` stay the import's own.
+  - `document.created` carries the provenance.
+- **audit-service:** subscribes `import.>`.
+- **permission-service:** role `domain-admin-import`.
+- **dms-common 1.1.1:** `import-service` in `SERVICE_PRINCIPALS`.
+- **CLI:** `dms import start|load|runs|show|items|report|delete`; the client got `put_content`.
+- **Infra:**
+  - compose block, read-only mount `infra/import-sources` → `/srv/import` (contents gitignored), volume
+    `import-workspace`;
+  - Helm values and schema mapping;
+  - `svc_import` in both `002-service-roles.sh`;
+  - `scripts/run-tests.sh`: role and schema for `dms_test`, plus `PYTEST_ARGS` for single files.
+- **Docs:**
+  - `docs/services/import-service.md` (new), service README;
+  - document-service (provenance), audit-service, migration-service, cli;
+  - ADR 0283 addendum, plan result, CHANGELOG.
+
+**Decided in the build:**
+- the starter's write rights on the target are checked by the run itself, because the services' own
+  checks see the service principal;
+- a directory's files come before its subdirectories (`os.walk`);
+- a run can be deleted only while it has written nothing.
+
+**Found and fixed in the build:** a CSV manifest took a document's title, folder and type from the
+first row in the file instead of from the row of its first version.
+
+**Checks:**
+- **Tests:**
+  - import-service 42 (sources, runs against an in-memory upstream, API);
+  - document-service 508 (full suite, incl. provenance 8);
+  - CLI 358 (+4);
+  - dms-common 45; permission-service 241; audit-service 58.
+- **Live, through the gateway** (probe account `p105-import` with `domain-admin-import`):
+  - **The mounted share** `/srv/import/bauamt`: validate ran in 1 s and wrote nothing (`Thumbs.db` left
+    out); then production loaded 4 folders and 4 documents in 3 s. Provenance: system „Bauamt-Laufwerk",
+    path, run id, file date 2019-03-04; `created_by` is the probe user.
+  - **A ZIP with a manifest:**
+    - B-17 loaded with two versions, type and attributes (`Eilig: true`, date `2019-03-04`). The version
+      provenance carries the original author and date, and V2's comment shows as the version comment.
+    - Three rows invalid with their reasons: missing required field, missing file, unknown type.
+    - One file listed as not in the manifest. CSV report downloaded.
+  - **Resume through the CLI:** with virus-scan-service stopped, `dms import start … --production --wait`
+    ended `completed_with_errors` (4× 503, exit 1). After the restart, `dms import load` → `completed`;
+    one „Protokolle" folder and 3 documents, no duplicates.
+  - **Refusals:** a path outside the roots → 422; zip slip → 422; deleting a loaded run → 409; forged
+    provenance through the gateway → 403; without the role → 403.
+  - **Audit:** `import.run.created|started|finished|deleted` present.
+- **Helm** renders (`alpine/helm template`): deployment, service, env and DSN for `svc_import`.
+- **Cleaned up:**
+  - the probe account and its roles;
+  - the type, folders and documents (trashed, then purged bottom-up with a temporary deletion role,
+    which was removed afterwards);
+  - the runs and the workspace.
+
+  The sample share `infra/import-sources/bauamt` stays (gitignored) for trying an import.
+
+**Not done:**
+- Helm volumes for shares and the workspace;
+- search filters and a „Herkunft" view (S6);
+- `graphify update .` (end of the plan).
+
+**Next:** P105-S3, rights, mapping and test runs.
+
+---
+
 **Last completed:** P105-S1, migration from third-party systems: scoping. **Scoping, kein Feature**
 ([ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md)).
 

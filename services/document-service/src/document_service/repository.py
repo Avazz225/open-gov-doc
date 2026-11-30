@@ -401,9 +401,12 @@ async def create_document(
     draft: bool = False,
     classification_level: str | None = None,
     derivation_type: str | None = None,
+    provenance: dict | None = None,
+    version_provenance: dict | None = None,
 ) -> Document:
     now = datetime.now(UTC)
     document = Document(
+        provenance=provenance,
         id=document_id,
         title=title,
         folder_id=folder_id,
@@ -453,6 +456,7 @@ async def create_document(
             # Version-1's snapshot equals the document's initial value -
             # there is no earlier state to diverge from yet.
             classification_level=classification_level,
+            provenance=version_provenance,
             created_by=created_by,
             created_at=now,
         )
@@ -910,6 +914,7 @@ async def checkin_version(
     checksum_sha256: str,
     created_by: str,
     comment: str | None = None,
+    provenance: dict | None = None,
 ) -> tuple[DocumentVersion, bool]:
     """Optimistic conflict detection (4.2, elaborated): if the base version
     specified by the client does not match the current main version
@@ -958,6 +963,7 @@ async def checkin_version(
         # then, but (like every other version row) is never retroactively
         # rewritten by a later raise.
         classification_level=document.classification_level,
+        provenance=provenance,
         created_by=created_by,
         created_at=now,
     )

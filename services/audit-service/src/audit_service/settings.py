@@ -86,6 +86,9 @@ class Settings(BaseServiceSettings):
         # events, `archival.preservation.*` (TR-ESOR submissions, failures,
         # deletions, settings changes).
         "archival.>",
+        # "import.>" since P105-S2 (ADR 0283): import-service's runs from
+        # legacy systems (started, finished with counts, deleted).
+        "import.>",
     ]
 
     # Deletion register ledger (10.4, P11-S4): an append-only file on its

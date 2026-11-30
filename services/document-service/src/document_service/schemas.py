@@ -42,6 +42,8 @@ class DocumentOut(BaseModel):
     registered_at: datetime | None
     classification_level: str | None
     derivation_type: str | None
+    # Provenance of an imported record (P105-S2, ADR 0283).
+    provenance: dict | None = None
 
     model_config = {"from_attributes": True}
 
@@ -87,6 +89,8 @@ class DocumentVersionOut(BaseModel):
     storage_object_key: str
     # Snapshot at check-in time (post-roadmap phase 31 session 3, ADR 0114).
     classification_level: str | None
+    # Original date/author/comment of an imported version (P105-S2, ADR 0283).
+    provenance: dict | None = None
 
     model_config = {"from_attributes": True}
 

@@ -9,7 +9,7 @@ federated operation). Runs **itself as an auditable, resumable workflow** via
 this service can be both the source and the target of a transfer.
 
 **Not this service:** imports from third-party systems (file shares, manifests, xdomea bulk, CMIS
-pull). They go to the planned `import-service`, see
+pull). They go to [`import-service`](import-service.md) (since P105-S2), see
 [ADR 0283](../adr/0283-third-party-migration-import-service-scoping.md) (P105).
 
 **Concept reference:** 7.2

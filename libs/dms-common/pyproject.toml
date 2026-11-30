@@ -1,6 +1,6 @@
 [project]
 name = "dms-common"
-version = "1.1.0"
+version = "1.1.1"
 description = "Geteilte Basis für alle DMS-Services: Settings, strukturiertes Logging, Tracing-Grundlage"
 requires-python = ">=3.12"
 dependencies = [

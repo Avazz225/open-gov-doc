@@ -49,6 +49,8 @@ volumes:
   alloy-data:
   # Deletion register ledger (10.4, P11-S4) - see audit-service comment above.
   deletion-ledger-data:
+  # import-service's workspace (P105-S2): unpacked ZIPs and CLI uploads.
+  import-workspace:
 
 # Host port binding (P84-S3, ADR 0230 follow-up): every published port is
 # bound to loopback by default, so nothing here is reachable from the LAN:
@@ -118,6 +120,7 @@ services:
       POSTGRES_PASSWORD_FAVORITE: ${POSTGRES_PASSWORD_FAVORITE:-favorite_dev_only}
       POSTGRES_PASSWORD_FEDERATION: ${POSTGRES_PASSWORD_FEDERATION:-federation_dev_only}
       POSTGRES_PASSWORD_FLEET: ${POSTGRES_PASSWORD_FLEET:-fleet_dev_only}
+      POSTGRES_PASSWORD_IMPORT: ${POSTGRES_PASSWORD_IMPORT:-import_dev_only}
       POSTGRES_PASSWORD_FOLDER: ${POSTGRES_PASSWORD_FOLDER:-folder_dev_only}
       POSTGRES_PASSWORD_LICENSE: ${POSTGRES_PASSWORD_LICENSE:-license_dev_only}
       POSTGRES_PASSWORD_MAIL_CONNECTOR: ${POSTGRES_PASSWORD_MAIL_CONNECTOR:-mail_connector_dev_only}
@@ -1093,6 +1096,42 @@ services:
       DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000
     ports:
       - "127.0.0.1:${FAVORITE_SERVICE_PORT:-8019}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks:
+      - dms-net
+
+  # Migration from legacy systems (P105-S2, ADR 0283): file shares mounted
+  # read-only below /srv/import (allow-listed), ZIP and CLI uploads into
+  # its own workspace volume.
+  import-service:
+    build:
+      context: ..
+      dockerfile: services/import-service/Dockerfile
+    restart: "no"
+    environment:
+      DMS_INSTALLATION_ID: ${DMS_INSTALLATION_ID:-local-dev}
+      DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
+      DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
+      DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
+      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_import:${POSTGRES_PASSWORD_IMPORT:-import_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_NATS_URL: nats://nats:4222
+      DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
+      DMS_SELF_ADDRESS: http://import-service:8000
+      DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000
+      DMS_FOLDER_SERVICE_BASE_URL: http://folder-service:8000
+      DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
+      DMS_OBJECT_TYPE_SERVICE_BASE_URL: http://object-type-service:8000
+      DMS_IMPORT_ALLOWED_ROOTS: '["/srv/import"]'
+      DMS_WORKSPACE_DIR: /var/lib/import-service/work
+    volumes:
+      - ${IMPORT_SOURCES_DIR:-./import-sources}:/srv/import:ro
+      - import-workspace:/var/lib/import-service/work
+    ports:
+      - "127.0.0.1:${IMPORT_SERVICE_PORT:-8035}:8000"
     depends_on:
       postgres:
         condition: service_healthy

@@ -6284,6 +6284,18 @@ reward integration, migration, identity and evidence more than single features.
   - Mounted path, ZIP and CSV/JSON manifest adapters.
   - Loader for folders, documents and versions; document-service `provenance` with the principal gate.
   - Validate mode, resume, reconciliation report; CLI `dms import`.
+  - ✅ **Result** (ADR 0283, "Built in P105-S2"):
+    - **import-service 1.0.0:** runs with an item ledger; directory/ZIP/CLI sources with an optional
+      CSV/JSON manifest (versions, types, attributes, German dates); validate → production; resume
+      without duplicates; JSON/CSV reconciliation report; the run loop with `SKIP LOCKED` and stale
+      takeover.
+    - **document-service 1.1.0:** `provenance` on documents and versions, accepted only from the
+      import-service principal.
+    - **Also:** role `domain-admin-import`; `import.>` audited; dms-common 1.1.1; CLI `dms import`;
+      compose, Helm and DB roles.
+    - **Tests:** import-service 42, document-service 8, CLI 4.
+    - **Live:** a share validated then loaded; a ZIP with a manifest; resume after a virus-scan
+      outage through the CLI.
 - **P105-S3 — Rights, mapping, test runs.**
   - Principal and right mapping into role assignments; type and attribute mapping; saved mappings.
   - Retention from the original date.

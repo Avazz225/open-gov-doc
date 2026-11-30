@@ -60,6 +60,7 @@ from document_service import (
     retention_actions,
     structure_report,
 )
+from document_service import provenance as provenance_fields
 from document_service.approval_client import ApprovalClient
 from document_service.audit_client import AuditServiceClient
 from document_service.auth_client import AuthServiceClient
@@ -943,6 +944,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "ADD COLUMN IF NOT EXISTS annotations VARCHAR(16) DEFAULT 'none' NOT NULL",
             "ALTER TABLE document.document_annotation "
             "ADD COLUMN IF NOT EXISTS author_name VARCHAR(256)",
+            # Provenance of imported records (P105-S2, ADR 0283).
+            "ALTER TABLE document.document ADD COLUMN IF NOT EXISTS provenance JSON",
+            "ALTER TABLE document.document_version ADD COLUMN IF NOT EXISTS provenance JSON",
         ):
             await conn.execute(text(statement))
     app.state.engine = engine
@@ -2003,6 +2007,8 @@ async def _persist_new_document(
     draft: bool = False,
     classification_level: str | None = None,
     derivation_type: str | None = None,
+    provenance: dict | None = None,
+    version_provenance: dict | None = None,
 ) -> Document:
     # License limit block (concept 9.3, Post-Roadmap Phase 42 Session 2) -
     # unlike the "documents" dimension (only checked at the two genuine
@@ -2043,6 +2049,8 @@ async def _persist_new_document(
         draft=draft,
         classification_level=classification_level,
         derivation_type=derivation_type,
+        provenance=provenance,
+        version_provenance=version_provenance,
     )
     await session.commit()
 
@@ -2093,6 +2101,9 @@ async def _persist_new_document(
     }
     if derived_from_document_id is not None:
         event_payload["derived_from_document_id"] = derived_from_document_id
+    if provenance is not None:
+        # Imported (P105-S2): audit shows where the record came from.
+        event_payload["provenance"] = provenance
     if extra_event_payload:
         event_payload.update(extra_event_payload)
     await publish_event(event_type, subject=document_id, payload=event_payload, actor=created_by)
@@ -2191,12 +2202,19 @@ async def create_document(
     draft: bool = Form(False),
     derivation_type: str | None = Form(None),
     batch_split: str | None = Form(None),
+    provenance: str | None = Form(None),
+    version_provenance: str | None = Form(None),
     x_dms_principal: str = Header(default=""),
     x_dms_maintenance_active: str = Header(default="false"),
     identity: ActingIdentity = Depends(require_acting_identity),
     session: AsyncSession = Depends(get_session),
 ) -> DocumentOut:
     actor_created_by = identity.actor
+    # Provenance of an imported record (P105-S2, ADR 0283): import-service only.
+    document_provenance = provenance_fields.parse(provenance, identity.principal)
+    first_version_provenance = provenance_fields.parse(
+        version_provenance, identity.principal, field="version_provenance"
+    )
     if batch_split is not None:
         if batch_split not in BATCH_SPLIT_MODES:
             raise HTTPException(
@@ -2344,6 +2362,8 @@ async def create_document(
         draft=draft,
         classification_level=classification_level,
         derivation_type=derivation_type,
+        provenance=document_provenance,
+        version_provenance=first_version_provenance,
         extra_event_payload={
             **(
                 {
@@ -4861,12 +4881,15 @@ async def checkin_version(
     file: UploadFile = File(...),
     expected_base_version_number: int = Form(...),
     comment: str | None = Form(None),
+    provenance: str | None = Form(None),
     x_dms_principal: str = Header(default=""),
     x_dms_maintenance_active: str = Header(default="false"),
     identity: ActingIdentity = Depends(require_acting_identity),
     session: AsyncSession = Depends(get_session),
 ) -> CheckinResult:
     actor_created_by = identity.actor
+    # Original date/author of an imported version (P105-S2, ADR 0283).
+    version_provenance = provenance_fields.parse(provenance, identity.principal)
     # RBAC (Post-Roadmap Phase 38 Session 4, ADR 0149) - checked before the
     # virus scan/anything else, same "fail fast on auth" convention as
     # `create_document` above. An unknown `document_id` is deliberately let
@@ -4958,6 +4981,7 @@ async def checkin_version(
             checksum_sha256=checksum,
             created_by=actor_created_by,
             comment=comment,
+            provenance=version_provenance,
         )
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

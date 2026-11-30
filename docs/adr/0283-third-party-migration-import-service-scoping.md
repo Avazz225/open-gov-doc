@@ -1,6 +1,6 @@
 # 0283 — Migration from third-party systems: an import-service with one neutral item model — scoping
 
-**Status:** accepted (P105-S1, scoping only; the build is P105-S2 to P105-S6)
+**Status:** accepted (P105-S1, scoping only; the build is P105-S2 to P105-S6; P105-S2 built)
 **Context:** Phase 105 (tender readiness) starts with its first candidate. P103-S5's tender research
 found migration from a legacy system demanded in all four state system tenders, in about seven municipal
 and four of five European ones. One tender made a migration reference mandatory, and one budgeted 80
@@ -207,3 +207,37 @@ Item
 - **Not decided here:** throughput targets (measured in P105-S3), and whether the CMIS client also
   serves a later continuous sync. A sync is a different shape: it runs continuously and its conflicts
   must be resolved, not just reported.
+
+## Built in P105-S2
+
+- **import-service 1.0.0** (service 33, schema `"import"`, host port 8035):
+  - runs (`created` → `queued` → `running` → `validated`/`completed`/`completed_with_errors`/`failed`)
+    and an item ledger;
+  - adapters for a mounted directory, a ZIP and CLI files, each with or without `manifest.csv` /
+    `manifest.json`;
+  - validate and production modes, resume, reconciliation report (JSON and CSV).
+
+  The run loop claims runs with `SKIP LOCKED` and takes over runs whose heartbeat is stale. Maintenance
+  mode puts a load back into the queue.
+- **document-service 1.1.0:** `provenance` on documents and versions, accepted only from the
+  import-service principal.
+- **Also:**
+  - role `domain-admin-import` (permission-service);
+  - `import.>` audited (audit-service);
+  - `import-service` among the service principals (dms-common 1.1.1);
+  - CLI `dms import`;
+  - compose (read-only `/srv/import` mount, workspace volume), Helm values, DB role in both init
+    scripts, the test script (`PYTEST_ARGS` for one test file).
+- **Decided in the build:**
+  - **Permissions:** the run checks the starter's own `folder.write`/`document.write` on the target.
+    The services' checks see the `import-service` principal, which acts on the starter's behalf.
+  - **Validation:** in validate mode object-type-service's own check is asked. During the load,
+    document-service checks on upload.
+  - **The manifest:** German dates (`TT.MM.JJJJ [HH:MM]`) and Ja/Nein booleans are accepted.
+  - **Order:** in a directory without a manifest, a directory's files come before its subdirectories.
+  - **Deleting a run** is possible only while it has written nothing. Discarding test runs is P105-S3.
+- **Open:**
+  - the Helm chart has no volumes (shares and workspace);
+  - created folders are untyped;
+  - a crash between upload and ledger commit can duplicate one document;
+  - the rest of the plan stays as above (S3–S6).

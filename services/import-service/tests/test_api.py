@@ -1,0 +1,220 @@
+"""The HTTP API of import-service (P105-S2, ADR 0283): access, setting up
+runs from a mounted path, a ZIP or CLI files, starting, the report and
+deleting."""
+
+import asyncio
+import io
+import json
+import zipfile
+
+import pytest
+from fastapi.testclient import TestClient
+from import_service import main, runs
+from import_service.main import app
+from support import FakeUpstream
+
+ADMIN = {"X-DMS-Principal": "alice"}
+
+
+class FakePermissions:
+    def __init__(self) -> None:
+        self.admins = {"alice"}
+        self.writers = {"alice"}
+        self.maintenance = False
+
+    async def has_permission(self, principal, permission):
+        return permission == "admin.import_management" and principal in self.admins
+
+    async def check(self, *, principal_id, resource_id, permission, access_type="read"):
+        return principal_id in self.writers
+
+    async def is_maintenance_active(self):
+        return self.maintenance
+
+    async def close(self):
+        pass
+
+
+@pytest.fixture
+def share(tmp_path, monkeypatch):
+    root = tmp_path / "freigabe"
+    (root / "akten").mkdir(parents=True)
+    (root / "akten" / "a.txt").write_bytes(b"A")
+    monkeypatch.setattr(main.settings, "import_allowed_roots", [str(root)])
+    monkeypatch.setattr(main.settings, "workspace_dir", str(tmp_path / "work"))
+    return root
+
+
+@pytest.fixture
+def client(share, monkeypatch):
+    with TestClient(app) as c:
+        c.permissions = FakePermissions()
+        c.upstream = FakeUpstream()
+        app.state.permission_client = c.permissions
+        app.state.upstream = c.upstream
+        c.events = []
+
+        async def capture(event_type, subject, payload, actor=None):
+            c.events.append((event_type, payload, actor))
+
+        monkeypatch.setattr(main, "publish_event", capture)
+        yield c
+
+
+def _execute(run_id: str) -> None:
+    """What the run loop does, once."""
+    asyncio.run(_tick())
+
+
+async def _tick():
+    from dms_db_base import build_engine, make_session_factory
+
+    engine = build_engine(main.settings.postgres_dsn)
+    rt = main.runtime()
+    rt.session_factory = make_session_factory(engine)
+    try:
+        await runs.tick(rt)
+    finally:
+        await engine.dispose()
+
+
+def _create(client, **body):
+    payload = {
+        "name": "Altablage Bauamt",
+        "source_kind": "path",
+        "source_path": body.pop("source_path", None),
+        "target_folder_id": "target",
+        **body,
+    }
+    return client.post("/runs", json=payload, headers=ADMIN)
+
+
+def test_a_path_run_validates_then_loads(client, share):
+    created = _create(client, source_path=str(share / "akten"))
+    assert created.status_code == 201, created.text
+    run = created.json()
+    assert run["state"] == "created" and run["mode"] == "validate"
+    assert run["created_by"] == "alice"
+
+    started = client.post(f"/runs/{run['id']}/start", headers=ADMIN)
+    assert started.status_code == 200 and started.json()["state"] == "queued"
+    _execute(run["id"])
+    assert client.get(f"/runs/{run['id']}", headers=ADMIN).json()["state"] == "validated"
+    assert client.upstream.documents == {}
+
+    # Validated twice makes no sense; for real it loads.
+    assert client.post(f"/runs/{run['id']}/start", headers=ADMIN).status_code == 409
+    started = client.post(f"/runs/{run['id']}/start", json={"mode": "production"}, headers=ADMIN)
+    assert started.status_code == 200
+    _execute(run["id"])
+    done = client.get(f"/runs/{run['id']}", headers=ADMIN).json()
+    assert done["state"] == "completed" and done["counts"]["documents"] == {"loaded": 1}
+
+    items = client.get(f"/runs/{run['id']}/items?kind=document", headers=ADMIN).json()
+    assert [i["path"] for i in items] == ["a.txt"] and items[0]["target_id"]
+
+    report = client.get(f"/runs/{run['id']}/report", headers=ADMIN).json()
+    assert report["summary"]["checksum_mismatches"] == 0
+    assert report["items"][0]["checksums_match"] is True
+    csv = client.get(f"/runs/{run['id']}/report?format=csv", headers=ADMIN)
+    assert csv.headers["content-type"].startswith("text/csv")
+    lines = csv.text.lstrip("﻿").splitlines()
+    assert lines[0].startswith("kind;source_id;path;state") and ";loaded;" in lines[1]
+    assert ";ja;" in lines[1]
+
+    # A run that loaded stays as evidence.
+    assert client.delete(f"/runs/{run['id']}", headers=ADMIN).status_code == 409
+    assert [e[0] for e in client.events][:1] == ["import.run.created"]
+
+
+def test_a_zip_run(client):
+    run = _create(client, source_kind="upload").json()
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        bundle.writestr("Akten/a.txt", "A")
+        bundle.writestr("Akten/b.txt", "B")
+    uploaded = client.post(
+        f"/runs/{run['id']}/zip",
+        files={"file": ("altablage.zip", buffer.getvalue(), "application/zip")},
+        headers=ADMIN,
+    )
+    assert uploaded.status_code == 200 and uploaded.json() == {"files": 2}
+    client.post(f"/runs/{run['id']}/start", json={"mode": "production"}, headers=ADMIN)
+    _execute(run["id"])
+    done = client.get(f"/runs/{run['id']}", headers=ADMIN).json()
+    assert done["state"] == "completed" and done["counts"]["folders"] == {"loaded": 1}
+
+
+def test_cli_files_and_their_checks(client):
+    run = _create(client, source_kind="upload").json()
+    sent = client.put(
+        f"/runs/{run['id']}/files",
+        params={"path": "Akten/brief.txt"},
+        content=b"Brief",
+        headers=ADMIN,
+    )
+    assert sent.status_code == 200
+    escaped = client.put(
+        f"/runs/{run['id']}/files", params={"path": "../x.txt"}, content=b"x", headers=ADMIN
+    )
+    assert escaped.status_code == 422
+    client.post(f"/runs/{run['id']}/start", headers=ADMIN)
+    # Once started, the source is closed.
+    again = client.put(
+        f"/runs/{run['id']}/files", params={"path": "spaet.txt"}, content=b"x", headers=ADMIN
+    )
+    assert again.status_code == 409
+
+
+def test_a_zip_slip_is_refused(client):
+    run = _create(client, source_kind="upload").json()
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        bundle.writestr("../../etc/cron.d/x", "boese")
+    response = client.post(
+        f"/runs/{run['id']}/zip", files={"file": ("x.zip", buffer.getvalue())}, headers=ADMIN
+    )
+    assert response.status_code == 422 and "verlässt" in response.text
+
+
+def test_an_empty_upload_run_fails(client):
+    run = _create(client, source_kind="upload").json()
+    client.post(f"/runs/{run['id']}/start", headers=ADMIN)
+    _execute(run["id"])
+    failed = client.get(f"/runs/{run['id']}", headers=ADMIN).json()
+    assert failed["state"] == "failed" and "leer" in failed["error"]
+    # Nothing was written: it may go.
+    assert client.delete(f"/runs/{run['id']}", headers=ADMIN).status_code == 204
+    assert client.get(f"/runs/{run['id']}", headers=ADMIN).status_code == 404
+
+
+def test_access(client, share):
+    body = {"source_path": str(share)}
+    assert client.post("/runs", json={}).status_code == 401
+    client.permissions.admins = set()
+    assert _create(client, **body).status_code == 403
+    client.permissions.admins = {"alice"}
+    client.permissions.writers = set()
+    refused = _create(client, **body)
+    assert refused.status_code == 403 and "folder.write" in refused.text
+    client.permissions.writers = {"alice"}
+    assert _create(client, **body, target_folder_id="fehlt").status_code == 404
+    outside = _create(client, source_path="/etc")
+    assert outside.status_code == 422 and "außerhalb" in outside.text
+    assert _create(client, source_kind="path").status_code == 422
+
+
+def test_maintenance_mode_blocks_the_start(client, share):
+    run = _create(client, source_path=str(share)).json()
+    response = client.post(
+        f"/runs/{run['id']}/start", headers={**ADMIN, "X-DMS-Maintenance-Active": "true"}
+    )
+    assert response.status_code == 503
+
+
+def test_runs_are_listed_newest_first(client, share):
+    first = _create(client, source_path=str(share)).json()
+    second = _create(client, source_path=str(share), name="Zweiter").json()
+    listed = client.get("/runs", headers=ADMIN).json()
+    assert [r["id"] for r in listed] == [second["id"], first["id"]]
+    assert json.dumps(listed)

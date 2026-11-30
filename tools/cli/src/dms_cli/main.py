@@ -22,6 +22,7 @@ from dms_cli.commands import (
     failures,
     form_letters,
     group,
+    imports,
     log_levels,
     mailbox,
     migration,
@@ -94,6 +95,8 @@ storage_quotas.register(app)
 batch_scan.register(app)
 # P104-S2 (ADR 0279): TR-ESOR evidence-preserving storage.
 preservation.register(app)
+# P105-S2 (ADR 0283): imports from legacy systems.
+imports.register(app)
 
 
 def run() -> None:
