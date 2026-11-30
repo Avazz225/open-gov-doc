@@ -73,3 +73,28 @@ class OcrConfig(Base):
     # restriction, identical to the behavior before P5d-S1.
     allowed_content_types: Mapped[list] = mapped_column(JSON, default=list)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BatchSplit(Base):
+    """One batch scan split into its documents (P103-S2b, ADR 0281).
+
+    - `status`: `running`, `done`, `unchanged` (nothing to split) or `failed`.
+    - `parts`: `[{document_id, title, pages}]`.
+    - `separators` / `blank_pages`: page numbers that were removed.
+    - `disposition`: what became of the scan (`trashed`, `pending_approval`
+      under four-eyes, or `kept`)."""
+
+    __tablename__ = "batch_split"
+
+    document_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))
+    page_count: Mapped[int] = mapped_column(Integer, default=0)
+    parts: Mapped[list] = mapped_column(JSON, default=list)
+    separators: Mapped[list] = mapped_column(JSON, default=list)
+    blank_pages: Mapped[list] = mapped_column(JSON, default=list)
+    disposition: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    error: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

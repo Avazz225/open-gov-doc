@@ -72,6 +72,82 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P103-S2b, batch scanning with separators
+([ADR 0281](docs/adr/0281-batch-scanning.md)).
+
+**User decisions:**
+- after the split the scan goes to the trash;
+- blank pages are chosen per batch (simplex, duplex, or separator sheets only);
+- the separator sheet only separates;
+- anyone who may upload can ask for a split, by a checkbox.
+
+**What was built:**
+- **document-service:** `POST /documents` takes `batch_split` (`simplex`/`duplex`/`separator`; PDF
+  or TIFF only, not for derived documents) and passes it in `document.created`. `batch_split` is now
+  a client derivation type.
+- **ocr-service** (`batch_split.py`, new dependency `zxing-cpp`):
+  - **Analysis:** pages at 100 dpi; separator = QR/Code 128 `OGDOC:TRENNBLATT`; blank = no text layer
+    and at most one written 4-mm block inside 8 % margins.
+  - **Grouping by mode:** separators always separate; blank pages separate (`simplex`), separate only
+    as a blank sheet (`duplex`) or never (`separator`), and are always removed.
+  - **Parts:** PDFs created on behalf of the uploader in the scan's folder („<Titel> – Teil n",
+    derived from version 1, `derivation_type=batch_split`). The scan then goes to the trash
+    (`pending_approval` under four-eyes, `kept` if that fails). With at most one part nothing
+    changes (`unchanged`).
+  - **Record:** table `batch_split`, `GET /batch-splits/{id}` and event `ocr.batch_split.completed`.
+    Passing outages of document-service let the event come again.
+- **rendering-service:** `GET /render/separator-sheet`: one A4 page with „TRENNBLATT", a QR code, a
+  Code 128 and an instruction.
+- **user-ui:**
+  - in the upload dialog, the option for PDF/TIFF where untyped documents may go: mode select and
+    „Trennblatt zum Ausdrucken";
+  - type, draft and signature are hidden with it;
+  - afterwards the dialog shows the progress and the parts with their pages (`BatchSplitProgress`).
+- **CLI:** `dms batch-scan upload <file> --folder <id> --mode … [--no-wait]`, `status <id>`,
+  `separator-sheet -o …`.
+- **Skill:** reference `batch-scan.md` (what to do when a split looks wrong).
+
+**Found and fixed while checking:**
+- **A median filter against scanner specks** also erased thin print, so a page saying only „Seite 2"
+  counted as blank and would have been dropped. It was replaced by a block count. The calibration on
+  generated scans covered specks, a hair, punch holes, a footer page number, a skewed sheet and „Ja.".
+  A hair on a blank page now counts as writing: no content is lost, but that page doesn't separate.
+- **A passing outage was recorded as a lasting failure.** The live ocr-service picked up an event while
+  run-tests.sh had stopped document-service, and marked the split failed. Connection errors and 5xx
+  now let the event come again (`nak`).
+- **The document-service test sent its batch event to the shared NATS**, so the live ocr-service tried
+  to split a test-only document. The test now only captures; the leftover row is removed.
+- **Upload dialog at 390 px:** the batch fieldset ran off the right edge (a fieldset is at least as wide
+  as its content); `min-w-0` fixes it.
+- **The signature link** stayed visible with the batch option and would have hidden it; it is hidden
+  now.
+- **Wording:** „1 Trennblätter" and „Seiten 11" became „Trennblätter: 1" and „Seite 11".
+
+**Checks:**
+- **Services** (`scripts/run-tests.sh`): ocr-service 72 (new: `test_batch_split.py`, 11 tests;
+  9 skipped need Tesseract, as before), document-service 499, rendering-service 133; ruff green.
+- **CLI:** 337 (new: `test_batch_scan_commands.py`; the skill-command test covers the new reference).
+- **user-ui:** 371 (new: three batch cases in `structure.test.tsx`); tsc and eslint green.
+- **Live** (probe account without special roles):
+  - the separator sheet was fetched through the gateway;
+  - a 12-page duplex batch built with it (image-only pages, specks, the sheet 0.8° askew) was uploaded
+    through user-ui. It gave the 3 expected parts (pages 1+3, 7–8, 11); 1 separator and 6 blank pages
+    were removed, and the scan is in the trash;
+  - a part checked by API: created by the uploader, derived from the scan, its own OCR ready;
+  - a 99-page batch with 19 separator sheets was split by `dms batch-scan upload` into 20 parts in
+    22.7 s (about 0.23 s per page, parts included);
+  - the dialog at 390 px fits.
+
+**Cleaned up:** the probe account is removed; all 23 parts and the folder are in the trash (the scans
+already were).
+
+**Not checked:** paper scans from a real scanner; generated image-only pages stand in for them.
+
+**Next session:** P103-S3 (ERP or archive connector: scoping, ADR 0279). Then P103-S4 (CVEs, ADR
+0282) and P103-S5 (tender research, round close with regression and `graphify update .`).
+
+---
+
 **Last completed:** P103-S2, e-invoices: XRechnung and ZUGFeRD recognized on upload, mapped, shown
 readably ([ADR 0280](docs/adr/0280-e-invoices.md)).
 

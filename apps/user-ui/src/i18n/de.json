@@ -1043,5 +1043,30 @@
     "lines": "Positionen",
     "attachments": "Anlagen",
     "xmlHint": "Die Datei ist die strukturierte E-Rechnung; die Vorschau zeigt eine lesbare Ansicht. Rechtlich maßgeblich sind die strukturierten Daten."
+  },
+  "batchSplit": {
+    "label": "Stapelscan in einzelne Dokumente trennen",
+    "modeLabel": "Leere Seiten",
+    "modes": {
+      "simplex": "Einfach-Scan: eine leere Seite trennt",
+      "duplex": "Duplex-Scan: ein leeres Blatt trennt, leere Rückseiten werden entfernt",
+      "separator": "Nur Trennblätter trennen, leere Seiten werden entfernt"
+    },
+    "hint": "Nach jedem Trennblatt beginnt ein neues Dokument. Trennblätter und leere Seiten werden entfernt; die Teile landen in diesem Ordner, der Scan selbst im Papierkorb.",
+    "separatorSheet": "Trennblatt zum Ausdrucken",
+    "running": "Der Stapel wird getrennt …",
+    "stillRunning": "Die Trennung läuft noch; die Teile erscheinen im Ordner, sobald sie fertig sind.",
+    "failed": "Trennen fehlgeschlagen: {reason}. Der Scan liegt unverändert im Ordner.",
+    "unchanged": "Nichts zu trennen ({pages} Seiten, kein Trennblatt, keine trennende Leerseite). Der Scan liegt unverändert im Ordner.",
+    "done": "In {count} Dokumente getrennt ({pages} Seiten):",
+    "pages": "Seiten {pages}",
+    "removed": "Entfernt – Trennblätter: {separators}, leere Seiten: {blank}.",
+    "disposition": {
+      "trashed": "Der Scan liegt im Papierkorb.",
+      "pending_approval": "Das Verschieben des Scans in den Papierkorb wartet auf Freigabe.",
+      "kept": "Der Scan liegt weiter im Ordner."
+    },
+    "close": "Schließen",
+    "page": "Seite {pages}"
   }
 }

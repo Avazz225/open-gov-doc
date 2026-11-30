@@ -273,6 +273,17 @@ CII) or a PDF embedding one (ZUGFeRD/Factur-X).
 - **Mail room:** assigned attachments go through the same `POST /documents`, so they are recognized
   too.
 
+## Batch Scanning on Upload (P103-S2b, [ADR 0281](../adr/0281-batch-scanning.md))
+
+- **`POST /documents` takes `batch_split`** (`simplex` | `duplex` | `separator`; 422 for anything else,
+  for a derived document, or when the sniffed type isn't `application/pdf`/`image/tiff`).
+- **Hand-over:** the upload itself is an ordinary one; the mode goes into the `document.created`
+  payload, and ocr-service splits the scan from there.
+- **The parts** come back through this same endpoint: ocr-service sends them on behalf of the uploader
+  with `derivation_type="batch_split"` (now one of `CLIENT_DERIVATION_TYPES`). The scan goes to the
+  trash through `POST /documents/{id}/trash`, on behalf too.
+- **Tests:** `test_batch_split_upload.py`.
+
 ## Draft / Pre-Registration Lifecycle (Post-Roadmap Phase 31 Session 2, [ADR 0113](../adr/0113-draft-registration-lifecycle.md))
 
 `POST /documents` accepts an optional `draft` form field (`bool`, default `false`). When `true`, the

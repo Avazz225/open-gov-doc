@@ -64,3 +64,27 @@ class OcrConfigOut(OcrConfigIn):
     model_config = {"from_attributes": True}
 
     updated_at: datetime
+
+
+class BatchSplitPart(BaseModel):
+    document_id: str
+    title: str
+    pages: list[int]
+
+
+class BatchSplitOut(BaseModel):
+    """A batch scan's split (P103-S2b, ADR 0281)."""
+
+    document_id: str
+    mode: str
+    status: str
+    page_count: int
+    parts: list[BatchSplitPart]
+    separators: list[int]
+    blank_pages: list[int]
+    disposition: str | None
+    error: str | None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}

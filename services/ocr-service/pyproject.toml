@@ -17,6 +17,7 @@ dependencies = [
     "dms-permission-client",
     "dms-retry",
     "dms-metrics-client",
+    "zxing-cpp>=2.2",
 ]
 
 [tool.uv.sources]

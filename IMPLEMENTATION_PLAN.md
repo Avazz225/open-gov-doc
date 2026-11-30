@@ -6060,6 +6060,23 @@ covered at all.
   - barcode separator sheets (a reader without system dependencies, e.g. `zxing-cpp`), with a
     printable separator sheet from the DMS;
   - the batch's children as derived documents of the original scan.
+  - ✅ **Result** ([ADR 0281](docs/adr/0281-batch-scanning.md)):
+    - **User decisions:** the scan goes to the trash after the split; blank pages per batch (simplex,
+      duplex, or separator sheets only); the separator sheet only separates; anyone who may upload.
+    - **document-service:** `batch_split` on `POST /documents` (PDF/TIFF), handed over in
+      `document.created`.
+    - **ocr-service:** splits instead of OCR. A separator sheet is QR/Code 128 read with `zxing-cpp`;
+      a blank page is found by a block count. Parts are derived documents on behalf of the uploader,
+      the scan goes to the trash, `batch_split` record with `GET /batch-splits/{id}`. A passing
+      outage lets the event come again.
+    - **rendering-service:** the separator sheet (`GET /render/separator-sheet`).
+    - **user-ui:** checkbox, mode and sheet in the upload dialog; the progress and the parts afterwards.
+    - **CLI:** `dms batch-scan upload|status|separator-sheet`; skill reference `batch-scan.md`.
+    - **Live:**
+      - a 12-page duplex batch with the real sheet was split through user-ui into the 3 expected
+        parts;
+      - a 99-page batch was split by CLI into 20 parts in 22.7 s;
+      - the parts get their own OCR.
 - **P103-S3 — ERP or archive connector: scoping (ADR 0279).** Choose one of:
   - ERP (document exchange with a finance system);
   - SAP ArchiveLink;

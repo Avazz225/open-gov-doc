@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from dms_retry import compute_backoff_seconds
-from ocr_service.models import OcrConfig, OcrResult
+from ocr_service.models import BatchSplit, OcrConfig, OcrResult
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -211,3 +211,45 @@ async def update_config(
     config.updated_at = datetime.now(UTC)
     await session.flush()
     return config
+
+
+# --- Batch scanning (P103-S2b, ADR 0281) -------------------------------------------
+
+
+async def get_batch_split(session: AsyncSession, document_id: str) -> BatchSplit | None:
+    return await session.get(BatchSplit, document_id)
+
+
+async def start_batch_split(
+    session: AsyncSession, document_id: str, *, mode: str, created_by: str
+) -> BatchSplit:
+    now = datetime.now(UTC)
+    record = BatchSplit(
+        document_id=document_id,
+        mode=mode,
+        status="running",
+        created_by=created_by,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(record)
+    await session.flush()
+    return record
+
+
+async def finish_batch_split(session: AsyncSession, document_id: str, **values) -> BatchSplit:
+    record = await session.get(BatchSplit, document_id)
+    for key, value in values.items():
+        setattr(record, key, value)
+    record.updated_at = datetime.now(UTC)
+    await session.flush()
+    return record
+
+
+async def delete_batch_split(session: AsyncSession, document_id: str) -> None:
+    """Forgets an attempt that hit a passing problem, so the next delivery
+    of the event starts over."""
+    record = await session.get(BatchSplit, document_id)
+    if record is not None:
+        await session.delete(record)
+        await session.flush()

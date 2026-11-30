@@ -1,6 +1,6 @@
 # 0209 — Batch-scan intake document-boundary splitting: scoping
 
-**Status:** accepted
+**Status:** accepted; superseded by [ADR 0281](0281-batch-scanning.md) (P103-S2b: built with both slices, blank pages and barcode separator sheets)
 **Context:** P72-S1 (Phase 72, a **scoping-only** session, explicitly no implementation commitment — see
 `IMPLEMENTATION_PLAN.md` "Phase 72"). The plan's own framing: automatic document-boundary detection
 (barcode/separator-sheet/blank-page) for a bulk mail-room scan, so the Poststelle role doesn't have to

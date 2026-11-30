@@ -30,7 +30,13 @@ from ocr_service.consumer import start_consuming
 from ocr_service.document_client import DocumentServiceClient
 from ocr_service.models import Base, OcrResult
 from ocr_service.pipeline import process_version
-from ocr_service.schemas import OcrConfigIn, OcrConfigOut, OcrResultOut, OcrResultReviewedIn
+from ocr_service.schemas import (
+    BatchSplitOut,
+    OcrConfigIn,
+    OcrConfigOut,
+    OcrResultOut,
+    OcrResultReviewedIn,
+)
 from ocr_service.settings import Settings
 from ocr_service.storage_client import StorageClient
 from ocr_service.workflow_client import OCR_SERVICE_PRINCIPAL_ID, WorkflowServiceClient
@@ -411,6 +417,21 @@ async def put_config(
     )
     await session.commit()
     return config
+
+
+@app.get("/batch-splits/{document_id}", response_model=BatchSplitOut)
+async def get_batch_split(
+    document_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> BatchSplitOut:
+    """How a batch scan was split (P103-S2b, ADR 0281); 404 while nothing was
+    recorded yet (not a batch scan, or the event isn't through yet)."""
+    await _require_ocr_document_permission(x_dms_principal, document_id, access_type="read")
+    record = await repository.get_batch_split(session, document_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Kein Stapelscan zu diesem Dokument")
+    return record
 
 
 @app.get("/ocr-results", response_model=list[OcrResultOut])

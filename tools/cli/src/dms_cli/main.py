@@ -14,6 +14,7 @@ from dms_cli.commands import (
     archival,
     audit,
     auth,
+    batch_scan,
     components,
     config,
     deletion_register,
@@ -89,6 +90,7 @@ failures.register(app)
 annotations.register(app)
 form_letters.register(app)
 storage_quotas.register(app)
+batch_scan.register(app)
 
 
 def run() -> None:

@@ -2,7 +2,7 @@ import logging
 from collections.abc import Awaitable, Callable
 
 from dms_eventbus_client import Event, NatsEventBusClient, SubjectNotFoundError
-from ocr_service import repository
+from ocr_service import batch_split, repository
 from ocr_service.document_client import DocumentServiceClient
 from ocr_service.pipeline import PublishEvent, process_version
 from ocr_service.storage_client import StorageClient
@@ -39,6 +39,20 @@ def make_handler(
 
         document_id = event.subject
         if document_id is None:
+            return
+
+        # Batch scanning (P103-S2b, ADR 0281): a scan the uploader asked to
+        # split is split instead of OCR'd; its parts get OCR on their own.
+        mode = event.payload.get("batch_split") if event.event_type == "document.created" else None
+        if mode in batch_split.MODES:
+            await batch_split.process(
+                document_id,
+                mode=mode,
+                actor=event.payload.get("created_by") or event.actor or "",
+                session_factory=session_factory,
+                document_client=document_client,
+                publish_event=publish_event,
+            )
             return
 
         await process_version(

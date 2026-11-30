@@ -113,4 +113,4 @@ only if the admin wants one, then follow the workflow above.
 
 `references/cli.md` (login, output, errors) · `users-roles-groups.md` · `packages.md` · `object-types.md`
 · `monitoring.md` · `four-eyes.md` · `mail.md` · `retention.md` · `workflows.md` · `diagnosis.md`
-· `form-letters.md`
+· `form-letters.md` · `batch-scan.md`

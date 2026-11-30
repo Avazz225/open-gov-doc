@@ -106,6 +106,15 @@ If a conversion technically fails (missing binary path, timeout), `_libreoffice.
 
 **"OG Doc" rebrand (Phase 46 Session 1)**: path 1's `/Producer` metadata string (real, delivered branding embedded into every archival-copy PDF) was hardcoded as `"DMS Rendering Service - PDF-Archivkopie ..."` — corrected to `"OG Doc Rendering Service - ..."`, verified live via a real upload → download of the resulting `pdf_archive` rendition, `pypdf`-read `/Producer` field.
 
+## Separator Sheet for Batch Scanning (P103-S2b, [ADR 0281](../adr/0281-batch-scanning.md))
+
+- **`GET /render/separator-sheet`** (`rendering.read`) returns a one-page A4 PDF
+  (`separator_sheet.py`, reportlab).
+- **Content:** „TRENNBLATT", a 95-mm QR code with `OGDOC:TRENNBLATT`, a Code 128 with
+  `OGDOC-TRENNBLATT` (two codes, so a damaged sheet still separates) and a short instruction.
+- **Recognition:** ocr-service recognizes it and removes it from the parts. One sheet serves
+  everything; it can be copied.
+
 ## E-Invoices (P103-S2, [ADR 0280](../adr/0280-e-invoices.md))
 
 - **The view:** `PdfArchiveRenderer` takes XML (`dms_einvoice.is_xml`). An XRechnung becomes

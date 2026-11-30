@@ -729,6 +729,9 @@ export async function uploadDocument(
     // as derived from that document's version so signature-service checks
     // the pair.
     signs?: { documentId: string; versionNumber: number };
+    // Batch scanning (P103-S2b, ADR 0281): ocr-service splits the scan into
+    // its documents; the mode says how blank pages act.
+    batchSplit?: BatchSplitMode;
   }
 ): Promise<DocumentSummary> {
   const formData = new FormData();
@@ -746,6 +749,9 @@ export async function uploadDocument(
   }
   if (params.draft) {
     formData.append("draft", "true");
+  }
+  if (params.batchSplit) {
+    formData.append("batch_split", params.batchSplit);
   }
 
   const response = await request(
@@ -892,6 +898,43 @@ export async function redactDocument(
     token
   );
   return response.json();
+}
+
+// Batch scanning (P103-S2b, ADR 0281).
+export type BatchSplitMode = "simplex" | "duplex" | "separator";
+
+export interface BatchSplit {
+  document_id: string;
+  mode: BatchSplitMode;
+  status: "running" | "done" | "unchanged" | "failed";
+  page_count: number;
+  parts: { document_id: string; title: string; pages: number[] }[];
+  separators: number[];
+  blank_pages: number[];
+  disposition: "trashed" | "pending_approval" | "kept" | null;
+  error: string | null;
+}
+
+// null while ocr-service hasn't recorded the split yet (404).
+export async function getBatchSplit(token: string, documentId: string): Promise<BatchSplit | null> {
+  try {
+    const response = await request(
+      "ocr-service",
+      `batch-splits/${encodeURIComponent(documentId)}`,
+      {},
+      token
+    );
+    return response.json();
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+// The separator sheet to print (a PDF from rendering-service).
+export async function downloadSeparatorSheet(token: string): Promise<Blob> {
+  const response = await request("rendering-service", "render/separator-sheet", {}, token);
+  return response.blob();
 }
 
 // E-invoices (P103-S2, ADR 0280): what document-service read from a version

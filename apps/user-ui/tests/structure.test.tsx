@@ -17,6 +17,8 @@ const api = vi.hoisted(() => ({
   getFolderTemplate: vi.fn(),
   applyFolderTemplate: vi.fn(),
   getStorageQuotaForFolder: vi.fn(),
+  getBatchSplit: vi.fn(),
+  downloadSeparatorSheet: vi.fn(),
 }));
 
 vi.mock("@/lib/api", async () => {
@@ -88,6 +90,88 @@ describe("UploadForm", () => {
     expect(await screen.findByRole("note")).toHaveTextContent("keine Dokumente abgelegt");
     expect(api.getAllowedChildren).toHaveBeenCalledWith("token-123", { root: true });
     expect(screen.getByRole("button", { name: "Hochladen" })).toBeDisabled();
+  });
+});
+
+describe("UploadForm - batch scanning (P103-S2b, ADR 0281)", () => {
+  function renderForm(onUploaded = () => {}) {
+    return render(
+      <I18nProvider>
+        <UploadForm token="token-123" folderId="f1" onUploaded={onUploaded} onClose={() => {}} />
+      </I18nProvider>
+    );
+  }
+
+  function choose(name: string, type: string) {
+    const input = screen.getByLabelText("Datei");
+    fireEvent.change(input, { target: { files: [new File(["%PDF-1.4"], name, { type })] } });
+  }
+
+  it("splits a PDF scan and shows its parts", async () => {
+    api.listObjectTypes.mockResolvedValue(DOCUMENT_TYPES);
+    api.getAllowedChildren.mockResolvedValue(allowed());
+    api.uploadDocument.mockResolvedValue({ id: "scan-1", current_version_number: 1 });
+    api.getBatchSplit.mockResolvedValue({
+      document_id: "scan-1",
+      mode: "duplex",
+      status: "done",
+      page_count: 9,
+      parts: [
+        { document_id: "p1", title: "Posteingang – Teil 1", pages: [1, 3] },
+        { document_id: "p2", title: "Posteingang – Teil 2", pages: [7, 8, 9] },
+      ],
+      separators: [5],
+      blank_pages: [2, 4, 6],
+      disposition: "trashed",
+      error: null,
+    });
+    const onUploaded = vi.fn();
+    renderForm(onUploaded);
+    await screen.findByLabelText("Objekttyp");
+    choose("Posteingang.pdf", "application/pdf");
+
+    fireEvent.click(screen.getByLabelText("Stapelscan in einzelne Dokumente trennen"));
+    expect(screen.queryByLabelText("Objekttyp")).not.toBeInTheDocument(); // the parts get none
+    fireEvent.change(screen.getByLabelText("Leere Seiten"), { target: { value: "duplex" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Dokument hochladen" }));
+
+    expect(await screen.findByText(/Posteingang – Teil 2/)).toBeInTheDocument();
+    expect(api.uploadDocument).toHaveBeenCalledWith("token-123", {
+      file: expect.any(File),
+      title: "Posteingang",
+      folderId: "f1",
+      batchSplit: "duplex",
+    });
+    expect(screen.getByText("In 2 Dokumente getrennt (9 Seiten):")).toBeInTheDocument();
+    expect(screen.getByText("(Seiten 7–9)")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Trennblätter: 1, leere Seiten: 3\. Der Scan liegt im Papierkorb\./)
+    ).toBeInTheDocument();
+    expect(onUploaded).toHaveBeenCalledTimes(2); // after the upload and when the parts are there
+    // "Abbrechen" became "Schließen", like the × in the header.
+    expect(screen.getAllByRole("button", { name: "Schließen" })).toHaveLength(2);
+  });
+
+  it("offers it only for a scan format where untyped documents may go", async () => {
+    api.listObjectTypes.mockResolvedValue(DOCUMENT_TYPES);
+    api.getAllowedChildren.mockResolvedValue(allowed());
+    renderForm();
+    await screen.findByLabelText("Objekttyp");
+    choose("brief.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    expect(screen.queryByLabelText("Stapelscan in einzelne Dokumente trennen")).not.toBeInTheDocument();
+    choose("stapel.tif", "image/tiff");
+    expect(screen.getByLabelText("Stapelscan in einzelne Dokumente trennen")).toBeInTheDocument();
+  });
+
+  it("isn't offered where every document needs a type", async () => {
+    api.listObjectTypes.mockResolvedValue(DOCUMENT_TYPES);
+    api.getAllowedChildren.mockResolvedValue(
+      allowed({ document_types: [{ id: 11, name: "Akte" }], untyped_documents: false })
+    );
+    renderForm();
+    await screen.findByLabelText("Objekttyp");
+    choose("stapel.pdf", "application/pdf");
+    expect(screen.queryByLabelText("Stapelscan in einzelne Dokumente trennen")).not.toBeInTheDocument();
   });
 });
 

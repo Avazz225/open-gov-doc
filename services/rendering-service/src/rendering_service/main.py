@@ -48,6 +48,7 @@ from rendering_service.redaction import (
 from rendering_service.renderers._libreoffice import ConversionError, convert_via_libreoffice
 from rendering_service.renderers.pdf_archive import PdfArchiveRenderer
 from rendering_service.schemas import ExportHistoryEntryIn, RenditionOut
+from rendering_service.separator_sheet import separator_sheet_pdf
 from rendering_service.settings import Settings
 from rendering_service.storage_client import StorageClient
 from rendering_service.watermark import add_stamp
@@ -473,6 +474,17 @@ async def render_watermark(
             status_code=400, detail=f"Stempel konnte nicht angewendet werden: {exc}"
         ) from exc
     return Response(content=stamped, media_type="application/pdf")
+
+
+@app.get("/render/separator-sheet")
+async def render_separator_sheet(x_dms_principal: str = Header(default="")) -> Response:
+    """The separator sheet for batch scanning (P103-S2b, ADR 0281), to print."""
+    await _require_rendering_permission(x_dms_principal, access_type="read")
+    return Response(
+        content=separator_sheet_pdf(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'inline; filename="trennblatt.pdf"'},
+    )
 
 
 @app.post("/render/convert-to-pdf")

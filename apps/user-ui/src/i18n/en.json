@@ -1043,5 +1043,30 @@
     "lines": "Lines",
     "attachments": "Attachments",
     "xmlHint": "The file is the structured e-invoice; the preview shows a readable view. The structured data is what counts legally."
+  },
+  "batchSplit": {
+    "label": "Split batch scan into separate documents",
+    "modeLabel": "Blank pages",
+    "modes": {
+      "simplex": "Simplex scan: a blank page separates",
+      "duplex": "Duplex scan: a blank sheet separates, blank back sides are removed",
+      "separator": "Only separator sheets separate, blank pages are removed"
+    },
+    "hint": "A new document starts after each separator sheet. Separator sheets and blank pages are removed; the parts go into this folder, the scan itself into the trash.",
+    "separatorSheet": "Separator sheet to print",
+    "running": "Splitting the batch …",
+    "stillRunning": "Still splitting; the parts appear in the folder when they're done.",
+    "failed": "Splitting failed: {reason}. The scan is unchanged in the folder.",
+    "unchanged": "Nothing to split ({pages} pages, no separator sheet, no separating blank page). The scan is unchanged in the folder.",
+    "done": "Split into {count} documents ({pages} pages):",
+    "pages": "pages {pages}",
+    "removed": "Removed – separator sheets: {separators}, blank pages: {blank}.",
+    "disposition": {
+      "trashed": "The scan is in the trash.",
+      "pending_approval": "Moving the scan to the trash awaits approval.",
+      "kept": "The scan stays in the folder."
+    },
+    "close": "Close",
+    "page": "page {pages}"
   }
 }

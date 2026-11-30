@@ -2162,7 +2162,11 @@ async def _require_document_permission(
 # a detached signature (`.p7s`) stored next to the document it signs, and the
 # content extracted from an enveloping signature (`.p7m`). "redaction" stays
 # internal to the redaction endpoint.
-CLIENT_DERIVATION_TYPES = frozenset({"signature", "signed_content"})
+CLIENT_DERIVATION_TYPES = frozenset({"signature", "signed_content", "batch_split"})
+# Batch scanning (P103-S2b, ADR 0281): how blank pages act; ocr-service
+# splits the scan after the upload. Only for formats it can page through.
+BATCH_SPLIT_MODES = frozenset({"simplex", "duplex", "separator"})
+BATCH_SPLIT_CONTENT_TYPES = frozenset({"application/pdf", "image/tiff"})
 
 
 @app.post("/documents", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
@@ -2177,12 +2181,23 @@ async def create_document(
     originating_case_id: str | None = Form(None),
     draft: bool = Form(False),
     derivation_type: str | None = Form(None),
+    batch_split: str | None = Form(None),
     x_dms_principal: str = Header(default=""),
     x_dms_maintenance_active: str = Header(default="false"),
     identity: ActingIdentity = Depends(require_acting_identity),
     session: AsyncSession = Depends(get_session),
 ) -> DocumentOut:
     actor_created_by = identity.actor
+    if batch_split is not None:
+        if batch_split not in BATCH_SPLIT_MODES:
+            raise HTTPException(
+                status_code=422,
+                detail=f"batch_split muss einer von {sorted(BATCH_SPLIT_MODES)} sein",
+            )
+        if derived_from_document_id is not None:
+            raise HTTPException(
+                status_code=422, detail="Ein abgeleitetes Dokument ist kein Stapelscan"
+            )
     if derivation_type is not None:
         if derivation_type not in CLIENT_DERIVATION_TYPES:
             raise HTTPException(
@@ -2279,6 +2294,11 @@ async def create_document(
         )
 
     content_type = await _resolve_content_type(session, data)
+    if batch_split is not None and content_type not in BATCH_SPLIT_CONTENT_TYPES:
+        raise HTTPException(
+            status_code=422,
+            detail="Nur ein PDF oder TIFF kann als Stapelscan getrennt werden",
+        )
 
     try:
         await app.state.virus_scan_client.scan(
@@ -2315,14 +2335,19 @@ async def create_document(
         draft=draft,
         classification_level=classification_level,
         derivation_type=derivation_type,
-        extra_event_payload=(
-            {
-                "derivation_type": derivation_type,
-                "derived_from_version_number": derived_from_version_number,
-            }
-            if derivation_type
-            else None
-        ),
+        extra_event_payload={
+            **(
+                {
+                    "derivation_type": derivation_type,
+                    "derived_from_version_number": derived_from_version_number,
+                }
+                if derivation_type
+                else {}
+            ),
+            # Batch scanning (P103-S2b): ocr-service splits instead of OCR.
+            **({"batch_split": batch_split} if batch_split else {}),
+        }
+        or None,
     )
     if invoice is not None:
         await _record_einvoice(session, document.id, 1, invoice)

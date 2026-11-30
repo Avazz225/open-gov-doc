@@ -16,6 +16,7 @@
 | `PUT` | `/config` | Updates `max_word_count`/`batch_size`/`allowed_content_types`, takes effect on the next processed document without a restart (Admin UI "OCR Settings"); since **P19-S8** ([ADR 0073](../adr/0073-ocr-rendering-virus-scan-rbac.md)) gated by `ocr.write` |
 | `POST` | `/ocr-results/{id}/retry` | Manual restart of a `failed_permanent` result (since **P20-S4**, [ADR 0080](../adr/0080-rendering-ocr-service-retry-backoff-failed-permanent.md)) — `404` on unknown `id`, `409` if `status != "failed_permanent"`, otherwise an immediate reprocessing attempt; gated by `ocr.write`. **Since Phase 60 Session 1**: `document.write` on the result's own `document_id` instead, see "Authorization" below |
 | `POST` | `/ocr-results/{id}/reviewed` | **Since Phase 45 Session 3**: connector-call callback from the `ocr_review.bpmn` review workflow, fired by `workflow-service` once a human completes the Manual Task — `404` on unknown `id`, `409` if `status != "needs_review"`, otherwise flips `status` back to `"ready"` and records `reviewed_at`/`reviewed_by`. Deliberately **ungated** (no `X-DMS-Principal` check) — `workflow-service`'s `_handle_connector_task` sends no principal header at all, same precedent as migration-service's own `/transfers/{id}/steps/*` connector-call targets |
+| `GET` | `/batch-splits/{document_id}` | **Since P103-S2b** ([ADR 0281](../adr/0281-batch-scanning.md)): how a batch scan was split (status, parts with pages, removed separator and blank pages, what became of the scan); `document.read` on the scan; 404 while nothing is recorded |
 | `GET` | `/healthz` | Health check |
 
 The `id` of an OCR result is a natural key `{document_id}:{version_number}` (see Data Model) — unlike rendering-service, there is deliberately only one authoritative result per version here, no discriminator for multiple rules.
@@ -39,6 +40,34 @@ Consumes `document.created`/`document.version.created` from the Document Service
 A `status="failed"` result (engine error, unreadable document) is no longer immediately terminal since then: `attempts` is incremented, `next_retry_at` is set via `compute_backoff_seconds` (`libs/dms-retry`, full-jitter backoff) — a new, standalone `_ocr_retry_poll_loop` (interval `ocr_retry_poll_interval_seconds`, default 60s) picks up due results and calls `pipeline.process_version` again. The FIRST attempt remains synchronous in the NATS handler, only the RETRY runs asynchronously, so as not to block the handler. Only after `max_ocr_attempts` (default 5) failed attempts does `status` switch to the real terminal status `failed_permanent`, from which `POST /ocr-results/{id}/retry` allows an immediate manual restart (first resets `attempts`/`error_message`/`next_retry_at`, then a genuine new processing attempt). `status="skipped"` (word ceiling/content-type allowlist) is deliberately unaffected by this — an administrative decision, not a technical error, never eligible for retry. Since **Phase 44 Session 3** ([ADR 0164](../adr/0164-maintenance-mode-poll-loop-coverage.md)), `_ocr_retry_poll_loop` skips its whole tick while system-wide maintenance mode (4.8) is active.
 
 **All pages, not just the first** (bugfix following user feedback, originally only page 1 was supported): `NativeTextLayerEngine`/`TesseractEngine` now process all pages of the document (`OcrExtractionResult.page_images: list[bytes]`, 1:1 with `pages`), and the pipeline stores an image per page. The text-layer availability check (`_native_text_available()`) still only checks page 1 as a heuristic for engine selection — a document therefore counts entirely or not at all as "having a usable text layer"; a page-mixed detection (e.g. page 1 native, page 2 scanned) is not supported.
+
+## Batch Scanning (P103-S2b, [ADR 0281](../adr/0281-batch-scanning.md))
+
+A `document.created` whose payload carries `batch_split` (`simplex`, `duplex`, `separator`; set by
+`POST /documents` on the uploader's request) is split instead of OCR'd (`consumer.py` → `batch_split.process`).
+- **Analysis** (`batch_split.analyze_page`, pages at 100 dpi):
+  - a page carrying `OGDOC:TRENNBLATT` (QR or Code 128, read with `zxing-cpp`) is a separator;
+  - a page without a text layer and with at most one written 16-px block (4 % dark pixels) inside 8 %
+    margins is blank.
+- **Grouping** (`plan`, pure): separators always separate. Blank pages separate in `simplex`; in
+  `duplex` only a blank sheet (page pair) separates; in `separator` they never do. Both kinds are
+  removed.
+- **Parts:** a PDF per part (`insert_pdf` page by page; a TIFF is converted first). Each is created via
+  `DocumentServiceClient.create_document` on behalf of the uploader (`X-DMS-On-Behalf-Of`) in the
+  scan's folder, as „<Titel> – Teil n", derived from version 1 (`derivation_type="batch_split"`).
+- **The scan:** then to the trash (`trash_document`, on behalf). Four-eyes gives `pending_approval`; a
+  failure leaves it (`kept`). With at most one part, nothing is created and the scan stays
+  (`unchanged`).
+- **Record:** table `batch_split` (one row per scan; a redelivered event finds it and stops) and
+  event `ocr.batch_split.completed`.
+- **Passing outages:** a connection error or 5xx from document-service while reading the scan
+  (`_transient`) deletes the row again and re-raises, so the event comes again (`nak` with growing
+  delay). Other errors are recorded as `failed`.
+- **Tests:** `test_batch_split.py`:
+  - generated image-only scans (specks, a skewed separator, punch holes, a page saying „Seite 2");
+  - the modes; a TIFF;
+  - the run against the DB with a fake document-service: parts, trash, a redelivered event,
+    nothing to split, a failing trash.
 
 ## Configurability (3.9, P5b-S5, [ADR 0016](../adr/0016-ocr-configurability-compose-profile-and-live-settings.md))
 
