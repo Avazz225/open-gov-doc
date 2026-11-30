@@ -11,6 +11,7 @@ from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
 from dms_db_base import build_engine, make_session_factory
+from dms_eventbus_client import Event, NatsEventBusClient
 from dms_metrics_client import (
     SensorConfigClient,
     bootstrap_http_sensors,
@@ -37,10 +38,13 @@ from archival_service.clients import (
     DocumentClient,
     ObjectTypeClient,
     RenderingClient,
+    SignatureClient,
     StorageClient,
 )
 from archival_service.keystore import EnvKeyStore, KeyNotFoundError
 from archival_service.models import Base
+from archival_service.preservation import consumer as preservation_consumer
+from archival_service.preservation import service as preservation_service
 from archival_service.preservation.api import router as preservation_router
 from archival_service.schemas import (
     ArchivalTransferOut,
@@ -146,6 +150,36 @@ async def _archival_poll_loop(session_factory) -> None:
         await asyncio.sleep(settings.archival_poll_interval_seconds)
 
 
+async def _preservation_loop() -> None:
+    """Works off the preservation queue (P104-S2, ADR 0279): queued
+    versions, retries that are due, deletions. Its own short interval,
+    independent of the hourly disposal loop; skips while maintenance mode
+    is on, like that loop."""
+    await asyncio.sleep(settings.archival_poll_initial_delay_seconds)
+    while True:
+        try:
+            if not await app.state.permission_client.is_maintenance_active():
+                await preservation_service.run_tick(
+                    preservation_service.runtime_from_state(app.state)
+                )
+        except Exception:
+            logger.exception("Beweiswerterhaltungs-Tick fehlgeschlagen - nächster Tick folgt.")
+        await asyncio.sleep(settings.preservation_poll_interval_seconds)
+
+
+async def publish_event(event_type: str, subject: str, payload: dict) -> None:
+    """Events of this service (since P104-S2): `archival.preservation.*`
+    for the audit trail."""
+    event = Event(
+        event_type=event_type,
+        service_name=settings.service_name,
+        subject=subject,
+        payload=payload,
+        actor="system:archival-service",
+    )
+    await app.state.event_bus.publish(event_type, event.to_bytes())
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
@@ -182,6 +216,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 "ADD COLUMN IF NOT EXISTS next_retry_at TIMESTAMPTZ"
             )
         )
+        # P104-S2 (ADR 0279): deletion and credentials on preservation records
+        # (the table came in P104-S1).
+        for column in (
+            "delete_requested_at TIMESTAMPTZ",
+            "delete_reason VARCHAR(1024)",
+            "delete_requestor VARCHAR(256)",
+            "deleted_at TIMESTAMPTZ",
+            "deletion_result VARCHAR(1024)",
+            "credentials_summary VARCHAR(256)",
+        ):
+            await conn.execute(
+                text(f"ALTER TABLE archival.preservation_record ADD COLUMN IF NOT EXISTS {column}")
+            )
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -192,6 +239,23 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.case_client = CaseClient(settings.case_service_base_url)
     app.state.permission_client = PermissionServiceClient(settings.permission_service_base_url)
     app.state.keystore = EnvKeyStore(settings.archive_encryption_key)
+    app.state.signature_client = SignatureClient(settings.signature_service_base_url)
+    app.state.preservation_max_attempts = settings.preservation_max_attempts
+    app.state.preservation_overdue_hours = settings.preservation_overdue_hours
+
+    # Events (P104-S2): a producer stream "archival" for the audit trail and
+    # a consumer for the preservation triggers. Off in the unit tests.
+    event_bus = consumer_bus = None
+    if settings.preservation_events_enabled:
+        event_bus = NatsEventBusClient(settings.nats_url, stream="archival")
+        await event_bus.connect()
+        app.state.event_bus = event_bus
+        app.state.publish_event = publish_event
+        consumer_bus = NatsEventBusClient(settings.nats_url, ensure_stream=False)
+        await consumer_bus.connect()
+        await preservation_consumer.start_consuming(
+            consumer_bus, lambda: preservation_service.runtime_from_state(app.state)
+        )
 
     sensor_config_client = SensorConfigClient(settings.monitoring_service_base_url)
     await sensor_config_client.start()
@@ -208,6 +272,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
 
     poll_task = asyncio.create_task(_archival_poll_loop(app.state.session_factory))
+    preservation_task = asyncio.create_task(_preservation_loop())
 
     startup_end = time.time()
     millis = round((startup_end - startup_start) * 1000, 3)
@@ -217,6 +282,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     poll_task.cancel()
     await bounded_shutdown_step("task poll_task", poll_task)
+    preservation_task.cancel()
+    await bounded_shutdown_step("task preservation_task", preservation_task)
+    for bus_name, bus in (("consumer_bus", consumer_bus), ("event_bus", event_bus)):
+        if bus is not None:
+            await bounded_shutdown_step(f"{bus_name}.close", bus.close())
+    await bounded_shutdown_step(
+        "app.state.signature_client.close", app.state.signature_client.close()
+    )
     sensor_config_proxy.unbind()
     await bounded_shutdown_step(
         "app.state.sensor_config_client.stop", app.state.sensor_config_client.stop()

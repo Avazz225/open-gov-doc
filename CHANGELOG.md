@@ -19,6 +19,25 @@ versions per [SemVer](https://semver.org/).
   - a mock middleware for tests and live checks.
 - **Role `domain-admin-preservation`** (`admin.preservation`, `preservation.submit`) — permission-service
   1.1.0.
+- **Evidence-preserving storage, the lifecycle** (P104-S2, ADR 0279):
+  - **object-type-service 1.1.0:** per document type, `preservation` (`off`, `on_registration`,
+    `on_close`, `manual`).
+  - **archival-service:**
+    - a queue fed by `document.registered`, `case.closed` and `document.version.created`, and worked
+      off every minute;
+    - later versions go as DXAIP, with detached signatures, validation reports and OG Doc signatures
+      in the credentials section;
+    - retries with backoff, and a manual retry;
+    - deletion in the middleware when OG Doc deletes for good;
+    - sensors `archival.preservation.records`/`.overdue`;
+    - events `archival.preservation.*` on its own stream `archival`.
+  - **document-service 1.1.0:** the deletion register notes the middleware's answer
+    (`preservation_note`).
+  - **config-service 1.1.0:** carries the mode.
+  - **audit-service 1.0.2:** subscribes `archival.>`.
+  - **admin-ui 1.1.0:** page „Beweiswerterhaltung" and the mode in the object-type editor.
+  - **CLI 1.1.0:** `dms preservation …`.
+  - **monitoring-defaults package 1.5.0:** two rules.
 
 ## [1.0.1] — 2026-11-30
 

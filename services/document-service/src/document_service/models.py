@@ -336,6 +336,10 @@ class DeletionRegisterEntry(Base):
     reason: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     triggered_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The TR-ESOR middleware's answer to the deletion of the preserved copy
+    # (P104-S2, ADR 0279), written by archival-service afterwards. The only
+    # field that changes after the entry is written.
+    preservation_note: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
 
 class RetentionConfig(Base):

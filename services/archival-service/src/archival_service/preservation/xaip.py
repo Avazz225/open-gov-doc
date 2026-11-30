@@ -18,9 +18,12 @@ One document is one archive object, one OG Doc version is one XAIP version
   (`preservationInfo/retentionPeriod`), who submitted it, and one
   `packageInfoUnit` listing every protected object.
 
-The credentials section (signatures, verification reports) comes in
-P104-S2. The package is built as an element tree and checked against the
-TR-ESOR schemas by the caller before it leaves OG Doc."""
+- `credentialsSection` (P104-S2): detached signatures, signature-service's
+  validation reports and OG Doc's own signature records (`Credential`).
+
+A further version goes as a DXAIP (`build_dxaip`). The package is built as
+an element tree and checked against the TR-ESOR schemas by the caller
+before it leaves OG Doc."""
 
 from __future__ import annotations
 
@@ -32,7 +35,7 @@ from datetime import date, datetime
 from lxml import etree
 
 from archival_service import xdomea
-from archival_service.preservation.schema import DS_NS, SAML_NS, XAIP_NS
+from archival_service.preservation.schema import DS_NS, DSS_NS, SAML_NS, XAIP_NS
 
 XAIP_VERSION = "1.3.0"
 SHA256_URI = "http://www.w3.org/2001/04/xmlenc#sha256"
@@ -46,6 +49,23 @@ OAI_DC_NS = "http://www.openarchives.org/OAI/2.0/oai_dc/"
 
 class PackageError(Exception):
     """The package can't be built (e.g. its XDOMEA part is invalid)."""
+
+
+@dataclass
+class Credential:
+    """One entry of the credentials section (P104-S2):
+    - `signature`: a detached signature (`.p7s`, CMS), as
+      `dss:SignatureObject/dss:Base64Signature`;
+    - `report`: an ETSI TS 119 102-2 validation report from signature-service,
+      base64 in `og:validationReport` (embedding the XML would make the
+      package's validity depend on the report's own schema conformance);
+    - `signature_info`: one of OG Doc's own signatures (signer, level,
+      certificate) as `og:signature` - the signed file itself is the version.
+    """
+
+    kind: str  # "signature" | "report" | "signature_info"
+    data: bytes = b""
+    attributes: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -67,6 +87,7 @@ class DocumentVersion:
     kennzeichen: str | None = None
     attributes: dict = field(default_factory=dict)
     pdfa: bytes | None = None
+    credentials: list[Credential] = field(default_factory=list)
 
 
 @dataclass
@@ -213,18 +234,71 @@ def _name_id(parent: etree._Element, tag: str, value: str) -> None:
     etree.SubElement(parent, _q(XAIP_NS, tag)).text = value
 
 
+def _credential(section: etree._Element, credential_id: str, related: str, c: Credential):
+    element = etree.SubElement(
+        section, _q(XAIP_NS, "credential"), credentialID=credential_id, relatedObjects=related
+    )
+    if c.kind == "signature":
+        signature = etree.SubElement(element, _q(DSS_NS, "SignatureObject"))
+        b64 = etree.SubElement(signature, _q(DSS_NS, "Base64Signature"))
+        b64.set("Type", "urn:ietf:rfc:5652")  # CMS
+        b64.text = base64.b64encode(c.data).decode("ascii")
+        return
+    other = etree.SubElement(element, _q(XAIP_NS, "other"))
+    if c.kind == "report":
+        report = etree.SubElement(
+            other,
+            _q(OGDOC_NS, "validationReport"),
+            nsmap={"og": OGDOC_NS},
+            format="ETSI TS 119 102-2",
+            encoding="base64",
+        )
+        for name, value in c.attributes.items():
+            if value is not None:
+                report.set(name, str(value))
+        report.text = base64.b64encode(c.data).decode("ascii")
+    else:
+        info = etree.SubElement(other, _q(OGDOC_NS, "signature"), nsmap={"og": OGDOC_NS})
+        for name, value in c.attributes.items():
+            if value is not None:
+                info.set(name, str(value))
+
+
 def build_xaip(version: DocumentVersion, submitter: Submitter) -> etree._Element:
     """The first XAIP of a document (`ArchiveSubmissionRequest`). Raises
     `PackageError` if a part can't be built."""
+    return _build(version, submitter, "XAIP")
+
+
+def build_dxaip(
+    version: DocumentVersion, submitter: Submitter, *, aoid: str, previous_version_id: str
+) -> etree._Element:
+    """A delta package for a further version of an archived document
+    (`ArchiveUpdateRequest`, P104-S2): the archive object's AOID in the
+    header, only this version's manifest, objects and credentials, and
+    `updateSection/prevVersion` naming the version it follows."""
+    root = _build(version, submitter, "DXAIP", aoid=aoid)
+    update = etree.SubElement(root, _q(XAIP_NS, "updateSection"))
+    etree.SubElement(update, _q(XAIP_NS, "prevVersion")).text = previous_version_id
+    return root
+
+
+def _build(
+    version: DocumentVersion, submitter: Submitter, tag: str, *, aoid: str | None = None
+) -> etree._Element:
     ids = _object_ids(version.version_number)
     root = etree.Element(
-        _q(XAIP_NS, "XAIP"),
-        nsmap={"xaip": XAIP_NS, "saml": SAML_NS, "ds": DS_NS},
+        _q(XAIP_NS, tag),
+        nsmap={"xaip": XAIP_NS, "saml": SAML_NS, "ds": DS_NS, "dss": DSS_NS},
         XAIPVersion=XAIP_VERSION,
     )
     header = etree.SubElement(
-        root, _q(XAIP_NS, "packageHeader"), packageID=package_id(version.document_id)
+        root,
+        _q(XAIP_NS, "packageHeader"),
+        packageID=f"{package_id(version.document_id)}-{version_id(version.version_number)}",
     )
+    if aoid:
+        etree.SubElement(header, _q(XAIP_NS, "AOID")).text = aoid
     etree.SubElement(header, _q(XAIP_NS, "packageInfo")).text = version.title
     manifest = etree.SubElement(
         header, _q(XAIP_NS, "versionManifest"), VersionID=version_id(version.version_number)
@@ -243,6 +317,8 @@ def build_xaip(version: DocumentVersion, submitter: Submitter) -> etree._Element
 
     protected = [ids["file"]] + ([ids["pdfa"]] if version.pdfa else [])
     protected += [ids["xdomea"], ids["dc"], ids["ogdoc"]]
+    credential_ids = [f"{ids['unit']}-cred-{n}" for n in range(1, len(version.credentials) + 1)]
+    protected += credential_ids
     unit = etree.SubElement(manifest, _q(XAIP_NS, "packageInfoUnit"), packageUnitID=ids["unit"])
     etree.SubElement(unit, _q(XAIP_NS, "unitType")).text = "document-version"
     etree.SubElement(unit, _q(XAIP_NS, "textInfo")).text = version.filename
@@ -267,6 +343,10 @@ def build_xaip(version: DocumentVersion, submitter: Submitter) -> etree._Element
             related=ids["file"],
             transform=PDFA_TRANSFORM_URI,
         )
+    if version.credentials:
+        section = etree.SubElement(root, _q(XAIP_NS, "credentialsSection"))
+        for credential_id, credential in zip(credential_ids, version.credentials, strict=True):
+            _credential(section, credential_id, ids["file"], credential)
     return root
 
 

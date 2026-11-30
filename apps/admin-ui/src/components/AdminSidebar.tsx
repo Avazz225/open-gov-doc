@@ -109,6 +109,8 @@ export const GROUPS: NavGroup[] = [
       },
       // P88-S4b (ADR 0244): mail-connector's mailboxes, formerly an env list.
       { href: "/mailboxes/", labelKey: "nav.mailboxes", requiresCapability: "admin.mail_config" },
+      // P104-S2 (ADR 0279): the TR-ESOR middleware connection and submissions.
+      { href: "/preservation/", labelKey: "nav.preservation", requiresCapability: "admin.preservation" },
       {
         href: "/signature-config/",
         labelKey: "nav.signatureConfig",

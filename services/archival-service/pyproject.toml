@@ -16,6 +16,7 @@ dependencies = [
     "dms-permission-client",
     "dms-retry",
     "dms-metrics-client",
+    "dms-eventbus-client",
 ]
 
 [tool.uv.sources]
@@ -25,6 +26,7 @@ dms-registry-client = { workspace = true }
 dms-permission-client = { workspace = true }
 dms-retry = { workspace = true }
 dms-metrics-client = { workspace = true }
+dms-eventbus-client = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

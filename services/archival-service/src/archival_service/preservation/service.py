@@ -13,11 +13,14 @@ from __future__ import annotations
 
 import hashlib
 import logging
-from datetime import UTC, date, datetime
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 
 import httpx
+from dms_retry import compute_backoff_seconds
 from lxml import etree
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from archival_service import crypto
@@ -40,14 +43,6 @@ class NotConfiguredError(Exception):
 
 class PackageTooLargeError(Exception):
     pass
-
-
-class AlreadySubmittedError(Exception):
-    def __init__(self, record: PreservationRecord):
-        super().__init__(
-            f"Version {record.version_number} ist bereits übergeben (Zustand {record.state})"
-        )
-        self.record = record
 
 
 # --- settings ---------------------------------------------------------------------------
@@ -227,6 +222,7 @@ async def collect_version(
     document_client,
     rendering_client,
     object_type_client,
+    signature_client=None,
 ) -> xaip.DocumentVersion:
     document_id = document["id"]
     version = await document_client.get_version(document_id, version_number)
@@ -272,10 +268,160 @@ async def collect_version(
         kennzeichen=document.get("kennzeichen"),
         attributes=document.get("attributes") or {},
         pdfa=pdfa,
+        credentials=await collect_credentials(
+            document_id,
+            version_number,
+            document_client=document_client,
+            signature_client=signature_client,
+        ),
     )
 
 
-# --- submission ----------------------------------------------------------------------------
+async def collect_credentials(
+    document_id: str, version_number: int, *, document_client, signature_client
+) -> list[xaip.Credential]:
+    """The credentials of one version (P104-S2), best effort: what can't be
+    read (signature-service down, a teamspace document it won't show to
+    `system:archival-service`) is left out and logged - the version itself
+    is still preserved."""
+    credentials: list[xaip.Credential] = []
+    try:
+        for derived in await document_client.list_derived(document_id):
+            if derived.get("derivation_type") != "signature" or derived.get("deleted_at"):
+                continue
+            if derived.get("derived_from_version_number") not in (None, version_number):
+                continue
+            data = await document_client.download_version_content(
+                derived["id"], derived["current_version_number"]
+            )
+            credentials.append(xaip.Credential("signature", data))
+    except httpx.HTTPError:
+        logger.warning("Abgesetzte Signaturen zu %s nicht lesbar", document_id)
+    if signature_client is None:
+        return credentials
+    try:
+        for validation in await signature_client.incoming_validations(document_id, version_number):
+            if not validation.get("report_available"):
+                continue
+            report = await signature_client.validation_report(validation["run_id"])
+            credentials.append(
+                xaip.Credential(
+                    "report",
+                    report,
+                    {
+                        "runId": validation["run_id"],
+                        "indication": validation.get("indication"),
+                        "signer": validation.get("signer_subject"),
+                    },
+                )
+            )
+    except httpx.HTTPError:
+        logger.warning("Prüfberichte zu %s nicht lesbar", document_id)
+    try:
+        for signature in await signature_client.list_signatures(document_id):
+            if signature.get("version_number") != version_number:
+                continue
+            credentials.append(
+                xaip.Credential(
+                    "signature_info",
+                    attributes={
+                        "level": signature.get("level"),
+                        "signer": signature.get("signer_display_name"),
+                        "certificateSubject": signature.get("certificate_subject"),
+                        "certificateSerial": signature.get("certificate_serial"),
+                        "signedAt": signature.get("signed_at"),
+                        "sourceVersion": signature.get("source_version_number"),
+                    },
+                )
+            )
+    except httpx.HTTPError:
+        logger.warning("Signaturen zu %s nicht lesbar", document_id)
+    return credentials
+
+
+def _credentials_summary(credentials: list[xaip.Credential]) -> str | None:
+    if not credentials:
+        return None
+    counts: dict[str, int] = {}
+    for credential in credentials:
+        counts[credential.kind] = counts.get(credential.kind, 0) + 1
+    names = {
+        "signature": "Signaturen",
+        "report": "Prüfberichte",
+        "signature_info": "OG-Doc-Signaturen",
+    }
+    return ", ".join(f"{names[k]} {v}" for k, v in sorted(counts.items()))
+
+
+# --- the queue ----------------------------------------------------------------------------
+#
+# Events and the API only put versions into the queue (`enqueue`); the
+# preservation tick and the manual submission send them (`process_document`).
+# A document's versions go in version order: the first one sent as an XAIP
+# gets the AOID, every later one is a DXAIP that names its predecessor, so a
+# version waits while an earlier one of the same document is still open.
+
+# States in which a record still has work to do.
+OPEN_STATES = ("pending", "failed")
+DELETION_EVENT_TYPES = (
+    "document.force_deleted",
+    "document.trash_purged",
+    "document.records_quarantine.auto_deleted",
+)
+
+Publish = Callable[[str, str, dict], Awaitable[None]]
+
+
+@dataclass
+class Runtime:
+    """What the queue needs; built once in `main.py` from `app.state`."""
+
+    session_factory: Callable
+    keystore: KeyStore
+    document_client: object
+    rendering_client: object
+    object_type_client: object
+    signature_client: object | None = None
+    case_client: object | None = None
+    publish: Publish | None = None
+    transport_factory: Callable[[], httpx.AsyncBaseTransport | None] = lambda: None
+    max_attempts: int = 8
+    batch_size: int = 25
+
+    @property
+    def clients(self) -> dict:
+        return {
+            "document_client": self.document_client,
+            "rendering_client": self.rendering_client,
+            "object_type_client": self.object_type_client,
+            "signature_client": self.signature_client,
+        }
+
+    async def emit(self, event_type: str, subject: str, payload: dict) -> None:
+        if self.publish is None:
+            return
+        try:
+            await self.publish(event_type, subject, payload)
+        except Exception:  # noqa: BLE001 - an audit event must not undo the work
+            logger.exception("Ereignis %s nicht veröffentlicht", event_type)
+
+
+def runtime_from_state(state) -> Runtime:
+    """A `Runtime` reading the app's current clients - built per use, so
+    tests that swap a client after startup are seen. Tests and the live
+    check put the mock middleware into `state.preservation_transport`."""
+    return Runtime(
+        session_factory=state.session_factory,
+        keystore=state.keystore,
+        document_client=state.document_client,
+        rendering_client=state.rendering_client,
+        object_type_client=state.object_type_client,
+        signature_client=getattr(state, "signature_client", None),
+        case_client=getattr(state, "case_client", None),
+        publish=getattr(state, "publish_event", None),
+        transport_factory=lambda: getattr(state, "preservation_transport", None),
+        max_attempts=getattr(state, "preservation_max_attempts", 8),
+    )
 
 
 async def find_record(
@@ -291,6 +437,18 @@ async def find_record(
     ).scalar_one_or_none()
 
 
+async def document_records(session: AsyncSession, document_id: str) -> list[PreservationRecord]:
+    return list(
+        (
+            await session.execute(
+                select(PreservationRecord)
+                .where(PreservationRecord.document_id == document_id)
+                .order_by(PreservationRecord.version_number)
+            )
+        ).scalars()
+    )
+
+
 async def list_records(
     session: AsyncSession, *, document_id: str | None = None, state: str | None = None
 ) -> list[PreservationRecord]:
@@ -302,80 +460,434 @@ async def list_records(
     return list((await session.execute(query.limit(500))).scalars())
 
 
-async def submit_version(
-    session: AsyncSession,
-    *,
-    document: dict,
-    version_number: int,
-    principal: str,
-    config: PreservationConfig,
-    backend: PreservationBackend,
-    clients: dict,
-    trigger: str = "manual",
-) -> PreservationRecord:
-    """Builds, validates and submits one version; returns its record.
-
-    A version is submitted once: an existing `pending`/`submitted`/
-    `preserved` record raises `AlreadySubmittedError`; a `failed` one is
-    tried again. A package that can't be built or fails the schema is
-    recorded as `failed` (not retryable) and never sent; a transport error
-    is recorded as `failed` and retryable."""
+async def enqueue(
+    session: AsyncSession, document_id: str, version_number: int, *, trigger: str, principal: str
+) -> tuple[PreservationRecord, bool]:
+    """Puts one version into the queue; returns the record and whether it is
+    new. An existing record is left as it is (a version is handed over
+    once)."""
+    record = await find_record(session, document_id, version_number)
+    if record is not None:
+        return record, False
     now = datetime.now(UTC)
-    record = await find_record(session, document["id"], version_number)
-    if record is not None and record.state not in ("failed",):
-        raise AlreadySubmittedError(record)
-    if record is None:
-        record = PreservationRecord(
-            document_id=document["id"],
-            version_number=version_number,
-            submitted_by=principal,
-            trigger=trigger,
-            attempts=0,
-            created_at=now,
-            updated_at=now,
-        )
-        session.add(record)
-    record.state = "pending"
-    record.submitted_by = principal
+    record = PreservationRecord(
+        document_id=document_id,
+        version_number=version_number,
+        state="pending",
+        trigger=trigger,
+        submitted_by=principal,
+        attempts=0,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(record)
+    await session.flush()
+    return record, True
+
+
+def reset_for_retry(record: PreservationRecord) -> None:
+    """A manual retry: the attempts start again."""
+    record.attempts = 0
+    record.next_retry_at = None
     record.error_message = None
     record.retryable = None
-    record.attempts += 1
+    if record.state == "failed":
+        record.state = "pending"
+    record.updated_at = datetime.now(UTC)
+
+
+async def request_deletion(
+    session: AsyncSession, document_id: str, *, reason: str, requestor: str
+) -> int:
+    """OG Doc removed the document for good: every record of it is marked for
+    deletion in the middleware. Returns how many records were marked."""
+    now = datetime.now(UTC)
+    marked = 0
+    for record in await document_records(session, document_id):
+        if record.state in ("deleted", "cancelled") or record.delete_requested_at is not None:
+            continue
+        record.delete_requested_at = now
+        record.delete_reason = reason[:1024]
+        record.delete_requestor = requestor[:256]
+        record.attempts = 0
+        record.next_retry_at = None
+        record.retryable = None
+        record.updated_at = now
+        marked += 1
     await session.flush()
-
-    try:
-        version = await collect_version(document, version_number, config=config, **clients)
-        package = xaip.build_xaip(
-            version, xaip.Submitter(client_id=config.client_id, author=principal, time=now)
-        )
-        schema.validate(package)
-    except (xaip.PackageError, schema.SchemaInvalidError, PackageTooLargeError) as exc:
-        _fail(record, f"Paket nicht erstellt: {exc}", retryable=False)
-        await session.flush()
-        return record
-
-    serialized = etree.tostring(package)
-    record.package_sha256 = hashlib.sha256(serialized).hexdigest()
-    record.package_bytes = len(serialized)
-    record.file_sha256 = hashlib.sha256(version.content).hexdigest()
-    record.with_pdfa = version.pdfa is not None
-    try:
-        result = await backend.submit(package)
-    except PreservationError as exc:
-        _fail(record, str(exc), retryable=exc.retryable)
-        await session.flush()
-        return record
-
-    record.state = "submitted"
-    record.aoid = result.aoid
-    record.middleware_version_id = xaip.version_id(version_number)
-    record.submitted_at = datetime.now(UTC)
-    record.updated_at = record.submitted_at
-    await session.flush()
-    return record
+    return marked
 
 
-def _fail(record: PreservationRecord, message: str, *, retryable: bool) -> None:
-    record.state = "failed"
+def _due(now: datetime):
+    retry_due = or_(
+        PreservationRecord.next_retry_at.is_(None), PreservationRecord.next_retry_at <= now
+    )
+    return or_(
+        PreservationRecord.state == "pending",
+        and_(
+            PreservationRecord.state == "failed",
+            PreservationRecord.retryable.is_(True),
+            retry_due,
+        ),
+        and_(
+            PreservationRecord.delete_requested_at.is_not(None),
+            PreservationRecord.deleted_at.is_(None),
+            PreservationRecord.state.not_in(("deleted", "cancelled")),
+            or_(PreservationRecord.retryable.is_(None), PreservationRecord.retryable.is_(True)),
+            retry_due,
+        ),
+    )
+
+
+async def due_documents(session: AsyncSession, limit: int) -> list[str]:
+    rows = await session.execute(
+        select(PreservationRecord.document_id)
+        .where(_due(datetime.now(UTC)))
+        .group_by(PreservationRecord.document_id)
+        .order_by(func.min(PreservationRecord.created_at))
+        .limit(limit)
+    )
+    return [row[0] for row in rows]
+
+
+def _fail(
+    record: PreservationRecord, message: str, *, retryable: bool, max_attempts: int | None = None
+) -> None:
+    """A failed attempt. A retryable failure is tried again with backoff
+    (ADR 0078) until `max_attempts`; then, or for a failure that can't
+    improve, `retryable` is false and only a manual retry sends it again."""
+    now = datetime.now(UTC)
+    if record.delete_requested_at is None:
+        record.state = "failed"
+    if retryable and max_attempts is not None and record.attempts >= max_attempts:
+        retryable = False
+        message = f"{message} (nach {record.attempts} Versuchen aufgegeben)"
     record.error_message = message[:2048]
     record.retryable = retryable
+    record.next_retry_at = (
+        now + timedelta(seconds=compute_backoff_seconds(max(record.attempts - 1, 0)))
+        if retryable
+        else None
+    )
+    record.updated_at = now
+
+
+async def process_document(
+    session: AsyncSession,
+    document_id: str,
+    runtime: Runtime,
+    config: PreservationConfig,
+    backend: PreservationBackend,
+    *,
+    force: bool = False,
+) -> list[PreservationRecord]:
+    """Does what is open for one document: its deletion if one was
+    requested, otherwise its open versions in order. `force` (a manual
+    submission or retry) ignores the backoff wait."""
+    records = await document_records(session, document_id)
+    if any(r.delete_requested_at and not r.deleted_at for r in records):
+        await _process_deletion(session, document_id, records, runtime, backend)
+        return records
+
+    now = datetime.now(UTC)
+    sent = [r for r in records if r.state in ("submitted", "preserved") and r.aoid]
+    aoid = sent[0].aoid if sent else None
+    last_version = max((r.version_number for r in sent), default=0)
+    open_records = [
+        r
+        for r in records
+        if r.state == "pending"
+        or (
+            r.state == "failed"
+            and (force or (r.retryable and (r.next_retry_at is None or r.next_retry_at <= now)))
+        )
+    ]
+    if not open_records:
+        return records
+    try:
+        document = await runtime.document_client.get_document(document_id)
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            for record in open_records:
+                _cancel(record, "Dokument gibt es nicht mehr")
+            await session.flush()
+            return records
+        for record in open_records:
+            record.attempts += 1
+            _fail(
+                record,
+                f"document-service: {exc}",
+                retryable=True,
+                max_attempts=runtime.max_attempts,
+            )
+        await session.flush()
+        return records
+
+    for record in open_records:
+        if record.version_number <= last_version:
+            _cancel(
+                record, f"Version {last_version} ist bereits archiviert; ältere folgen nicht nach"
+            )
+            continue
+        record.attempts += 1
+        record.state = "pending"
+        submitter = xaip.Submitter(
+            client_id=config.client_id, author=record.submitted_by, time=datetime.now(UTC)
+        )
+        try:
+            version = await collect_version(
+                document, record.version_number, config=config, **runtime.clients
+            )
+            if aoid is None:
+                package = xaip.build_xaip(version, submitter)
+            else:
+                package = xaip.build_dxaip(
+                    version, submitter, aoid=aoid, previous_version_id=xaip.version_id(last_version)
+                )
+            schema.validate(package)
+        except (xaip.PackageError, schema.SchemaInvalidError, PackageTooLargeError) as exc:
+            _fail(record, f"Paket nicht erstellt: {exc}", retryable=False)
+            await runtime.emit("archival.preservation.failed", document_id, _failed_payload(record))
+            break
+        except httpx.HTTPError as exc:
+            _fail(
+                record,
+                f"Inhalt nicht lesbar: {exc}",
+                retryable=True,
+                max_attempts=runtime.max_attempts,
+            )
+            break
+
+        serialized = etree.tostring(package)
+        record.package_sha256 = hashlib.sha256(serialized).hexdigest()
+        record.package_bytes = len(serialized)
+        record.file_sha256 = hashlib.sha256(version.content).hexdigest()
+        record.with_pdfa = version.pdfa is not None
+        record.credentials_summary = _credentials_summary(version.credentials)
+        try:
+            if aoid is None:
+                result = await backend.submit(package)
+                aoid = result.aoid
+                middleware_version = xaip.version_id(record.version_number)
+            else:
+                middleware_version = await backend.update(package) or xaip.version_id(
+                    record.version_number
+                )
+        except PreservationError as exc:
+            _fail(record, str(exc), retryable=exc.retryable, max_attempts=runtime.max_attempts)
+            await runtime.emit("archival.preservation.failed", document_id, _failed_payload(record))
+            break
+
+        record.state = "submitted"
+        record.aoid = aoid
+        record.middleware_version_id = middleware_version
+        record.error_message = None
+        record.retryable = None
+        record.next_retry_at = None
+        record.submitted_at = datetime.now(UTC)
+        record.updated_at = record.submitted_at
+        last_version = record.version_number
+        await runtime.emit(
+            "archival.preservation.submitted",
+            document_id,
+            {
+                "version_number": record.version_number,
+                "aoid": aoid,
+                "middleware_version_id": middleware_version,
+                "trigger": record.trigger,
+                "package_sha256": record.package_sha256,
+            },
+        )
+    await session.flush()
+    return records
+
+
+def _failed_payload(record: PreservationRecord) -> dict:
+    return {
+        "version_number": record.version_number,
+        "error": record.error_message,
+        "retryable": record.retryable,
+        "attempts": record.attempts,
+    }
+
+
+def _cancel(record: PreservationRecord, message: str) -> None:
+    record.state = "cancelled"
+    record.error_message = message
+    record.retryable = None
+    record.next_retry_at = None
     record.updated_at = datetime.now(UTC)
+
+
+async def _process_deletion(
+    session: AsyncSession,
+    document_id: str,
+    records: list[PreservationRecord],
+    runtime: Runtime,
+    backend: PreservationBackend,
+) -> None:
+    requested = [r for r in records if r.delete_requested_at and not r.deleted_at]
+    first = requested[0]
+    aoid = next((r.aoid for r in records if r.aoid), None)
+    now = datetime.now(UTC)
+    if aoid is None:
+        # Nothing ever reached the middleware.
+        for record in requested:
+            record.deleted_at = now
+            _cancel(record, "Dokument gelöscht, bevor die Version übergeben war")
+        await session.flush()
+        return
+
+    for record in requested:
+        record.attempts += 1
+    try:
+        result = await backend.delete(
+            aoid, requestor=first.delete_requestor or "OG Doc", reason=first.delete_reason or ""
+        )
+    except PreservationError as exc:
+        for record in requested:
+            _fail(
+                record,
+                f"Löschung: {exc}",
+                retryable=exc.retryable,
+                max_attempts=runtime.max_attempts,
+            )
+        if not exc.retryable or not first.retryable:
+            note = f"TR-ESOR-Löschung von {aoid} abgelehnt: {exc}"
+            for record in requested:
+                record.deletion_result = note[:1024]
+            await _note(runtime, document_id, note)
+        await session.flush()
+        return
+
+    note = f"TR-ESOR-Archivobjekt {aoid} gelöscht ({result.major})"
+    for record in requested:
+        record.deleted_at = now
+        record.deletion_result = note[:1024]
+        if record.state in ("submitted", "preserved"):
+            record.state = "deleted"
+        else:
+            _cancel(record, "Dokument gelöscht")
+            record.deleted_at = now
+        record.error_message = None
+        record.retryable = None
+        record.next_retry_at = None
+        record.updated_at = now
+    await session.flush()
+    await _note(runtime, document_id, note)
+    await runtime.emit(
+        "archival.preservation.deleted",
+        document_id,
+        {"aoid": aoid, "reason": first.delete_reason, "result": result.major},
+    )
+
+
+async def _note(runtime: Runtime, document_id: str, note: str) -> None:
+    try:
+        await runtime.document_client.note_deletion(document_id, note)
+    except httpx.HTTPError:
+        logger.warning("Löschregister-Vermerk für %s nicht geschrieben", document_id)
+
+
+# --- the tick and the events ------------------------------------------------------------------
+
+
+async def run_tick(runtime: Runtime) -> int:
+    """One pass of the preservation loop: the open documents, a batch at a
+    time. Does nothing while preservation is off - queued work waits.
+    Returns how many documents were worked on."""
+    async with runtime.session_factory() as session:
+        config = await get_config(session)
+        await session.commit()
+        if not config.enabled or not config.endpoint_url:
+            return 0
+        documents = await due_documents(session, runtime.batch_size)
+    if not documents:
+        return 0
+    backend = build_backend(
+        config, keystore=runtime.keystore, transport=runtime.transport_factory()
+    )
+    try:
+        for document_id in documents:
+            async with runtime.session_factory() as session:
+                try:
+                    await process_document(session, document_id, runtime, config, backend)
+                    await session.commit()
+                except Exception:
+                    await session.rollback()
+                    logger.exception("Beweiswerterhaltung für %s fehlgeschlagen", document_id)
+    finally:
+        await backend.close()
+    return len(documents)
+
+
+async def _type_mode(runtime: Runtime, object_type_id) -> str:
+    if object_type_id is None:
+        return "off"
+    try:
+        object_type = await runtime.object_type_client.get_object_type(object_type_id)
+    except httpx.HTTPError:
+        logger.warning("Objekttyp %s nicht lesbar", object_type_id)
+        return "off"
+    return object_type.get("preservation") or "off"
+
+
+async def handle_event(runtime: Runtime, event_type: str, subject: str, payload: dict, actor):
+    """Turns an event into queue entries (P104-S2). Submissions are queued
+    only while preservation is switched on (events from a time it was off
+    are not caught up); deletions are always noted, so a preserved copy is
+    deleted once the connection works again."""
+    async with runtime.session_factory() as session:
+        if event_type in DELETION_EVENT_TYPES:
+            trigger = payload.get("trigger") or event_type.rsplit(".", 1)[-1]
+            reason = payload.get("reason")
+            text = f"Endgültig gelöscht in OG Doc ({trigger})" + (f": {reason}" if reason else "")
+            if await request_deletion(session, subject, reason=text, requestor=actor or "OG Doc"):
+                await session.commit()
+            return
+
+        config = await get_config(session)
+        await session.commit()
+        if not config.enabled:
+            return
+
+        if event_type == "document.registered":
+            document = await runtime.document_client.get_document(subject)
+            if await _type_mode(runtime, document.get("object_type_id")) == "on_registration":
+                await enqueue(
+                    session,
+                    subject,
+                    document["current_version_number"],
+                    trigger="on_registration",
+                    principal=actor or "system:archival-service",
+                )
+        elif event_type == "document.version.created":
+            records = await document_records(session, subject)
+            # A document in preservation keeps its version chain complete,
+            # whatever started it.
+            if any(r.state in ("pending", "submitted", "preserved") for r in records):
+                await enqueue(
+                    session,
+                    subject,
+                    int(payload["version_number"]),
+                    trigger="new_version",
+                    principal=actor or "system:archival-service",
+                )
+        elif event_type == "case.closed" and runtime.case_client is not None:
+            for reference in await runtime.case_client.list_document_references(subject):
+                version = reference.get("snapshot_version_number")
+                if reference.get("removed_at") or not version:
+                    continue
+                try:
+                    document = await runtime.document_client.get_document(reference["document_id"])
+                except httpx.HTTPStatusError:
+                    continue
+                if await _type_mode(runtime, document.get("object_type_id")) == "on_close":
+                    await enqueue(
+                        session,
+                        reference["document_id"],
+                        int(version),
+                        trigger="on_close",
+                        principal=actor or "system:archival-service",
+                    )
+        await session.commit()

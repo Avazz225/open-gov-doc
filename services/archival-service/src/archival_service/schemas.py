@@ -188,6 +188,12 @@ class PreservationRecordOut(BaseModel):
     last_evidence_at: datetime | None
     last_verified_at: datetime | None
     last_verify_ok: bool | None
+    next_retry_at: datetime | None = None
+    credentials_summary: str | None = None
+    delete_requested_at: datetime | None = None
+    delete_reason: str | None = None
+    deleted_at: datetime | None = None
+    deletion_result: str | None = None
     created_at: datetime
     updated_at: datetime
 

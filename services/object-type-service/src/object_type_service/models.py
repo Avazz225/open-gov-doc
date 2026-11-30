@@ -43,6 +43,11 @@ class ObjectType(Base):
     # E-invoices (P103-S2, ADR 0280) - document types only, at most one type:
     # a recognized e-invoice uploaded without a type gets this one.
     einvoice_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Evidence-preserving storage (P104-S2, ADR 0279) - document types only:
+    # when archival-service hands a document to the TR-ESOR middleware.
+    # "off" | "on_registration" | "on_close" (the case referencing it closes)
+    # | "manual".
+    preservation: Mapped[str] = mapped_column(String(16), default="off")
     # Only set for folder classes (applies_to == "folder") (2.2a) - display in
     # the user UI explorer before the name only follows with P5b-S4.
     icon: Mapped[str | None] = mapped_column(String(64), nullable=True)

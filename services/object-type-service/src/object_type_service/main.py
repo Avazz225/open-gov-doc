@@ -162,6 +162,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 "ADD COLUMN IF NOT EXISTS einvoice_default BOOLEAN DEFAULT false NOT NULL"
             )
         )
+        # Evidence-preserving storage (P104-S2, ADR 0279), same pattern.
+        await conn.execute(
+            text(
+                "ALTER TABLE object_type.object_type "
+                "ADD COLUMN IF NOT EXISTS preservation VARCHAR(16) DEFAULT 'off' NOT NULL"
+            )
+        )
         # Enforced filing structure, parent side (P91-S2a, ADR 0255).
         for column in (
             "allowed_child_folder_types JSON",
@@ -284,13 +291,17 @@ async def list_object_types(
     applies_to: str | None = None,
     is_classified: bool | None = None,
     einvoice_default: bool | None = None,
+    preservation: str | None = None,
     session: AsyncSession = Depends(get_session),
 ) -> list[ObjectTypeOut]:
+    """`preservation` (P104-S2): comma-separated modes, e.g.
+    `on_registration,on_close` for archival-service."""
     return await repository.list_object_types(
         session,
         applies_to=applies_to,
         is_classified=is_classified,
         einvoice_default=einvoice_default,
+        preservation=[m for m in preservation.split(",") if m] if preservation else None,
     )
 
 

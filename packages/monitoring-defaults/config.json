@@ -3,7 +3,7 @@
   "exported_at": "2026-11-21T00:00:00Z",
   "manifest": {
     "name": "Monitoring-Standardpaket",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "compatibility_range": ">=1.0",
     "description": "Standard-Alarmregeln für die mitgelieferten Sensoren (ADR 0245/0252): Speicher, Speicherkontingente, Replikation, Dienst-Replikate, Lizenz, Virenfunde, OCR, Benachrichtigungen, Aussonderung, Papierkorb, Suche, Anmeldungen, Ressourcen, unzustellbare Ereignisse, bekannte Schwachstellen und die Audit-Kette. Dazu ein deaktiviertes Beispiel-Wartungsfenster. Wird bewusst eingespielt, nicht automatisch.",
     "origin": "dms-project",
@@ -193,6 +193,36 @@
       "error_repeat": 1,
       "enabled": true,
       "description": "Endgültig fehlgeschlagene Transfers ins Archiv."
+    },
+    {
+      "name": "Beweiswerterhaltung aufgegeben",
+      "sensor": "archival.preservation.records",
+      "label_filter": {
+        "state": "failed_final"
+      },
+      "aggregation": "sum",
+      "min_error": null,
+      "min_warning": null,
+      "max_warning": 0,
+      "max_error": null,
+      "warning_repeat": 1,
+      "error_repeat": 1,
+      "enabled": true,
+      "description": "Übergaben oder Löschungen an der TR-ESOR-Middleware, die nicht mehr von selbst wiederholt werden."
+    },
+    {
+      "name": "Beweiswerterhaltung überfällig",
+      "sensor": "archival.preservation.overdue",
+      "label_filter": {},
+      "aggregation": "sum",
+      "min_error": null,
+      "min_warning": null,
+      "max_warning": 0,
+      "max_error": null,
+      "warning_repeat": 1,
+      "error_repeat": 1,
+      "enabled": true,
+      "description": "Übergaben oder Löschungen, die länger als einen Tag offen sind."
     },
     {
       "name": "Papierkorb überfällig",

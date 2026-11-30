@@ -12,6 +12,10 @@ DSN = os.environ.get(
 # Erzwingt dieselbe DB für die App-Settings (liest DMS_POSTGRES_DSN) wie für die
 # Test-Fixtures oben - sonst testet TestClient(app) unbemerkt gegen die Live-DB.
 os.environ["DMS_POSTGRES_DSN"] = DSN
+# P104-S2: no NATS producer/consumer in the in-process tests - events are
+# captured on `app.state.publish_event`, and the handlers are called directly,
+# so nothing reaches the live audit trail.
+os.environ["DMS_PRESERVATION_EVENTS_ENABLED"] = "false"
 
 
 @pytest.fixture(autouse=True)

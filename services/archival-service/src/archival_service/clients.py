@@ -32,6 +32,25 @@ class DocumentClient:
         response.raise_for_status()
         return response.json()
 
+    async def list_derived(self, document_id: str) -> list[dict]:
+        """Documents derived from this one (detached signatures among them,
+        P104-S2)."""
+        response = await self._client.get(
+            f"/documents/{document_id}/derived", headers={"X-DMS-Principal": "archival-service"}
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def note_deletion(self, document_id: str, note: str) -> None:
+        """Notes the TR-ESOR middleware's answer on the document's deletion
+        register entry (P104-S2, ADR 0279)."""
+        response = await self._client.put(
+            f"/deletion-register/{document_id}/preservation-note",
+            json={"note": note[:1024]},
+            headers={"X-DMS-Principal": "archival-service"},
+        )
+        response.raise_for_status()
+
     async def create_document(
         self,
         *,
@@ -329,6 +348,42 @@ class CaseClient:
         )
         response.raise_for_status()
         return response.json()
+
+    async def close(self) -> None:
+        await self._client.aclose()
+
+
+class SignatureClient:
+    """Thin HTTP client against signature-service (P104-S2, ADR 0279): the
+    signatures and validation reports that go into a TR-ESOR package's
+    credentials section. signature-service checks `document.read` for
+    `system:archival-service`; a document the service may not read (a
+    teamspace) is packaged without them, which `service.py` notes."""
+
+    _SYSTEM_PRINCIPAL_HEADERS = {"X-DMS-Principal": "system:archival-service"}
+
+    def __init__(self, base_url: str) -> None:
+        self._client = httpx.AsyncClient(
+            base_url=base_url, timeout=30.0, headers=self._SYSTEM_PRINCIPAL_HEADERS
+        )
+
+    async def list_signatures(self, document_id: str) -> list[dict]:
+        response = await self._client.get("/signatures", params={"document_id": document_id})
+        response.raise_for_status()
+        return response.json()
+
+    async def incoming_validations(self, document_id: str, version_number: int) -> list[dict]:
+        response = await self._client.get(
+            "/incoming-signatures",
+            params={"document_id": document_id, "version_number": version_number},
+        )
+        response.raise_for_status()
+        return response.json().get("validations") or []
+
+    async def validation_report(self, run_id: str) -> bytes:
+        response = await self._client.get(f"/incoming-signatures/reports/{run_id}")
+        response.raise_for_status()
+        return response.content
 
     async def close(self) -> None:
         await self._client.aclose()

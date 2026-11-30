@@ -95,7 +95,8 @@
     "vulnerabilities": "Vulnerabilities",
     "auditArchive": "Audit archive",
     "formLetters": "Form letters",
-    "storageQuotas": "Storage quotas"
+    "storageQuotas": "Storage quotas",
+    "preservation": "Evidence preservation"
   },
   "components": {
     "pageTitle": "Components",
@@ -558,6 +559,16 @@
     "einvoiceDefault": {
       "label": "Type for recognized e-invoices",
       "hint": "An uploaded e-invoice (XRechnung or ZUGFeRD/Factur-X) without an object type gets this type if the filing structure allows it in the target folder. Only one document type can be it; setting it takes it from another type."
+    },
+    "preservation": {
+      "label": "Evidence-preserving storage (TR-ESOR)",
+      "hint": "When documents of this type go to the TR-ESOR middleware. Once a document is there, its new versions follow by themselves. The connection is set up under “Evidence preservation”.",
+      "modes": {
+        "off": "Off",
+        "on_registration": "On registration",
+        "on_close": "When the case closes",
+        "manual": "Manually only"
+      }
     }
   },
   "layoutDesigner": {
@@ -2150,5 +2161,61 @@
     "removeConfirm": "Remove the quota for “{name}”? The area is then unlimited.",
     "limitInvalid": "Please give a quota above 0 GB.",
     "warnInvalid": "The warning threshold is between 50 and 99 %."
+  },
+  "preservation": {
+    "pageTitle": "Evidence preservation (TR-ESOR)",
+    "hint": "OG Doc hands documents to a certified TR-ESOR middleware that keeps their evidential value over the long term. The object type decides which documents go; OG Doc keeps its own copy. OG Doc itself is not TR-ESOR-certified.",
+    "connection": "Connection to the middleware",
+    "formLabel": "Connection to the TR-ESOR middleware",
+    "enabled": "Submission switched on",
+    "endpointUrl": "Address (S.4 interface)",
+    "profile": "Profile (optional)",
+    "clientId": "This installation's identifier",
+    "timeoutSeconds": "Timeout (s)",
+    "tls": "TLS and client certificate",
+    "verifyTls": "Verify the server certificate",
+    "caCert": "Middleware CA certificate (PEM)",
+    "clientCert": "Client certificate (PEM)",
+    "clientKey": "Client key (PEM)",
+    "clientKeyStored": "Client key (stored)",
+    "clientKeyUnchanged": "unchanged",
+    "clearClientKey": "Remove key",
+    "package": "Package",
+    "maxInlineMb": "Largest version (MB)",
+    "defaultRetentionYears": "Retention without its own date (years)",
+    "includePdfa": "Include the PDF/A rendition",
+    "test": "Test connection",
+    "saved": "Saved.",
+    "lastTest": "Last test {at}",
+    "records": "Submissions",
+    "stateFilter": "State",
+    "allStates": "All",
+    "noRecords": "No submissions.",
+    "version": "Version {number}",
+    "deletionOpen": "Deletion open",
+    "nextRetry": "Next attempt {at} ({attempts} so far)",
+    "retry": "Try again",
+    "columns": {
+      "document": "Document",
+      "state": "State",
+      "trigger": "Trigger",
+      "aoid": "Archive object (AOID)",
+      "detail": "Note",
+      "updated": "Changed"
+    },
+    "states": {
+      "pending": "Waiting",
+      "submitted": "Submitted",
+      "preserved": "Evidence verified",
+      "failed": "Failed",
+      "deleted": "Deleted",
+      "cancelled": "Dropped"
+    },
+    "triggers": {
+      "manual": "Manual",
+      "on_registration": "Registration",
+      "on_close": "Case closed",
+      "new_version": "New version"
+    }
   }
 }

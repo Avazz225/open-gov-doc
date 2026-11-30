@@ -65,6 +65,9 @@ class ObjectTypeExport(BaseModel):
     # The type for recognized e-invoices (P103-S2, ADR 0280). `None` (an older
     # export) leaves the target installation's setting as it is.
     einvoice_default: bool | None = None
+    # When documents of the type go to the TR-ESOR middleware (P104-S2,
+    # ADR 0279). `None` (an older export) leaves the setting as it is.
+    preservation: str | None = None
     # Enforced filing structure, parent side (P91-S2a, ADR 0255). Names of
     # other types, so the import applies them in a second pass.
     allowed_child_folder_types: list[str] | None = None

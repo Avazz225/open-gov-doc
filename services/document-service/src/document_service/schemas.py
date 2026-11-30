@@ -401,8 +401,15 @@ class DeletionRegisterEntryOut(BaseModel):
     reason: str | None
     triggered_by: str | None
     occurred_at: datetime
+    preservation_note: str | None = None
 
     model_config = {"from_attributes": True}
+
+
+class PreservationNoteIn(BaseModel):
+    """The middleware's answer to deleting the preserved copy (P104-S2)."""
+
+    note: str = Field(min_length=1, max_length=1024)
 
 
 class ReconcileRestoreDeletionRequest(BaseModel):

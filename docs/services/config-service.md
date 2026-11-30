@@ -119,6 +119,14 @@ recognized e-invoices without a type get.
 - **Tests:** `test_import_keeps_or_sets_the_einvoice_type` (it deletes its type afterwards, so the
   installation's e-invoice type stays as it was) and `test_an_unnamed_einvoice_default_is_no_difference`.
 
+**Object types carry `preservation` since P104-S2** ([ADR 0279](../adr/0279-tr-esor-preservation-scoping.md)):
+the TR-ESOR mode.
+- **Missing field:** handled like `einvoice_default`. A missing field (`None`) leaves the target's mode
+  alone; on create it defaults to `off`.
+- **Compare:** `compare` doesn't count it as a difference (`_KEEP_WHEN_ABSENT`).
+- **Tests:** `test_import_carries_the_preservation_mode`,
+  `test_an_unnamed_preservation_mode_is_no_difference`.
+
 **Filing structure since P91-S2a** ([ADR 0255](../adr/0255-enforced-filing-structure.md)):
 - object types carry `allowed_child_folder_types`, `allowed_document_types`,
   `default_child_folder_type`, `default_document_type` and `children_from_template_only`;

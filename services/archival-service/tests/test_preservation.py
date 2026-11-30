@@ -331,6 +331,8 @@ def client():
     with TestClient(app) as c:
         documents = AsyncMock()
         documents.get_document_as.return_value = dict(DOCUMENT)
+        documents.get_document.return_value = dict(DOCUMENT)
+        documents.list_derived.return_value = []
         documents.get_version.return_value = {
             "version_number": 2,
             "filename": "rechnung.pdf",
@@ -448,7 +450,7 @@ def test_a_refused_submission_is_recorded_and_can_be_repeated(client):
 
     repeated = client.post("/preservation/documents/0b7c6a8e-doc/submit", headers=ADMIN).json()
     assert repeated["id"] == failed["id"]
-    assert repeated["state"] == "submitted" and repeated["attempts"] == 2
+    assert repeated["state"] == "submitted" and repeated["attempts"] == 1
 
 
 def test_a_version_above_the_inline_limit_is_not_sent(client):

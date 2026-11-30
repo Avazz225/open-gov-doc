@@ -1,6 +1,6 @@
 [project]
 name = "object-type-service"
-version = "1.0.1"
+version = "1.1.0"
 description = "Objekttyp-Definitionen (Attribute, Pflichtfelder, Constraints) + Validierungs-Endpunkt (Konzept 2.2/4.5)"
 requires-python = ">=3.12"
 dependencies = [

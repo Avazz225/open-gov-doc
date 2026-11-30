@@ -82,6 +82,10 @@ class Settings(BaseServiceSettings):
         # (2.5/3.3) audits receipt/assignment/dispatch of external
         # correspondence by the mail room role.
         "mail_connector.>",
+        # "archival.>" since P104-S2 (ADR 0279): archival-service's own
+        # events, `archival.preservation.*` (TR-ESOR submissions, failures,
+        # deletions, settings changes).
+        "archival.>",
     ]
 
     # Deletion register ledger (10.4, P11-S4): an append-only file on its

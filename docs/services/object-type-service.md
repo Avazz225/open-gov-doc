@@ -172,6 +172,22 @@ document-service applies them on upload; this service only stores and validates 
 - **`GET /object-types?einvoice_default=true`** finds the type. A folder type with it set is refused
   with 422.
 
+## Evidence-Preserving Storage Mode (P104-S2, [ADR 0279](../adr/0279-tr-esor-preservation-scoping.md))
+
+- **`preservation`** (document types only, default `"off"`): when archival-service hands documents of
+  the type to the TR-ESOR middleware. The values:
+  - `off`;
+  - `on_registration`: the document's registration;
+  - `on_close`: a case referencing it closes, which sends its snapshot version;
+  - `manual`: only through the submission API.
+
+  Once a document is in preservation, its new versions follow whatever the mode.
+- **`PUT` without the field keeps it**, like `einvoice_default`. A folder type with a mode other than
+  `off` is refused with 422, as is an unknown value.
+- **`GET /object-types?preservation=on_registration,on_close`** lists the types with these modes
+  (comma-separated).
+- **Migration:** `ADD COLUMN IF NOT EXISTS preservation VARCHAR(16) DEFAULT 'off'`.
+
 ## Enforced Filing Structure, Parent Side (P91-S2a, [ADR 0255](../adr/0255-enforced-filing-structure.md))
 
 Folder classes can say what may be created below them. Every field is optional and `null` keeps

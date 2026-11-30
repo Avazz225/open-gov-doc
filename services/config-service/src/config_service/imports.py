@@ -34,6 +34,7 @@ _OBJECT_TYPE_MUTABLE_FIELDS = (
     "classification_level",
     "metadata_mappings",
     "einvoice_default",
+    "preservation",
     "allowed_child_folder_types",
     "allowed_document_types",
     "default_child_folder_type",
@@ -68,6 +69,8 @@ async def apply_object_types(client: ObjectTypeServiceClient, entries: list) -> 
                 payload[field] = None
             if payload.get("einvoice_default") is None:
                 payload.pop("einvoice_default", None)  # create takes a plain bool
+            if payload.get("preservation") is None:
+                payload.pop("preservation", None)  # create defaults to "off"
             created = await client.create_object_type(payload)
             existing[entry.name] = created["id"]
             created_names.add(entry.name)

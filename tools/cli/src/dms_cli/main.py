@@ -29,6 +29,7 @@ from dms_cli.commands import (
     object_type,
     permission,
     plugin_orchestration,
+    preservation,
     query,
     registry,
     retention,
@@ -91,6 +92,8 @@ annotations.register(app)
 form_letters.register(app)
 storage_quotas.register(app)
 batch_scan.register(app)
+# P104-S2 (ADR 0279): TR-ESOR evidence-preserving storage.
+preservation.register(app)
 
 
 def run() -> None:

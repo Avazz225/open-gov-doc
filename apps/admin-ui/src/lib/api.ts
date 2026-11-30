@@ -353,6 +353,126 @@ export async function testMailboxConfig(
   return response.json();
 }
 
+// --- Evidence-preserving storage, TR-ESOR (P104-S2, ADR 0279) -------------
+// archival-service: the middleware connection (`admin.preservation`), the
+// connection test, the submissions and their retry.
+
+export type PreservationMode = "off" | "on_registration" | "on_close" | "manual";
+
+export interface PreservationConfig {
+  enabled: boolean;
+  endpoint_url: string | null;
+  profile: string | null;
+  client_id: string;
+  timeout_seconds: number;
+  verify_tls: boolean;
+  ca_cert_pem: string | null;
+  client_cert_pem: string | null;
+  // The client key is write-only; this says whether one is stored.
+  has_client_key: boolean;
+  max_inline_bytes: number;
+  default_retention_years: number;
+  include_pdfa: boolean;
+  last_test_at: string | null;
+  last_test_ok: boolean | null;
+  last_test_message: string | null;
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+// Fields left out stay as they are; `client_key_pem` replaces the key,
+// `clear_client_key` removes it.
+export type PreservationConfigInput = Partial<
+  Omit<PreservationConfig, "has_client_key" | "last_test_at" | "last_test_ok" | "last_test_message" | "updated_at" | "updated_by">
+> & { client_key_pem?: string; clear_client_key?: boolean };
+
+export interface PreservationProfile {
+  identifier: string;
+  operations: string[];
+  preservation_goals: string[];
+  evidence_formats: string[];
+}
+
+export interface PreservationTestResult {
+  ok: boolean;
+  message: string;
+  profiles: PreservationProfile[];
+}
+
+export type PreservationState = "pending" | "submitted" | "preserved" | "failed" | "deleted" | "cancelled";
+
+export interface PreservationRecord {
+  id: string;
+  document_id: string;
+  version_number: number;
+  state: PreservationState;
+  aoid: string | null;
+  middleware_version_id: string | null;
+  package_sha256: string | null;
+  package_bytes: number | null;
+  file_sha256: string | null;
+  with_pdfa: boolean;
+  trigger: string;
+  submitted_by: string;
+  error_message: string | null;
+  retryable: boolean | null;
+  attempts: number;
+  submitted_at: string | null;
+  next_retry_at: string | null;
+  credentials_summary: string | null;
+  delete_requested_at: string | null;
+  delete_reason: string | null;
+  deleted_at: string | null;
+  deletion_result: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function getPreservationConfig(token: string): Promise<PreservationConfig> {
+  const response = await request("archival-service", "preservation/config", {}, token);
+  return response.json();
+}
+
+export async function updatePreservationConfig(
+  token: string,
+  input: PreservationConfigInput
+): Promise<PreservationConfig> {
+  const response = await request(
+    "archival-service",
+    "preservation/config",
+    { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) },
+    token
+  );
+  return response.json();
+}
+
+export async function testPreservationConfig(token: string): Promise<PreservationTestResult> {
+  const response = await request("archival-service", "preservation/config/test", { method: "POST" }, token);
+  return response.json();
+}
+
+export async function listPreservationRecords(
+  token: string,
+  filter: { state?: string; documentId?: string } = {}
+): Promise<PreservationRecord[]> {
+  const params = new URLSearchParams();
+  if (filter.state) params.set("state", filter.state);
+  if (filter.documentId) params.set("document_id", filter.documentId);
+  const query = params.toString();
+  const response = await request("archival-service", `preservation/records${query ? `?${query}` : ""}`, {}, token);
+  return response.json();
+}
+
+export async function retryPreservationRecord(token: string, recordId: string): Promise<PreservationRecord> {
+  const response = await request(
+    "archival-service",
+    `preservation/records/${encodeURIComponent(recordId)}/retry`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}
+
 export async function createUser(
   token: string,
   params: { username: string; email: string; password: string; firstName: string; lastName: string }
@@ -1058,6 +1178,9 @@ export interface ObjectType {
   // The type recognized e-invoices without a type get (P103-S2, ADR 0280);
   // at most one document type has it.
   einvoice_default?: boolean;
+  // When documents of the type go to the TR-ESOR middleware (P104-S2,
+  // ADR 0279) - document types only.
+  preservation?: PreservationMode;
   // Enforced filing structure, parent side (P91-S2a, ADR 0255) - folder
   // classes only. `null` lists are open; a list admits only these typed
   // children.
@@ -1165,6 +1288,7 @@ export async function createObjectType(
     classificationLevel: ClassificationLevel | null;
     metadataMappings?: MetadataMapping[];
     einvoiceDefault?: boolean;
+    preservation?: PreservationMode;
     structure?: StructureFields;
   }
 ): Promise<ObjectType> {
@@ -1175,6 +1299,7 @@ export async function createObjectType(
       ...structurePayload(params.structure),
       metadata_mappings: params.metadataMappings ?? [],
       einvoice_default: params.einvoiceDefault ?? false,
+      preservation: params.preservation ?? "off",
       name: params.name,
       applies_to: params.appliesTo,
       attributes: params.attributes,
@@ -1225,6 +1350,8 @@ export async function updateObjectType(
     // (the server treats a missing `metadata_mappings` as "unchanged").
     metadataMappings?: MetadataMapping[];
     einvoiceDefault?: boolean;
+    // Left out = unchanged on the server, like `einvoiceDefault` (P104-S2).
+    preservation?: PreservationMode;
     // Like the mappings, left out = unchanged on the server (P91-S2a).
     structure?: StructureFields;
   }
@@ -1239,6 +1366,7 @@ export async function updateObjectType(
         ...structurePayload(params.structure),
         ...(params.metadataMappings !== undefined ? { metadata_mappings: params.metadataMappings } : {}),
         ...(params.einvoiceDefault !== undefined ? { einvoice_default: params.einvoiceDefault } : {}),
+        ...(params.preservation !== undefined ? { preservation: params.preservation } : {}),
         attributes: params.attributes,
         naming_constraints: params.namingConstraints,
         conditions: params.conditions,

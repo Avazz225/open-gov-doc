@@ -387,10 +387,18 @@ OG Doc is a TR-ESOR application (BSI TR-03125 1.3). It hands document versions t
 middleware over the S.4 interface and keeps a record of what was handed over. The middleware keeps the
 evidence (hash trees, timestamps, renewal). OG Doc is not TR-ESOR-certified itself.
 
-**Built in P104-S1:** the connection, the package and the manual submission.
-- Object-type triggers, new versions, signatures in the package, deletion, retries, the admin UI and the
-  CLI follow in P104-S2.
-- Evidence records, the user-ui panel and retrieval follow in P104-S3.
+**Built so far:**
+- **P104-S1:** the connection, the package and the manual submission.
+- **P104-S2:**
+  - the lifecycle: object-type triggers, new versions as DXAIP, signatures and validation reports in
+    the package;
+  - deletion when OG Doc deletes for good;
+  - retries with backoff, sensors and monitoring rules, audit events;
+  - admin-ui and CLI.
+- **Still to come:** evidence records, the user-ui panel and retrieval (P104-S3).
+
+**OG Doc always keeps its own copy** (user decision, P104-S2): the middleware holds a second,
+evidence-preserving copy, never the only one.
 
 ### The module (`preservation/`)
 
@@ -400,7 +408,8 @@ evidence (hash trees, timestamps, renewal). OG Doc is not TR-ESOR-certified itse
 | `s4.py` | `TrEsorS4Backend`: S.4 1.3 over SOAP 1.1 (document/literal, `SOAPAction: "http://www.bsi.bund.de/tr-esor/<Operation>"`), `lxml` + `httpx`, no SOAP framework; `build_ssl_context` for mutual TLS |
 | `xaip.py` | the XAIP of one document version |
 | `schema.py` | the vendored BSI 1.3 schemas (`tresor_schema/`, Apache 2.0), compiled once and offline |
-| `service.py` | settings, collecting a version from document-, rendering- and object-type-service, submission and record |
+| `service.py` | settings; collecting a version (document-, rendering-, object-type- and signature-service); the queue, the tick, deletion, `handle_event` |
+| `consumer.py` | the NATS subscriptions that feed the queue (P104-S2) |
 | `api.py` | the HTTP API below |
 | `mock_s4.py` | mock middleware for tests and live checks |
 
@@ -455,13 +464,79 @@ evidence (hash trees, timestamps, renewal). OG Doc is not TR-ESOR-certified itse
 ### Records (`preservation_record`)
 
 - One row per document version (unique), in state `pending`, `submitted`, `preserved` (P104-S3),
-  `failed` or `deleted` (P104-S2).
-- **What it keeps:** the AOID, the middleware version id, the SHA-256 and size of the XAIP as sent, the
-  file's SHA-256, `with_pdfa`, `trigger`, `submitted_by`, attempts, and the error with `retryable`.
+  `failed`, `deleted` or `cancelled`.
+- **What it keeps:**
+  - the AOID and the middleware version id;
+  - the SHA-256 and size of the XAIP as sent, and the file's SHA-256;
+  - `with_pdfa`, `credentials_summary`;
+  - `trigger` (`manual`, `on_registration`, `on_close`, `new_version`) and `submitted_by`;
+  - attempts, `next_retry_at`, the error with `retryable`;
+  - the deletion: `delete_requested_at`, `delete_reason`, `delete_requestor`, `deleted_at`,
+    `deletion_result`.
 - **Failures:**
-  - a package that can't be built or fails the schema is `failed` and not retryable, and is never sent;
-  - a refused submission is `failed`;
-  - a `failed` version can be submitted again, on the same row.
+  - a package that can't be built or fails the schema is `failed`, not retryable, and never sent;
+  - a refused submission (SOAP fault, non-success result) is `failed` and not retryable;
+  - a transport error or 5xx is `failed` and retried with full-jitter backoff (ADR 0078) up to
+    `DMS_PRESERVATION_MAX_ATTEMPTS` (default 8); after that `retryable` is false ("aufgegeben");
+  - `POST /preservation/records/{id}/retry` starts a failed record (or an open deletion) again with
+    fresh attempts.
+
+### The lifecycle (P104-S2)
+
+**Triggers and the queue:**
+- **What feeds the queue:** events and the API only queue a version (a `pending` record).
+- **What sends it:** the preservation loop (`DMS_PRESERVATION_POLL_INTERVAL_SECONDS`, default 60 s,
+  paused in maintenance mode) and the manual submission.
+- **The subscriptions:** archival-service consumes `document.>` and `case.>` (durable
+  `archival-service-preservation`, `deliver_new`):
+
+| Event | Queued when |
+|---|---|
+| `document.registered` | the document's type has `preservation: on_registration`; the current version |
+| `case.closed` | for each active reference with a snapshot, the type has `on_close`; the snapshot version |
+| `document.version.created` | the document already has a pending or sent version, whatever started it |
+| `document.force_deleted`, `document.trash_purged`, `document.records_quarantine.auto_deleted` | always: every record of the document is marked for deletion |
+
+- **While preservation is off:** submissions are not queued, and events from that time are not caught
+  up. Deletions are always noted, and wait until the connection works.
+- **`manual`** queues nothing by itself; the submission API does.
+
+**Order and versions:**
+- A document's versions go in order. The first one sent becomes an XAIP (`ArchiveSubmissionRequest`)
+  and gets the AOID.
+- Every later version is a DXAIP (`ArchiveUpdateRequest`): the AOID in the header, only this version's
+  objects, and `updateSection/prevVersion` naming the last version sent.
+- A version waits while an earlier one of the same document is still open.
+- A version older than one already sent is `cancelled`, because the chain only grows forward.
+
+**Credentials** (best effort; what can't be read is left out and logged):
+- detached signatures (documents derived with `derivation_type: signature` for this version or for the
+  document) as `dss:SignatureObject/dss:Base64Signature` (CMS);
+- signature-service's ETSI TS 119 102-2 validation reports of the version as `og:validationReport`
+  (base64; embedding the XML would tie the package's validity to the report's own schema);
+- OG Doc's own signatures on this version (level, signer, certificate) as `og:signature`.
+
+All of them point at the version's file and are protected objects of the package.
+
+**Deletion:**
+- **When:** OG Doc deletes a document for good (forced deletion after retention, trash purge,
+  quarantine auto-delete). The next tick sends `ArchiveDeletionRequest` with a `ReasonOfDeletion`
+  (requestor = the event's actor, reason = the trigger and OG Doc's reason).
+- **Legal hold:** it already blocks OG Doc's own deletion, so no event comes while a hold is active.
+- **Success:** the records become `deleted`. archival-service notes the answer on the document's
+  deletion-register entry (`PUT /deletion-register/{id}/preservation-note`, document-service).
+- **Refusal:** the middleware may refuse, e.g. before the retention date in the package. The refusal
+  is noted there too, the records keep their state with `retryable: false`, and an admin decides (retry
+  or not).
+- **Never sent:** a document whose versions never reached the middleware is `cancelled` without a
+  call.
+
+**Sensors and rules:**
+- `archival.preservation.records{state}`: per state, plus `failed_final` (given up, waiting for a
+  person);
+- `archival.preservation.overdue`: submissions or deletions open longer than
+  `DMS_PRESERVATION_OVERDUE_HOURS` (default 24);
+- the monitoring-defaults package (1.5.0) warns on either above 0.
 
 ### API
 
@@ -472,6 +547,7 @@ evidence (hash trees, timestamps, renewal). OG Doc is not TR-ESOR-certified itse
 | `POST` | `/preservation/documents/{id}/submit` | `preservation.submit` + reading the document | Submits `{version_number}` (default: current) and waits for the answer. Returns `409` when off, already submitted, or the document is in the trash. A failed attempt returns `200` with the record in state `failed` |
 | `GET` | `/preservation/records?document_id=&state=` | `admin.preservation`, or reading the document when `document_id` is given | Records, newest first |
 | `GET` | `/preservation/records/{id}` | as above | One record |
+| `POST` | `/preservation/records/{id}/retry` | `admin.preservation` | Starts a failed submission or an open deletion again (fresh attempts, at once); `409` without anything to retry or while off (P104-S2) |
 
 Both permissions come with the seeded role `domain-admin-preservation` (permission-service).
 `preservation.submit` can also be given alone through a custom role.
@@ -490,7 +566,14 @@ Both permissions come with the seeded role `domain-admin-preservation` (permissi
 
 ## Events
 
-None of its own — `document.archived`/`document.dehydrated`/`document.rehydrated` are published by `document-service` when this service calls its `PUT .../archived`/`.../dehydrated`/`.../rehydrated` endpoints (see `docs/services/document-service.md`). Since P7-S3b analogously: `case.archived` is published by `case-service` when this service calls its `PUT .../archived` endpoint (see `docs/services/case-service.md`).
+**Since P104-S2, its own stream `archival`** (audit-service subscribes `archival.>`):
+- `archival.preservation.submitted`: version, AOID, middleware version, trigger, package hash;
+- `archival.preservation.failed`: version, error, retryable, attempts;
+- `archival.preservation.deleted`: AOID, reason, the middleware's result;
+- `archival.preservation.config_changed`: the names of the changed fields only (never the key or the
+  certificates), who changed them, enabled.
+
+Before that, it had none of its own: `document.archived`/`document.dehydrated`/`document.rehydrated` are published by `document-service` when this service calls its `PUT .../archived`/`.../dehydrated`/`.../rehydrated` endpoints (see `docs/services/document-service.md`). Since P7-S3b analogously: `case.archived` is published by `case-service` when this service calls its `PUT .../archived` endpoint (see `docs/services/case-service.md`).
 
 ## Self-Registration (Concept 3.2a)
 
@@ -502,6 +585,11 @@ None yet — follows in Phase 11.
 
 ## Tests
 
+- **Since P104-S2: 202 tests**, +18 in `test_preservation_lifecycle.py`: DXAIP with credentials,
+  credentials collection, version order, an older version cancelled, backoff until giving up, a refusal
+  holding back later versions, the tick while off, the four triggers, deletion (sent, refused and noted,
+  never sent), the manual delta submission, retry, the audited settings change without secrets, and the
+  sensors.
 - **Since P104-S1: 184 tests**, including 25 in `test_preservation.py`, run with `scripts/run-tests.sh
   archival-service`:
   - the package is valid against the BSI schemas, with its links, checksums and three metadata records;
@@ -554,15 +642,19 @@ definition, confirmed in case-service with the correct name (see `PROGRESS.md`).
 
 ## Open Points
 
-- **Evidence-preserving long-term storage (TR-ESOR): the connection is built (P104-S1), the lifecycle
-  and evidence are not yet** ([ADR 0279](../adr/0279-tr-esor-preservation-scoping.md)). See
-  "Evidence-Preserving Storage" above.
-  - **P104-S2:** object-type triggers, DXAIP versions, signatures in the package, deletion, retries,
-    the admin UI and the CLI.
+- **Evidence-preserving long-term storage (TR-ESOR): the connection (P104-S1) and the lifecycle
+  (P104-S2) are built; the evidence is not yet** ([ADR 0279](../adr/0279-tr-esor-preservation-scoping.md)).
+  See "Evidence-Preserving Storage" above.
   - **P104-S3:** evidence records, the user-ui panel, retrieval for rehydration, and the BSI AIP
     validator.
   - **Environment-blocked:** submission against a real certified middleware.
   - **Later:** LXAIP for versions above the inline limit.
+  - **Events while off are not caught up:** a type switched on later doesn't preserve documents
+    registered before. A backfill ("preserve all registered documents of this type") is a candidate.
+  - **`on_close` is not verified live:** closing a case needs a completed process. It is covered by
+    tests with case-service's reference format.
+  - **A refused deletion stays open** until an admin retries or accepts it; there is no "mark as
+    settled".
 
 - ~~No role/permission check except for retrieval~~ — **fixed in Post-Roadmap Phase 19 Session 7** ([ADR 0072](../adr/0072-archival-reporting-rbac.md)): all eight endpoints now check `archival.read`/`archival.write` against `permission-service` (`_require_archival_permission`, `resource_id="root"`). The existing `archive_retrieval_role` gate (X-DMS-Roles) for retrieval/`/released-items`/package download remains additionally in place, unchanged.
 - ~~`xdomea.py`/`xjustiz.py`'s `etree.fromstring(xml_bytes)` on attacker-supplied import XML had no XXE hardening~~ — **closed in Phase 60 Session 2** ([ADR 0184](../adr/0184-archival-service-xxe-hardening.md)): all five attacker-facing parse sites now use a hardened `etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)` via a shared `_parse_untrusted_xml` helper per module. Testing found the finding's own "classic `file://` exfiltration" framing was already unreachable by default in this project's pinned lxml/libxml2 version (`load_dtd` defaults `False`) — the fix's real, demonstrated effect is closing internal-entity-expansion (billion-laughs-style DoS), which WAS reachable, plus genuine defense-in-depth against the file-read vector regardless. See ADR 0184's Rationale for the full testing trail.

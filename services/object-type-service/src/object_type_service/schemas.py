@@ -19,6 +19,9 @@ SignatureLevel = Literal["ses", "aes", "qes"]
 # Classified-documents classification (2.5, multi-level since P17-S2 - 14.2):
 # the four common German classification levels, taken verbatim from the
 # concept text.
+# Evidence-preserving storage (P104-S2, ADR 0279): when a document of the
+# type goes to the TR-ESOR middleware.
+Preservation = Literal["off", "on_registration", "on_close", "manual"]
 ClassificationLevel = Literal["VS-NfD", "VS-VERTRAULICH", "GEHEIM", "STRENG GEHEIM"]
 
 
@@ -44,6 +47,8 @@ class ObjectTypeCreate(BaseModel):
     # P103-S2 (ADR 0280), document types only: the type for recognized
     # e-invoices uploaded without one. At most one type has it.
     einvoice_default: bool = False
+    # P104-S2 (ADR 0279), document types only.
+    preservation: Preservation = "off"
     # Enforced filing structure, parent side (P91-S2a, ADR 0255) - folder
     # classes only.
     allowed_child_folder_types: list[str] | None = None
@@ -75,6 +80,8 @@ class ObjectTypeUpdate(BaseModel):
     metadata_mappings: list[dict] | None = None
     # P103-S2 (ADR 0280). `None` = leave unchanged, like `metadata_mappings`.
     einvoice_default: bool | None = None
+    # P104-S2 (ADR 0279). `None` = leave unchanged, like `einvoice_default`.
+    preservation: Preservation | None = None
     # P91-S2a (ADR 0255). Like `metadata_mappings`, a field left out keeps
     # its stored value (checked via `model_fields_set`, so an explicit `null`
     # still opens a list again) - clients that predate these fields must not
@@ -106,6 +113,7 @@ class ObjectTypeOut(BaseModel):
     classification_level: str | None
     metadata_mappings: list[dict] = []
     einvoice_default: bool = False
+    preservation: str = "off"
     allowed_child_folder_types: list[str] | None = None
     allowed_document_types: list[str] | None = None
     default_child_folder_type: str | None = None

@@ -165,7 +165,9 @@ class PreservationRecord(Base):
     """One document version handed to the TR-ESOR middleware (P104-S1,
     ADR 0279, decision 3).
 
-    `pending -> submitted -> preserved`, plus `failed` and `deleted`:
+    `pending -> submitted -> preserved`, plus `failed`, `deleted` and
+    `cancelled` (P104-S2: the document was removed before the version was
+    ever sent):
     - `submitted`: the middleware accepted the XAIP and returned the AOID;
     - `preserved`: its evidence record was fetched and verified (P104-S3);
     - `failed`: the last attempt failed; `retryable` says whether trying
@@ -201,6 +203,17 @@ class PreservationRecord(Base):
         DateTime(timezone=True), nullable=True
     )
     last_verify_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Deletion in the middleware (P104-S2): requested when OG Doc removes the
+    # document for good, sent by the preservation tick.
+    delete_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    delete_reason: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    delete_requestor: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deletion_result: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    # What went into the credentials section: "signatures=1, reports=2".
+    credentials_summary: Mapped[str | None] = mapped_column(String(256), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

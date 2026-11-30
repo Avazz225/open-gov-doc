@@ -824,6 +824,32 @@ edits "Metadaten aus Dateien übernehmen": one row per mapping, Dateieigenschaft
   - Below the mappings, the checkbox „Typ für erkannte E-Rechnungen" (`einvoiceDefault`) with a hint
     that setting it takes the flag from another type.
 
+## Evidence Preservation, TR-ESOR (P104-S2, [ADR 0279](../adr/0279-tr-esor-preservation-scoping.md))
+
+`PreservationSettings.tsx` (`/preservation/`, under Verarbeitung, needs `admin.preservation`):
+- **„Verbindung zur Middleware":**
+  - on/off, S.4 address, profile, the installation's identifier, timeout;
+  - TLS: verify the server certificate, CA, client certificate, client key;
+  - package: largest version in MB, retention years without a date of its own, PDF/A.
+- **The client key is write-only:**
+  - the field stays empty, and its label says „(hinterlegt)" when one is stored;
+  - empty keeps the key, a typed one replaces it, „Schlüssel entfernen" removes it (`toInput`).
+- **„Verbindung testen":** RetrieveInfo with the saved settings. It shows the message, the offered
+  profiles and the time of the last test.
+- **„Übergaben":** the records with a state filter, showing:
+  - document and version, state (with „Löschung offen"), trigger, AOID;
+  - hints: error, deletion result, credentials, next attempt.
+
+  „Erneut versuchen" appears for a failure or an open deletion (`canRetry`). The table scrolls inside
+  its box at 390 px.
+- **Object-type editor:** for document types, the select „Beweiswerterhaltende Archivierung (TR-ESOR)"
+  (Aus / Bei der Registrierung / Beim Abschluss des Vorgangs / Nur von Hand) with a hint. It is sent on
+  create and update (`preservation`).
+- **Tests:**
+  - `preservation-settings.test.tsx`: key handling, retry rule, save without the key, the test result,
+    filter and retry;
+  - one editor test (loads and saves the mode).
+
 ## Monitoring Sensors (P88-S2, [ADR 0243](../adr/0243-sensor-group-and-cost-overrides-and-admin-page.md))
 
 `SensorSettings.tsx` (`/sensors/`, under Verwaltung) shows monitoring-service's sensor catalog and its

@@ -227,3 +227,14 @@ def test_an_unnamed_einvoice_default_is_no_difference():
     named = [{"name": "Akte", "applies_to": "document", "einvoice_default": True}]
     delta = compare.diff_list_category("object_types", base, named, ignore_regex=None)
     assert delta.differing == {"Akte": {"einvoice_default": {"base": False, "compare": True}}}
+
+
+def test_an_unnamed_preservation_mode_is_no_difference():
+    """P104-S2 (ADR 0279): same rule as `einvoice_default`."""
+    base = [{"name": "Akte", "applies_to": "document", "preservation": "on_close"}]
+    unnamed = [{"name": "Akte", "applies_to": "document", "preservation": None}]
+    delta = compare.diff_list_category("object_types", base, unnamed, ignore_regex=None)
+    assert delta.identical == ["Akte"]
+    named = [{"name": "Akte", "applies_to": "document", "preservation": "manual"}]
+    delta = compare.diff_list_category("object_types", base, named, ignore_regex=None)
+    assert delta.differing == {"Akte": {"preservation": {"base": "on_close", "compare": "manual"}}}

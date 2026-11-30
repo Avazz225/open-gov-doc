@@ -78,6 +78,7 @@ async def export_object_types(client: ObjectTypeServiceClient) -> list[ObjectTyp
                 classification_level=object_type["classification_level"],
                 metadata_mappings=object_type.get("metadata_mappings", []),
                 einvoice_default=object_type.get("einvoice_default", False),
+                preservation=object_type.get("preservation", "off"),
                 allowed_child_folder_types=object_type.get("allowed_child_folder_types"),
                 allowed_document_types=object_type.get("allowed_document_types"),
                 default_child_folder_type=object_type.get("default_child_folder_type"),

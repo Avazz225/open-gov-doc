@@ -271,6 +271,11 @@ def _validate_einvoice_default(applies_to: str, einvoice_default: bool | None) -
         raise InvalidFieldError("einvoiceDefault gibt es nur für Dokumenttypen")
 
 
+def _validate_preservation(applies_to: str, preservation: str | None) -> None:
+    if preservation and preservation != "off" and applies_to != "document":
+        raise InvalidFieldError("preservation gibt es nur für Dokumenttypen")
+
+
 async def _take_einvoice_default(session: AsyncSession, object_type_id: int) -> None:
     """At most one type is the e-invoice type: setting it moves it here."""
     await session.execute(
@@ -476,6 +481,7 @@ async def create_object_type(session: AsyncSession, payload: ObjectTypeCreate) -
     _validate_metadata_mappings(payload.applies_to, payload.attributes, payload.metadata_mappings)
     _validate_computed(payload.attributes, payload.metadata_mappings)
     _validate_einvoice_default(payload.applies_to, payload.einvoice_default)
+    _validate_preservation(payload.applies_to, payload.preservation)
     structure = {field: getattr(payload, field) for field in STRUCTURE_FIELDS}
     await _validate_structure_fields(session, payload.applies_to, structure)
 
@@ -499,6 +505,7 @@ async def create_object_type(session: AsyncSession, payload: ObjectTypeCreate) -
         classification_level=payload.classification_level,
         metadata_mappings=payload.metadata_mappings,
         einvoice_default=payload.einvoice_default,
+        preservation=payload.preservation,
         **structure,
         created_at=now,
         updated_at=now,
@@ -523,6 +530,7 @@ async def list_object_types(
     applies_to: str | None = None,
     is_classified: bool | None = None,
     einvoice_default: bool | None = None,
+    preservation: list[str] | None = None,
 ) -> list[ObjectType]:
     """``is_classified`` remains the filter parameter name (callers, e.g.
     document-service, ask "some classification or none", not for a specific
@@ -537,6 +545,8 @@ async def list_object_types(
         query = query.where(ObjectType.classification_level.is_(None))
     if einvoice_default is not None:
         query = query.where(ObjectType.einvoice_default.is_(einvoice_default))
+    if preservation:
+        query = query.where(ObjectType.preservation.in_(preservation))
     result = await session.execute(query.order_by(ObjectType.name))
     return list(result.scalars().all())
 
@@ -591,6 +601,9 @@ async def update_object_type(
         object_type.einvoice_default = payload.einvoice_default
         if payload.einvoice_default:
             await _take_einvoice_default(session, object_type.id)
+    if payload.preservation is not None:
+        _validate_preservation(object_type.applies_to, payload.preservation)
+        object_type.preservation = payload.preservation
     object_type.attributes = payload.attributes
     object_type.naming_constraints = payload.naming_constraints
     object_type.conditions = payload.conditions

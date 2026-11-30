@@ -1184,6 +1184,10 @@ services:
       # 32 bytes, ONLY for local development. A real installation sets
       # this via a secret or runs its own `KeyStore` plugin.
       DMS_ARCHIVE_ENCRYPTION_KEY: ${ARCHIVAL_SERVICE_ENCRYPTION_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+      # Evidence-preserving storage (P104-S2, ADR 0279): preservation triggers
+      # from document/case events, audit events, signatures for the packages.
+      DMS_NATS_URL: nats://nats:4222
+      DMS_SIGNATURE_SERVICE_BASE_URL: http://signature-service:8000
     ports:
       - "127.0.0.1:${ARCHIVAL_SERVICE_PORT:-8021}:8000"
     depends_on:
@@ -1200,6 +1204,10 @@ services:
       case-service:
         condition: service_started
       permission-service:
+        condition: service_started
+      nats:
+        condition: service_healthy
+      signature-service:
         condition: service_started
     networks:
       - dms-net

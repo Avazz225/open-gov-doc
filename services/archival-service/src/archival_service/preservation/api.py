@@ -69,8 +69,7 @@ async def _readable_document(request: Request, document_id: str, principal: str)
 
 
 def _transport(request: Request):
-    # Tests and the live check put the mock middleware here (in-process).
-    return getattr(request.app.state, "preservation_transport", None)
+    return service.runtime_from_state(request.app.state).transport_factory()
 
 
 @router.get("/config", response_model=PreservationConfigOut)
@@ -104,6 +103,13 @@ async def put_config(
         await session.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     await session.commit()
+    changed = sorted(body.model_dump(exclude_unset=True))
+    await service.runtime_from_state(request.app.state).emit(
+        "archival.preservation.config_changed",
+        "preservation-config",
+        # Field names only; the key and certificates stay out of the trail.
+        {"fields": changed, "changed_by": x_dms_principal, "enabled": config.enabled},
+    )
     return service.config_out(config)
 
 
@@ -135,10 +141,11 @@ async def submit_document(
     x_dms_principal: str = Header(default=""),
     session: AsyncSession = Depends(_session),
 ) -> PreservationRecord:
-    """Hands one version to the middleware and waits for its answer. `409`
-    when submission is off or the version is already handed over; a failed
-    attempt is answered `200` with the record in state `failed` and the
-    reason, and can be repeated."""
+    """Hands one version to the middleware now and waits for its answer: the
+    first one as an XAIP, a later one as a DXAIP of the same archive object
+    (an earlier version still open goes first). `409` when submission is off
+    or the version is already handed over; a failed attempt is answered `200`
+    with the record in state `failed` and the reason."""
     await _require(request, x_dms_principal, SUBMIT_PERMISSION)
     document = await _readable_document(request, document_id, x_dms_principal)
     if document.get("deleted_at"):
@@ -153,41 +160,72 @@ async def submit_document(
             status_code=409, detail="Die beweiswerterhaltende Archivierung ist ausgeschaltet"
         )
     existing = await service.find_record(session, document_id, version_number)
-    if existing is not None and existing.state != "failed":
+    if existing is not None and existing.state not in ("failed", "pending"):
         raise HTTPException(
             status_code=409,
             detail=f"Version {version_number} ist bereits übergeben (Zustand {existing.state})",
         )
     try:
-        backend = service.build_backend(
-            config, keystore=request.app.state.keystore, transport=_transport(request)
+        record, _ = await service.enqueue(
+            session, document_id, version_number, trigger="manual", principal=x_dms_principal
         )
-    except (service.NotConfiguredError, PreservationError) as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    state = request.app.state
-    try:
-        record = await service.submit_version(
-            session,
-            document=document,
-            version_number=version_number,
-            principal=x_dms_principal,
-            config=config,
-            backend=backend,
-            clients={
-                "document_client": state.document_client,
-                "rendering_client": state.rendering_client,
-                "object_type_client": state.object_type_client,
-            },
-        )
-    except service.AlreadySubmittedError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        record.submitted_by = x_dms_principal
+        if record.state == "failed":
+            service.reset_for_retry(record)
+        await session.commit()
     except IntegrityError as exc:
         # Two submissions of the same version at once; the other one won.
         await session.rollback()
         raise HTTPException(status_code=409, detail="Version wird gerade übergeben") from exc
+    await _process_now(request, session, config, document_id)
+    await session.refresh(record)
+    return record
+
+
+async def _process_now(request: Request, session: AsyncSession, config, document_id: str) -> None:
+    runtime = service.runtime_from_state(request.app.state)
+    try:
+        backend = service.build_backend(
+            config, keystore=runtime.keystore, transport=runtime.transport_factory()
+        )
+    except (service.NotConfiguredError, PreservationError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    try:
+        await service.process_document(session, document_id, runtime, config, backend, force=True)
     finally:
         await backend.close()
     await session.commit()
+
+
+@router.post("/records/{record_id}/retry", response_model=PreservationRecordOut)
+async def retry_record(
+    record_id: str,
+    request: Request,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(_session),
+) -> PreservationRecord:
+    """Starts a failed submission or deletion again, with fresh attempts,
+    and runs it now. `409` for a record without anything to retry."""
+    await _require(request, x_dms_principal, ADMIN_PERMISSION)
+    record = await session.get(PreservationRecord, record_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Übergabe nicht gefunden")
+    deletion_open = record.delete_requested_at is not None and record.deleted_at is None
+    if record.state != "failed" and not deletion_open:
+        raise HTTPException(
+            status_code=409, detail=f"Nichts zu wiederholen (Zustand {record.state})"
+        )
+    config = await service.get_config(session)
+    if not config.enabled:
+        raise HTTPException(
+            status_code=409, detail="Die beweiswerterhaltende Archivierung ist ausgeschaltet"
+        )
+    for other in await service.document_records(session, record.document_id):
+        if other.id == record.id or (deletion_open and other.delete_requested_at):
+            service.reset_for_retry(other)
+    await session.commit()
+    await _process_now(request, session, config, record.document_id)
+    await session.refresh(record)
     return record
 
 

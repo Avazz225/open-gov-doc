@@ -43,6 +43,7 @@
 | `POST` | `/records-quarantine/{id}/release` | Release a quarantine (`released_by`) — likewise gated by `admin.records_quarantine`. `404` unknown entry, `409` already released |
 | `GET` | `/records-quarantine?document_id=...&active_only=...` | List quarantine entries — **gated** by `admin.records_quarantine` (unlike `GET /legal-holds`, deliberately, see below) |
 | `GET` | `/deletion-register?...` | Read the deletion register (5.2a, since P7-S1) — its own, immediately queryable API, see below |
+| `PUT` | `/deletion-register/{document_id}/preservation-note` | P104-S2 ([ADR 0279](../adr/0279-tr-esor-preservation-scoping.md)): archival-service notes the TR-ESOR middleware's answer to deleting the preserved copy (`{note}`, ≤ 1024 characters) on the document's latest entry (`preservation_note`, the only field that changes after an entry is written). Needs `document.disposal_callback`; `404` without an entry |
 | `POST` | `/documents/{id}/reconcile-restore-deletion` | Deletion reconciliation after restore (10.4, since P11-S4) — `X-DMS-Roles: dms-admin`, see below |
 | `GET`/`PUT` | `/retention-config` | Installation-wide retention configuration (`deletion_reason_required`, `reminder_lead_days`, `deletion_reason_catalog`, since P7-S1, catalog since Post-Roadmap Phase 31 Session 1) |
 | `GET`/`PUT` | `/trash-config` | Trash configuration (`restore_period_days`, since P7-S1) |

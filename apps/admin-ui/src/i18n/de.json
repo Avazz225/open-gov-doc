@@ -95,7 +95,8 @@
     "vulnerabilities": "Schwachstellen",
     "auditArchive": "Audit-Archiv",
     "formLetters": "Serienbriefe",
-    "storageQuotas": "Speicherkontingente"
+    "storageQuotas": "Speicherkontingente",
+    "preservation": "Beweiswerterhaltung"
   },
   "components": {
     "pageTitle": "Komponenten",
@@ -558,6 +559,16 @@
     "einvoiceDefault": {
       "label": "Typ für erkannte E-Rechnungen",
       "hint": "Eine hochgeladene E-Rechnung (XRechnung oder ZUGFeRD/Factur-X) ohne Objekttyp bekommt diesen Typ, wenn die Ablagestruktur ihn im Zielordner zulässt. Nur ein Dokumenttyp kann das sein; das Setzen nimmt es einem anderen Typ ab."
+    },
+    "preservation": {
+      "label": "Beweiswerterhaltende Archivierung (TR-ESOR)",
+      "hint": "Wann Dokumente dieses Typs an die TR-ESOR-Middleware gehen. Ist ein Dokument dort, folgen seine neuen Versionen von selbst. Die Verbindung wird unter „Beweiswerterhaltung“ eingerichtet.",
+      "modes": {
+        "off": "Aus",
+        "on_registration": "Bei der Registrierung",
+        "on_close": "Beim Abschluss des Vorgangs",
+        "manual": "Nur von Hand"
+      }
     }
   },
   "layoutDesigner": {
@@ -2150,5 +2161,61 @@
     "removeConfirm": "Das Kontingent für „{name}“ entfernen? Der Bereich ist dann unbegrenzt.",
     "limitInvalid": "Bitte ein Kontingent größer als 0 GB angeben.",
     "warnInvalid": "Die Warnschwelle liegt zwischen 50 und 99 %."
+  },
+  "preservation": {
+    "pageTitle": "Beweiswerterhaltung (TR-ESOR)",
+    "hint": "OG Doc übergibt Dokumente an eine zertifizierte TR-ESOR-Middleware, die ihren Beweiswert langfristig erhält. Welche Dokumente gehen, legt der Objekttyp fest; OG Doc behält seine eigene Kopie. OG Doc selbst ist nicht TR-ESOR-zertifiziert.",
+    "connection": "Verbindung zur Middleware",
+    "formLabel": "Verbindung zur TR-ESOR-Middleware",
+    "enabled": "Übergabe eingeschaltet",
+    "endpointUrl": "Adresse (S.4-Schnittstelle)",
+    "profile": "Profil (optional)",
+    "clientId": "Kennung dieser Installation",
+    "timeoutSeconds": "Zeitlimit (s)",
+    "tls": "TLS und Client-Zertifikat",
+    "verifyTls": "Serverzertifikat prüfen",
+    "caCert": "CA-Zertifikat der Middleware (PEM)",
+    "clientCert": "Client-Zertifikat (PEM)",
+    "clientKey": "Client-Schlüssel (PEM)",
+    "clientKeyStored": "Client-Schlüssel (hinterlegt)",
+    "clientKeyUnchanged": "unverändert",
+    "clearClientKey": "Schlüssel entfernen",
+    "package": "Paket",
+    "maxInlineMb": "Größte Version (MB)",
+    "defaultRetentionYears": "Aufbewahrung ohne eigene Frist (Jahre)",
+    "includePdfa": "PDF/A-Fassung mitgeben",
+    "test": "Verbindung testen",
+    "saved": "Gespeichert.",
+    "lastTest": "Letzter Test {at}",
+    "records": "Übergaben",
+    "stateFilter": "Zustand",
+    "allStates": "Alle",
+    "noRecords": "Keine Übergaben.",
+    "version": "Version {number}",
+    "deletionOpen": "Löschung offen",
+    "nextRetry": "Nächster Versuch {at} (bisher {attempts})",
+    "retry": "Erneut versuchen",
+    "columns": {
+      "document": "Dokument",
+      "state": "Zustand",
+      "trigger": "Auslöser",
+      "aoid": "Archivobjekt (AOID)",
+      "detail": "Hinweis",
+      "updated": "Geändert"
+    },
+    "states": {
+      "pending": "Wartet",
+      "submitted": "Übergeben",
+      "preserved": "Beweis geprüft",
+      "failed": "Fehlgeschlagen",
+      "deleted": "Gelöscht",
+      "cancelled": "Entfallen"
+    },
+    "triggers": {
+      "manual": "Von Hand",
+      "on_registration": "Registrierung",
+      "on_close": "Vorgangsabschluss",
+      "new_version": "Neue Version"
+    }
   }
 }

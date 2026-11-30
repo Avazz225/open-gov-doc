@@ -144,6 +144,7 @@ from document_service.schemas import (
     LockOut,
     LockReleaseRequest,
     MarkArchivedRequest,
+    PreservationNoteIn,
     PseudonymizeAttributeRequest,
     PseudonymizedAttributeOut,
     PublicShareLinkOut,
@@ -766,6 +767,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             text(
                 "ALTER TABLE document.document "
                 "ADD COLUMN IF NOT EXISTS full_deletion BOOLEAN DEFAULT FALSE NOT NULL"
+            )
+        )
+        # TR-ESOR deletion answer on the register entry (P104-S2, ADR 0279).
+        await conn.execute(
+            text(
+                "ALTER TABLE document.deletion_register_entry "
+                "ADD COLUMN IF NOT EXISTS preservation_note VARCHAR(1024)"
             )
         )
         # Automatic retention-expiry pseudonymization (5.2, Phase 58 Session 1).
@@ -4212,6 +4220,28 @@ async def get_deletion_register(
     """Deletion register (5.2a, since P7-S1) - see docs/services/document-service.md
     regarding the deliberately still-missing separate backup policy (Phase 11)."""
     return await repository.list_deletion_register(session, document_id=document_id)
+
+
+@app.put(
+    "/deletion-register/{document_id}/preservation-note",
+    response_model=DeletionRegisterEntryOut,
+)
+async def put_deletion_preservation_note(
+    document_id: str,
+    payload: PreservationNoteIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> DeletionRegisterEntryOut:
+    """archival-service notes the TR-ESOR middleware's answer to deleting the
+    preserved copy on the document's latest register entry (P104-S2, ADR
+    0279). Same caller check as the disposal callbacks."""
+    await _require_disposal_callback_permission(x_dms_principal)
+    entries = await repository.list_deletion_register(session, document_id=document_id)
+    if not entries:
+        raise HTTPException(status_code=404, detail="Kein Löschregister-Eintrag zum Dokument")
+    entries[0].preservation_note = payload.note
+    await session.commit()
+    return entries[0]
 
 
 @app.post(

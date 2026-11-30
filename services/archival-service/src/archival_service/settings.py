@@ -61,3 +61,16 @@ class Settings(BaseServiceSettings):
     archive_encryption_key: str | None = None
 
     monitoring_service_base_url: str = "http://localhost:8026"
+
+    # Evidence-preserving storage (P104-S2, ADR 0279).
+    # Signatures and validation reports for the package's credentials.
+    signature_service_base_url: str = "http://localhost:8017"
+    # How often the preservation queue is worked off; short, because a
+    # manual or event-driven submission should not wait an hour.
+    preservation_poll_interval_seconds: int = 60
+    # Retryable failures are tried again with backoff (ADR 0078) this often.
+    preservation_max_attempts: int = 8
+    # A queued version older than this counts as overdue (sensor).
+    preservation_overdue_hours: int = 24
+    # Off for tests that don't run a NATS server.
+    preservation_events_enabled: bool = True

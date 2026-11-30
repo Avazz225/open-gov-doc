@@ -16,6 +16,7 @@ import {
   type MetadataMapping,
   type ObjectType,
   type ObjectTypeAttribute,
+  type PreservationMode,
   type StructureFields,
 } from "@/lib/api";
 import { ObjectTypeStructureFields } from "@/components/structure/ObjectTypeStructureFields";
@@ -202,6 +203,8 @@ export function ObjectTypeEditor() {
   const [metadataMappings, setMetadataMappings] = useState<MetadataMapping[]>([]);
   // The type for recognized e-invoices without a type (P103-S2, ADR 0280).
   const [einvoiceDefault, setEinvoiceDefault] = useState(false);
+  // TR-ESOR preservation mode (P104-S2, ADR 0279), document types only.
+  const [preservation, setPreservation] = useState<PreservationMode>("off");
   // Filing structure, parent side (P91-S3, ADR 0255) - folder classes only.
   const [structure, setStructure] = useState<StructureFields>(emptyStructureFields());
 
@@ -249,6 +252,7 @@ export function ObjectTypeEditor() {
     setRules(emptyRules());
     setMetadataMappings([]);
     setEinvoiceDefault(false);
+    setPreservation("off");
     setStructure(emptyStructureFields());
   }
 
@@ -300,6 +304,7 @@ export function ObjectTypeEditor() {
     setRules(rulesFromObjectType(ot));
     setMetadataMappings(ot.metadata_mappings ?? []);
     setEinvoiceDefault(ot.einvoice_default ?? false);
+    setPreservation(ot.preservation ?? "off");
     setStructure(structureFieldsFromObjectType(ot));
     setError(null);
   }
@@ -422,6 +427,7 @@ export function ObjectTypeEditor() {
           classificationLevel: classificationLevelValue,
           metadataMappings: mappingsValue,
           einvoiceDefault: appliesTo === "document" && einvoiceDefault,
+          preservation: appliesTo === "document" ? preservation : "off",
           structure: structureValue,
         });
 
@@ -459,6 +465,7 @@ export function ObjectTypeEditor() {
           classificationLevel: classificationLevelValue,
           metadataMappings: mappingsValue,
           einvoiceDefault: appliesTo === "document" && einvoiceDefault,
+          preservation: appliesTo === "document" ? preservation : "off",
           structure: structureValue,
         });
       }
@@ -838,6 +845,26 @@ export function ObjectTypeEditor() {
                 {t("objectTypes.einvoiceDefault.label")}
               </label>
               <p className="m-0 mt-1 text-sm opacity-80">{t("objectTypes.einvoiceDefault.hint")}</p>
+            </div>
+          )}
+
+          {appliesTo === "document" && (
+            <div className="mt-3">
+              <label className="flex flex-col gap-1 text-sm">
+                {t("objectTypes.preservation.label")}
+                <select
+                  value={preservation}
+                  onChange={(e) => setPreservation(e.target.value as PreservationMode)}
+                  className={`${fieldInput} max-w-md`}
+                >
+                  {(["off", "on_registration", "on_close", "manual"] as const).map((mode) => (
+                    <option key={mode} value={mode}>
+                      {t(`objectTypes.preservation.modes.${mode}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="m-0 mt-1 text-sm opacity-80">{t("objectTypes.preservation.hint")}</p>
             </div>
           )}
 

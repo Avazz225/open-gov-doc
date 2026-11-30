@@ -211,3 +211,71 @@ User decisions this session:
     passes; without the own CA the server certificate is rejected;
   - the client key is stored encrypted.
 - **Still open:** the BSI AIP validator (P104-S3) and a real certified middleware (environment-blocked).
+
+## Built in P104-S2 — the lifecycle
+
+**User decisions this session:**
+- **OG Doc always keeps its own copy.** No type may drop it after preservation; the middleware holds the
+  evidence-preserving second copy. P104-S3's retrieval is an emergency route, not a dehydration
+  target.
+- **The middleware deletes automatically** when OG Doc deletes for good, without an approval step.
+
+**How the triggers came to be:**
+- **Events, not polling:** archival-service now consumes `document.>` and `case.>` (durable
+  `archival-service-preservation`, `deliver_new`, so a first start does not replay history). It keeps
+  only:
+  - `document.registered` → `on_registration`;
+  - `case.closed` → `on_close`, the snapshot versions of the case's active references;
+  - `document.version.created` → the next version of a document already in preservation, whatever
+    started it;
+  - `document.force_deleted`/`trash_purged`/`records_quarantine.auto_deleted` → deletion.
+- **`on_close`:** documents have no status of their own; the only real "closed" transition in OG Doc
+  is the case's (`case.closed`). So `on_close` means "a case that references the document closes".
+- **The work happens elsewhere:** events only queue records. A preservation loop (60 s, paused in
+  maintenance mode) and the manual submission send them. A slow middleware never holds up the event
+  consumer, and the backoff of ADR 0078 applies (8 attempts, then given up and shown).
+- **While off:** submissions are not queued and are not caught up later. Deletions are always
+  recorded.
+
+**Versions and packages:**
+- A document's versions go strictly in order: the first sent becomes the XAIP with the AOID, each later
+  one a DXAIP (`updateSection/prevVersion`, the AOID in the header).
+- A version older than one already sent is cancelled.
+- `packageID` is now per version (`OGDoc-<id>-V<n>`), because it is an `xs:ID` inside each package.
+- **The credentials section:**
+  - detached signatures as `dss:SignatureObject/Base64Signature` (CMS);
+  - signature-service's ETSI validation reports base64 in `og:validationReport`, so the package's
+    validity doesn't depend on the report's own schema;
+  - OG Doc's signatures as `og:signature` attributes.
+
+  All of them are protected objects pointing at the file. They are collected best effort: a teamspace
+  document that signature-service won't show to `system:archival-service` is preserved without them.
+
+**Deletion:**
+- One `ArchiveDeletionRequest` per archive object, with `ReasonOfDeletion`: the event's actor, OG Doc's
+  trigger and reason.
+- Legal hold needs no check of its own: it already blocks OG Doc's deletion, so no event comes.
+- **The deletion register** gains `preservation_note`, written through
+  `PUT /deletion-register/{id}/preservation-note` (`document.disposal_callback`). It records success
+  and refusal alike.
+- **A refusal** (e.g. before the retention date in the package) is not retried by itself; an admin
+  decides.
+
+**Operations:**
+- **Sensors:** `archival.preservation.records{state}` (plus `failed_final`) and
+  `archival.preservation.overdue` (24 h); monitoring-defaults 1.5.0 warns on both.
+- **Events:** `archival.preservation.submitted|failed|deleted|config_changed`. The last carries field
+  names only, never key material.
+- **Surfaces:** admin-ui page „Beweiswerterhaltung", the mode in the object-type editor, and
+  `dms preservation config|set|test|submit|records|retry`.
+
+**Verified live** through the gateway against the mock in the container:
+- a type with `on_registration`;
+- a draft registered → V1 as XAIP by the loop (42 s);
+- a check-in → V2 as DXAIP of the same AOID;
+- trash and purge → `ArchiveDeletionRequest`, records `deleted`, the note in the deletion register;
+- four audit events;
+- sensors on `/metrics`;
+- admin-ui at 1400 and 390 px; the CLI.
+
+`on_close` is covered by tests only (a live case close needs a completed process).

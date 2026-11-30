@@ -136,6 +136,7 @@ describe("ObjectTypeEditor", () => {
         classificationLevel: null,
         metadataMappings: [],
         einvoiceDefault: false,
+        preservation: "off",
         structure: {
           allowedChildFolderTypes: null,
           allowedDocumentTypes: null,
@@ -422,6 +423,7 @@ describe("ObjectTypeEditor", () => {
         classificationLevel: null,
         metadataMappings: [],
         einvoiceDefault: false,
+        preservation: "off",
         structure: {
           allowedChildFolderTypes: null,
           allowedDocumentTypes: null,
@@ -690,6 +692,26 @@ describe("ObjectTypeEditor", () => {
             { source: "einvoice.gross_amount", attribute: "Betrag", overwrite: "if_empty" },
           ],
         })
+      )
+    );
+  });
+
+  it("loads and saves the TR-ESOR preservation mode (P104-S2, ADR 0279)", async () => {
+    updateObjectTypeMock.mockResolvedValue({});
+    listObjectTypesMock.mockResolvedValue([{ ...RECHNUNG, preservation: "on_registration" }, PROJEKTORDNER]);
+    renderObjectTypeEditor();
+    await screen.findByText("Rechnung");
+    fireEvent.click(within(screen.getByText("Rechnung").closest("tr")!).getByText("Bearbeiten"));
+
+    const select = await screen.findByLabelText("Beweiswerterhaltende Archivierung (TR-ESOR)");
+    expect(select).toHaveValue("on_registration");
+    fireEvent.change(select, { target: { value: "on_close" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Objekttyp speichern" }));
+    await waitFor(() =>
+      expect(updateObjectTypeMock).toHaveBeenCalledWith(
+        "token-123",
+        1,
+        expect.objectContaining({ preservation: "on_close" })
       )
     );
   });

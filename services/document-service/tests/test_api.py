@@ -2678,6 +2678,31 @@ def test_reconcile_restore_deletion_performs_real_forced_deletion(client):
     assert register[0]["triggered_by"] == "system:restore-reconciliation"
 
 
+def test_archival_service_notes_the_tr_esor_deletion_on_the_register_entry(client):
+    """P104-S2 (ADR 0279): archival-service writes the middleware's answer to
+    deleting the preserved copy onto the document's register entry; only
+    with the disposal-callback permission."""
+    document_id = upload(client).json()["id"]
+    client.post(
+        f"/documents/{document_id}/reconcile-restore-deletion",
+        json={"original_entry_id": "led-7", "reason": "Test"},
+        headers={"X-DMS-Roles": "dms-admin"},
+    )
+    path = f"/deletion-register/{document_id}/preservation-note"
+    note = {"note": "TR-ESOR-Archivobjekt A-1 gelöscht (…#ok)"}
+    assert client.put(path, json=note, headers={"X-DMS-Principal": "someone"}).status_code == 403
+    saved = client.put(path, json=note, headers=ARCHIVAL_SERVICE_HEADERS)
+    assert saved.status_code == 200, saved.text
+    register = client.get("/deletion-register", params={"document_id": document_id}).json()
+    assert register[0]["preservation_note"] == note["note"]
+    missing = client.put(
+        "/deletion-register/never-deleted/preservation-note",
+        json=note,
+        headers=ARCHIVAL_SERVICE_HEADERS,
+    )
+    assert missing.status_code == 404
+
+
 def test_reconcile_restore_deletion_unknown_document_returns_404(client):
     response = client.post(
         "/documents/does-not-exist/reconcile-restore-deletion",

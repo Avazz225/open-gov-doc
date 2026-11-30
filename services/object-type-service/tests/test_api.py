@@ -949,3 +949,47 @@ def test_metadata_mappings_are_for_document_types_only(client):
         "metadata_mappings": [{"source": "title", "attribute": "Betreff"}],
     }
     assert client.post("/object-types", json=folder).status_code == 422
+
+
+def test_preservation_mode_per_document_type(client):
+    """P104-S2 (ADR 0279): when documents of a type go to the TR-ESOR
+    middleware. Document types only; an update without the field keeps it;
+    the list filters by mode for archival-service."""
+    import uuid
+
+    created = client.post(
+        "/object-types",
+        json={
+            "name": f"Akte-TR-{uuid.uuid4().hex[:8]}",
+            "applies_to": "document",
+            "preservation": "on_registration",
+        },
+    )
+    assert created.status_code == 201, created.text
+    object_type = created.json()
+    assert object_type["preservation"] == "on_registration"
+
+    kept = client.put(f"/object-types/{object_type['id']}", json={"attributes": []}).json()
+    assert kept["preservation"] == "on_registration"
+    changed = client.put(
+        f"/object-types/{object_type['id']}", json={"attributes": [], "preservation": "on_close"}
+    ).json()
+    assert changed["preservation"] == "on_close"
+
+    listed = client.get("/object-types", params={"preservation": "on_close,manual"}).json()
+    assert object_type["id"] in [t["id"] for t in listed]
+    assert all(t["preservation"] in ("on_close", "manual") for t in listed)
+
+    refused = client.post(
+        "/object-types",
+        json={
+            "name": f"Ordner-TR-{uuid.uuid4().hex[:8]}",
+            "applies_to": "folder",
+            "preservation": "manual",
+        },
+    )
+    assert refused.status_code == 422
+    unknown = client.put(
+        f"/object-types/{object_type['id']}", json={"attributes": [], "preservation": "sometimes"}
+    )
+    assert unknown.status_code == 422

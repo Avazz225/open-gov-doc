@@ -72,6 +72,94 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P104-S2, evidence-preserving storage (TR-ESOR): the lifecycle
+([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md), "Built in P104-S2").
+
+**User decisions:**
+- OG Doc always keeps its own copy; no type drops it after preservation.
+- The middleware deletes automatically when OG Doc deletes for good.
+
+**What changed:**
+- **object-type-service 1.1.0:** `preservation` per document type: `off` (default), `on_registration`,
+  `on_close`, `manual`.
+  - Folder types are refused; `PUT` without the field keeps it.
+  - `GET /object-types?preservation=…` filters by mode.
+  - config-service 1.1.0 exports, imports and compares it like `einvoice_default`.
+- **archival-service** (already 1.1.0 for this release):
+  - **Consumer** (`preservation/consumer.py`): `document.>`/`case.>`, durable
+    `archival-service-preservation`, `deliver_new`. It turns these into queued versions or deletion
+    marks:
+    - `document.registered` (on_registration);
+    - `case.closed` (on_close: the snapshot versions);
+    - `document.version.created` (a document already in preservation);
+    - `document.force_deleted`/`trash_purged`/`records_quarantine.auto_deleted`.
+  - **The preservation loop** (60 s, paused in maintenance mode) and the manual submission work the queue:
+    - a document's versions go in order, the first as XAIP and later ones as DXAIP;
+    - an older version after a newer one is cancelled;
+    - backoff for transient failures (8 attempts, then given up);
+    - `POST /preservation/records/{id}/retry`.
+  - **Credentials section:** detached signatures (CMS), signature-service's ETSI validation reports and
+    OG Doc's signatures, collected best effort (new `SignatureClient`).
+  - **Deletion:** `ArchiveDeletionRequest` with the reason. The answer (success or refusal) goes into
+    the record and onto the document's deletion-register entry. A document never sent is cancelled
+    without a call.
+  - **Sensors:** `archival.preservation.records{state}` (+ `failed_final`) and `.overdue`.
+  - **Events** on the new stream `archival`: `archival.preservation.submitted|failed|deleted|
+    config_changed` (field names only).
+  - **Setup:** compose gives archival-service NATS and signature-service; Helm adds signature-service to
+    its dependencies; the new dependency is `dms-eventbus-client`.
+- **document-service 1.1.0:** `preservation_note` on deletion-register entries;
+  `PUT /deletion-register/{id}/preservation-note` (`document.disposal_callback`).
+- **audit-service 1.0.2:** subscribes `archival.>`.
+- **monitoring-defaults 1.5.0:** rules „Beweiswerterhaltung aufgegeben" and „… überfällig".
+- **admin-ui 1.1.0:**
+  - page „Beweiswerterhaltung" (`/preservation/`, `admin.preservation`): connection with a write-only
+    key, the connection test, and the submissions with a state filter and retry;
+  - the object-type editor's select for the mode.
+- **CLI 1.1.0:** `dms preservation config|set|test|submit|records|retry`.
+- **Docs:**
+  - ADR 0279 addendum;
+  - archival-service (lifecycle, records, API, events, Open Points);
+  - object-type-service, config-service, document-service, audit-service, admin-ui, cli;
+  - CHANGELOG `[Unreleased]`, the plan result.
+
+**Checks:**
+- **Tests:**
+  - archival-service 202 (+18), object-type-service 148, config-service 77, document-service 500,
+    all green;
+  - admin-ui 461 (vitest), tsc and eslint clean;
+  - CLI 343;
+  - ruff green.
+- **Live, through the gateway**, against the mock S.4 server in the archival-service container. Probe
+  account `p104-lebenslauf` with the preservation, config and deletion admin roles.
+  - **Setup:** type „P104 Bescheid" with `on_registration`.
+  - **Registration:** draft uploaded, nothing queued; after registration the loop sent V1 as XAIP
+    (42 s).
+  - **New version:** check-in → V2 as DXAIP of the same AOID (`new_version`).
+  - **Deletion:** trash and purge → both records `deleted`, the mock got `ArchiveDeletionRequest`, and
+    the deletion register shows `manual_purge` with the note.
+  - **Audit trail:** config_changed, two submitted, deleted. `/metrics` shows the states.
+  - **admin-ui:** page and editor at 1400/390 px, no horizontal scroll, the connection test with the
+    profile.
+  - **CLI:** `test`, `records`, `set --disabled`.
+- **Cleaned up:** probe account, roles, type, folder, records and settings; archival-service restarted.
+- **Not available here:** `helm lint` (Helm isn't installed; only a dependency line changed).
+
+**Seen on the side:** the object-type list in the live stack carries many
+„config-import-transitions-…" folder types from earlier config-service test runs. The test-debris
+script doesn't clean object types. Not from this session; a candidate for the cleanup script.
+
+**Next session:** P104-S3 (the evidence):
+- fetch, store and verify evidence records;
+- the user-ui panel and download;
+- evidence in the exports;
+- retrieval for rehydration;
+- skill recipe;
+- the BSI AIP validator;
+- phase close with the full regression.
+
+---
+
 **Last completed:** P104-S1, evidence-preserving storage (TR-ESOR): the connection
 ([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md), "Built in P104-S1").
 

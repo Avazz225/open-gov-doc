@@ -1,6 +1,6 @@
 [project]
 name = "dms-cli"
-version = "1.0.0"
+version = "1.1.0"
 description = "DMS-Kommandozeilenwerkzeug (Konzept 6.2) - Client gegen das API-Gateway, gleiche Rechte/Sicherungsstufen wie die Web-UIs"
 requires-python = ">=3.12"
 dependencies = [

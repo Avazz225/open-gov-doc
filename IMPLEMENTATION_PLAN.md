@@ -6221,6 +6221,21 @@ From P103-S3's scoping ([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md
   - Retries, a sensor and a monitoring rule, events.
   - admin-ui (settings, per-type option, submissions overview), CLI.
   - Decide with the user whether a type may drop OG Doc's own copy after preservation.
+  - **Result (done):**
+    - **User decisions:** OG Doc always keeps its own copy; the middleware deletes automatically.
+    - **Mode per document type** `preservation` (object-type-service 1.1.0; config-service carries it).
+    - **Triggers from NATS:** `document.registered`, `case.closed` (snapshot versions) and
+      `document.version.created` queue versions. A one-minute loop sends them in order: the first as
+      XAIP, later ones as DXAIP.
+    - **Credentials:** detached signatures, ETSI validation reports and OG Doc signatures.
+    - **Retries:** backoff with 8 attempts, plus a manual retry.
+    - **Deletion:** OG Doc's final removal triggers `ArchiveDeletionRequest`, and the answer goes into
+      the deletion register (document-service 1.1.0).
+    - **Operations:** sensors and two monitoring rules; events `archival.preservation.*` (audit
+      subscribes `archival.>`).
+    - **Surfaces:** admin-ui page and editor select; CLI `dms preservation`.
+    - **Tests:** 18 new in archival, plus object-type, config, document, admin-ui (6) and CLI (3).
+    - **Live:** registration → V1, check-in → V2 (DXAIP), purge → deletion with a register note.
 - **P104-S3 — The evidence.**
   - Evidence records fetched, stored and verified (`ArchiveEvidenceRequest`, `Verify`).
   - A user-ui panel „Beweiswerterhaltung" with download; evidence in the court and XDOMEA exports.

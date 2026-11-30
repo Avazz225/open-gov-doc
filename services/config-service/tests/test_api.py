@@ -618,6 +618,38 @@ def test_import_keeps_or_sets_the_einvoice_type(authorized_principal):
                 httpx.delete(f"{OBJECT_TYPE_SERVICE_URL}/object-types/{t['id']}", headers=admin)
 
 
+def test_import_carries_the_preservation_mode(authorized_principal):
+    """P104-S2 (ADR 0279): `preservation` travels with the type; an entry
+    without it (an older export) leaves the installation's mode as it is."""
+    type_name = f"config-import-preservation-{uuid.uuid4().hex[:8]}"
+    entry = {"name": type_name, "applies_to": "document", "preservation": "on_close"}
+    payload = {
+        "schema_version": "1.0",
+        "exported_at": "2026-01-01T00:00:00Z",
+        "object_types": [entry],
+    }
+    admin = {"X-DMS-Principal": "config-service"}
+    try:
+        with _client() as client:
+            created = client.post(
+                "/config/import", json=payload, headers={"X-DMS-Principal": authorized_principal}
+            )
+            assert created.json()["result"]["results"]["object_types"]["created"] == 1, created.text
+            without = {k: v for k, v in entry.items() if k != "preservation"}
+            client.post(
+                "/config/import",
+                json={**payload, "object_types": [without]},
+                headers={"X-DMS-Principal": authorized_principal},
+            )
+            export = client.get("/config/export", params={"categories": "object_types"}).json()
+        exported = next(t for t in export["object_types"] if t["name"] == type_name)
+        assert exported["preservation"] == "on_close"
+    finally:
+        for t in httpx.get(f"{OBJECT_TYPE_SERVICE_URL}/object-types").json():
+            if t["name"] == type_name:
+                httpx.delete(f"{OBJECT_TYPE_SERVICE_URL}/object-types/{t['id']}", headers=admin)
+
+
 def _dmn_xml(decision_id: str) -> str:
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
