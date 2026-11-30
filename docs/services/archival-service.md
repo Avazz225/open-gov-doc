@@ -436,6 +436,14 @@ definition, confirmed in case-service with the correct name (see `PROGRESS.md`).
 
 ## Open Points
 
+- **Evidence-preserving long-term storage (TR-ESOR) is scoped, not built** ([ADR 0279](../adr/0279-tr-esor-preservation-scoping.md),
+  P103-S3). Phase 104 adds a `preservation` module here:
+  - a `PreservationBackend` with S.4 1.3 to a certified middleware;
+  - XAIP packages validated against the vendored BSI schemas;
+  - evidence records, deletion and retrieval.
+
+  OG Doc becomes a conformant application; it doesn't get certified itself.
+
 - ~~No role/permission check except for retrieval~~ — **fixed in Post-Roadmap Phase 19 Session 7** ([ADR 0072](../adr/0072-archival-reporting-rbac.md)): all eight endpoints now check `archival.read`/`archival.write` against `permission-service` (`_require_archival_permission`, `resource_id="root"`). The existing `archive_retrieval_role` gate (X-DMS-Roles) for retrieval/`/released-items`/package download remains additionally in place, unchanged.
 - ~~`xdomea.py`/`xjustiz.py`'s `etree.fromstring(xml_bytes)` on attacker-supplied import XML had no XXE hardening~~ — **closed in Phase 60 Session 2** ([ADR 0184](../adr/0184-archival-service-xxe-hardening.md)): all five attacker-facing parse sites now use a hardened `etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)` via a shared `_parse_untrusted_xml` helper per module. Testing found the finding's own "classic `file://` exfiltration" framing was already unreachable by default in this project's pinned lxml/libxml2 version (`load_dtd` defaults `False`) — the fix's real, demonstrated effect is closing internal-entity-expansion (billion-laughs-style DoS), which WAS reachable, plus genuine defense-in-depth against the file-read vector regardless. See ADR 0184's Rationale for the full testing trail.
 - ~~**No retry for `failed` transfers**~~ — **fixed in Post-Roadmap Phase 20 Session 2** ([ADR 0078](../adr/0078-archival-service-retry-backoff-failed-permanent.md)): automatic retry with full-jitter backoff up to `max_archival_attempts`, then `failed_permanent` + manual restart via `POST .../retry`. Still open: an Admin UI visibility/control for this (P20-S7).

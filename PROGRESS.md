@@ -72,6 +72,59 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P103-S3, ERP or archive connector: scoping
+([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md)). Scoping only, no code.
+
+**User decisions:**
+- **Chosen:** TR-ESOR, over SAP ArchiveLink and an ERP/finance connector.
+- **Scope:** OG Doc becomes a TR-ESOR-conformant application handing documents to a certified
+  middleware; it doesn't produce evidence records itself, and the certification is the middleware
+  product's business.
+
+**Facts checked (online and in the BSI's own published material):**
+- BSI TR-03125 is at version 1.3; annexes of 2023/2024, the German text is authoritative.
+- **The application interface S.4** (SOAP, namespace `http://www.bsi.bund.de/tr-esor/api/1.3`) has
+  `ArchiveSubmissionRequest` (XAIP → AOID), `ArchiveUpdateRequest` (DXAIP), `ArchiveRetrievalRequest`,
+  `ArchiveEvidenceRequest`, `ArchiveDeletionRequest`, `ArchiveDataRequest`, `ArchiveTraceRequest`,
+  `RetrieveInfoRequest` and `Verify`. This was read from the official `tr-esor-interfaces-v1.3.xsd`,
+  not reconstructed.
+- **ETSI TS 119 512** is accepted as an alternative upper interface; the BSI publishes a transformer.
+- **XAIP:** `packageHeader`, `metaDataSection`, `dataObjectsSection`, `credentialsSection`
+  (`tr-esor-xaip-v1.3.xsd`); LXAIP refers to content by link.
+- **Open material:** the BSI's GitHub organisation `de-bund-bsi-tr-esor` (Apache 2.0) has the 1.3
+  schemas, an (L)XAIP validator, an evidence record verifier, the conformance testbed TR-ESOR-C.2 and
+  the ETSI transformer.
+- **No free middleware exists**; certified products are commercial.
+
+**Recommendation in ADR 0279:**
+- **Where:** a `preservation` module in archival-service, with a `PreservationBackend` (S.4 via `lxml`
+  + `httpx`, mutual TLS, no SOAP framework).
+- **What:**
+  - one XAIP per document, versions by DXAIP;
+  - the package holds the file, the PDF/A view, XDOMEA metadata, signatures and verification reports;
+  - validated offline against the vendored schemas before sending.
+- **When:** a per-type setting `preservation` (`off`/`on_registration`/`on_close`/`manual`).
+- **Afterwards:**
+  - evidence records fetched, stored, verified, shown and exported;
+  - deletion with retention, legal hold and the deletion register;
+  - retrieval for rehydration.
+- **Testing:** a mock S.4 server checking every request against the official schemas, plus the BSI
+  validator as a container. A real middleware is environment-blocked.
+
+**Plan:**
+- Phase 104 (P104-S1 connection, P104-S2 lifecycle, P104-S3 evidence and phase close) is entered
+  after P103.
+- An ERP/finance connector and SAP ArchiveLink stay open, to be weighed again after the tender research.
+
+**Docs:** ADR 0279, IMPLEMENTATION_PLAN (P103-S3 result, Phase 104), archival-service Open Points.
+
+**Checks:** no code changed, so no tests; the facts are checked against the BSI's published schemas and
+pages.
+
+**Next session:** P103-S4 (close open CVEs; versioning rules first, ADR 0282).
+
+---
+
 **Last completed:** P103-S2b, batch scanning with separators
 ([ADR 0281](docs/adr/0281-batch-scanning.md)).
 

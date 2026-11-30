@@ -1,0 +1,169 @@
+# 0279 — Evidence-preserving long-term storage (BSI TR-ESOR): OG Doc as the application, a certified middleware behind it — scoping
+
+**Status:** accepted (P103-S3, scoping only; the build is Phase 104)
+**Context:** P103-S3 was to scope one of three connectors: an ERP/finance connector, SAP ArchiveLink or
+TR-ESOR.
+
+User decisions this session:
+- **TR-ESOR.** The concept names it as the reference for trustworthy long-term storage (Konzept 5.1),
+  OG Doc's target is public administration, and the eGov package, XDOMEA and XJustiz already point
+  there.
+- **OG Doc as a TR-ESOR-conformant application** (German: *Fachanwendung*) that hands documents to a
+  certified TR-ESOR middleware and keeps its evidence. Certification is the middleware product's
+  business; OG Doc doesn't produce evidence records itself.
+
+## What TR-ESOR is, and what exists
+
+- **The guideline:** BSI TR-03125 „Beweiswerterhaltung kryptographisch signierter Dokumente", current
+  version 1.3 (annexes of 2023/2024; the German text is authoritative). A middleware takes archive
+  information packages, keeps their integrity provable for decades and renews the cryptography in
+  time:
+  - **ArchiSafe** (M.1): the entry point and its rules;
+  - **crypto module** (M.2): signatures, timestamps, verification;
+  - **ArchiSig** (M.3): hash trees and evidence records per RFC 4998 (ASN.1) / RFC 6283 (XML), renewed
+    before algorithms weaken;
+  - **storage** below it.
+- **The application talks to the middleware over S.4** (annex TR-ESOR-E; SOAP, schema namespace
+  `http://www.bsi.bund.de/tr-esor/api/1.3`). Version 1.3 also accepts ETSI TS 119 512 (the European
+  preservation protocol) as the upper interface; the BSI publishes a transformer between the two.
+- **Operations of S.4 1.3** (from the official `tr-esor-interfaces-v1.3.xsd`):
+
+  | Operation | Purpose |
+  |---|---|
+  | `ArchiveSubmissionRequest` | hand over an XAIP; the answer is the archive object id (AOID) |
+  | `ArchiveUpdateRequest` | add a version as a delta package (DXAIP) |
+  | `ArchiveRetrievalRequest` | fetch the XAIP (all or some versions) |
+  | `ArchiveEvidenceRequest` | fetch the evidence records for an AOID/versions |
+  | `ArchiveDataRequest` | fetch parts of an archived package |
+  | `ArchiveDeletionRequest` | delete after the retention period, with a reason |
+  | `ArchiveTraceRequest`, `RetrieveInfoRequest` | log of an object; profiles and status of the middleware |
+  | `Verify` | check a package, signature or evidence record |
+- **The package, XAIP** (annex TR-ESOR-F, `tr-esor-xaip-v1.3.xsd`):
+  - `packageHeader`: AOID, package info, version manifest;
+  - `metaDataSection`: metadata, e.g. XDOMEA or PREMIS; TR-ESOR profiles XBARCH/XDOMEA/PREMIS;
+  - `dataObjectsSection`: the content, inline as base64 with a checksum;
+  - `credentialsSection`: signatures, certificates, revocation values, evidence records, verification
+    reports.
+
+  The logical variant LXAIP refers to content by link instead of carrying it.
+- **Open material from the BSI** (GitHub `de-bund-bsi-tr-esor`, Apache 2.0):
+  - the S.4/XAIP/ERS schemas of 1.3 and the ETSI TS 119 512 schemas;
+  - an (L)XAIP and signature validator;
+  - an evidence record verification tool (ERVerifyTool);
+  - the conformance testbed TR-ESOR-C.2;
+  - the ETSI transformer.
+
+  No free middleware exists: certified products are commercial.
+- **In OG Doc today:**
+  - archival-service carries the long-term life of records (archive copies, XDOMEA disposal to an
+    archive, XDOMEA/XJustiz exchange, a key store), with `lxml` and vendored schemas validated offline
+    (ADR 0184's resolver);
+  - signature-service validates signatures and keeps verification reports;
+  - rendering-service makes PDF/A;
+  - documents have retention, legal hold and dehydration/rehydration (archived content moved out and
+    fetched back).
+
+## Decision 1 — In archival-service, behind a backend interface
+
+- **The home:** a `preservation` module in archival-service. It owns the long-term lifecycle,
+  speaks XDOMEA (which the XAIP metadata reuses) and has the schema discipline. It is not a new
+  service.
+- **The interface:** `PreservationBackend` (`submit`, `update`, `retrieve`, `evidence`, `delete`,
+  `verify`, `info`), like mail-connector's `MailboxBackend`:
+  - `TrEsorS4Backend`: S.4 1.3 over SOAP, built with `lxml` + `httpx`, without a SOAP framework; the
+    few operations don't justify `zeep`;
+  - an `Etsi119512Backend` can follow if an installation needs it, though every certified middleware
+    speaks S.4;
+  - a mock backend for tests.
+- **Transport:** HTTPS with a client certificate (mutual TLS), as middleware deployments expect. The
+  endpoint, profile, certificate and timeouts come from admin settings; the secrets go into the
+  existing encrypted settings pattern. `RetrieveInfo` serves as the connection test.
+
+## Decision 2 — What is preserved, when
+
+- **Per object type:** a setting `preservation` with the values `off` (default), `on_registration`,
+  `on_close` (the type's status transition to closed) and `manual`. With it, e.g. the eGov package's
+  „Akte" or P103-S2's „Eingangsrechnung" are preserved without anyone clicking. A user with the right
+  `preservation.submit` can submit single documents.
+- **Unit:** one XAIP per document, one version per document version. New versions are added with
+  `ArchiveUpdateRequest` (DXAIP), so the middleware keeps the version chain.
+- **Content of the XAIP:**
+  - the version's file as a data object (with its SHA-256);
+  - the PDF/A rendition as a second data object, linked by `relatedObjects`/`transformInfo`, where
+    one exists;
+  - the metadata (title, type, attributes, reference number, retention, creator, dates) as XDOMEA 4
+    in `xmlMetaData` (reusing `xdomea.py`), plus a short PREMIS/DC record;
+  - detached signatures (derived `signature` documents) and signature-service's verification reports
+    in the `credentialsSection`.
+
+  Inline XAIP up to a size limit (e.g. 100 MB); LXAIP for larger files is a later step.
+- **Validated before sending:** each package is checked against the vendored 1.3 schemas, offline.
+  An invalid package never goes out, and the error says which element failed.
+
+## Decision 3 — Evidence, deletion, retrieval
+
+- **Record:** `preservation_record` (archival-service): document, version, AOID, middleware version
+  id, state (`pending`, `submitted`, `preserved`, `failed`, `deleted`), retries, last evidence and
+  last check.
+- **Evidence:**
+  - fetched with `ArchiveEvidenceRequest` after submission and on demand;
+  - stored as an object in storage-service and checked with the middleware's `Verify`;
+  - shown in user-ui: „Beweiswerterhaltend archiviert seit …", AOID, check result, evidence record
+    to download;
+  - added to the court and XDOMEA exports as proof.
+- **Deletion:** when retention ends, OG Doc's deletion path also sends `ArchiveDeletionRequest` with
+  the reason from the deletion register. A legal hold blocks it, as it blocks deletion in OG Doc. The
+  deletion register notes the middleware's answer.
+- **Retrieval:** if OG Doc's own copy is gone (dehydrated, or a storage loss), rehydration can fetch the
+  version from the middleware (`ArchiveRetrievalRequest`) and compare the checksum. By default OG Doc
+  keeps its own copy. Whether a type may drop it after preservation is decided in the build (P104-S2).
+- **Failures:** submissions are retried with the archival-service's existing backoff (ADR 0078). A
+  monitoring sensor counts failed and overdue submissions, and the default monitoring package gets a
+  rule. Events `archival.preservation.*` go into the audit trail.
+
+## Decision 4 — How it is tested without a middleware
+
+- **A mock S.4 server** in the tests, built on the official schemas. It validates every incoming
+  request against them, keeps packages, hands out AOIDs, accepts updates and deletions, and returns
+  evidence records. These are fixtures, not real hash trees: a real evidence record needs a real
+  middleware with a timestamp service.
+- **Real packages through the BSI's AIP validator** (Java, run as a container in the live check): an
+  outside check that OG Doc's XAIPs are what TR-ESOR expects.
+- **Not here:** a certified middleware. The live check of submission, evidence and renewal against a
+  real product is environment-blocked; a test installation of a commercial middleware (or its
+  manufacturer's test endpoint) would close it.
+- **Vendored:** the official 1.3 schemas (Apache 2.0, BSI GitHub) go into
+  `archival_service/tresor_schema/`, with the licence and their source noted.
+
+## Build plan (Phase 104)
+
+- **P104-S1 — The connection:**
+  - `PreservationBackend`, `TrEsorS4Backend` (submission, retrieval, evidence, info, verify), the XAIP
+    builder and the vendored schemas with offline validation;
+  - `preservation_record`;
+  - admin settings with mutual TLS and the connection test; manual submission of a document by API;
+  - the mock S.4 server and the tests.
+- **P104-S2 — The lifecycle:**
+  - the object-type setting (`on_registration`, `on_close`, `manual`) and new versions by DXAIP;
+  - signatures and verification reports in the package;
+  - deletion with retention, legal hold and the deletion register;
+  - retries, sensor, monitoring rule, events;
+  - admin-ui (settings, per-type option, overview of submissions), CLI.
+- **P104-S3 — The evidence:**
+  - fetching, storing and verifying evidence records; the user-ui panel and download;
+  - evidence in the exports; retrieval for rehydration;
+  - skill recipe;
+  - live check with the mock and the BSI validator container, and the documentation;
+  - phase close with regression.
+
+## Consequences
+
+- **What OG Doc can claim:** OG Doc becomes able to work with any certified TR-ESOR middleware. It does
+  not become TR-ESOR-certified itself, and the documentation must say so.
+- **What a deployment needs:** a middleware and its operation (licence, storage, timestamp service);
+  without them, preservation stays off.
+- **Not covered:**
+  - OG Doc producing its own evidence records (the user decided against it);
+  - TR-ESOR conformance testing of OG Doc against TR-ESOR-C.2 (that tests middlewares);
+  - SAP ArchiveLink and an ERP connector (not chosen; candidates for a later round, depending on the
+    tender research in P103-S5).

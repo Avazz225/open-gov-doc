@@ -6084,6 +6084,27 @@ covered at all.
 
   Decide by what the deployment target needs; define the interface on the existing connector/plugin
   pattern; plan the build sessions (likely a Phase 104).
+  - ✅ **Result** ([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md)):
+    - **User decisions:** TR-ESOR. OG Doc becomes a TR-ESOR-conformant application handing documents to
+      a certified middleware; certification is the middleware product's business.
+    - **Facts checked:**
+      - BSI TR-03125 is at version 1.3;
+      - the application talks S.4 (SOAP, Submission/Update/Retrieval/Evidence/Deletion/Data/Trace/
+        Info/Verify), or ETSI TS 119 512 through the BSI's transformer;
+      - the package format is XAIP (header, metadata, data objects, credentials);
+      - the BSI publishes the 1.3 schemas, an (L)XAIP validator and an evidence record verifier under
+        Apache 2.0;
+      - no free middleware exists.
+    - **Shape:** a `preservation` module in archival-service behind a `PreservationBackend` (S.4 over
+      `lxml` + `httpx`, mutual TLS):
+      - a per-type setting (`on_registration`/`on_close`/`manual`);
+      - one XAIP per document with versions by DXAIP, carrying the file, the PDF/A view, XDOMEA
+        metadata, signatures and verification reports;
+      - evidence records fetched, verified, shown and exported;
+      - deletion with retention and legal hold; retrieval for rehydration.
+    - **Testing:** a mock S.4 server validating against the official schemas, plus the BSI validator.
+      A real middleware is environment-blocked.
+    - **Build:** Phase 104 (three sessions, below).
 - **P103-S4 — Close open CVEs (user request 2026-11-30).**
   - **Find:** scan the whole inventory with OG Doc's own vulnerability scan (ADR 0272, online via
     OSV). Cross-check with `pip-audit`/`npm audit` on the lock files and the base images' Debian
@@ -6123,6 +6144,36 @@ covered at all.
     plan items (likely a Phase 104), with a recommendation of what to build first.
   - **Close of the round:** regression (after the CVE fixes), then `graphify update .` once.
 
+## Phase 104 — Evidence-preserving long-term storage (TR-ESOR)
+
+From P103-S3's scoping ([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md)). Builds after P103
+(S4 CVEs, S5 tender research); the tender research may still reorder or extend it.
+
+- **P104-S1 — The connection.**
+  - In archival-service: `PreservationBackend` with `TrEsorS4Backend` (submission, retrieval,
+    evidence, info, verify).
+  - The XAIP builder (file, PDF/A view, XDOMEA metadata) with the vendored BSI 1.3 schemas (Apache
+    2.0) and offline validation.
+  - `preservation_record`.
+  - Admin settings with mutual TLS and a connection test (`RetrieveInfo`).
+  - Manual submission of a document by API.
+  - A mock S.4 server that validates every request against the official schemas.
+- **P104-S2 — The lifecycle.**
+  - The object-type setting `preservation` (`off`/`on_registration`/`on_close`/`manual`); new
+    versions as DXAIP (`ArchiveUpdateRequest`).
+  - Signatures and verification reports in the `credentialsSection`.
+  - Deletion with retention, legal hold and the deletion register (`ArchiveDeletionRequest`).
+  - Retries, a sensor and a monitoring rule, events.
+  - admin-ui (settings, per-type option, submissions overview), CLI.
+  - Decide with the user whether a type may drop OG Doc's own copy after preservation.
+- **P104-S3 — The evidence.**
+  - Evidence records fetched, stored and verified (`ArchiveEvidenceRequest`, `Verify`).
+  - A user-ui panel „Beweiswerterhaltung" with download; evidence in the court and XDOMEA exports.
+  - Retrieval from the middleware for rehydration.
+  - Skill recipe.
+  - Live check with the mock and the BSI (L)XAIP validator as a container.
+  - **Phase close:** regression.
+
 ## Deliberately Not Included in This Plan
 
 - **SurrealDB as a second or replacement database (user question 2026-11-22, checked).**
@@ -6143,7 +6194,9 @@ covered at all.
     limit, for example graph-heavy relation queries.
 
 - **Phase 76's candidates:** a native mobile client and AI features for end users remain open (not
-  chosen on 2026-11-27). The ERP connector moved into P103-S3's choice.
+  chosen on 2026-11-27). The ERP connector moved into P103-S3's choice. P103-S3 chose TR-ESOR
+  (Phase 104); an ERP/finance connector and SAP ArchiveLink stay open, to be weighed again after the
+  tender research (P103-S5).
 - **The remaining comparison findings:** mobile-specific form layouts. Annotations, computed attributes,
   form letters, storage quotas, audit-log retention and the SAP/TR-ESOR archive connectors were taken
   into Phases 101–103 on 2026-11-27.
