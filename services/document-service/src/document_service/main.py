@@ -51,6 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from document_service import (
     annotations,
     crypto,
+    einvoices,
     form_letters,
     metrics,
     quotas,
@@ -119,6 +120,7 @@ from document_service.schemas import (
     DocumentVersionOut,
     DocumentVersionsBatchRequest,
     DocumentVersionsBatchResult,
+    EinvoiceOut,
     ExportConfigIn,
     ExportConfigOut,
     FolderExportJobOut,
@@ -1653,6 +1655,45 @@ async def _check_document_structure(
     return result.get("default_object_type_id")
 
 
+async def _type_fits(
+    parent_folder: dict | None, folder_id: str | None, object_type_id: int
+) -> bool:
+    """Whether a document of this type may go into this folder without any
+    structure objection (whatever the enforcement mode)."""
+    result = await app.state.object_type_client.check_structure(
+        parent_object_type_id=parent_folder["object_type_id"] if parent_folder else None,
+        parent_is_root=folder_id is None or folder_id == "root",
+        child_object_type_id=object_type_id,
+    )
+    return not result["errors"]
+
+
+async def _einvoice_type_id() -> int | None:
+    """The type marked for e-invoices; a failing lookup means none (an
+    upload never fails because of it)."""
+    try:
+        object_type = await app.state.object_type_client.einvoice_type()
+    except Exception:  # noqa: BLE001 - a convenience, never a reason to fail
+        logger.warning("e-invoice type lookup failed", exc_info=True)
+        return None
+    return object_type["id"] if object_type else None
+
+
+async def _record_einvoice(
+    session: AsyncSession, document_id: str, version_number: int, invoice
+) -> None:
+    """Stores what was read from an invoice; a failure is logged, the upload
+    stands."""
+    try:
+        await einvoices.save(session, document_id, version_number, invoice)
+        await session.commit()
+    except Exception:  # noqa: BLE001
+        await session.rollback()
+        logger.warning(
+            "e-invoice of %s v%s not recorded", document_id, version_number, exc_info=True
+        )
+
+
 _REPORT_ITEM_LIMIT = 500
 
 
@@ -1771,6 +1812,7 @@ async def _prepare_document_fields(
     draft: bool = False,
     embedded_metadata: dict[str, str] | None = None,
     check_structure: bool = False,
+    einvoice_type_id: int | None = None,
 ) -> tuple[dict, datetime | None, datetime | None, str | None, int | None]:
     """Shared validation/derivation for every document creation path -
     identical for `POST /documents` and `POST /documents/
@@ -1811,6 +1853,18 @@ async def _prepare_document_fields(
     # and stay exempt. A defaulted document skips the attribute checks, like
     # a template-applied folder: its required attributes come later.
     defaulted = False
+    # E-invoices (P103-S2, ADR 0280): a recognized invoice uploaded without a
+    # type gets the e-invoice type - only where the filing structure has no
+    # objection at all, so a default never creates a violation. Like a folder
+    # default, its required attributes may come later.
+    if (
+        check_structure
+        and object_type_id is None
+        and einvoice_type_id is not None
+        and await _type_fits(parent_folder, folder_id, einvoice_type_id)
+    ):
+        object_type_id = einvoice_type_id
+        defaulted = True
     if check_structure:
         default_type_id = await _check_document_structure(
             parent_folder=parent_folder,
@@ -1841,7 +1895,10 @@ async def _prepare_document_fields(
         # attributes per the type's mappings. If the merged values break the
         # type's rules (a pattern, a length, an allowed value), the upload goes
         # ahead with what the uploader sent instead: a file property is a
-        # suggestion, never a reason to reject an upload.
+        # suggestion, never a reason to reject an upload. Since P103-S2 the
+        # test is "adds no error": a required attribute no mapping fills
+        # (allowed to stay empty on a defaulted e-invoice) no longer throws
+        # away the values that were mapped.
         mappings = (object_type or {}).get("metadata_mappings") or []
         if embedded_metadata and mappings:
             merged, applied = apply_metadata_mappings(
@@ -1849,7 +1906,10 @@ async def _prepare_document_fields(
             )
             if applied:
                 merged.pop(KENNZEICHEN_ATTRIBUTE, None)
-                if not await _validate(merged):
+                merged_errors = await _validate(merged)
+                if not merged_errors or set(merged_errors) <= set(
+                    await _validate(parsed_attributes)
+                ):
                     parsed_attributes = merged
                 else:
                     logger.info(
@@ -2175,9 +2235,18 @@ async def create_document(
     # mapped attributes (P90-S5, ADR 0258). Extraction is pure and never
     # raises; the format whitelist below still runs at its usual place.
     data = await file.read()
+    sniffed_type = sniff_content_type(data)
+    # E-invoices (P103-S2, ADR 0280): read once here; its values join the
+    # embedded-metadata sources, and an untyped one may get the e-invoice type.
+    invoice = einvoices.read(data, sniffed_type, file.filename)
+    einvoice_type_id = (
+        await _einvoice_type_id()
+        if invoice is not None and object_type_id is None and derived_from_document_id is None
+        else None
+    )
     embedded = (
-        extract_embedded_metadata(data, sniff_content_type(data))
-        if object_type_id is not None
+        {**extract_embedded_metadata(data, sniffed_type), **einvoices.mapping_values(invoice)}
+        if object_type_id is not None or einvoice_type_id is not None
         else None
     )
 
@@ -2199,6 +2268,7 @@ async def create_document(
         draft=draft,
         embedded_metadata=embedded,
         check_structure=identity.principal not in _STRUCTURE_EXEMPT_PRINCIPALS,
+        einvoice_type_id=einvoice_type_id,
     )
     await _require_document_permission(x_dms_principal, folder_id or "root", access_type="write")
     if derivation_type is not None:
@@ -2254,6 +2324,8 @@ async def create_document(
             else None
         ),
     )
+    if invoice is not None:
+        await _record_einvoice(session, document.id, 1, invoice)
     if upload_started_at is not None:
         upload_sensor.observe(time.monotonic() - upload_started_at)
     return document
@@ -4587,6 +4659,34 @@ async def get_version(
     return version
 
 
+@app.get("/documents/{document_id}/versions/{version_number}/einvoice", response_model=EinvoiceOut)
+async def get_version_einvoice(
+    document_id: str,
+    version_number: int,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> EinvoiceOut:
+    """What was read from a version that is an e-invoice (P103-S2, ADR 0280);
+    404 if it isn't one."""
+    try:
+        document = await repository.get_document(session, document_id)
+        await repository.get_version(session, document_id, version_number)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await _require_document_permission(x_dms_principal, document.id, access_type="read")
+    record = await einvoices.get(session, document_id, version_number)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Diese Version ist keine E-Rechnung")
+    return EinvoiceOut(
+        document_id=record.document_id,
+        version_number=record.version_number,
+        format_name=record.format_name,
+        kind=record.kind,
+        number=record.number,
+        invoice=record.data,
+    )
+
+
 @app.post("/documents/versions/current/batch", response_model=DocumentVersionsBatchResult)
 async def get_current_versions_batch(
     payload: DocumentVersionsBatchRequest,
@@ -4810,6 +4910,11 @@ async def checkin_version(
 
     await session.commit()
     await _count_quota(session, quota, len(data))
+    # A new version that is an e-invoice is recorded too (P103-S2); its
+    # attributes stay as they are - mappings apply on upload only.
+    version_invoice = einvoices.read(data, content_type, version.filename)
+    if version_invoice is not None:
+        await _record_einvoice(session, document_id, version.version_number, version_invoice)
     await publish_event(
         "document.version.created",
         subject=document_id,

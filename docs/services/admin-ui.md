@@ -815,6 +815,14 @@ edits "Metadaten aus Dateien übernehmen": one row per mapping, Dateieigenschaft
 - `createObjectType`/`updateObjectType` send `metadataMappings`; a folder type always sends `[]`.
   `updateObjectType` omits the field when it isn't given, and the server then keeps the stored
   mappings.
+- **E-invoices (P103-S2, [ADR 0280](../adr/0280-e-invoices.md)):**
+  - The source select has two groups: „Dateieigenschaften" and „E-Rechnung (XRechnung, ZUGFeRD)",
+    with the fields of dms-einvoice's catalog (`EINVOICE_SOURCES`). The label column says „Quelle"
+    instead of „Dateieigenschaft".
+  - Targets follow the field's kind: an amount fills decimal or text attributes, a date fills date or
+    text, the rest text.
+  - Below the mappings, the checkbox „Typ für erkannte E-Rechnungen" (`einvoiceDefault`) with a hint
+    that setting it takes the flag from another type.
 
 ## Monitoring Sensors (P88-S2, [ADR 0243](../adr/0243-sensor-group-and-cost-overrides-and-admin-page.md))
 

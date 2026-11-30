@@ -1,5 +1,6 @@
 from rendering_service.renderers.docx_text import DocxTextExtractionRenderer
-from rendering_service.renderers.interface import Renderer, RenderOutput
+from rendering_service.renderers.einvoice_text import EinvoiceTextRenderer
+from rendering_service.renderers.interface import NotApplicable, Renderer, RenderOutput
 from rendering_service.renderers.ods_text import OdsTextExtractionRenderer
 from rendering_service.renderers.pdf_archive import PdfArchiveRenderer
 from rendering_service.renderers.pptx_text import PptxTextExtractionRenderer
@@ -16,6 +17,9 @@ RENDERERS: list[Renderer] = [
     DocxTextExtractionRenderer(),
     PptxTextExtractionRenderer(),
     OdsTextExtractionRenderer(),
+    # E-invoices (P103-S2, ADR 0280): search text of an XML invoice; its PDF
+    # view comes from PdfArchiveRenderer.
+    EinvoiceTextRenderer(),
     PdfArchiveRenderer(),
 ]
 
@@ -38,4 +42,11 @@ def get_renderer_by_type(rendition_type: str) -> Renderer | None:
     return None
 
 
-__all__ = ["RENDERERS", "RenderOutput", "Renderer", "get_renderer_by_type", "select_renderers"]
+__all__ = [
+    "RENDERERS",
+    "NotApplicable",
+    "RenderOutput",
+    "Renderer",
+    "get_renderer_by_type",
+    "select_renderers",
+]

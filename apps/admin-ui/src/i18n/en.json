@@ -485,10 +485,10 @@
     },
     "mappings": {
       "heading": "Take metadata from files",
-      "hint": "When a document of this type is uploaded, properties of the file (PDF document info, Word/Excel/PowerPoint and OpenDocument properties) fill attributes. \"Only if empty\" fills an attribute only when nothing was entered at upload. If a taken value breaks the type's rules, it is dropped; the upload never fails because of it. Applies to new documents only, not to new versions.",
+      "hint": "When a document of this type is uploaded, properties of the file (PDF document info, Word/Excel/PowerPoint and OpenDocument properties) and the data of a recognized e-invoice (XRechnung, ZUGFeRD/Factur-X) fill attributes. \"Only if empty\" fills an attribute only when nothing was entered at upload. If a taken value breaks the type's rules, it is dropped; the upload never fails because of it. Applies to new documents only, not to new versions.",
       "none": "No mappings.",
       "rowLabel": "Mapping {index}",
-      "source": "File property",
+      "source": "Source",
       "attribute": "Attribute",
       "overwrite": "Take",
       "ifEmpty": "Only if empty",
@@ -497,7 +497,7 @@
       "add": "Add mapping",
       "incomplete": "Mapping {index}: please choose an attribute.",
       "unknownAttribute": "Mapping {index} refers to the undeclared attribute \"{name}\".",
-      "typeMismatch": "Mapping {index}: \"{name}\" can't hold this property (date attributes only from Created/Modified, otherwise text attributes only).",
+      "typeMismatch": "Mapping {index}: \"{name}\" can't hold this source (date attributes only from dates, decimal attributes only from amounts, otherwise text attributes).",
       "duplicate": "Mapping {index}: \"{name}\" is already mapped from another property.",
       "sources": {
         "title": "Title",
@@ -511,6 +511,27 @@
         "modified": "Modified",
         "last_modified_by": "Last modified by",
         "application": "Application"
+      },
+      "fileProperties": "File properties",
+      "einvoice": "E-invoice (XRechnung, ZUGFeRD)",
+      "einvoiceSources": {
+        "number": "Invoice number",
+        "issue_date": "Invoice date",
+        "due_date": "Due date",
+        "kind": "Invoice kind",
+        "format": "Format",
+        "currency": "Currency",
+        "seller_name": "Seller",
+        "seller_vat_id": "Seller VAT ID",
+        "buyer_name": "Buyer",
+        "buyer_reference": "Buyer reference (Leitweg-ID)",
+        "order_reference": "Order number",
+        "net_amount": "Net amount",
+        "tax_amount": "Tax amount",
+        "gross_amount": "Gross amount",
+        "payable_amount": "Amount due",
+        "iban": "IBAN",
+        "payment_reference": "Payment reference"
       }
     },
     "computed": {
@@ -533,6 +554,10 @@
       "helpFunctions": "Functions:",
       "helpEmpty": "If an input is empty, the result stays empty - except with coalesce, if, empty or concat.",
       "missingExpression": "The computed attribute “{name}” needs an expression."
+    },
+    "einvoiceDefault": {
+      "label": "Type for recognized e-invoices",
+      "hint": "An uploaded e-invoice (XRechnung or ZUGFeRD/Factur-X) without an object type gets this type if the filing structure allows it in the target folder. Only one document type can be it; setting it takes it from another type."
     }
   },
   "layoutDesigner": {

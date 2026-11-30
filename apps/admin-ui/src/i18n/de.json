@@ -485,10 +485,10 @@
     },
     "mappings": {
       "heading": "Metadaten aus Dateien übernehmen",
-      "hint": "Beim Hochladen eines Dokuments dieses Typs werden Eigenschaften der Datei (PDF-Dokumentinfo, Word/Excel/PowerPoint- und OpenDocument-Eigenschaften) in Attribute übernommen. „Nur wenn leer“ füllt ein Attribut nur, wenn beim Hochladen nichts eingetragen wurde. Verletzt ein übernommener Wert die Regeln des Typs, wird er verworfen; das Hochladen scheitert nie daran. Gilt nur für neue Dokumente, nicht für neue Versionen.",
+      "hint": "Beim Hochladen eines Dokuments dieses Typs werden Eigenschaften der Datei (PDF-Dokumentinfo, Word/Excel/PowerPoint- und OpenDocument-Eigenschaften) und die Daten einer erkannten E-Rechnung (XRechnung, ZUGFeRD/Factur-X) in Attribute übernommen. „Nur wenn leer“ füllt ein Attribut nur, wenn beim Hochladen nichts eingetragen wurde. Verletzt ein übernommener Wert die Regeln des Typs, wird er verworfen; das Hochladen scheitert nie daran. Gilt nur für neue Dokumente, nicht für neue Versionen.",
       "none": "Keine Zuordnungen.",
       "rowLabel": "Zuordnung {index}",
-      "source": "Dateieigenschaft",
+      "source": "Quelle",
       "attribute": "Attribut",
       "overwrite": "Übernahme",
       "ifEmpty": "Nur wenn leer",
@@ -497,7 +497,7 @@
       "add": "Zuordnung hinzufügen",
       "incomplete": "Zuordnung {index}: bitte ein Attribut wählen.",
       "unknownAttribute": "Zuordnung {index} verweist auf das nicht deklarierte Attribut „{name}“.",
-      "typeMismatch": "Zuordnung {index}: „{name}“ kann diese Eigenschaft nicht aufnehmen (Datumsattribute nur aus Erstellt/Geändert, sonst nur Textattribute).",
+      "typeMismatch": "Zuordnung {index}: „{name}“ kann diese Quelle nicht aufnehmen (Datumsattribute nur aus Datumsangaben, Dezimalattribute nur aus Beträgen, sonst Textattribute).",
       "duplicate": "Zuordnung {index}: „{name}“ ist schon einer anderen Eigenschaft zugeordnet.",
       "sources": {
         "title": "Titel",
@@ -511,6 +511,27 @@
         "modified": "Geändert am",
         "last_modified_by": "Zuletzt geändert von",
         "application": "Anwendung"
+      },
+      "fileProperties": "Dateieigenschaften",
+      "einvoice": "E-Rechnung (XRechnung, ZUGFeRD)",
+      "einvoiceSources": {
+        "number": "Rechnungsnummer",
+        "issue_date": "Rechnungsdatum",
+        "due_date": "Fälligkeitsdatum",
+        "kind": "Rechnungsart",
+        "format": "Format",
+        "currency": "Währung",
+        "seller_name": "Lieferant",
+        "seller_vat_id": "USt-IdNr. des Lieferanten",
+        "buyer_name": "Rechnungsempfänger",
+        "buyer_reference": "Käuferreferenz (Leitweg-ID)",
+        "order_reference": "Bestellnummer",
+        "net_amount": "Nettobetrag",
+        "tax_amount": "Steuerbetrag",
+        "gross_amount": "Bruttobetrag",
+        "payable_amount": "Zahlbetrag",
+        "iban": "IBAN",
+        "payment_reference": "Verwendungszweck"
       }
     },
     "computed": {
@@ -533,6 +554,10 @@
       "helpFunctions": "Funktionen:",
       "helpEmpty": "Ist ein Eingabefeld leer, bleibt das Ergebnis leer - außer mit coalesce, if, empty oder concat.",
       "missingExpression": "Das berechnete Attribut „{name}“ braucht einen Ausdruck."
+    },
+    "einvoiceDefault": {
+      "label": "Typ für erkannte E-Rechnungen",
+      "hint": "Eine hochgeladene E-Rechnung (XRechnung oder ZUGFeRD/Factur-X) ohne Objekttyp bekommt diesen Typ, wenn die Ablagestruktur ihn im Zielordner zulässt. Nur ein Dokumenttyp kann das sein; das Setzen nimmt es einem anderen Typ ab."
     }
   },
   "layoutDesigner": {

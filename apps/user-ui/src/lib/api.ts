@@ -894,6 +894,73 @@ export async function redactDocument(
   return response.json();
 }
 
+// E-invoices (P103-S2, ADR 0280): what document-service read from a version
+// that is an XRechnung (UBL/CII) or a ZUGFeRD/Factur-X PDF. Amounts are
+// decimal strings ("1433.95"), dates ISO dates.
+export interface EinvoiceParty {
+  name: string | null;
+  trading_name: string | null;
+  vat_id: string | null;
+  street: string | null;
+  postcode: string | null;
+  city: string | null;
+  country: string | null;
+  email: string | null;
+}
+
+export interface EinvoiceData {
+  syntax: string;
+  carrier: "xml" | "pdf";
+  number: string | null;
+  issue_date: string | null;
+  due_date: string | null;
+  currency: string | null;
+  buyer_reference: string | null;
+  order_reference: string | null;
+  payment_reference: string | null;
+  iban: string | null;
+  bic: string | null;
+  seller: EinvoiceParty;
+  buyer: EinvoiceParty;
+  lines: { name: string | null; quantity: string | null; line_total: string | null }[];
+  totals: {
+    net: string | null;
+    tax: string | null;
+    gross: string | null;
+    payable: string | null;
+  };
+  attachments: { description: string | null; filename: string | null }[];
+}
+
+export interface EinvoiceInfo {
+  document_id: string;
+  version_number: number;
+  format_name: string;
+  kind: string;
+  number: string | null;
+  invoice: EinvoiceData;
+}
+
+// null when the version isn't an e-invoice (404).
+export async function getVersionEinvoice(
+  token: string,
+  documentId: string,
+  versionNumber: number
+): Promise<EinvoiceInfo | null> {
+  try {
+    const response = await request(
+      "document-service",
+      `documents/${encodeURIComponent(documentId)}/versions/${versionNumber}/einvoice`,
+      {},
+      token
+    );
+    return response.json();
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
 export async function listDerivedDocuments(
   token: string,
   documentId: string

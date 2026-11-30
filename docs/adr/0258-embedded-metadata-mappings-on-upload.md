@@ -1,6 +1,6 @@
 # 0258 — Embedded file metadata fills document attributes on upload
 
-**Status:** accepted
+**Status:** accepted; extended by [ADR 0280](0280-e-invoices.md) (P103-S2: e-invoice fields as sources, and mapped values are dropped only when they add a validation error)
 **Context:** P90-S5 (Phase 90, user-selected from the comparison with an external reference system).
 
 Office and PDF files carry their own properties: title, author, subject, keywords, creation date. Users

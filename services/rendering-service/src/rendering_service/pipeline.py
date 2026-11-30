@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from rendering_service import repository
 from rendering_service.document_client import DocumentNotFoundError, DocumentServiceClient
 from rendering_service.models import Rendition
-from rendering_service.renderers import get_renderer_by_type, select_renderers
+from rendering_service.renderers import NotApplicable, get_renderer_by_type, select_renderers
 from rendering_service.storage_client import StorageClient
 
 logger = logging.getLogger(__name__)
@@ -76,6 +76,8 @@ async def process_version(
                     status="ready",
                     error_message=None,
                 )
+            except NotApplicable:
+                continue  # not this file (P103-S2): no rendition, no failure
             except Exception as exc:  # isolate plugin errors (third-party libraries/formats)
                 logger.exception(
                     "Renderer %r fehlgeschlagen für %r Version %s",
@@ -170,6 +172,8 @@ async def retry_rendition(
                 status="ready",
                 error_message=None,
             )
+        except NotApplicable:
+            return None
         except Exception as exc:  # isolate plugin errors, same pattern as process_version
             logger.exception(
                 "Renderer %r erneut fehlgeschlagen für %r Version %s",

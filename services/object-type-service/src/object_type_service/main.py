@@ -154,6 +154,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 "ADD COLUMN IF NOT EXISTS metadata_mappings JSON DEFAULT '[]'::json NOT NULL"
             )
         )
+        # E-invoices (P103-S2, ADR 0280), same pattern.
+        await conn.execute(
+            text(
+                "ALTER TABLE object_type.object_type "
+                "ADD COLUMN IF NOT EXISTS einvoice_default BOOLEAN DEFAULT false NOT NULL"
+            )
+        )
         # Enforced filing structure, parent side (P91-S2a, ADR 0255).
         for column in (
             "allowed_child_folder_types JSON",
@@ -275,10 +282,14 @@ async def create_object_type(
 async def list_object_types(
     applies_to: str | None = None,
     is_classified: bool | None = None,
+    einvoice_default: bool | None = None,
     session: AsyncSession = Depends(get_session),
 ) -> list[ObjectTypeOut]:
     return await repository.list_object_types(
-        session, applies_to=applies_to, is_classified=is_classified
+        session,
+        applies_to=applies_to,
+        is_classified=is_classified,
+        einvoice_default=einvoice_default,
     )
 
 

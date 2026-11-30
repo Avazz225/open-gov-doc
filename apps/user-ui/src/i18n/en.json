@@ -1023,5 +1023,25 @@
     "nextPage": "Next page",
     "pageOf": "Page {current} of {total}",
     "openPdf": "Open as PDF"
+  },
+  "einvoice": {
+    "heading": "E-invoice",
+    "number": "Invoice number",
+    "issueDate": "Invoice date",
+    "dueDate": "Due",
+    "seller": "Seller",
+    "sellerVatId": "Seller VAT ID",
+    "buyer": "Buyer",
+    "buyerReference": "Buyer reference (Leitweg-ID)",
+    "orderReference": "Order number",
+    "net": "Net",
+    "tax": "VAT",
+    "gross": "Gross",
+    "payable": "Amount due",
+    "iban": "IBAN",
+    "paymentReference": "Payment reference",
+    "lines": "Lines",
+    "attachments": "Attachments",
+    "xmlHint": "The file is the structured e-invoice; the preview shows a readable view. The structured data is what counts legally."
   }
 }

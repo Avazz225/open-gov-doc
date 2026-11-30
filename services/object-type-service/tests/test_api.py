@@ -871,6 +871,76 @@ def test_invalid_metadata_mappings_are_rejected(client, mapping):
     assert client.post("/object-types", json=payload).status_code == 422
 
 
+# --- E-invoices (P103-S2, ADR 0280) -------------------------------------------------
+
+_INVOICE_ATTRIBUTES = [
+    {"name": "Rechnungsnummer", "type": "string"},
+    {"name": "Rechnungsdatum", "type": "date"},
+    {"name": "Bruttobetrag", "type": "decimal"},
+    {"name": "Lieferant", "type": "string"},
+]
+
+
+def _invoice_type(name: str, **fields) -> dict:
+    return {"name": name, "applies_to": "document", "attributes": _INVOICE_ATTRIBUTES, **fields}
+
+
+def test_einvoice_sources_map_by_kind(client):
+    import uuid
+
+    good = [
+        {"source": "einvoice.number", "attribute": "Rechnungsnummer"},
+        {"source": "einvoice.issue_date", "attribute": "Rechnungsdatum"},
+        {"source": "einvoice.gross_amount", "attribute": "Bruttobetrag", "overwrite": "always"},
+        {"source": "einvoice.seller_name", "attribute": "Lieferant"},
+    ]
+    created = client.post(
+        "/object-types",
+        json=_invoice_type(f"Rechnung-{uuid.uuid4().hex[:8]}", metadata_mappings=good),
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["metadata_mappings"][2]["source"] == "einvoice.gross_amount"
+
+    for wrong in (
+        {"source": "einvoice.gross_amount", "attribute": "Rechnungsdatum"},  # amount into a date
+        {"source": "einvoice.number", "attribute": "Bruttobetrag"},  # text into a decimal
+        {"source": "einvoice.colour", "attribute": "Lieferant"},  # not in the catalog
+    ):
+        refused = client.post(
+            "/object-types",
+            json=_invoice_type(f"Kaputt-{uuid.uuid4().hex[:8]}", metadata_mappings=[wrong]),
+        )
+        assert refused.status_code == 422, wrong
+
+
+def test_only_one_type_is_the_einvoice_type(client):
+    import uuid
+
+    first = client.post(
+        "/object-types", json=_invoice_type(f"Erste-{uuid.uuid4().hex[:8]}", einvoice_default=True)
+    ).json()
+    second = client.post(
+        "/object-types", json=_invoice_type(f"Zweite-{uuid.uuid4().hex[:8]}", einvoice_default=True)
+    ).json()
+    flagged = client.get("/object-types", params={"einvoice_default": True}).json()
+    assert [t["id"] for t in flagged] == [second["id"]]
+
+    # An update without the field keeps it; setting it on the first moves it back.
+    update = {"attributes": _INVOICE_ATTRIBUTES}
+    assert client.put(f"/object-types/{second['id']}", json=update).json()["einvoice_default"]
+    moved = client.put(f"/object-types/{first['id']}", json={**update, "einvoice_default": True})
+    assert moved.json()["einvoice_default"] is True
+    flagged = client.get("/object-types", params={"einvoice_default": True}).json()
+    assert [t["id"] for t in flagged] == [first["id"]]
+
+    folder = {
+        "name": f"Ordner-{uuid.uuid4().hex[:8]}",
+        "applies_to": "folder",
+        "einvoice_default": True,
+    }
+    assert client.post("/object-types", json=folder).status_code == 422
+
+
 def test_metadata_mappings_are_for_document_types_only(client):
     folder = {
         "name": "Ordner mit Mapping",

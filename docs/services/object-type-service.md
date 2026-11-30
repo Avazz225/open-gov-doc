@@ -159,6 +159,18 @@ document-service applies them on upload; this service only stores and validates 
   removing a mapped attribute is refused until the mapping goes too.
 - **`PUT` without the field keeps the stored mappings** (unlike the other rule fields, which `PUT`
   replaces), so clients that predate the field can't wipe it.
+- **E-invoice sources (P103-S2, [ADR 0280](../adr/0280-e-invoices.md)):** `einvoice.*` from dms-einvoice's
+  `SOURCES` catalog join the list. Each has a kind: `text` fills string attributes, `date` fills date or
+  string, `amount` fills decimal or string (`_target_types`).
+
+## E-Invoice Type (P103-S2, [ADR 0280](../adr/0280-e-invoices.md))
+
+- **`einvoice_default`** (boolean, default `false`, document types only): the type a recognized
+  e-invoice uploaded without a type gets (document-service).
+- **At most one type:** setting it on one type takes it from every other (`_take_einvoice_default`).
+  `PUT` without the field keeps it.
+- **`GET /object-types?einvoice_default=true`** finds the type. A folder type with it set is refused
+  with 422.
 
 ## Enforced Filing Structure, Parent Side (P91-S2a, [ADR 0255](../adr/0255-enforced-filing-structure.md))
 

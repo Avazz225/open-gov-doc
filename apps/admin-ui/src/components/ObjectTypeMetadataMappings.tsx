@@ -1,7 +1,13 @@
 "use client";
 
 import { useI18n } from "@/i18n";
-import type { AttributeType, MetadataMapping, MetadataOverwritePolicy, MetadataSource } from "@/lib/api";
+import type {
+  AttributeType,
+  EinvoiceSource,
+  MetadataMapping,
+  MetadataOverwritePolicy,
+  MetadataSource,
+} from "@/lib/api";
 
 // Embedded-metadata mappings (P90-S5, ADR 0258): which property of an
 // uploaded file (PDF info/XMP, Office/OpenDocument core properties) fills
@@ -24,9 +30,51 @@ export const METADATA_SOURCES: MetadataSource[] = [
   "application",
 ];
 const DATE_SOURCES = new Set<MetadataSource>(["created", "modified"]);
-// Attribute types a file property can fill: text from any source, a date
-// only from a date property.
-const MAPPABLE_TYPES = new Set<AttributeType>(["string", "date"]);
+
+// E-invoice fields (P103-S2, ADR 0280), mirroring dms-einvoice's `SOURCES`:
+// each has a kind that decides which attribute types it may fill.
+type EinvoiceKind = "text" | "date" | "amount";
+export const EINVOICE_SOURCES: [EinvoiceSource, EinvoiceKind][] = [
+  ["einvoice.number", "text"],
+  ["einvoice.issue_date", "date"],
+  ["einvoice.due_date", "date"],
+  ["einvoice.kind", "text"],
+  ["einvoice.format", "text"],
+  ["einvoice.currency", "text"],
+  ["einvoice.seller_name", "text"],
+  ["einvoice.seller_vat_id", "text"],
+  ["einvoice.buyer_name", "text"],
+  ["einvoice.buyer_reference", "text"],
+  ["einvoice.order_reference", "text"],
+  ["einvoice.net_amount", "amount"],
+  ["einvoice.tax_amount", "amount"],
+  ["einvoice.gross_amount", "amount"],
+  ["einvoice.payable_amount", "amount"],
+  ["einvoice.iban", "text"],
+  ["einvoice.payment_reference", "text"],
+];
+const EINVOICE_KINDS = new Map<MetadataSource, EinvoiceKind>(EINVOICE_SOURCES);
+const KIND_TARGETS: Record<EinvoiceKind, Set<AttributeType>> = {
+  text: new Set(["string"]),
+  date: new Set(["date", "string"]),
+  amount: new Set(["decimal", "string"]),
+};
+
+// Attribute types a source can fill: a file property fills text, the two
+// date properties also dates; an e-invoice field by its kind.
+function targetTypes(source: MetadataSource): Set<AttributeType> {
+  const kind = EINVOICE_KINDS.get(source);
+  if (kind) return KIND_TARGETS[kind];
+  return DATE_SOURCES.has(source) ? new Set(["string", "date"]) : new Set(["string"]);
+}
+
+// The label of a source; e-invoice keys carry a dot, which the i18n lookup
+// would read as a path, so they have their own section.
+export function sourceLabelKey(source: MetadataSource): string {
+  return EINVOICE_KINDS.has(source)
+    ? `objectTypes.mappings.einvoiceSources.${source.slice("einvoice.".length)}`
+    : `objectTypes.mappings.sources.${source}`;
+}
 
 export interface MappingAttribute {
   name: string;
@@ -38,9 +86,8 @@ export function emptyMapping(): MetadataMapping {
 }
 
 export function targetsFor(source: MetadataSource, attributes: MappingAttribute[]): MappingAttribute[] {
-  return attributes.filter(
-    (a) => a.name && MAPPABLE_TYPES.has(a.type) && (a.type === "string" || DATE_SOURCES.has(source))
-  );
+  const allowed = targetTypes(source);
+  return attributes.filter((a) => a.name && allowed.has(a.type));
 }
 
 export function mappingsError(
@@ -104,11 +151,20 @@ export function ObjectTypeMetadataMappings({
                   onChange={(e) => update(index, { source: e.target.value as MetadataSource })}
                   className={`${fieldInput} max-w-[14rem]`}
                 >
-                  {METADATA_SOURCES.map((source) => (
-                    <option key={source} value={source}>
-                      {t(`objectTypes.mappings.sources.${source}`)}
-                    </option>
-                  ))}
+                  <optgroup label={t("objectTypes.mappings.fileProperties")}>
+                    {METADATA_SOURCES.map((source) => (
+                      <option key={source} value={source}>
+                        {t(sourceLabelKey(source))}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={t("objectTypes.mappings.einvoice")}>
+                    {EINVOICE_SOURCES.map(([source]) => (
+                      <option key={source} value={source}>
+                        {t(sourceLabelKey(source))}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </label>
               {/* Only where the row fits on one line; stacked, the arrow would dangle. */}

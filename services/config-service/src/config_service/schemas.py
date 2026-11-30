@@ -62,6 +62,9 @@ class ObjectTypeExport(BaseModel):
     classification_level: str | None = None
     # Embedded-metadata mappings (P90-S5, ADR 0258): file property -> attribute.
     metadata_mappings: list[dict] = []
+    # The type for recognized e-invoices (P103-S2, ADR 0280). `None` (an older
+    # export) leaves the target installation's setting as it is.
+    einvoice_default: bool | None = None
     # Enforced filing structure, parent side (P91-S2a, ADR 0255). Names of
     # other types, so the import applies them in a second pass.
     allowed_child_folder_types: list[str] | None = None

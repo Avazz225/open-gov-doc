@@ -58,6 +58,18 @@ class VersionListingOut(BaseModel):
     created_at: datetime
 
 
+class EinvoiceOut(BaseModel):
+    """A recognized e-invoice of one version (P103-S2, ADR 0280): its format
+    and kind in words, and the invoice as read (`dms_einvoice.summary`)."""
+
+    document_id: str
+    version_number: int
+    format_name: str
+    kind: str
+    number: str | None
+    invoice: dict
+
+
 class DocumentVersionOut(BaseModel):
     version_number: int
     filename: str

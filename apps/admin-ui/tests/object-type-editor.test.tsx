@@ -135,6 +135,7 @@ describe("ObjectTypeEditor", () => {
         archiveEncryptionEnabled: false,
         classificationLevel: null,
         metadataMappings: [],
+        einvoiceDefault: false,
         structure: {
           allowedChildFolderTypes: null,
           allowedDocumentTypes: null,
@@ -420,6 +421,7 @@ describe("ObjectTypeEditor", () => {
         archiveEncryptionEnabled: false,
         classificationLevel: null,
         metadataMappings: [],
+        einvoiceDefault: false,
         structure: {
           allowedChildFolderTypes: null,
           allowedDocumentTypes: null,
@@ -643,6 +645,55 @@ describe("ObjectTypeEditor", () => {
 
     expect(await screen.findByLabelText("Verschlusssachen-Einstufung")).toHaveValue("GEHEIM");
   });
+  it("maps e-invoice fields by kind and marks the e-invoice type (P103-S2, ADR 0280)", async () => {
+    updateObjectTypeMock.mockResolvedValue({});
+    listObjectTypesMock.mockResolvedValue([
+      {
+        ...RECHNUNG,
+        attributes: [
+          { name: "Betrag", type: "decimal" },
+          { name: "Betreff", type: "string" },
+          { name: "Belegdatum", type: "date" },
+        ],
+        metadata_mappings: [],
+      },
+      PROJEKTORDNER,
+    ]);
+    renderObjectTypeEditor();
+    await screen.findByText("Rechnung");
+    fireEvent.click(within(screen.getByText("Rechnung").closest("tr")!).getByText("Bearbeiten"));
+
+    const checkboxEl = await screen.findByLabelText("Typ für erkannte E-Rechnungen");
+    expect(checkboxEl).not.toBeChecked();
+    fireEvent.click(checkboxEl);
+
+    fireEvent.click(screen.getByRole("button", { name: "Zuordnung hinzufügen" }));
+    const row = screen.getByRole("listitem", { name: "Zuordnung 1" });
+    const source = within(row).getByLabelText("Quelle");
+    expect(within(source).getByRole("option", { name: "Bruttobetrag" })).toBeInTheDocument();
+    fireEvent.change(source, { target: { value: "einvoice.gross_amount" } });
+    // An amount fills a decimal or a text attribute, never a date.
+    const targets = within(within(row).getByLabelText("Attribut"))
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+    expect(targets).toEqual(["Bitte wählen", "Betrag", "Betreff"]);
+    fireEvent.change(within(row).getByLabelText("Attribut"), { target: { value: "Betrag" } });
+
+    fireEvent.submit(screen.getByRole("form", { name: "Objekttyp speichern" }));
+    await waitFor(() =>
+      expect(updateObjectTypeMock).toHaveBeenCalledWith(
+        "token-123",
+        1,
+        expect.objectContaining({
+          einvoiceDefault: true,
+          metadataMappings: [
+            { source: "einvoice.gross_amount", attribute: "Betrag", overwrite: "if_empty" },
+          ],
+        })
+      )
+    );
+  });
+
   it("edits embedded-metadata mappings and keeps them on save (P90-S5, ADR 0258)", async () => {
     updateObjectTypeMock.mockResolvedValue({});
     listObjectTypesMock.mockResolvedValue([
@@ -662,12 +713,12 @@ describe("ObjectTypeEditor", () => {
     fireEvent.click(within(screen.getByText("Rechnung").closest("tr")!).getByText("Bearbeiten"));
 
     const first = await screen.findByRole("listitem", { name: "Zuordnung 1" });
-    expect(within(first).getByLabelText("Dateieigenschaft")).toHaveValue("title");
+    expect(within(first).getByLabelText("Quelle")).toHaveValue("title");
     expect(within(first).getByLabelText("Attribut")).toHaveValue("Betreff");
 
     fireEvent.click(screen.getByRole("button", { name: "Zuordnung hinzufügen" }));
     const second = screen.getByRole("listitem", { name: "Zuordnung 2" });
-    fireEvent.change(within(second).getByLabelText("Dateieigenschaft"), { target: { value: "created" } });
+    fireEvent.change(within(second).getByLabelText("Quelle"), { target: { value: "created" } });
     // A date property offers text and date attributes, never a number.
     const targets = within(within(second).getByLabelText("Attribut"))
       .getAllByRole("option")
@@ -706,7 +757,7 @@ describe("ObjectTypeEditor", () => {
     fireEvent.change(within(rowOne).getByLabelText("Attribut"), { target: { value: "Betreff" } });
     fireEvent.click(screen.getByRole("button", { name: "Zuordnung hinzufügen" }));
     const rowTwo = screen.getByRole("listitem", { name: "Zuordnung 2" });
-    fireEvent.change(within(rowTwo).getByLabelText("Dateieigenschaft"), { target: { value: "subject" } });
+    fireEvent.change(within(rowTwo).getByLabelText("Quelle"), { target: { value: "subject" } });
     fireEvent.change(within(rowTwo).getByLabelText("Attribut"), { target: { value: "Betreff" } });
 
     fireEvent.submit(screen.getByRole("form", { name: "Objekttyp anlegen" }));

@@ -200,6 +200,8 @@ export function ObjectTypeEditor() {
   const [rules, setRules] = useState<RulesDraft>(emptyRules());
   // Embedded-metadata mappings (P90-S5, ADR 0258) - document types only.
   const [metadataMappings, setMetadataMappings] = useState<MetadataMapping[]>([]);
+  // The type for recognized e-invoices without a type (P103-S2, ADR 0280).
+  const [einvoiceDefault, setEinvoiceDefault] = useState(false);
   // Filing structure, parent side (P91-S3, ADR 0255) - folder classes only.
   const [structure, setStructure] = useState<StructureFields>(emptyStructureFields());
 
@@ -246,6 +248,7 @@ export function ObjectTypeEditor() {
     setClassificationLevel("");
     setRules(emptyRules());
     setMetadataMappings([]);
+    setEinvoiceDefault(false);
     setStructure(emptyStructureFields());
   }
 
@@ -296,6 +299,7 @@ export function ObjectTypeEditor() {
     setClassificationLevel(ot.classification_level ?? "");
     setRules(rulesFromObjectType(ot));
     setMetadataMappings(ot.metadata_mappings ?? []);
+    setEinvoiceDefault(ot.einvoice_default ?? false);
     setStructure(structureFieldsFromObjectType(ot));
     setError(null);
   }
@@ -417,6 +421,7 @@ export function ObjectTypeEditor() {
           archiveEncryptionEnabled,
           classificationLevel: classificationLevelValue,
           metadataMappings: mappingsValue,
+          einvoiceDefault: appliesTo === "document" && einvoiceDefault,
           structure: structureValue,
         });
 
@@ -453,6 +458,7 @@ export function ObjectTypeEditor() {
           archiveEncryptionEnabled,
           classificationLevel: classificationLevelValue,
           metadataMappings: mappingsValue,
+          einvoiceDefault: appliesTo === "document" && einvoiceDefault,
           structure: structureValue,
         });
       }
@@ -818,6 +824,21 @@ export function ObjectTypeEditor() {
               fieldInput={fieldInput}
               secondaryBtn={secondaryBtn}
             />
+          )}
+
+          {appliesTo === "document" && (
+            <div className="mt-3">
+              <label className="checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={einvoiceDefault}
+                  onChange={(e) => setEinvoiceDefault(e.target.checked)}
+                  className={checkbox}
+                />
+                {t("objectTypes.einvoiceDefault.label")}
+              </label>
+              <p className="m-0 mt-1 text-sm opacity-80">{t("objectTypes.einvoiceDefault.hint")}</p>
+            </div>
           )}
 
           {appliesTo === "folder" && (

@@ -17,6 +17,7 @@ import {
   exportDocumentXdomea,
   exportDocumentXjustiz,
   getExportAccessibilityCheck,
+  getVersionEinvoice,
   listAnnotations,
   listDocumentVersions,
   listOcrResults,
@@ -73,6 +74,12 @@ function sleep(ms: number): Promise<void> {
 function isTextPreviewable(contentType: string | null): boolean {
   if (!contentType) return false;
   return contentType.startsWith("text/") || contentType === "application/json";
+}
+
+function isXmlType(contentType: string | null): boolean {
+  if (!contentType) return false;
+  const base = contentType.split(";")[0].trim();
+  return base === "text/xml" || base === "application/xml";
 }
 
 function findReadyRendition(
@@ -314,7 +321,19 @@ export function PreviewPane({
         return;
       }
 
-      if (isTextPreviewable(contentType)) {
+      // E-invoices (P103-S2, ADR 0280): an XML file that is an XRechnung shows
+      // its readable PDF view (the `pdf_archive` rendition below) instead of
+      // the raw XML; any other XML stays a text preview.
+      let isEinvoice = false;
+      if (isXmlType(contentType)) {
+        isEinvoice =
+          (await getVersionEinvoice(accessToken, activeDocument.id, selectedVersion).catch(
+            () => null
+          )) !== null;
+        if (cancelled) return;
+      }
+
+      if (!isEinvoice && isTextPreviewable(contentType)) {
         try {
           const blob = await downloadDocumentVersion(accessToken, activeDocument.id, selectedVersion);
           if (cancelled) return;

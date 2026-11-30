@@ -249,8 +249,29 @@ type's `metadata_mappings` say (see `docs/services/object-type-service.md`).
 - **Merge** (`embedded_metadata.apply_mappings`, in `_prepare_document_fields`): `if_empty` fills only
   an attribute the uploader left empty, `always` overwrites. If the merged attributes fail the type's
   validation, the uploader's own attributes are validated and used instead (logged): a file property
-  never makes an upload fail. The reference number is assigned afterwards.
+  never makes an upload fail. The reference number is assigned afterwards. Since P103-S2 the test is
+  "adds no error": mapped values are dropped only when they add a validation error, so a required
+  attribute no mapping fills doesn't throw away what was mapped.
 - **Not applied** to new versions or to the quarantine release path; see the ADR.
+
+## E-Invoices on Upload (P103-S2, [ADR 0280](../adr/0280-e-invoices.md))
+
+`create_document` reads every upload once with `dms_einvoice.read` (`einvoices.py`): an XRechnung (UBL or
+CII) or a PDF embedding one (ZUGFeRD/Factur-X).
+- **Values:** the invoice's fields (`einvoice.number`, `einvoice.gross_amount`, …) join the embedded
+  metadata above, so the type's `metadata_mappings` decide what fills which attribute.
+- **Type:** an invoice uploaded without a type (and not derived from another document) gets the type
+  object-type-service marks `einvoice_default` (`ObjectTypeClient.einvoice_type`). This happens only
+  where the structure check for it returns no error at all (`_type_fits`, any enforcement mode). Like a
+  folder default it counts as defaulted: missing required attributes don't refuse the upload. A
+  failing lookup means no type; an upload never fails because of e-invoices.
+- **Record:** `document_einvoice` (document, version, format name, kind, number, `data` = the invoice
+  as `dms_einvoice.summary`). Written after the upload and after a check-in whose file is an invoice;
+  a new version's attributes stay untouched. A failure to record is logged, never raised.
+- **`GET /documents/{id}/versions/{n}/einvoice`** (read access): the record, or 404 „Diese Version ist
+  keine E-Rechnung".
+- **Mail room:** assigned attachments go through the same `POST /documents`, so they are recognized
+  too.
 
 ## Draft / Pre-Registration Lifecycle (Post-Roadmap Phase 31 Session 2, [ADR 0113](../adr/0113-draft-registration-lifecycle.md))
 

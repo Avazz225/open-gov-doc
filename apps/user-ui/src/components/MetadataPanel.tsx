@@ -18,6 +18,7 @@ import { useAuth } from "@/lib/auth-context";
 import { KENNZEICHEN_ATTRIBUTE } from "@/lib/kennzeichen";
 import { ClassificationPanel } from "./ClassificationPanel";
 import { DerivedDocumentsPanel } from "./DerivedDocumentsPanel";
+import { EinvoicePanel } from "./EinvoicePanel";
 import { ComputedField } from "./ComputedField";
 import { useComputedPreview } from "@/lib/computed";
 import { LayoutFormFields } from "./LayoutFormFields";
@@ -297,6 +298,7 @@ export function MetadataPanel({
         </button>
       </form>
 
+      <EinvoicePanel document={activeDocument} />
       <SignaturesPanel document={activeDocument} onSigned={onSigned} />
       <RetentionPanel document={activeDocument} />
       <ClassificationPanel document={activeDocument} onChanged={onSaved} />

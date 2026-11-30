@@ -1,0 +1,13 @@
+[project]
+name = "dms-einvoice"
+version = "0.1.0"
+description = "E-Rechnungen lesen: XRechnung (UBL/CII) und ZUGFeRD/Factur-X - Modell, Zuordnungsfelder, Suchtext, lesbare Ansicht (ADR 0280)"
+requires-python = ">=3.12"
+dependencies = ["defusedxml>=0.7", "pypdf>=4.3"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dms_einvoice"]

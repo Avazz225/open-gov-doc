@@ -110,6 +110,15 @@ on create and update (`test_import_and_export_roundtrip_metadata_mappings`). An 
 field imports as "no mappings" on create; on update the server keeps a type's existing mappings when
 the field is missing, but an export from this version always carries it.
 
+**Object types carry `einvoice_default` since P103-S2** ([ADR 0280](../adr/0280-e-invoices.md)): the type
+recognized e-invoices without a type get.
+- **Missing field:** an entry without it (`None`, an older export or package) leaves the target's
+  setting alone. On create it's left out, on update object-type-service keeps the stored value.
+- **Compare:** `compare` doesn't count a missing value as a difference (`_KEEP_WHEN_ABSENT`).
+- **Taking the flag:** importing an entry with `true` takes the flag from the type that had it.
+- **Tests:** `test_import_keeps_or_sets_the_einvoice_type` (it deletes its type afterwards, so the
+  installation's e-invoice type stays as it was) and `test_an_unnamed_einvoice_default_is_no_difference`.
+
 **Filing structure since P91-S2a** ([ADR 0255](../adr/0255-enforced-filing-structure.md)):
 - object types carry `allowed_child_folder_types`, `allowed_document_types`,
   `default_child_folder_type`, `default_document_type` and `children_from_template_only`;

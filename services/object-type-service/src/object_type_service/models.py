@@ -40,6 +40,9 @@ class ObjectType(Base):
     # the file's own properties (PDF info/XMP, Office/ODF core properties)
     # into these attributes. Empty = no extraction.
     metadata_mappings: Mapped[list] = mapped_column(JSON, default=list)
+    # E-invoices (P103-S2, ADR 0280) - document types only, at most one type:
+    # a recognized e-invoice uploaded without a type gets this one.
+    einvoice_default: Mapped[bool] = mapped_column(Boolean, default=False)
     # Only set for folder classes (applies_to == "folder") (2.2a) - display in
     # the user UI explorer before the name only follows with P5b-S4.
     icon: Mapped[str | None] = mapped_column(String(64), nullable=True)

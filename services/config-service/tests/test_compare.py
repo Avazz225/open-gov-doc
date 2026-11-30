@@ -215,3 +215,15 @@ def test_diff_string_list_category_both_absent_is_fully_empty():
     assert result.only_in_base == []
     assert result.only_in_compare == []
     assert result.identical == []
+
+
+def test_an_unnamed_einvoice_default_is_no_difference():
+    """P103-S2 (ADR 0280): a package entry without `einvoice_default` leaves
+    the setting alone on import, so it isn't reported as differing."""
+    base = [{"name": "Akte", "applies_to": "document", "einvoice_default": False}]
+    unnamed = [{"name": "Akte", "applies_to": "document", "einvoice_default": None}]
+    delta = compare.diff_list_category("object_types", base, unnamed, ignore_regex=None)
+    assert delta.identical == ["Akte"] and delta.differing == {}
+    named = [{"name": "Akte", "applies_to": "document", "einvoice_default": True}]
+    delta = compare.diff_list_category("object_types", base, named, ignore_regex=None)
+    assert delta.differing == {"Akte": {"einvoice_default": {"base": False, "compare": True}}}

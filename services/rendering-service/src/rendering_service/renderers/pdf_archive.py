@@ -2,11 +2,12 @@ import asyncio
 import os
 from io import BytesIO
 
+import dms_einvoice
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 
 from rendering_service.renderers._libreoffice import convert_via_libreoffice
-from rendering_service.renderers.interface import Renderer, RenderOutput
+from rendering_service.renderers.interface import NotApplicable, Renderer, RenderOutput
 
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tiff"}
 # Office-/Textformate, die LibreOffice headless konvertieren kann (5.6, seit
@@ -46,11 +47,18 @@ class PdfArchiveRenderer(Renderer):
     keinem der drei Pfade wird eine ISO-19005-Konformitaetspruefung
     durchgefuehrt - echte PDF/A-Validierung braeuchte veraPDF, das in dieser
     Umgebung nicht eingebunden ist. Siehe Offene Punkte in docs/services/
-    rendering-service.md."""
+    rendering-service.md.
+
+    **E-invoices (P103-S2, ADR 0280):** an XML file that is an XRechnung (UBL
+    or CII) gets a readable page as its PDF view - dms-einvoice's HTML through
+    LibreOffice. The XML stays the document; an XML file that isn't an
+    invoice gets no rendition (`NotApplicable`)."""
 
     rendition_type = "pdf_archive"
 
     def supports(self, *, content_type: str | None, filename: str) -> bool:
+        if dms_einvoice.is_xml(content_type, filename):
+            return True
         if content_type == "application/pdf":
             return True
         if content_type and content_type.startswith("image/"):
@@ -62,7 +70,17 @@ class PdfArchiveRenderer(Renderer):
         ext = os.path.splitext(filename)[1].lower()
         stem = os.path.splitext(filename)[0] or "dokument"
 
-        if content_type == "application/pdf" or ext == ".pdf":
+        if dms_einvoice.is_xml(content_type, filename):
+            invoice = await asyncio.to_thread(dms_einvoice.read_xml, data)
+            if invoice is None:
+                raise NotApplicable(f"{filename!r} ist keine E-Rechnung")
+            pdf_bytes = await convert_via_libreoffice(
+                dms_einvoice.to_html(invoice).encode("utf-8"),
+                filename="rechnung.html",
+                pdf_a=True,
+                infilter="HTML (StarWriter)",
+            )
+        elif content_type == "application/pdf" or ext == ".pdf":
             # pypdf and Pillow in a thread (P95-S1f), see ThumbnailRenderer.
             pdf_bytes = await asyncio.to_thread(self._tag_pdf, data, filename)
         elif (content_type and content_type.startswith("image/")) or ext in _IMAGE_EXTENSIONS:

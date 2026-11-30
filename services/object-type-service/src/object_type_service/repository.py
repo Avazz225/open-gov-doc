@@ -12,7 +12,9 @@ from dms_constraint_engine import (
     validate_child,
     validate_parent,
 )
-from sqlalchemy import select
+from dms_einvoice import SOURCES as EINVOICE_SOURCES
+from dms_einvoice import TARGET_TYPES as EINVOICE_TARGET_TYPES
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -195,7 +197,7 @@ def _validate_status_transitions(attributes: list[dict], status_transitions: lis
 # Embedded-metadata sources (P90-S5, ADR 0258) - one vocabulary for PDF
 # (info dictionary and XMP) and Office/ODF (core properties); document-
 # service's `embedded_metadata.py` fills exactly these keys.
-EMBEDDED_METADATA_SOURCES = frozenset(
+_FILE_PROPERTY_SOURCES = frozenset(
     {
         "title",
         "subject",
@@ -211,8 +213,18 @@ EMBEDDED_METADATA_SOURCES = frozenset(
     }
 )
 _DATE_SOURCES = frozenset({"created", "modified"})
-_MAPPING_TARGET_TYPES = frozenset({"string", "date"})
+# E-invoice sources (P103-S2, ADR 0280): `einvoice.*` from dms-einvoice's
+# catalog, each with a kind that decides the attribute types it may fill.
+EMBEDDED_METADATA_SOURCES = _FILE_PROPERTY_SOURCES | frozenset(EINVOICE_SOURCES)
 _OVERWRITE_POLICIES = frozenset({"if_empty", "always"})
+
+
+def _target_types(source: str) -> frozenset[str]:
+    """Attribute types a source may fill: file properties fill text, the
+    two date properties also dates; an e-invoice field by its kind."""
+    if source in EINVOICE_SOURCES:
+        return EINVOICE_TARGET_TYPES[EINVOICE_SOURCES[source][1]]
+    return frozenset({"string", "date"}) if source in _DATE_SOURCES else frozenset({"string"})
 
 
 def _validate_metadata_mappings(
@@ -239,9 +251,7 @@ def _validate_metadata_mappings(
         if attribute not in types:
             raise InvalidFieldError(f"metadataMappings: unbekanntes Attribut {attribute!r}")
         target_type = types[attribute]
-        if target_type not in _MAPPING_TARGET_TYPES or (
-            target_type == "date" and source not in _DATE_SOURCES
-        ):
+        if target_type not in _target_types(source):
             raise InvalidFieldError(
                 f"metadataMappings: {source!r} passt nicht zum Attributtyp {target_type!r} "
                 f"von {attribute!r}"
@@ -254,6 +264,20 @@ def _validate_metadata_mappings(
         if attribute in seen:
             raise InvalidFieldError(f"metadataMappings: {attribute!r} ist mehrfach Ziel")
         seen.add(attribute)
+
+
+def _validate_einvoice_default(applies_to: str, einvoice_default: bool | None) -> None:
+    if einvoice_default and applies_to != "document":
+        raise InvalidFieldError("einvoiceDefault gibt es nur für Dokumenttypen")
+
+
+async def _take_einvoice_default(session: AsyncSession, object_type_id: int) -> None:
+    """At most one type is the e-invoice type: setting it moves it here."""
+    await session.execute(
+        update(ObjectType)
+        .where(ObjectType.id != object_type_id, ObjectType.einvoice_default.is_(True))
+        .values(einvoice_default=False)
+    )
 
 
 _NAMING_KEYS = frozenset({"mustContain", "pattern"})
@@ -451,6 +475,7 @@ async def create_object_type(session: AsyncSession, payload: ObjectTypeCreate) -
     _validate_reference_targets(payload.attributes)
     _validate_metadata_mappings(payload.applies_to, payload.attributes, payload.metadata_mappings)
     _validate_computed(payload.attributes, payload.metadata_mappings)
+    _validate_einvoice_default(payload.applies_to, payload.einvoice_default)
     structure = {field: getattr(payload, field) for field in STRUCTURE_FIELDS}
     await _validate_structure_fields(session, payload.applies_to, structure)
 
@@ -473,12 +498,15 @@ async def create_object_type(session: AsyncSession, payload: ObjectTypeCreate) -
         archive_encryption_enabled=payload.archive_encryption_enabled,
         classification_level=payload.classification_level,
         metadata_mappings=payload.metadata_mappings,
+        einvoice_default=payload.einvoice_default,
         **structure,
         created_at=now,
         updated_at=now,
     )
     session.add(object_type)
     await session.flush()
+    if object_type.einvoice_default:
+        await _take_einvoice_default(session, object_type.id)
     return object_type
 
 
@@ -490,7 +518,11 @@ async def get_object_type(session: AsyncSession, object_type_id: int) -> ObjectT
 
 
 async def list_object_types(
-    session: AsyncSession, *, applies_to: str | None = None, is_classified: bool | None = None
+    session: AsyncSession,
+    *,
+    applies_to: str | None = None,
+    is_classified: bool | None = None,
+    einvoice_default: bool | None = None,
 ) -> list[ObjectType]:
     """``is_classified`` remains the filter parameter name (callers, e.g.
     document-service, ask "some classification or none", not for a specific
@@ -503,6 +535,8 @@ async def list_object_types(
         query = query.where(ObjectType.classification_level.is_not(None))
     elif is_classified is False:
         query = query.where(ObjectType.classification_level.is_(None))
+    if einvoice_default is not None:
+        query = query.where(ObjectType.einvoice_default.is_(einvoice_default))
     result = await session.execute(query.order_by(ObjectType.name))
     return list(result.scalars().all())
 
@@ -552,6 +586,11 @@ async def update_object_type(
     for field, value in structure.items():
         setattr(object_type, field, value)
     object_type.metadata_mappings = mappings
+    if payload.einvoice_default is not None:
+        _validate_einvoice_default(object_type.applies_to, payload.einvoice_default)
+        object_type.einvoice_default = payload.einvoice_default
+        if payload.einvoice_default:
+            await _take_einvoice_default(session, object_type.id)
     object_type.attributes = payload.attributes
     object_type.naming_constraints = payload.naming_constraints
     object_type.conditions = payload.conditions

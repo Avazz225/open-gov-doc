@@ -571,6 +571,53 @@ def test_import_and_export_roundtrip_metadata_mappings(authorized_principal):
     assert exported["metadata_mappings"] == [{**mapping, "overwrite": "always"}]
 
 
+def test_import_keeps_or_sets_the_einvoice_type(authorized_principal):
+    """P103-S2 (ADR 0280): `einvoice_default` and e-invoice mappings travel
+    with the type; an entry without the field (an older export) leaves the
+    installation's setting as it is."""
+    type_name = f"config-import-einvoice-{uuid.uuid4().hex[:8]}"
+    entry = {
+        "name": type_name,
+        "applies_to": "document",
+        "attributes": [{"name": "Bruttobetrag", "type": "decimal"}],
+        "metadata_mappings": [
+            {
+                "source": "einvoice.gross_amount",
+                "attribute": "Bruttobetrag",
+                "overwrite": "if_empty",
+            }
+        ],
+        "einvoice_default": True,
+    }
+    payload = {
+        "schema_version": "1.0",
+        "exported_at": "2026-01-01T00:00:00Z",
+        "object_types": [entry],
+    }
+    admin = {"X-DMS-Principal": "config-service"}
+    try:
+        with _client() as client:
+            created = client.post(
+                "/config/import", json=payload, headers={"X-DMS-Principal": authorized_principal}
+            )
+            assert created.json()["result"]["results"]["object_types"]["created"] == 1, created.text
+            without = {k: v for k, v in entry.items() if k != "einvoice_default"}
+            client.post(
+                "/config/import",
+                json={**payload, "object_types": [without]},
+                headers={"X-DMS-Principal": authorized_principal},
+            )
+            export = client.get("/config/export", params={"categories": "object_types"}).json()
+        exported = next(t for t in export["object_types"] if t["name"] == type_name)
+        assert exported["einvoice_default"] is True
+        assert exported["metadata_mappings"][0]["source"] == "einvoice.gross_amount"
+    finally:
+        # Never leave a test type as the installation's e-invoice type.
+        for t in httpx.get(f"{OBJECT_TYPE_SERVICE_URL}/object-types").json():
+            if t["name"] == type_name:
+                httpx.delete(f"{OBJECT_TYPE_SERVICE_URL}/object-types/{t['id']}", headers=admin)
+
+
 def _dmn_xml(decision_id: str) -> str:
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"

@@ -72,6 +72,104 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P103-S2, e-invoices: XRechnung and ZUGFeRD recognized on upload, mapped, shown
+readably ([ADR 0280](docs/adr/0280-e-invoices.md)).
+
+**Premise corrected:** the plan assumed ADR 0207's ZUGFeRD recognition and ADR 0209's blank-page
+separation were built. Neither was; both were scoping only.
+
+**User decisions:**
+- **Split:** e-invoices now, batch scanning (blank page and barcode separators) as P103-S2b.
+- **Pure XML:** the XML stays the document, and a readable PDF is its view.
+- **Fields:** the mapping is configurable; the shipped package brings a default with fixed names and
+  an object type, adjustable, not hard-wired.
+
+**Plan additions (user request 2026-11-30):**
+- **P103-S4:** close open CVEs. Versioning rules are to be decided first (ADR 0282); none exist yet,
+  every component is `0.1.0`.
+- **P103-S5:** research public E-Akte tenders across Europe, weighted towards Germany, and derive
+  plan items from them.
+- **Round close:** regression and `graphify update .` move to the end of P103-S5.
+- **ADR numbers:** 0281 is P103-S2b; 0279 stays P103-S3.
+
+**What was built:**
+- **`libs/dms-einvoice`** (new, `defusedxml` + `pypdf`): recognizes UBL, CII and ZUGFeRD/Factur-X
+  (embedded XML) and reads them into one model. It also provides the mapping values (`einvoice.*`), the
+  format and kind names, the search text and the readable HTML. Reading never raises.
+- **object-type-service:**
+  - invoice fields as `metadata_mappings` sources, typed by kind (text, date, amount);
+  - `einvoice_default` (one document type at most) and the list filter `?einvoice_default=true`.
+- **document-service:**
+  - recognition on upload; an untyped invoice gets the e-invoice type where the structure has no
+    objection;
+  - `document_einvoice` per version and `GET …/versions/{n}/einvoice`;
+  - mapped values are dropped only when they add a validation error (ADR 0258's rule narrowed).
+- **rendering-service:**
+  - `pdf_archive` for XML invoices (HTML → LibreOffice „HTML (StarWriter)" → PDF/A);
+  - `substitute_text` as search text (`EinvoiceTextRenderer`);
+  - `NotApplicable` for XML that isn't an invoice.
+  - ocr-service needed no change.
+- **config-service:** carries `einvoice_default`; a missing value leaves the target alone and isn't a
+  `compare` difference.
+- **Frontends:**
+  - user-ui: section „E-Rechnung" in the metadata pane; the preview shows the PDF view instead of raw
+    XML;
+  - admin-ui: invoice sources in the mapping form (grouped), checkbox „Typ für erkannte E-Rechnungen".
+- **eGov package 1.5.0:** „Eingangsrechnung" with 16 mapped attributes, 8 years retention.
+- **Skill:** `object-types.md` on e-invoices and the package default.
+
+**Found and fixed while checking:**
+- **HTML view:** LibreOffice's HTML import ignored CSS classes and floats. Amounts sat left, sums
+  weren't bold, „Zahlung" flowed beside the sums, and `<small>` came out larger. It now uses HTML
+  attributes and tags instead.
+- **UBL placeholders:** the order placeholder (`Dummywert`/`NA`) was taken as an order number, and
+  `DocumentTypeCode 130` (invoiced object, BT-18) as an attachment. Both found with KoSIT's suite.
+- **Mapping with an unfilled required attribute:** a type with one required attribute no mapping fills
+  threw away all mapped values. The new rule above fixes that.
+- **`compare` after the import:** it reported all 9 eGov types as differing (`einvoice_default`
+  `false` against unnamed).
+- **The document-service test fixture** took the flag from the installation's type and didn't give it
+  back. It now restores the full definition: `PUT` replaces every field it isn't sent.
+- **Skill reference:** it named a command that doesn't exist (`dms config compare/import`). The CLI's
+  skill-command test caught it.
+- **`document-workspace.test.tsx`** mocked the API without `getVersionEinvoice`, so the new panel
+  broke 29 of its tests in the full run. The mock now returns „no invoice".
+- **Existing tests updated:** admin-ui editor tests for `einvoiceDefault` and the label „Quelle"; the
+  P90-S5 mapping test still holds (a pattern violation is still refused).
+
+**Checks:**
+- **Services** (`scripts/run-tests.sh`): document-service 496, object-type-service 147,
+  rendering-service 132, config-service 74; ruff green.
+- **Library and CLI:** dms-einvoice 17; CLI 336.
+- **Official test data:** all 66 cases of KoSIT's XRechnung test suite read; the 33 UBL/CII pairs agree
+  except for one inconsistency in the data itself (01.21a, two seller VAT ids). Used for checking
+  only, not committed.
+- **Frontends:** admin-ui 455, user-ui 368 (new: `einvoice-panel`, two preview cases); tsc and eslint
+  green.
+- **Live** (probe account, eGov package applied by `dms config compare` and `dms config import
+  --category object_types`):
+  - XRechnung UBL, KoSIT 03.07a CII and a ZUGFeRD PDF uploaded: all typed „Eingangsrechnung", the
+    attributes filled, `pdf_archive` and `substitute_text` ready (2 pages, PDF/A);
+  - page images for annotations come from the rendition;
+  - the search finds the XML invoice by a line name;
+  - user-ui shows the PDF embed and the section „E-Rechnung" (1440 and 390 px);
+  - admin-ui shows the mappings and the checkbox;
+  - a mail with an XRechnung attachment was fetched from mailpit, assigned by the mail room and typed
+    and filled.
+
+**Cleaned up:** the probe account and its roles are removed; the documents and folder are in the trash.
+The assigned mail stays in the mail room's record. „Eingangsrechnung" stays as part of the applied
+eGov package.
+
+**Not checked:**
+- real ZUGFeRD PDFs from invoicing software (the test PDF is a blank page with the embedded XML);
+- legal validation (the KoSIT validator).
+
+**Next session:** P103-S2b (batch scanning with separators, ADR 0281). `graphify update .` runs at the
+end of P103.
+
+---
+
 **Last completed:** P103-S1, Microsoft 365 mailboxes through Graph
 ([ADR 0161](docs/adr/0161-mail-connector-graph-backend-scoping.md), section „Built in P103-S1").
 

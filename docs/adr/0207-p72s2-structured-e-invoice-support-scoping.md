@@ -1,6 +1,6 @@
 # 0207 — Structured e-invoice (ZUGFeRD/Factur-X) support: scoping
 
-**Status:** accepted
+**Status:** accepted; superseded by [ADR 0280](0280-e-invoices.md) (P103-S2: built with a shared library, the mapping through `metadata_mappings`, pure XRechnung included)
 **Context:** P72-S2 (Phase 72, a **scoping-only** session, explicitly no implementation commitment — see
 `IMPLEMENTATION_PLAN.md` "Phase 72"). The plan's own framing named "structured e-invoice format support"
 generically (XRechnung/ZUGFeRD/Factur-X style formats) as an intake/OCR-pipeline plugin that recognizes

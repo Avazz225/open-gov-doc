@@ -180,6 +180,8 @@ vi.mock("@/lib/api", () => ({
   getRedactionPreviewPageImage: (...args: unknown[]) => getRedactionPreviewPageImageMock(...args),
   redactDocument: (...args: unknown[]) => redactDocumentMock(...args),
   listDerivedDocuments: (...args: unknown[]) => listDerivedDocumentsMock(...args),
+  // E-invoices (P103-S2): no version here is one.
+  getVersionEinvoice: vi.fn().mockResolvedValue(null),
   listRenditions: (...args: unknown[]) => listRenditionsMock(...args),
   downloadRenditionContent: (...args: unknown[]) => downloadRenditionContentMock(...args),
   listOcrResults: (...args: unknown[]) => listOcrResultsMock(...args),

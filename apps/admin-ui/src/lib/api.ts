@@ -1055,6 +1055,9 @@ export interface ObjectType {
   classification_level: ClassificationLevel | null;
   // Embedded-metadata mappings (P90-S5, ADR 0258) - document types only.
   metadata_mappings: MetadataMapping[];
+  // The type recognized e-invoices without a type get (P103-S2, ADR 0280);
+  // at most one document type has it.
+  einvoice_default?: boolean;
   // Enforced filing structure, parent side (P91-S2a, ADR 0255) - folder
   // classes only. `null` lists are open; a list admits only these typed
   // children.
@@ -1095,7 +1098,28 @@ export type MetadataSource =
   | "created"
   | "modified"
   | "last_modified_by"
-  | "application";
+  | "application"
+  // E-invoices (P103-S2, ADR 0280): fields of a recognized XRechnung or
+  // ZUGFeRD/Factur-X invoice.
+  | EinvoiceSource;
+export type EinvoiceSource =
+  | "einvoice.number"
+  | "einvoice.issue_date"
+  | "einvoice.due_date"
+  | "einvoice.kind"
+  | "einvoice.format"
+  | "einvoice.currency"
+  | "einvoice.seller_name"
+  | "einvoice.seller_vat_id"
+  | "einvoice.buyer_name"
+  | "einvoice.buyer_reference"
+  | "einvoice.order_reference"
+  | "einvoice.net_amount"
+  | "einvoice.tax_amount"
+  | "einvoice.gross_amount"
+  | "einvoice.payable_amount"
+  | "einvoice.iban"
+  | "einvoice.payment_reference";
 export type MetadataOverwritePolicy = "if_empty" | "always";
 
 export interface MetadataMapping {
@@ -1140,6 +1164,7 @@ export async function createObjectType(
     archiveEncryptionEnabled: boolean;
     classificationLevel: ClassificationLevel | null;
     metadataMappings?: MetadataMapping[];
+    einvoiceDefault?: boolean;
     structure?: StructureFields;
   }
 ): Promise<ObjectType> {
@@ -1149,6 +1174,7 @@ export async function createObjectType(
     jsonInit({
       ...structurePayload(params.structure),
       metadata_mappings: params.metadataMappings ?? [],
+      einvoice_default: params.einvoiceDefault ?? false,
       name: params.name,
       applies_to: params.appliesTo,
       attributes: params.attributes,
@@ -1198,6 +1224,7 @@ export async function updateObjectType(
     // Unlike the fields above, omitting this keeps the stored mappings
     // (the server treats a missing `metadata_mappings` as "unchanged").
     metadataMappings?: MetadataMapping[];
+    einvoiceDefault?: boolean;
     // Like the mappings, left out = unchanged on the server (P91-S2a).
     structure?: StructureFields;
   }
@@ -1211,6 +1238,7 @@ export async function updateObjectType(
       body: JSON.stringify({
         ...structurePayload(params.structure),
         ...(params.metadataMappings !== undefined ? { metadata_mappings: params.metadataMappings } : {}),
+        ...(params.einvoiceDefault !== undefined ? { einvoice_default: params.einvoiceDefault } : {}),
         attributes: params.attributes,
         naming_constraints: params.namingConstraints,
         conditions: params.conditions,

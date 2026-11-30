@@ -3,9 +3,9 @@
   "exported_at": "2026-08-11T00:00:00Z",
   "manifest": {
     "name": "eGov-Konfigurationspaket",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "compatibility_range": ">=1.0",
-    "description": "Standardkonfiguration für die deutsche öffentliche Verwaltung (Konzept 14.2) - vollständig: Aktenplan-Objekttyp-Hierarchie (Abteilung → Aktenplan → Akte, plus Handakte/Arbeitsvorrat als weitere Ordnerklassen), Aktenzeichen-Format, nach Verschlusssachen-Einstufung differenzierte Aufbewahrungs-/Aussonderungsfristen, alle vier VS-Einstufungsstufen demonstriert (VS-NfD/VS-VERTRAULICH/GEHEIM/STRENG GEHEIM, je mit passendem Mindest-Signaturniveau und verpflichtender Löschbegründung) (Teil 1, P17-S2, erweitert Phase 80 Session 1); Poststelle-Rollenvorlage, BPMN-Prozessvorlagen für Umlaufmappen (Freigabe/Kenntnisnahme/Aufgabe), Vier-Augen-Vorbelegung für sensible Aktionstypen (inkl. Rollen-Neuanlage), bundeseinheitlicher und landesspezifischer Geschäftskalender, erweiterte domänengetrennte Admin-Rollen (Teil 2, P17-S3); admin-kuratierter Löschgrund-Katalog sowie Organisationseinheiten mit automatischer Rollenzuweisung (Amtsleitung/Registratur, Teil 3, Phase 80 Session 2); Vier-Augen-Vorbelegung auch für Rollenänderungen und die AD-Gruppen-Zuordnung sowie Ausgabe-Stempel (QR mit Aktenzeichen und Dokument-ID) für PDF-Exporte (Teil 5, P89-S3). Ablagestruktur (Teil 6, P91-S2b): Abteilung lässt nur Aktenplan/Handakte/Arbeitsvorrat zu, Aktenplan nur die Akten-Typen (Vorgabe „Akte“); Strukturvorlage „Aktenplan-Grundgerüst“. Der Durchsetzungsmodus bleibt Sache der Installation.",
+    "description": "Standardkonfiguration für die deutsche öffentliche Verwaltung (Konzept 14.2) - vollständig: Aktenplan-Objekttyp-Hierarchie (Abteilung → Aktenplan → Akte, plus Handakte/Arbeitsvorrat als weitere Ordnerklassen), Aktenzeichen-Format, nach Verschlusssachen-Einstufung differenzierte Aufbewahrungs-/Aussonderungsfristen, alle vier VS-Einstufungsstufen demonstriert (VS-NfD/VS-VERTRAULICH/GEHEIM/STRENG GEHEIM, je mit passendem Mindest-Signaturniveau und verpflichtender Löschbegründung) (Teil 1, P17-S2, erweitert Phase 80 Session 1); Poststelle-Rollenvorlage, BPMN-Prozessvorlagen für Umlaufmappen (Freigabe/Kenntnisnahme/Aufgabe), Vier-Augen-Vorbelegung für sensible Aktionstypen (inkl. Rollen-Neuanlage), bundeseinheitlicher und landesspezifischer Geschäftskalender, erweiterte domänengetrennte Admin-Rollen (Teil 2, P17-S3); admin-kuratierter Löschgrund-Katalog sowie Organisationseinheiten mit automatischer Rollenzuweisung (Amtsleitung/Registratur, Teil 3, Phase 80 Session 2); Vier-Augen-Vorbelegung auch für Rollenänderungen und die AD-Gruppen-Zuordnung sowie Ausgabe-Stempel (QR mit Aktenzeichen und Dokument-ID) für PDF-Exporte (Teil 5, P89-S3). Ablagestruktur (Teil 6, P91-S2b): Abteilung lässt nur Aktenplan/Handakte/Arbeitsvorrat zu, Aktenplan nur die Akten-Typen (Vorgabe „Akte“); Strukturvorlage „Aktenplan-Grundgerüst“. Der Durchsetzungsmodus bleibt Sache der Installation. E-Rechnungen (Teil 7, P103-S2): Dokumenttyp „Eingangsrechnung“ als Typ für erkannte E-Rechnungen (XRechnung, ZUGFeRD/Factur-X), dessen Attribute aus den Rechnungsdaten gefüllt werden – über anpassbare Zuordnungen, nicht fest verdrahtet; Aufbewahrung 8 Jahre als Vorgabe.",
     "origin": "dms-project",
     "license": "MIT"
   },
@@ -184,6 +184,172 @@
         "Abteilung"
       ],
       "icon": "folder-open"
+    },
+    {
+      "name": "Eingangsrechnung",
+      "applies_to": "document",
+      "attributes": [
+        {
+          "name": "Rechnungsnummer",
+          "type": "string"
+        },
+        {
+          "name": "Rechnungsdatum",
+          "type": "date"
+        },
+        {
+          "name": "Fälligkeitsdatum",
+          "type": "date"
+        },
+        {
+          "name": "Rechnungsart",
+          "type": "string"
+        },
+        {
+          "name": "Lieferant",
+          "type": "string"
+        },
+        {
+          "name": "Lieferant-USt-IdNr",
+          "type": "string"
+        },
+        {
+          "name": "Leitweg-ID",
+          "type": "string"
+        },
+        {
+          "name": "Bestellnummer",
+          "type": "string"
+        },
+        {
+          "name": "Nettobetrag",
+          "type": "decimal"
+        },
+        {
+          "name": "Steuerbetrag",
+          "type": "decimal"
+        },
+        {
+          "name": "Bruttobetrag",
+          "type": "decimal"
+        },
+        {
+          "name": "Zahlbetrag",
+          "type": "decimal"
+        },
+        {
+          "name": "Währung",
+          "type": "string"
+        },
+        {
+          "name": "IBAN",
+          "type": "string"
+        },
+        {
+          "name": "Verwendungszweck",
+          "type": "string"
+        },
+        {
+          "name": "Format",
+          "type": "string"
+        }
+      ],
+      "allowed_parent_types": null,
+      "kennzeichen_format": null,
+      "default_retention_days": 2922,
+      "default_archive_after_days": null,
+      "naming_constraints": null,
+      "conditions": [],
+      "status_transitions": [],
+      "icon": null,
+      "kennzeichen_display_override": null,
+      "required_signature_level": null,
+      "deletion_reason_required_override": null,
+      "archive_encryption_enabled": false,
+      "classification_level": null,
+      "metadata_mappings": [
+        {
+          "source": "einvoice.number",
+          "attribute": "Rechnungsnummer",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.issue_date",
+          "attribute": "Rechnungsdatum",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.due_date",
+          "attribute": "Fälligkeitsdatum",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.kind",
+          "attribute": "Rechnungsart",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.seller_name",
+          "attribute": "Lieferant",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.seller_vat_id",
+          "attribute": "Lieferant-USt-IdNr",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.buyer_reference",
+          "attribute": "Leitweg-ID",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.order_reference",
+          "attribute": "Bestellnummer",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.net_amount",
+          "attribute": "Nettobetrag",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.tax_amount",
+          "attribute": "Steuerbetrag",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.gross_amount",
+          "attribute": "Bruttobetrag",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.payable_amount",
+          "attribute": "Zahlbetrag",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.currency",
+          "attribute": "Währung",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.iban",
+          "attribute": "IBAN",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.payment_reference",
+          "attribute": "Verwendungszweck",
+          "overwrite": "if_empty"
+        },
+        {
+          "source": "einvoice.format",
+          "attribute": "Format",
+          "overwrite": "if_empty"
+        }
+      ],
+      "einvoice_default": true
     }
   ],
   "realm_roles": [

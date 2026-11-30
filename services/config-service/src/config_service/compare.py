@@ -61,12 +61,20 @@ def resolve_pattern(category: str, ignore_regex: dict[str, str] | None) -> str |
     return ignore_regex.get(category) or ignore_regex.get("*")
 
 
+# Fields where `None` means "leave as it is" on import, so a side that
+# doesn't name them (an older export or package) isn't a difference
+# (P103-S2: `einvoice_default`).
+_KEEP_WHEN_ABSENT = frozenset({"einvoice_default"})
+
+
 def _diff_fields(
     base: dict[str, Any], compare: dict[str, Any], *, exclude: set[str]
 ) -> dict[str, dict[str, Any]]:
     fields: dict[str, dict[str, Any]] = {}
     for key in sorted(set(base) | set(compare)):
         if key in exclude:
+            continue
+        if key in _KEEP_WHEN_ABSENT and (base.get(key) is None or compare.get(key) is None):
             continue
         if base.get(key) != compare.get(key):
             fields[key] = {"base": base.get(key), "compare": compare.get(key)}

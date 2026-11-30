@@ -678,3 +678,22 @@ class StorageQuota(Base):
     created_by: Mapped[str] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class DocumentEinvoice(Base):
+    """A recognized e-invoice (P103-S2, ADR 0280): what dms-einvoice read from
+    one version - XRechnung (UBL/CII) or ZUGFeRD/Factur-X. `data` is the
+    invoice as the user interface shows it (`dms_einvoice.summary`); the
+    file itself stays the version's content."""
+
+    __tablename__ = "document_einvoice"
+
+    document_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("document.document.id", ondelete="CASCADE"), primary_key=True
+    )
+    version_number: Mapped[int] = mapped_column(Integer, primary_key=True)
+    format_name: Mapped[str] = mapped_column(String(128))
+    kind: Mapped[str] = mapped_column(String(64))
+    number: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    data: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

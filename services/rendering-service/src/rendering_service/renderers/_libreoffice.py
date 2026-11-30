@@ -74,7 +74,12 @@ def _resolve_binary() -> str:
 
 
 async def convert_via_libreoffice(
-    data: bytes, *, filename: str, pdf_a: bool = True, target: str = "pdf"
+    data: bytes,
+    *,
+    filename: str,
+    pdf_a: bool = True,
+    target: str = "pdf",
+    infilter: str | None = None,
 ) -> bytes:
     """Converts any LibreOffice-readable document (Office formats, text,
     RTF, ...) to PDF via a `soffice --headless` subprocess (5.6, since
@@ -86,7 +91,10 @@ async def convert_via_libreoffice(
     small pool of reused ones (`_ProfilePool`, `DMS_LIBREOFFICE_PROFILES`,
     default 4 - the consumer's default concurrency). `pdf_a=True` uses LibreOffice's own
     PDF/A-1b export filter (embedded fonts/XMP metadata) - technically more
-    compliant than plain PDF, but still not independently veraPDF-validated."""
+    compliant than plain PDF, but still not independently veraPDF-validated.
+    `infilter` names the import filter, e.g. "HTML (StarWriter)" so an HTML
+    page opens as a Writer document and takes the PDF/A export (an e-invoice's
+    view, P103-S2); without it, LibreOffice opens HTML as a web page."""
     binary = _resolve_binary()
     suffix = Path(filename).suffix or ".bin"
 
@@ -117,6 +125,7 @@ async def convert_via_libreoffice(
                     "--headless",
                     "--norestore",
                     f"-env:UserInstallation=file://{profile_dir}",
+                    *([f"--infilter={infilter}"] if infilter else []),
                     "--convert-to",
                     convert_filter,
                     "--outdir",

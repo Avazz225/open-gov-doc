@@ -9,6 +9,7 @@ dependencies = [
     "dms-common",
     "dms-db-base",
     "dms-constraint-engine",
+    "dms-einvoice",
     "dms-registry-client",
     "dms-metrics-client",
     "dms-permission-client",
@@ -18,6 +19,7 @@ dependencies = [
 dms-common = { workspace = true }
 dms-db-base = { workspace = true }
 dms-constraint-engine = { workspace = true }
+dms-einvoice = { workspace = true }
 dms-registry-client = { workspace = true }
 dms-metrics-client = { workspace = true }
 dms-permission-client = { workspace = true }

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,6 +34,7 @@ const exportDocumentXdomeaMock = vi.fn();
 const exportDocumentXjustizMock = vi.fn();
 const getExportAccessibilityCheckMock = vi.fn();
 const listAnnotationsMock = vi.fn();
+const getVersionEinvoiceMock = vi.fn();
 // Test-only, spied fresh onto the real `navigator.clipboard.writeText`
 // each test (see beforeEach) - typed loosely since the exact spy generic
 // isn't worth spelling out here.
@@ -50,6 +51,7 @@ vi.mock("@/lib/api", () => ({
   exportDocumentXjustiz: (...args: unknown[]) => exportDocumentXjustizMock(...args),
   getExportAccessibilityCheck: (...args: unknown[]) => getExportAccessibilityCheckMock(...args),
   listAnnotations: (...args: unknown[]) => listAnnotationsMock(...args),
+  getVersionEinvoice: (...args: unknown[]) => getVersionEinvoiceMock(...args),
   listOcrResults: (...args: unknown[]) => listOcrResultsMock(...args),
   downloadOcrPageImage: (...args: unknown[]) => downloadOcrPageImageMock(...args),
   officeLaunchInfo: vi.fn().mockReturnValue(null),
@@ -435,6 +437,44 @@ describe("PreviewPane - native Vorschau statt Ersatzdarstellung", () => {
     expect(embed.tagName).toBe("EMBED");
     expect(downloadRenditionContentMock).toHaveBeenCalledWith("token-123", "pdf-archive-1");
     expect(previewPane.querySelector("pre.preview-text")).not.toBeInTheDocument();
+  });
+
+  it("zeigt eine XRechnung (XML) als lesbare PDF-Ansicht statt als Roh-XML (P103-S2)", async () => {
+    const doc = makeDocument({ title: "rechnung.xml" });
+    listDocumentVersionsMock.mockResolvedValue([makeVersion({ content_type: "text/xml" })]);
+    getVersionEinvoiceMock.mockResolvedValue({ format_name: "XRechnung 3.0 (UBL)" });
+    listRenditionsMock.mockResolvedValue([
+      makeRendition({ id: "pdf-archive-1", rendition_type: "pdf_archive" }),
+    ]);
+    downloadRenditionContentMock.mockResolvedValue(
+      new Blob(["%PDF-1.4"], { type: "application/pdf" })
+    );
+
+    renderPreview(doc);
+
+    const previewPane = screen.getByLabelText("Vorschau: rechnung.xml");
+    const embed = await within(previewPane).findByTitle("rechnung.xml");
+    expect(embed.tagName).toBe("EMBED");
+    expect(getVersionEinvoiceMock).toHaveBeenCalledWith("token-123", "d1", 1);
+    expect(downloadRenditionContentMock).toHaveBeenCalledWith("token-123", "pdf-archive-1");
+    expect(downloadDocumentVersionMock).not.toHaveBeenCalled();
+  });
+
+  it("zeigt anderes XML weiterhin als Text (P103-S2)", async () => {
+    const doc = makeDocument({ title: "liste.xml" });
+    listDocumentVersionsMock.mockResolvedValue([makeVersion({ content_type: "text/xml" })]);
+    getVersionEinvoiceMock.mockResolvedValue(null);
+    downloadDocumentVersionMock.mockResolvedValue(
+      new Blob(["<liste><eintrag/></liste>"], { type: "text/xml" })
+    );
+
+    renderPreview(doc);
+
+    const previewPane = screen.getByLabelText("Vorschau: liste.xml");
+    await waitFor(() =>
+      expect(previewPane.querySelector("pre.preview-text")).toHaveTextContent("<liste>")
+    );
+    expect(listRenditionsMock).not.toHaveBeenCalled();
   });
 
   it("fällt für ein DOCX ohne fertige pdf_archive-Rendition weiterhin auf substitute_text zurück", async () => {

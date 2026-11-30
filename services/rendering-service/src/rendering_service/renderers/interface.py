@@ -10,6 +10,11 @@ class RenderOutput:
     data: bytes
 
 
+class NotApplicable(Exception):  # noqa: N818 - a signal, not an error
+    """The renderer takes the format, but not this file (e.g. an XML file
+    that isn't an e-invoice, P103-S2): no rendition, and no failure either."""
+
+
 class Renderer(ABC):
     """A rule "source format -> target format" (2.4/3.7), analogous to the
     backend plugin principle of the Storage Service (3.3/3.8): new formats/

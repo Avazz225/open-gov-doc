@@ -5514,7 +5514,7 @@ Not chosen: AI features for end users.
 
 **Order:** robustness first (every round's principle), then component and vulnerability visibility
 (added 2026-11-27), then data growth, then features, then integrations. Feature work starts with a scoping session wherever the shape isn't settled. Full
-regression at each phase close; `graphify update .` once, at the end of P103.
+regression at each phase close; `graphify update .` once, at the end of P103 (after P103-S5).
 
 **Numbering:** Phase 99 / ADR 0270 onwards.
 
@@ -6023,10 +6023,43 @@ covered at all.
       ran off narrow screens.
     - **Live:** against the Graph mock served over HTTP (setup, test, fetching, sending through the
       real UIs); a real tenant is environment-blocked.
-- **P103-S2 — Extended e-invoicing.**
-  - Pure XRechnung/UBL invoices without a PDF: render the structured data as a readable document
-    (ADR 0207's missing capability) and file both.
-  - Barcode separator sheets in batch scanning (ADR 0209 deferred them; blank-page separation exists).
+- **P103-S2 — E-invoices (ADR 0280).**
+  - **Premise corrected (2026-11-30):** the plan assumed ADR 0207's ZUGFeRD recognition and ADR 0209's
+    blank-page separation were built. Neither was; both were scoping only. The session was therefore
+    split (user decision): e-invoices now, batch scanning in P103-S2b.
+  - **Formats:** ZUGFeRD/Factur-X (PDF with embedded CII) and pure XRechnung in both syntaxes (UBL,
+    CII).
+  - **Pure XML:** the XML stays the document (it is the legal original); a readable PDF rendition is
+    its view, so preview, page images, annotations and export work (user decision).
+  - **Fields:** a configurable mapping from invoice fields to attributes on the object type, plus
+    which type a recognized invoice without a type gets. The eGov package ships a default
+    („Eingangsrechnung" with fixed German names), adjustable, not hard-wired (user decision).
+  - **Search:** the invoice's text is indexed like an OCR result.
+  - ✅ **Result** ([ADR 0280](docs/adr/0280-e-invoices.md)):
+    - **`libs/dms-einvoice`:** recognizes UBL, CII and ZUGFeRD/Factur-X (embedded XML) and reads them
+      into one model; it also provides the mapping values, the search text and the readable HTML. All
+      66 cases of KoSIT's XRechnung test suite read, with both syntaxes giving the same values.
+    - **Mapping:** invoice fields are further sources in ADR 0258's `metadata_mappings`, typed by kind.
+      `einvoice_default` marks the type an untyped invoice gets where the structure allows it.
+    - **document-service:** recognition on upload, `document_einvoice` per version,
+      `GET …/versions/{n}/einvoice`. Mapped values are now dropped only when they add a validation
+      error.
+    - **rendering-service:** `pdf_archive` for XML invoices (HTML → LibreOffice → PDF/A) and
+      `substitute_text` as search text; `NotApplicable` for other XML. ocr-service unchanged (search
+      falls back to `substitute_text`).
+    - **Frontends and package:**
+      - user-ui section „E-Rechnung" and PDF view instead of raw XML;
+      - admin-ui invoice sources and the checkbox „Typ für erkannte E-Rechnungen";
+      - config-service carries `einvoice_default`;
+      - eGov package 1.5.0 with „Eingangsrechnung" (16 mapped attributes, 8 years retention).
+    - **Live:** package applied by CLI; XRechnung UBL, KoSIT CII and a ZUGFeRD PDF uploaded, and an
+      XRechnung by mail through the mail room. All typed and filled; PDF view and search text present.
+- **P103-S2b — Batch scanning with separators (ADR 0281).** ADR 0209's scoped first slice and its
+  deferred second one together:
+  - blank-page separation behind an explicit opt-in on upload;
+  - barcode separator sheets (a reader without system dependencies, e.g. `zxing-cpp`), with a
+    printable separator sheet from the DMS;
+  - the batch's children as derived documents of the original scan.
 - **P103-S3 — ERP or archive connector: scoping (ADR 0279).** Choose one of:
   - ERP (document exchange with a finance system);
   - SAP ArchiveLink;
@@ -6034,7 +6067,44 @@ covered at all.
 
   Decide by what the deployment target needs; define the interface on the existing connector/plugin
   pattern; plan the build sessions (likely a Phase 104).
-  - **Close of the round:** regression, then `graphify update .` once.
+- **P103-S4 — Close open CVEs (user request 2026-11-30).**
+  - **Find:** scan the whole inventory with OG Doc's own vulnerability scan (ADR 0272, online via
+    OSV). Cross-check with `pip-audit`/`npm audit` on the lock files and the base images' Debian
+    packages.
+  - **Fix:**
+    - raise each affected package to its first fixed version, within its major version where one
+      exists;
+    - a major jump only with a reason and a test of the breaking changes;
+    - update the lock files (`uv.lock`, `package-lock.json`) and base images, and rebuild the
+      affected images.
+  - **Versioning (to be decided first, ADR 0282):** no rules exist yet. Every service, library, UI and
+    the Helm chart is `0.1.0`, there is no changelog, and only the configuration packages carry real
+    versions. Decide:
+    - the scheme (SemVer per component, or one product version with component versions under it);
+    - what a dependency fix raises (patch);
+    - where the version shows (components inventory ADR 0271, `/healthz`, Helm `appVersion`, image
+      tags);
+    - a changelog with the closed CVE ids.
+
+    Then raise the versions of everything this session changes; no silent changes to a released
+    version.
+  - **What stays open:** a CVE without a fix (e.g. Debian „unfixed") or where the code path isn't
+    used is documented with a reason. It is not suppressed silently.
+  - **Verify:** scan again; the regression runs at the round's close.
+- **P103-S5 — Research: public tenders for e-file (E-Akte) systems (user request 2026-11-30).**
+  - **Search online:** current and recent tenders across Europe (TED, national portals), weighted
+    towards Germany:
+    - bund.de / e-Vergabe, the federal states' portals, municipalities;
+    - EfA services, the federal government's E-Akte basis service;
+    - Austria/Switzerland as German-speaking references.
+  - **Extract** the required features and non-functional requirements (standards such as XDOMEA,
+    XRechnung, OZG/FIM, BSI baseline protection, TR-ESOR, accessibility per BITV, operation, interfaces,
+    migration, training), and how often each is demanded.
+  - **Compare** them against OG Doc's capabilities (Konzept.md, ADRs, the graph); name the gaps with
+    their weight (how often, how central in Germany).
+  - **Result:** a report in `docs/research/` without naming bidders' products. The gaps become new
+    plan items (likely a Phase 104), with a recommendation of what to build first.
+  - **Close of the round:** regression (after the CVE fixes), then `graphify update .` once.
 
 ## Deliberately Not Included in This Plan
 

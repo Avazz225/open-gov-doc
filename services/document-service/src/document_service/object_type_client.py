@@ -129,6 +129,16 @@ class ObjectTypeClient:
         response.raise_for_status()
         return response.json()
 
+    async def einvoice_type(self) -> dict | None:
+        """The document type for recognized e-invoices without a type (P103-S2,
+        ADR 0280), or None if no type is marked."""
+        response = await self._client.get(
+            "/object-types", params={"applies_to": "document", "einvoice_default": "true"}
+        )
+        response.raise_for_status()
+        types = response.json()
+        return types[0] if types else None
+
     async def get_structure_config(self) -> dict:
         response = await self._client.get("/structure-config")
         response.raise_for_status()

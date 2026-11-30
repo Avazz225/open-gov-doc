@@ -22,6 +22,7 @@ dependencies = [
     "qrcode>=7.4",
     "python-barcode>=0.15",
     "dms-common",
+    "dms-einvoice",
     "dms-db-base",
     "dms-eventbus-client",
     "dms-registry-client",
@@ -32,6 +33,7 @@ dependencies = [
 
 [tool.uv.sources]
 dms-common = { workspace = true }
+dms-einvoice = { workspace = true }
 dms-db-base = { workspace = true }
 dms-eventbus-client = { workspace = true }
 dms-registry-client = { workspace = true }

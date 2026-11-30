@@ -80,6 +80,8 @@ attempt). Since **Phase 44 Session 3** ([ADR 0164](../adr/0164-maintenance-mode-
 | `.pptx` | `.txt` text extraction per slide | `PptxTextExtractionRenderer` (python-pptx) | `substitute_text` |
 | `.ods` | `.txt` text extraction per sheet | `OdsTextExtractionRenderer` (odfpy, added later as a bugfix after user feedback — `.ods` previously had no renderer at all) | `substitute_text` |
 | `.pdf`/raster images/office formats (`.docx`/`.pptx`/`.xlsx`/`.odt`/`.ods`/`.odp`/`.rtf`/`.txt`) | Universal PDF/A archive copy | `PdfArchiveRenderer` (see below) | `pdf_archive` |
+| XML that is an XRechnung (UBL/CII), since P103-S2 | Readable invoice page (PDF/A) | `PdfArchiveRenderer` (see "E-Invoices" below) | `pdf_archive` |
+| XML that is an XRechnung, since P103-S2 | `.txt` search text | `EinvoiceTextRenderer` (dms-einvoice) | `substitute_text` |
 
 New rules are added by registering another `Renderer` class in `renderers/__init__.py`, without changing existing code (`RENDERERS` list, `select_renderers()`).
 
@@ -103,6 +105,18 @@ If a conversion technically fails (missing binary path, timeout), `_libreoffice.
 **Still not independently veraPDF-validated**: LibreOffice's own PDF/A export filter is technically more conformant than the previous pure `pypdf` post-processing, but this remains an unchanged limitation, now merely communicated transparently.
 
 **"OG Doc" rebrand (Phase 46 Session 1)**: path 1's `/Producer` metadata string (real, delivered branding embedded into every archival-copy PDF) was hardcoded as `"DMS Rendering Service - PDF-Archivkopie ..."` — corrected to `"OG Doc Rendering Service - ..."`, verified live via a real upload → download of the resulting `pdf_archive` rendition, `pypdf`-read `/Producer` field.
+
+## E-Invoices (P103-S2, [ADR 0280](../adr/0280-e-invoices.md))
+
+- **The view:** `PdfArchiveRenderer` takes XML (`dms_einvoice.is_xml`). An XRechnung becomes
+  `dms_einvoice.to_html` → LibreOffice with the import filter „HTML (StarWriter)" (the new `infilter` of
+  `convert_via_libreoffice`) → PDF/A-1b. The XML stays the document; preview, page images, annotations
+  and the PDF export use this rendition like an Office file's.
+- **Search text:** `EinvoiceTextRenderer` writes `dms_einvoice.to_text` as `substitute_text`, which
+  search-service indexes where there's no OCR result.
+- **Not every XML:** a file that isn't an invoice raises `NotApplicable` (`renderers/interface.py`). The
+  pipeline then records nothing, neither a rendition nor a failure, and a retry returns nothing either.
+- **ZUGFeRD PDFs** take the ordinary PDF path; their own text layer goes through OCR.
 
 ## Follow-up Effect: OCR Full Text as a `substitute_text` Rendition (P5-S3, 2.4/3.9)
 

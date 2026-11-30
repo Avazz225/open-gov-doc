@@ -1023,5 +1023,25 @@
     "nextPage": "Nächste Seite",
     "pageOf": "Seite {current} von {total}",
     "openPdf": "Als PDF öffnen"
+  },
+  "einvoice": {
+    "heading": "E-Rechnung",
+    "number": "Rechnungsnummer",
+    "issueDate": "Rechnungsdatum",
+    "dueDate": "Fällig am",
+    "seller": "Lieferant",
+    "sellerVatId": "USt-IdNr. Lieferant",
+    "buyer": "Rechnungsempfänger",
+    "buyerReference": "Käuferreferenz (Leitweg-ID)",
+    "orderReference": "Bestellnummer",
+    "net": "Netto",
+    "tax": "Umsatzsteuer",
+    "gross": "Brutto",
+    "payable": "Zahlbetrag",
+    "iban": "IBAN",
+    "paymentReference": "Verwendungszweck",
+    "lines": "Positionen",
+    "attachments": "Anlagen",
+    "xmlHint": "Die Datei ist die strukturierte E-Rechnung; die Vorschau zeigt eine lesbare Ansicht. Rechtlich maßgeblich sind die strukturierten Daten."
   }
 }

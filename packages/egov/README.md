@@ -212,3 +212,22 @@ Arbeitsvorrat, folder classes referenced by name.
 - An admin chooses `report` first, looks at the conformity report, then switches to `enforce`.
 - Importing this package also switches on the four-eyes defaults from Part 2/5, including for
   `config.import` itself. Further imports then need an approval.
+
+## E-Invoices (Part 7, P103-S2, version 1.5.0)
+
+[ADR 0280](../../docs/adr/0280-e-invoices.md).
+
+- **„Eingangsrechnung":** a document type marked as the type for recognized e-invoices
+  (`einvoice_default`). An uploaded XRechnung (UBL or CII) or ZUGFeRD/Factur-X PDF without a type gets
+  it, where the filing structure allows it.
+- **16 attributes with fixed names**, each filled `if_empty` from the invoice through an adjustable
+  `metadata_mappings` entry (not hard-wired): Rechnungsnummer, Rechnungsdatum, Fälligkeitsdatum,
+  Rechnungsart, Lieferant, Lieferant-USt-IdNr, Leitweg-ID (BT-10), Bestellnummer, Nettobetrag,
+  Steuerbetrag, Bruttobetrag, Zahlbetrag, Währung, IBAN, Verwendungszweck, Format.
+- **Retention:** 8 years by default (2,922 days; invoices as booking documents, § 147 AO / § 257 HGB as
+  of 2025). An installation under public budget law adjusts it.
+- **Where it may go:** wherever the package's structure doesn't restrict document types (Handakte,
+  Arbeitsvorrat, the root). Not in an Aktenplan, which admits only Akte types.
+- **Applying it alone:** `dms config compare packages/egov/config.json --category object_types`, then
+  `dms config import … --category object_types`. Entries of the other types don't name
+  `einvoice_default`, so an import leaves that setting alone elsewhere.

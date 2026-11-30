@@ -1,4 +1,5 @@
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from docx import Document
@@ -225,6 +226,59 @@ async def test_pdf_archive_renderer_raises_when_libreoffice_binary_missing(monke
     renderer = PdfArchiveRenderer()
     with pytest.raises(ConversionError):
         await renderer.render(b"beliebiger Inhalt", filename="brief.docx", content_type=None)
+
+
+# --- E-invoices (P103-S2, ADR 0280) -------------------------------------------------
+
+_EINVOICE_DATA = Path(__file__).resolve().parents[3] / "libs" / "dms-einvoice" / "tests" / "data"
+
+
+@pytest.mark.asyncio
+async def test_pdf_archive_renderer_shows_an_xrechnung_as_a_readable_pdf():
+    renderer = PdfArchiveRenderer()
+    assert renderer.supports(content_type="text/xml", filename="rechnung.xml")
+    xml = (_EINVOICE_DATA / "xrechnung-ubl.xml").read_bytes()
+    output = await renderer.render(xml, filename="rechnung.xml", content_type="text/xml")
+    assert (
+        output.rendition_type == "pdf_archive" and output.target_filename == "rechnung_archiv.pdf"
+    )
+    reader = PdfReader(BytesIO(output.data))
+    text = " ".join(page.extract_text() for page in reader.pages)
+    for shown in ("Rechnung RE-2026-0815", "XRechnung 3.0 (UBL)", "Heckenschnitt", "1.433,95"):
+        assert shown in text, shown
+
+
+@pytest.mark.asyncio
+async def test_pdf_archive_renderer_leaves_other_xml_alone():
+    from rendering_service.renderers import NotApplicable
+
+    renderer = PdfArchiveRenderer()
+    with pytest.raises(NotApplicable):
+        await renderer.render(
+            b"<liste><eintrag/></liste>", filename="liste.xml", content_type="text/xml"
+        )
+
+
+@pytest.mark.asyncio
+async def test_einvoice_text_renderer_gives_search_text():
+    from rendering_service.renderers import NotApplicable
+    from rendering_service.renderers.einvoice_text import EinvoiceTextRenderer
+
+    renderer = EinvoiceTextRenderer()
+    xml = (_EINVOICE_DATA / "xrechnung-ubl.xml").read_bytes()
+    output = await renderer.render(xml, filename="rechnung.xml", content_type="text/xml")
+    assert output.rendition_type == "substitute_text" and output.target_filename == "rechnung.txt"
+    text = output.data.decode()
+    assert "Grünwerk Garten- und Landschaftsbau GmbH" in text and "05315000-BAU-42" in text
+    with pytest.raises(NotApplicable):
+        await renderer.render(b"<a/>", filename="a.xml", content_type="text/xml")
+
+
+def test_xml_files_select_the_pdf_view():
+    types = {
+        r.rendition_type for r in select_renderers(content_type="application/xml", filename="r.xml")
+    }
+    assert types == {"pdf_archive", "substitute_text"}
 
 
 def test_select_renderers_matches_expected_rules():
