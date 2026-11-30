@@ -126,7 +126,7 @@ RELEASES = ROOT / "releases"
 def _set_chart(version: str) -> None:
     text = CHART.read_text(encoding="utf-8")
     text = re.sub(r"(?m)^version: .*$", f"version: {version}", text, count=1)
-    text = re.sub(r'(?m)^appVersion: .*$', f'appVersion: "{version}"', text, count=1)
+    text = re.sub(r"(?m)^appVersion: .*$", f'appVersion: "{version}"', text, count=1)
     CHART.write_text(text, encoding="utf-8")
 
 
@@ -142,7 +142,7 @@ def _set_image_tags(by_name: dict[str, str]) -> list[str]:
         tag = re.match(r"^(\s*)tag: [^#]*?(\s*#.*)?$", lines[index + 1])
         if tag:
             comment = tag.group(2) or ""  # a note on the line stays
-            lines[index + 1] = f"{tag.group(1)}tag: \"{by_name[match.group(2)]}\"{comment}"
+            lines[index + 1] = f'{tag.group(1)}tag: "{by_name[match.group(2)]}"{comment}'
             changed.append(match.group(2))
     VALUES.write_text("\n".join(lines), encoding="utf-8")
     return changed
@@ -153,7 +153,9 @@ def release(version: str, notes: str) -> None:
         raise SystemExit(f"keine SemVer-Version: {version!r}")
     target = RELEASES / f"{version}.json"
     if target.exists():
-        raise SystemExit(f"{target.relative_to(ROOT)} gibt es schon - Releases werden nicht überschrieben")
+        raise SystemExit(
+            f"{target.relative_to(ROOT)} gibt es schon - Releases werden nicht überschrieben"
+        )
     found = components()
     by_name = {c.name: c.version for c in found}
     RELEASES.mkdir(exist_ok=True)
@@ -192,9 +194,13 @@ def check() -> int:
             current = {c.name: c.version for c in found}
             for name, entry in listed.items():
                 if name not in current:
-                    problems.append(f"{name} steht in releases/{product}.json, existiert aber nicht")
+                    problems.append(
+                        f"{name} steht in releases/{product}.json, existiert aber nicht"
+                    )
                 elif _key(current[name]) < _key(entry["version"]):
-                    problems.append(f"{name}: {current[name]} ist älter als im Release ({entry['version']})")
+                    problems.append(
+                        f"{name}: {current[name]} ist älter als im Release ({entry['version']})"
+                    )
     for line in problems:
         print(line, file=sys.stderr)
     print("Versionen stimmig" if not problems else f"{len(problems)} Probleme")

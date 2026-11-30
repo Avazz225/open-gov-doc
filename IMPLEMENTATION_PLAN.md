@@ -6161,6 +6161,32 @@ covered at all.
   - **Result:** a report in `docs/research/` without naming bidders' products. The gaps become new
     plan items (likely a Phase 104), with a recommendation of what to build first.
   - **Close of the round:** regression (after the CVE fixes), then `graphify update .` once.
+  - ✅ **Result** ([report](docs/research/reports/Ausschreibungen%20elektronische%20Akte%20Europa.md),
+    notes in `docs/research/research_notes/`):
+    - **Evidence base:**
+      - Germany, federal/state: about 10 procedures, 4 of them system tenders with readable
+        requirements;
+      - Germany, municipal: about 71 procedures from 140 TED notices;
+      - Europe: about 6 documents read in full;
+      - the reference catalogues (OK-EVA, xdomea 4.0.0, TR-RESISCAN 1.5, TR-ESOR 1.3, XRechnung 3.0.2,
+        BITV/EN 301 549, EVB-IT 2026, UfAB).
+
+      Detailed specifications were mostly behind logins, so the frequencies are indicative.
+    - **Findings:**
+      - integration, migration, identity and evidence decide more than single features;
+      - knock-outs are mostly bidder-side (references, insurance, cleared staff);
+      - accessibility is becoming a knock-out with an independent report;
+      - municipalities are moving between on-prem and SaaS under licence-model pressure.
+    - **OG Doc:** strong in the records core, search, retention, e-invoice intake and the
+      SBOM/CVE release process. Gaps:
+      - **blockers:** third-party migration, multi-tenancy, full CMIS, SAML/directory sync, the
+        xdomea Aussonderung dialogue, proof of accessibility;
+      - **important:** the rest.
+    - **Plan:** Phase 105 (tender readiness) with 15 candidates and an organisational track.
+    - **Doc corrections:** ocr-service.md (batch scanning/e-invoices built), the plan's deferral list
+      (DMS-to-DMS handoff built, ADR 0159).
+    - **Round close:** full regression green, 32 services, 3,549 tests; ruff clean after formatting
+      `scripts/versions.py`.
 
 ## Phase 104 — Evidence-preserving long-term storage (TR-ESOR)
 
@@ -6191,6 +6217,73 @@ From P103-S3's scoping ([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md
   - Skill recipe.
   - Live check with the mock and the BSI (L)XAIP validator as a container.
   - **Phase close:** regression.
+
+## Phase 105 — Tender readiness (candidates from P103-S5)
+
+Derived from P103-S5's tender research
+([report](docs/research/reports/Ausschreibungen%20elektronische%20Akte%20Europa.md)): German E-Akte tenders
+reward integration, migration, identity and evidence more than single features.
+- **Status:** candidates in the report's recommended order. To be confirmed, reordered or cut at the next
+  plan approval. Each becomes one or more sessions, starting with a scoping session where the shape
+  isn't settled.
+- **The order against Phase 104:** the research ranks several items above TR-ESOR (Phase 104).
+  Whether Phase 104 stays first is the user's decision.
+
+**Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
+1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk
+   xdomea 3.x/4.0 packages and CMIS pull from a legacy DMS, keeping history and rights; test migrations
+   and reconciliation reports. *Demanded in all four state system tenders, about 7 municipal and 4 of 5
+   European ones; a migration reference was mandatory once.*
+2. **Identity completion (S–M):** SAML 2.0 to AD/ADFS via Keycloak brokering, LDAP/AD user and group sync,
+   and a live Kerberos check. *NRW literally; a cheap blocker.*
+3. **xdomea completion with a conformity statement (M):**
+   - Aussonderung 0501/0502/0504–0507, with deletion only after the archive's confirmation;
+   - Abgabe confirmations 0402/0403;
+   - a 3.1.0 profile beside 4.0.0;
+   - a published matrix of the message groups supported.
+
+   *OK-EVA, archive law, NRW/Dataport.*
+4. **Accessibility to EN 301 549 / WCAG 2.1 AA (M):** gap audit and fixes in user-ui and admin-ui, a
+   keyboard concept, accessible manuals, a draft accessibility statement, a test setup for buyers.
+   *Federal guidance: knock-out plus 20–40 % weight; an independent report is required (organisational).*
+5. **Multi-tenancy (L):** first an ADR re-opening Konzept §3a (one installation per customer) against
+   NRW (≥ 25 tenants) and shared frameworks; then tenant-scoped data, RBAC and configuration, or a
+   documented hybrid with fleet management.
+6. **Integration surface for Fachverfahren (M):** the CMIS 1.1 parts Fachverfahren use (navigation,
+   query, versioning, ACLs, change log), a published OpenAPI contract with a stability policy, an OData
+   read endpoint, two or three connector templates. *Most frequent municipal requirement; CMIS in 3 of 4
+   state tenders.*
+7. **Operations hardening (M–L):**
+   - the scoped schema migrations (ADR 0260);
+   - TLS between services and at-rest encryption of documents;
+   - an HA database with RTO/RPO, a first real Kubernetes run;
+   - an LTS policy;
+   - NRW's bulk re-assignment scenario measured.
+8. **Geschäftsgang verbs per E-Akte Bund (M):** Mitzeichnung (parallel/sequential),
+   Schlusszeichnung/Billigung, Zeichnungsleiste, Zeichnungsvorbehalt, Votum, Kenntnisnahme, and a
+   Zeichnungsbefugnis matrix.
+9. **Aktenplan import and Bewertungsvermerke (S):** municipal/Einheitsaktenplan files and xdomea
+   Aktenplan 0301/0302; A/V/B evaluation and retention per Aktenplan unit.
+10. **Mail-client and open-source office integration (M):** a mail-client add-in for filing,
+    spreadsheets in the LibreOffice extension, an openDesk connection.
+11. **Qualified signatures and seals via a QTSP connector (M).**
+12. **OZG intake (M):** a FIT-Connect subscriber and an XTA 2 client that turn FIM/XÖV applications into
+    a Vorgang, with status feedback.
+13. **TR-RESISCAN support and capture intake (S):** scan protocol/Transfervermerk metadata, a quality-check
+    step, a hot-folder importer.
+14. **Invoice/Anordnung workflow template (S):** sachlich/rechnerisch review, approval limits, KoSIT
+    validator, an ERP hand-over hook; the ERP archive-link connector (M) once a tender needs it.
+15. **Later:** an offline/mobile client, AI-assisted classification, Swiss eCH adapters and FR/IT UI.
+
+**Organisational work** (not software; for the user/operator, recorded here so it isn't lost):
+- the **open-source licence of OG Doc** and its publication; this is the most urgent decision;
+- a **pilot customer** for references;
+- an **independent BITV test report**;
+- ISO 9001/27001;
+- a C5- or ISO-27001-attested hosting partner for SaaS;
+- liability insurance;
+- security-cleared staff;
+- support SLAs.
 
 ## Deliberately Not Included in This Plan
 
@@ -6230,7 +6323,9 @@ From P103-S3's scoping ([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md
   - the registry's unpolled `health_endpoint` (partly superseded by Phase 87);
   - the CMIS 1.1 scope;
   - CheckMK (declined);
-  - the DMS-to-DMS automatic xdomea handoff (ADR 0147).
+  - ~~the DMS-to-DMS automatic xdomea handoff (ADR 0147)~~: listed here by mistake. It was built in
+    P43-S1 ([ADR 0159](docs/adr/0159-dms-to-dms-xdomea-handoff-implementation.md)); P103-S5's inventory
+    found the contradiction.
 - **Environment-blocked:** real Office/LibreOffice hosts, real GUI WebDAV/CMIS clients, a real k8s
   cluster, a second installation for migration/federation, and ClamAV signature access.
 

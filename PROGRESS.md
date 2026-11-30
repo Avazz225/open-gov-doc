@@ -72,6 +72,66 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P103-S5, research into public E-Akte tenders, and the round's close. **Phase 103 is
+closed** ([report](docs/research/reports/Ausschreibungen%20elektronische%20Akte%20Europa.md)).
+
+**Research (six parallel strands, notes in `docs/research/research_notes/Ausschreibungen elektronische Akte
+Europa/`):**
+- **Germany, federal/state:** about 10 procedures from 2023 to 2026, 4 of them system tenders with
+  readable requirements (NRW state-wide, Dataport framework, BAföG offices BW, Hessian state agency). The
+  rest are service tenders around an installed system.
+- **Germany, municipal and other bodies:** about 71 procedures from 140 TED notices (cities, Landkreise,
+  municipal IT providers, universities, chambers). Price weighs 30 % or less in 10 of 19 with published
+  weights. Many direct awards record forced moves from purchased to rented licences.
+- **Europe:** about 6 documents read in full (CH Olten, NL Geertruidenberg, FI, NO, ES; EU institutions).
+  Every country requires its own standards, and in AT, PL and the EU institutions the core system isn't
+  openly tendered.
+- **Non-functional requirements and award:**
+  - accessibility per EN 301 549 is recommended as a knock-out with an independent report (federal
+    guidance of 23.11.2026);
+  - EVB-IT revised on 1.3.2026 (open source, SBOM);
+  - UfAB scoring;
+  - NRW benchmarks: 99.9 %, ≥ 25 tenants, SÜ2-cleared staff.
+- **Catalogues:**
+  - OK-EVA;
+  - xdomea 4.0.0, not compatible with 3.1;
+  - TR-RESISCAN 1.5, TR-ESOR 1.3;
+  - XRechnung 3.0.2;
+  - DIN 66398 replaced by ISO/IEC 27555;
+  - 8 years for Buchungsbelege since 2025;
+  - OZG intake via XTA 2/FIT-Connect.
+- **OG Doc inventory:** the baseline for the comparison, with status and reference per capability. An
+  external reference input served as comparison material and isn't named.
+
+**Result:**
+- **Integration over features:** German tenders reward integration, migration, identity and evidence
+  more than single features.
+- **Bidder-side knock-outs:** references, insurance, cleared staff.
+- **OG Doc's blockers:** third-party migration, multi-tenancy, full CMIS, SAML/directory sync, the xdomea
+  Aussonderung dialogue, proof of accessibility. Strong points: the records core, search, retention,
+  e-invoice intake, SBOM/CVE.
+- **Phase 105 entered** (tender readiness): 15 candidates in the report's recommended order, plus an
+  organisational track. The most urgent non-software decision is OG Doc's open-source licence. The
+  research ranks several items above TR-ESOR (Phase 104); the order is for the user to decide.
+
+**Doc corrections:**
+- `docs/services/ocr-service.md` still called batch scanning and e-invoices scoped only;
+- the plan listed the DMS-to-DMS xdomea handoff as deferred, although ADR 0159 built it in P43-S1.
+
+**Round close:**
+- **Full regression:** 32 services, 3,549 tests, all green (with every dependency update of P103-S4);
+  test debris removed by the script.
+- **ruff:** failed only on formatting in `scripts/versions.py` (P103-S4); fixed, ruff now clean.
+- **`graphify update .`:** ran once (27,644 nodes).
+
+**Limits:** most detailed tender specifications were behind portal logins, so the frequencies are
+indicative, from notice texts and aggregator summaries. The OK-EVA module PDFs refused automated
+download, and their contents come from Bundesarchiv restatements.
+
+**Next:** plan approval for Phase 104 (TR-ESOR) and Phase 105 (tender readiness): order and cut.
+
+---
+
 **Last completed:** P103-S4, close open CVEs; versioning rules
 ([ADR 0282](docs/adr/0282-versioning-and-closing-cves.md), `CHANGELOG.md`). **OG Doc 1.0.1.**
 
