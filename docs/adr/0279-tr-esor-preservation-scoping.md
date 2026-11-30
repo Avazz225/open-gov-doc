@@ -167,3 +167,47 @@ User decisions this session:
   - TR-ESOR conformance testing of OG Doc against TR-ESOR-C.2 (that tests middlewares);
   - SAP ArchiveLink and an ERP connector (not chosen; candidates for a later round, depending on the
     tender research in P103-S5).
+
+## Built in P104-S1 — the connection
+
+- **Where:** archival-service 1.1.0, module `preservation/` (see
+  [archival-service.md](../services/archival-service.md), "Evidence-Preserving Storage").
+- **Interface and client:** `PreservationBackend` and `TrEsorS4Backend` with all seven operations,
+  following the official S.4 1.3 WSDL binding (SOAP 1.1, document/literal,
+  `SOAPAction: "http://www.bsi.bund.de/tr-esor/<Operation>"`).
+  - Every request is validated before sending; an invalid one never leaves OG Doc.
+  - Faults and non-success results are not retryable; transport errors and 5xx are.
+  - A negative Verify is an answer, not an error.
+- **Schemas:** the 28 files `tr-esor-interfaces-v1.3.xsd` loads are vendored in `tresor_schema/` (BSI
+  GitHub, Apache 2.0, licence and source in its README).
+  - Three absolute imports in the dependencies are mapped to the vendored copies; the parser never uses
+    the network.
+- **The XAIP**, as decided above:
+  - the file and the PDF/A view (`relatedObjects`, `transformInfo` `urn:og-doc:transform:pdfa`), each
+    with its SHA-256;
+  - three metadata records (`XDOMEA` 0401 message, `DC`, `OGDOC` attributes).
+  - Decided in the build: a short PREMIS record gave no information beyond Dublin Core plus the XAIP
+    header, so Dublin Core took its place. The attributes went into OG Doc's own record, because
+    neither standard has a field for them.
+  - `xdomea.py`'s document builder gained optional `Betreff`/`Kennzeichen`/`Typ`; the existing exports
+    are unchanged.
+- **Settings:**
+  - the client key is encrypted with the archive key store's key (`DMS_ARCHIVE_ENCRYPTION_KEY`), so
+    no new secret is needed;
+  - an own CA replaces the system trust store;
+  - the connection test also checks that the configured profile is offered.
+- **Submission:** manual, by API (`preservation.submit` plus read access to the document), synchronous,
+  one record per version.
+  - A failed version can be submitted again on the same record; automatic retries come in P104-S2.
+  - The record state stays `submitted`, because `preserved` needs a verified evidence record (P104-S3).
+- **Rights:** the seeded role `domain-admin-preservation` with `admin.preservation` and
+  `preservation.submit` (permission-service 1.1.0).
+- **Mock middleware:** `preservation/mock_s4.py`, a FastAPI app. It validates requests and its own
+  responses against the schemas, checks the `SOAPAction`, and serves fixture evidence records.
+- **Verified live** through the gateway against the mock inside the archival-service container:
+  - a real text document went in with its PDF/A view and came back schema-valid with matching hashes;
+  - evidence was fetched and verified;
+  - **mutual TLS:** without a client certificate the middleware refuses; with it the connection test
+    passes; without the own CA the server certificate is rejected;
+  - the client key is stored encrypted.
+- **Still open:** the BSI AIP validator (P104-S3) and a real certified middleware (environment-blocked).

@@ -153,6 +153,18 @@ def _build_dokument_wrapper(parent: "etree._Element", document: dict) -> None:
     etree.SubElement(dokument_ident, _qn("xdomeaUUID")).text = _deterministic_uuid(
         "document", document["document_id"]
     )
+    # Optional since P104-S1 (ADR 0279): the TR-ESOR package carries the
+    # title as `Betreff`, the reference number as `Kennzeichen` and the
+    # object type as `Typ`. Callers that don't pass them build the same
+    # message as before. Order per `DokumentSchriftstueckBasisType`.
+    if document.get("title") or document.get("kennzeichen"):
+        metadaten = etree.SubElement(dokument, _qn("AllgemeineMetadaten"))
+        if document.get("title"):
+            etree.SubElement(metadaten, _qn("Betreff")).text = document["title"]
+        if document.get("kennzeichen"):
+            etree.SubElement(metadaten, _qn("Kennzeichen")).text = document["kennzeichen"]
+    if document.get("type_name"):
+        etree.SubElement(dokument, _qn("Typ")).text = document["type_name"]
     version = etree.SubElement(dokument, _qn("Version"))
     etree.SubElement(version, _qn("Nummer")).text = str(document["version_number"])
     fmt = etree.SubElement(version, _qn("Format"))

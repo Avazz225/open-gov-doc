@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ArchivalTransferOut(BaseModel):
@@ -99,6 +99,95 @@ class CaseDestructionOut(BaseModel):
     attempts: int
     next_retry_at: datetime | None
     destroyed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+# --- Evidence-preserving storage, TR-ESOR (P104-S1, ADR 0279) -----------------------
+
+
+class PreservationConfigOut(BaseModel):
+    """The middleware connection without its secret: the client key is
+    write-only, `has_client_key` says whether one is stored."""
+
+    enabled: bool
+    endpoint_url: str | None
+    profile: str | None
+    client_id: str
+    timeout_seconds: int
+    verify_tls: bool
+    ca_cert_pem: str | None
+    client_cert_pem: str | None
+    has_client_key: bool
+    max_inline_bytes: int
+    default_retention_years: int
+    include_pdfa: bool
+    last_test_at: datetime | None
+    last_test_ok: bool | None
+    last_test_message: str | None
+    updated_at: datetime | None
+    updated_by: str | None
+
+
+class PreservationConfigIn(BaseModel):
+    """Every field optional: what is left out stays as it is. The client key
+    is replaced when given and removed with `clear_client_key`."""
+
+    enabled: bool | None = None
+    endpoint_url: str | None = Field(default=None, max_length=1024)
+    profile: str | None = Field(default=None, max_length=512)
+    client_id: str | None = Field(default=None, min_length=1, max_length=256)
+    timeout_seconds: int | None = Field(default=None, ge=5, le=3600)
+    verify_tls: bool | None = None
+    ca_cert_pem: str | None = Field(default=None, max_length=65536)
+    client_cert_pem: str | None = Field(default=None, max_length=65536)
+    client_key_pem: str | None = Field(default=None, max_length=65536)
+    clear_client_key: bool = False
+    max_inline_bytes: int | None = Field(default=None, ge=1024, le=2 * 1024 * 1024 * 1024)
+    default_retention_years: int | None = Field(default=None, ge=1, le=500)
+    include_pdfa: bool | None = None
+
+
+class PreservationProfileOut(BaseModel):
+    identifier: str
+    operations: list[str]
+    preservation_goals: list[str]
+    evidence_formats: list[str]
+
+
+class PreservationTestOut(BaseModel):
+    ok: bool
+    message: str
+    profiles: list[PreservationProfileOut]
+
+
+class PreservationSubmitIn(BaseModel):
+    # Empty = the document's current version.
+    version_number: int | None = Field(default=None, ge=1)
+
+
+class PreservationRecordOut(BaseModel):
+    id: str
+    document_id: str
+    version_number: int
+    state: str
+    aoid: str | None
+    middleware_version_id: str | None
+    package_sha256: str | None
+    package_bytes: int | None
+    file_sha256: str | None
+    with_pdfa: bool
+    trigger: str
+    submitted_by: str
+    error_message: str | None
+    retryable: bool | None
+    attempts: int
+    submitted_at: datetime | None
+    last_evidence_at: datetime | None
+    last_verified_at: datetime | None
+    last_verify_ok: bool | None
     created_at: datetime
     updated_at: datetime
 

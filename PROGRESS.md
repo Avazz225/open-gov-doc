@@ -72,6 +72,81 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P104-S1, evidence-preserving storage (TR-ESOR): the connection
+([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md), "Built in P104-S1").
+
+**What changed:**
+- **archival-service 1.1.0, module `preservation/`:**
+  - **Interface and client:** `PreservationBackend` with `TrEsorS4Backend`. It speaks S.4 1.3 over
+    SOAP 1.1 (all seven operations, the WSDL's `SOAPAction`s) with `lxml` and `httpx`, plus mutual TLS.
+    Every request is schema-checked before it is sent.
+  - **Schemas:** the 28 BSI 1.3 schema files the interfaces schema loads, vendored in
+    `tresor_schema/` (Apache 2.0, source and licence in its README) and compiled offline.
+  - **XAIP builder:**
+    - the file and the PDF/A view, linked by `relatedObjects`/`transformInfo`, with SHA-256;
+    - metadata records `XDOMEA` (a 0401 message, now with `Betreff`/`Kennzeichen`/`Typ`), `DC` and
+      `OGDOC` (attributes);
+    - the retention date and the submitter.
+  - **Tables:** `preservation_config` (one row; the client key encrypted with the archive key store's
+    key, write-only) and `preservation_record` (one per version: AOID, hashes, state, error,
+    `retryable`).
+  - **API:**
+    - `GET/PUT /preservation/config` and `POST /preservation/config/test` (`RetrieveInfo`, which also
+      checks the configured profile);
+    - `POST /preservation/documents/{id}/submit`, which needs `preservation.submit` and read access to
+      the document;
+    - `GET /preservation/records`.
+  - **Mock middleware** `mock_s4.py`: it validates every request and its own answers against the
+    schemas and checks the `SOAPAction`; its evidence records are marked fixtures.
+- **permission-service 1.1.0:** seeded role `domain-admin-preservation` (`admin.preservation`,
+  `preservation.submit`).
+- **Versions:** archival-service and permission-service minor bumps, noted under CHANGELOG `[Unreleased]`.
+- **Docs:**
+  - ADR 0279, addendum "Built in P104-S1";
+  - archival-service: new section and the Open Points;
+  - `tresor_schema/README.md`;
+  - the plan result.
+
+**Decided in the build:**
+- **Dublin Core instead of PREMIS:** a short PREMIS record added nothing beyond DC plus the XAIP header.
+- **Attributes:** they go into OG Doc's own record, because neither standard has a field for them.
+- **Client key:** encrypted with the existing archive key, so no new secret is needed.
+- **Record state:** stays `submitted` until P104-S3 verifies evidence.
+
+**Checks:**
+- **Tests:**
+  - archival-service: 184 tests (25 new), green;
+  - permission-service: 241 tests, green;
+  - ruff: green.
+- **Live, through the gateway**, against the mock inside the archival-service container. Probe accounts
+  `p104-tresor` (role `domain-admin-preservation`) and `p104-ohne` (no role).
+  - **Rights:** settings without the role `403`; submission while off `409`; submission without the role
+    `403`.
+  - **Connection test:** passed, with the profile `…/S.4/v1.0_MIN`.
+  - **Submission:** a real text document went in with its PDF/A view, giving state `submitted`, an AOID,
+    `V1` and a 45 KB package; the file hash matched. A repeat gave `409`.
+  - **Records:** visible to a reader of the document; all records `403` without the role.
+  - **Retrieval:** the package fetched back from the middleware is schema-valid, both hashes match,
+    `Betreff` and the retention date are set, and evidence fetch and Verify succeeded.
+  - **Mutual TLS** (mock on HTTPS that requires client certificates, own test CA):
+    - without a client certificate: refused (message "ReadError"; it was empty before, fixed);
+    - with one: connected;
+    - without the own CA: server certificate rejected.
+  - **At rest:** the stored key contains no plaintext.
+- **Cleaned up:** probe accounts, role assignment, document and folder, settings and record rows; the
+  container was restarted.
+
+**Not in this session:**
+- the BSI AIP validator container (P104-S3);
+- a real certified middleware (environment-blocked);
+- automatic retries, triggers, DXAIP, deletion, the admin UI and the CLI (P104-S2).
+
+**Next session:** P104-S2 (the lifecycle: object-type setting, DXAIP versions, signatures in the package,
+deletion, retries, sensor, admin UI, CLI). Open decision for P104-S2: whether a type may drop OG Doc's own
+copy after preservation.
+
+---
+
 **Last completed:** P103-S5, research into public E-Akte tenders, and the round's close. **Phase 103 is
 closed** ([report](docs/research/reports/Ausschreibungen%20elektronische%20Akte%20Europa.md)).
 

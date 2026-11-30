@@ -628,6 +628,15 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
     # not part of the mail room role (`dms-poststelle`, which processes the
     # intake) nor of notification templates.
     ("domain-admin-mail", "Postfach-Konfiguration", ["admin.mail_config"]),
+    # P104-S1 (ADR 0279): the connection to a TR-ESOR middleware (endpoint,
+    # client certificate and key) and handing documents to it. One domain
+    # with both permissions; `preservation.submit` alone can be given to
+    # records managers through a custom role.
+    (
+        "domain-admin-preservation",
+        "Beweiswerterhaltende Archivierung (TR-ESOR)",
+        ["admin.preservation", "preservation.submit"],
+    ),
     # Phase 59 Session 1: `GET /notifications`/`GET /notifications/{id}` on
     # notification-service previously had NO permission check at all -
     # complete unauthenticated PII/content disclosure (any authenticated

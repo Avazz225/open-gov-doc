@@ -22,6 +22,16 @@ class DocumentClient:
         response.raise_for_status()
         return response.json()
 
+    async def get_document_as(self, document_id: str, principal: str) -> dict:
+        """The document as `principal` sees it - document-service checks
+        the read permission (P104-S1: who may submit or see a document's
+        preservation records)."""
+        response = await self._client.get(
+            f"/documents/{document_id}", headers={"X-DMS-Principal": principal}
+        )
+        response.raise_for_status()
+        return response.json()
+
     async def create_document(
         self,
         *,

@@ -2,7 +2,16 @@ import uuid
 from datetime import datetime
 
 from dms_db_base import make_declarative_base
-from sqlalchemy import Boolean, DateTime, Integer, String
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 Base = make_declarative_base("archival")
@@ -114,6 +123,84 @@ class CaseDestruction(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     destroyed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PreservationConfig(Base):
+    """The connection to a TR-ESOR middleware (P104-S1, ADR 0279): one row,
+    edited in the admin settings. The client key is stored encrypted with
+    the archive key store's key (AES-256-GCM, `crypto.py`) and never read
+    back through the API; the certificates are public and stored as PEM."""
+
+    __tablename__ = "preservation_config"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    endpoint_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    # The S.4 profile to name in requests (`Profile` attribute); empty = none.
+    profile: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # This installation as the middleware knows it (`submissionInfo/clientID`).
+    client_id: Mapped[str] = mapped_column(String(256), default="og-doc")
+    timeout_seconds: Mapped[int] = mapped_column(Integer, default=120)
+    verify_tls: Mapped[bool] = mapped_column(Boolean, default=True)
+    ca_cert_pem: Mapped[str | None] = mapped_column(Text, nullable=True)
+    client_cert_pem: Mapped[str | None] = mapped_column(Text, nullable=True)
+    client_key_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    # Larger versions need the logical XAIP (LXAIP), a later step.
+    max_inline_bytes: Mapped[int] = mapped_column(BigInteger, default=100 * 1024 * 1024)
+    # `retentionPeriod` for a document without its own retention date.
+    default_retention_years: Mapped[int] = mapped_column(Integer, default=30)
+    include_pdfa: Mapped[bool] = mapped_column(Boolean, default=True)
+
+    last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_test_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    last_test_message: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_by: Mapped[str | None] = mapped_column(String(256), nullable=True)
+
+
+class PreservationRecord(Base):
+    """One document version handed to the TR-ESOR middleware (P104-S1,
+    ADR 0279, decision 3).
+
+    `pending -> submitted -> preserved`, plus `failed` and `deleted`:
+    - `submitted`: the middleware accepted the XAIP and returned the AOID;
+    - `preserved`: its evidence record was fetched and verified (P104-S3);
+    - `failed`: the last attempt failed; `retryable` says whether trying
+      again can help (P104-S2 retries automatically with ADR 0078's backoff);
+    - `deleted`: the middleware deleted it after the retention (P104-S2).
+    `package_sha256` is the hash of the XAIP as sent, `file_sha256` that of
+    the version's file inside it."""
+
+    __tablename__ = "preservation_record"
+    __table_args__ = (UniqueConstraint("document_id", "version_number"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    document_id: Mapped[str] = mapped_column(String(128), index=True)
+    version_number: Mapped[int] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(16), default="pending")
+    aoid: Mapped[str | None] = mapped_column(String(256), nullable=True, index=True)
+    middleware_version_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    package_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    package_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    file_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    with_pdfa: Mapped[bool] = mapped_column(Boolean, default=False)
+    trigger: Mapped[str] = mapped_column(String(32), default="manual")
+    submitted_by: Mapped[str] = mapped_column(String(256))
+    error_message: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    retryable: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_evidence_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_verify_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

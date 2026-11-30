@@ -381,6 +381,113 @@ Documents/cases that have already undergone records disposal but are still withi
 - **Search** as server-side substring filtering against title/name + file reference number/case reference number after hydration, no dedicated search index — sufficient for the expected order of magnitude (only items within the transition-period window).
 - **Frontend uses exclusively already-existing actions** — `AussonderungPane` (User UI, IconRail 🗄️, role-gated) offers "retrieval" (documents, calls `/retrieve`) and "download package" (cases, calls `/case-archival-transfers/{id}/package`) — both endpoints already existed before this session, but were only reachable via the plain admin table in the Admin UI.
 
+## Evidence-Preserving Storage, TR-ESOR (P104-S1, [ADR 0279](../adr/0279-tr-esor-preservation-scoping.md))
+
+OG Doc is a TR-ESOR application (BSI TR-03125 1.3). It hands document versions to a certified TR-ESOR
+middleware over the S.4 interface and keeps a record of what was handed over. The middleware keeps the
+evidence (hash trees, timestamps, renewal). OG Doc is not TR-ESOR-certified itself.
+
+**Built in P104-S1:** the connection, the package and the manual submission.
+- Object-type triggers, new versions, signatures in the package, deletion, retries, the admin UI and the
+  CLI follow in P104-S2.
+- Evidence records, the user-ui panel and retrieval follow in P104-S3.
+
+### The module (`preservation/`)
+
+| File | Content |
+|---|---|
+| `backend.py` | `PreservationBackend` (`submit`, `update`, `retrieve`, `evidence`, `delete`, `verify`, `info`); errors with `retryable` |
+| `s4.py` | `TrEsorS4Backend`: S.4 1.3 over SOAP 1.1 (document/literal, `SOAPAction: "http://www.bsi.bund.de/tr-esor/<Operation>"`), `lxml` + `httpx`, no SOAP framework; `build_ssl_context` for mutual TLS |
+| `xaip.py` | the XAIP of one document version |
+| `schema.py` | the vendored BSI 1.3 schemas (`tresor_schema/`, Apache 2.0), compiled once and offline |
+| `service.py` | settings, collecting a version from document-, rendering- and object-type-service, submission and record |
+| `api.py` | the HTTP API below |
+| `mock_s4.py` | mock middleware for tests and live checks |
+
+**Requests:**
+- Every request is validated against the schemas before it is sent. An invalid one raises
+  `RequestInvalidError` and never leaves OG Doc.
+- **Responses:** a SOAP fault, or a `ResultMajor` other than `…#ok`/`…#warning`/`…:Success`, raises
+  `MiddlewareRejectedError` (not retryable). Verify is the exception: a negative check is returned as a
+  result.
+- **Transport:** network errors, timeouts and 5xx raise `TransportError` (retryable); 4xx raise it as not
+  retryable.
+
+### The package (XAIP 1.3)
+
+- **Unit:** one document is one archive object, and one OG Doc version is one XAIP version
+  (`VersionID` `V<number>`, `packageID` `OGDoc-<document id>`).
+- **`dataObjectsSection`:**
+  - the version's file;
+  - the `pdf_archive` rendition, if one is ready and `include_pdfa` is on. It carries
+    `relatedObjects` pointing at the file and `transformInfo` `urn:og-doc:transform:pdfa`.
+
+  Both are inline base64 with their SHA-256 (`http://www.w3.org/2001/04/xmlenc#sha256`).
+- **`metaDataSection`:** three records pointing at the file, each with the SHA-256 of its exclusive C14N
+  form:
+  - `XDOMEA`: an `Abgabe.Abgabe.0401` message from `xdomea.py`, validated against XDOMEA 4.0.0 first.
+    `Betreff` holds the title, `Kennzeichen` the reference number, `Typ` the object type (optional fields
+    added to `_build_dokument_wrapper`; the exports without them are unchanged);
+  - `DC`: Dublin Core (`oai_dc:dc`): title, creator, date, identifier `urn:og-doc:document:<id>`, format,
+    type;
+  - `OGDOC`: the type's attributes as `og:attribute name="…"` (one per value of a list attribute), plus
+    created/version/retention dates. Namespace `urn:og-doc:preservation:1`.
+- **`packageHeader`:**
+  - `retentionPeriod` is the document's `retention_until`, or today plus `default_retention_years`;
+  - `submissionInfo` holds `clientID` (the installation's `client_id`), `submissionAuthor` (the
+    principal) and `submissionTime`;
+  - one `packageInfoUnit` lists every protected object.
+- **Size limit:** a version with file plus PDF/A above `max_inline_bytes` (default 100 MB) is not sent.
+  The logical XAIP (LXAIP) is a later step.
+
+### Settings (`preservation_config`, one row)
+
+- **Connection:** `enabled`, `endpoint_url` (https; http only for test middlewares), `profile` (the
+  request's `Profile` attribute; the connection test fails if the middleware doesn't offer it),
+  `client_id`, `timeout_seconds`.
+- **TLS:** `verify_tls`, `ca_cert_pem` (replaces the system trust store), `client_cert_pem`, and the
+  client key.
+- **The client key** is write-only: it is encrypted with the archive key store's key
+  (`DMS_ARCHIVE_ENCRYPTION_KEY`, AES-256-GCM) and the API answers only `has_client_key`.
+- **Package:** `max_inline_bytes`, `default_retention_years`, `include_pdfa`.
+- **Last connection test:** `last_test_at`/`last_test_ok`/`last_test_message`.
+
+### Records (`preservation_record`)
+
+- One row per document version (unique), in state `pending`, `submitted`, `preserved` (P104-S3),
+  `failed` or `deleted` (P104-S2).
+- **What it keeps:** the AOID, the middleware version id, the SHA-256 and size of the XAIP as sent, the
+  file's SHA-256, `with_pdfa`, `trigger`, `submitted_by`, attempts, and the error with `retryable`.
+- **Failures:**
+  - a package that can't be built or fails the schema is `failed` and not retryable, and is never sent;
+  - a refused submission is `failed`;
+  - a `failed` version can be submitted again, on the same row.
+
+### API
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| `GET`/`PUT` | `/preservation/config` | `admin.preservation` | Settings; `PUT` changes only the fields given, `clear_client_key` removes the key; `422` for settings that can't work |
+| `POST` | `/preservation/config/test` | `admin.preservation` | `RetrieveInfo`: `{ok, message, profiles}`, also while submission is off |
+| `POST` | `/preservation/documents/{id}/submit` | `preservation.submit` + reading the document | Submits `{version_number}` (default: current) and waits for the answer. Returns `409` when off, already submitted, or the document is in the trash. A failed attempt returns `200` with the record in state `failed` |
+| `GET` | `/preservation/records?document_id=&state=` | `admin.preservation`, or reading the document when `document_id` is given | Records, newest first |
+| `GET` | `/preservation/records/{id}` | as above | One record |
+
+Both permissions come with the seeded role `domain-admin-preservation` (permission-service).
+`preservation.submit` can also be given alone through a custom role.
+
+### Mock middleware
+
+- **Run:** `uvicorn archival_service.preservation.mock_s4:app --port 8099`, with uvicorn's `--ssl-*`
+  options for mutual TLS.
+- **Behaviour:**
+  - validates every request against the schemas and checks the `SOAPAction`;
+  - keeps packages in memory and returns schema-valid responses;
+  - its evidence records are marked fixtures (`OGDOC-MOCK-EVIDENCE-RECORD:`), not hash trees;
+  - `create_app()` gives each test its own instance, and `state.reject_next` makes the next request fail.
+- **Tests:** they reach it in-process through `app.state.preservation_transport` (an
+  `httpx.ASGITransport`).
+
 ## Events
 
 None of its own — `document.archived`/`document.dehydrated`/`document.rehydrated` are published by `document-service` when this service calls its `PUT .../archived`/`.../dehydrated`/`.../rehydrated` endpoints (see `docs/services/document-service.md`). Since P7-S3b analogously: `case.archived` is published by `case-service` when this service calls its `PUT .../archived` endpoint (see `docs/services/case-service.md`).
@@ -395,6 +502,17 @@ None yet — follows in Phase 11.
 
 ## Tests
 
+- **Since P104-S1: 184 tests**, including 25 in `test_preservation.py`, run with `scripts/run-tests.sh
+  archival-service`:
+  - the package is valid against the BSI schemas, with its links, checksums and three metadata records;
+  - an invalid package names the failing element;
+  - the S.4 round trip against the mock (submission, evidence, retrieval, Verify, deletion with reason);
+  - a negative verification, an unknown AOID, a refused submission, an invalid request that is never
+    sent, the mock's own refusals, an unreachable middleware and HTTP errors;
+  - the TLS context;
+  - the API: permissions, a write-only and encrypted client key, settings that can't work, the
+    connection test, submission with hashes, repeat after a failure, the size limit, and record
+    visibility.
 - `uv run pytest services/archival-service/tests` (**151 tests since P71-S4**, +3: two `test_xdomea.py`
   tests for the new content-type → XDOMEA-code resolution (a known content type resolves to its real
   code, an unknown one still falls back to `"100"`/"Sonstiges"), plus
@@ -436,13 +554,15 @@ definition, confirmed in case-service with the correct name (see `PROGRESS.md`).
 
 ## Open Points
 
-- **Evidence-preserving long-term storage (TR-ESOR) is scoped, not built** ([ADR 0279](../adr/0279-tr-esor-preservation-scoping.md),
-  P103-S3). Phase 104 adds a `preservation` module here:
-  - a `PreservationBackend` with S.4 1.3 to a certified middleware;
-  - XAIP packages validated against the vendored BSI schemas;
-  - evidence records, deletion and retrieval.
-
-  OG Doc becomes a conformant application; it doesn't get certified itself.
+- **Evidence-preserving long-term storage (TR-ESOR): the connection is built (P104-S1), the lifecycle
+  and evidence are not yet** ([ADR 0279](../adr/0279-tr-esor-preservation-scoping.md)). See
+  "Evidence-Preserving Storage" above.
+  - **P104-S2:** object-type triggers, DXAIP versions, signatures in the package, deletion, retries,
+    the admin UI and the CLI.
+  - **P104-S3:** evidence records, the user-ui panel, retrieval for rehydration, and the BSI AIP
+    validator.
+  - **Environment-blocked:** submission against a real certified middleware.
+  - **Later:** LXAIP for versions above the inline limit.
 
 - ~~No role/permission check except for retrieval~~ — **fixed in Post-Roadmap Phase 19 Session 7** ([ADR 0072](../adr/0072-archival-reporting-rbac.md)): all eight endpoints now check `archival.read`/`archival.write` against `permission-service` (`_require_archival_permission`, `resource_id="root"`). The existing `archive_retrieval_role` gate (X-DMS-Roles) for retrieval/`/released-items`/package download remains additionally in place, unchanged.
 - ~~`xdomea.py`/`xjustiz.py`'s `etree.fromstring(xml_bytes)` on attacker-supplied import XML had no XXE hardening~~ — **closed in Phase 60 Session 2** ([ADR 0184](../adr/0184-archival-service-xxe-hardening.md)): all five attacker-facing parse sites now use a hardened `etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)` via a shared `_parse_untrusted_xml` helper per module. Testing found the finding's own "classic `file://` exfiltration" framing was already unreachable by default in this project's pinned lxml/libxml2 version (`load_dtd` defaults `False`) — the fix's real, demonstrated effect is closing internal-entity-expansion (billion-laughs-style DoS), which WAS reachable, plus genuine defense-in-depth against the file-read vector regardless. See ADR 0184's Rationale for the full testing trail.

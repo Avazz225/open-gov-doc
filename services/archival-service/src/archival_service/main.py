@@ -41,6 +41,7 @@ from archival_service.clients import (
 )
 from archival_service.keystore import EnvKeyStore, KeyNotFoundError
 from archival_service.models import Base
+from archival_service.preservation.api import router as preservation_router
 from archival_service.schemas import (
     ArchivalTransferOut,
     CaseArchivalTransferOut,
@@ -250,6 +251,8 @@ sensor_config_proxy, sensor_registry, _http_requests_sensor, _http_duration_sens
     bootstrap_http_sensors(app, settings.service_name)
 )
 metrics.build_sensors(sensor_registry, app)
+# Evidence-preserving storage via a TR-ESOR middleware (P104-S1, ADR 0279).
+app.include_router(preservation_router)
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:

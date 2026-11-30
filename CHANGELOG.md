@@ -7,6 +7,19 @@ versions per [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Evidence-preserving storage through a TR-ESOR middleware, the connection** (P104-S1,
+  [ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md)) — archival-service 1.1.0:
+  - S.4 1.3 client over SOAP with mutual TLS;
+  - XAIP builder: the version's file, its PDF/A view, XDOMEA/Dublin Core/OG Doc metadata;
+  - the official BSI 1.3 schemas, vendored and used for validation offline;
+  - admin settings with an encrypted client key and a connection test;
+  - manual submission of a document version by API, kept as a preservation record;
+  - a mock middleware for tests and live checks.
+- **Role `domain-admin-preservation`** (`admin.preservation`, `preservation.submit`) — permission-service
+  1.1.0.
+
 ## [1.0.1] — 2026-11-30
 
 Security release: every vulnerability OG Doc's own scan (ADR 0272, online via OSV) reported as fixable is

@@ -23,6 +23,8 @@ async def _clean_tables():
         await conn.execute(text("TRUNCATE archival.archival_transfer"))
         await conn.execute(text("TRUNCATE archival.case_archival_transfer"))
         await conn.execute(text("TRUNCATE archival.case_destruction"))
+        await conn.execute(text("TRUNCATE archival.preservation_record"))
+        await conn.execute(text("TRUNCATE archival.preservation_config"))
     await eng.dispose()
     yield
 

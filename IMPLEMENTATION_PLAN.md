@@ -6202,6 +6202,17 @@ From P103-S3's scoping ([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md
   - Admin settings with mutual TLS and a connection test (`RetrieveInfo`).
   - Manual submission of a document by API.
   - A mock S.4 server that validates every request against the official schemas.
+  - **Result (done):** archival-service 1.1.0, module `preservation/`.
+    - All seven S.4 operations over SOAP with mutual TLS; every request schema-checked before sending.
+    - 28 vendored BSI schema files.
+    - The XAIP: file and PDF/A view with SHA-256; XDOMEA, Dublin Core and OG Doc metadata.
+    - `preservation_config` with an encrypted, write-only client key; `preservation_record`.
+    - API for settings, the connection test (`RetrieveInfo` plus a profile check), submission and
+      records; role `domain-admin-preservation` (permission-service 1.1.0).
+    - Mock middleware `mock_s4.py`.
+    - 25 new tests.
+    - Live through the gateway: submission, retrieval, evidence and Verify; mutual TLS with and without
+      a client certificate.
 - **P104-S2 — The lifecycle.**
   - The object-type setting `preservation` (`off`/`on_registration`/`on_close`/`manual`); new
     versions as DXAIP (`ArchiveUpdateRequest`).
