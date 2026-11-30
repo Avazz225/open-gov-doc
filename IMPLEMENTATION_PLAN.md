@@ -6261,11 +6261,41 @@ From P103-S3's scoping ([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md
 Derived from P103-S5's tender research
 ([report](docs/research/reports/Ausschreibungen%20elektronische%20Akte%20Europa.md)): German E-Akte tenders
 reward integration, migration, identity and evidence more than single features.
-- **Status:** candidates in the report's recommended order. To be confirmed, reordered or cut at the next
-  plan approval. Each becomes one or more sessions, starting with a scoping session where the shape
-  isn't settled.
-- **The order against Phase 104:** the research ranks several items above TR-ESOR (Phase 104).
-  Whether Phase 104 stays first is the user's decision.
+- **Status:** the report's order kept (2026-11-30: "weiter mit P105-S1" after Phase 104, no changes).
+  Each candidate becomes one or more sessions, starting with a scoping session where the shape isn't
+  settled. Candidates 2–15 can still be reordered or cut before they start.
+- **The order against Phase 104:** Phase 104 (TR-ESOR) stayed first and is done.
+
+**Candidate 1, migration from third-party systems
+([ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md)):**
+- **P105-S1 — Scoping.**
+  - ✅ **Result** (Scoping, kein Feature): ADR 0283.
+  - **User decisions:**
+    - original dates as provenance fields beside `created_at`;
+    - a new `import-service`;
+    - sources from mounted paths, ZIP upload and `dms import`;
+    - discarded test runs purged without the trash or the deletion register.
+  - **Shape:** one neutral item model and source adapters. Runs in validate/test/production mode; an
+    item ledger for resume and delta runs; a reconciliation report; principal, right, type and
+    attribute mapping.
+- **P105-S2 — Service and first sources.**
+  - import-service skeleton (registry, gateway, compose, Helm, role `domain-admin-import`), item model,
+    runs and ledger.
+  - Mounted path, ZIP and CSV/JSON manifest adapters.
+  - Loader for folders, documents and versions; document-service `provenance` with the principal gate.
+  - Validate mode, resume, reconciliation report; CLI `dms import`.
+- **P105-S3 — Rights, mapping, test runs.**
+  - Principal and right mapping into role assignments; type and attribute mapping; saved mappings.
+  - Retention from the original date.
+  - Test runs and discarding them; four-eyes for production; delta runs.
+  - A generated file share of about 10,000 files measured live.
+- **P105-S4 — xdomea bulk.** `libs/dms-xdomea` shared with archival-service; 3.x schemas; full version
+  history; Akte/Vorgang as folders; many packages per run.
+- **P105-S5 — CMIS pull.** A Browser Binding and AtomPub client with versions, ACLs and the change log,
+  tested against OG Doc's cmis-connector and an open-source CMIS repository if one runs here.
+- **P105-S6 — Console and close of candidate 1.**
+  - „Importläufe" in migration-console; „Herkunft" in user-ui.
+  - Skill recipe; a live rehearsal from file share to production; docs; full regression.
 
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk

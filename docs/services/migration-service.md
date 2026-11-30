@@ -8,6 +8,10 @@ federated operation). Runs **itself as an auditable, resumable workflow** via
 `workflow-service` (7.2 literally: "not as a special case alongside it") — every instance of
 this service can be both the source and the target of a transfer.
 
+**Not this service:** imports from third-party systems (file shares, manifests, xdomea bulk, CMIS
+pull). They go to the planned `import-service`, see
+[ADR 0283](../adr/0283-third-party-migration-import-service-scoping.md) (P105).
+
 **Concept reference:** 7.2
 **Own Postgres schema:** `migration` (tables `paired_installation`, `transfer`,
 `inbound_transfer`)

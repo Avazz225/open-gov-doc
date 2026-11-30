@@ -72,6 +72,48 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S1, migration from third-party systems: scoping. **Scoping, kein Feature**
+([ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md)).
+
+**Plan approval:** Phase 105 keeps the report's order ("weiter mit P105-S1" without changes), so
+candidate 1 (migration) comes first.
+
+**User decisions:**
+- original dates (creation, author, modification, system, id) as **provenance fields** beside
+  `created_at`, per document and version;
+- a **new `import-service`** (service 33, schema `import`), not a second area in migration-service;
+- **sources:** allow-listed mounted paths, a ZIP upload and `dms import` from a workstation;
+- a **discarded test run** is purged without the trash or the deletion register. Only `test` runs can
+  be discarded, and only while nothing in them is registered, released or on hold.
+
+**Found in the inventory:**
+- migration-service only moves trees between paired OG Doc installations.
+- The xdomea import (ADR 0128/0142) handles one 4.0.0 package into a case. It takes only the latest
+  version and no rights or original dates.
+- cmis-connector is a server, and OG Doc has no CMIS client.
+- No ingestion path has a manifest, a ledger, resume or reconciliation.
+
+**The shape (ADR 0283):**
+- **One neutral item model** (folder or document with versions, ACL and provenance) fed by four
+  read-only adapters (file share, CSV/JSON manifest, xdomea bulk, CMIS pull). One loader writes them
+  through the ordinary services, virus scan and quotas included, on behalf of the run's starter.
+- **Runs** in validate, test or production mode, with four-eyes for production.
+- **An item ledger** for resume and delta runs.
+- **A reconciliation report** (CSV/JSON: counts, sizes, SHA-256 of source and target, unmapped
+  principals and types).
+- **Mapping** of principals, rights, types and attributes, saved and reusable.
+- **UI:** „Importläufe" in migration-console. Not asked this session; can be revisited in S6.
+
+**Sessions:** S2 service and first sources, S3 rights/mapping/test runs, S4 xdomea bulk
+(`libs/dms-xdomea`, 3.x), S5 CMIS pull, S6 console and close.
+
+**Checks:** no code diff, so no tests and no version bumps. The plan has Phase 105 with candidate 1's
+sessions. migration-service's doc points to ADR 0283.
+
+**Next:** P105-S2, import-service and the first sources.
+
+---
+
 **Last completed:** P104-S3, evidence-preserving storage (TR-ESOR): the evidence. **Phase 104 is
 closed** ([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md), "Built in P104-S3").
 

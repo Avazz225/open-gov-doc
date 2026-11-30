@@ -1,0 +1,209 @@
+# 0283 — Migration from third-party systems: an import-service with one neutral item model — scoping
+
+**Status:** accepted (P105-S1, scoping only; the build is P105-S2 to P105-S6)
+**Context:** Phase 105 (tender readiness) starts with its first candidate. P103-S5's tender research
+found migration from a legacy system demanded in all four state system tenders, in about seven municipal
+and four of five European ones. One tender made a migration reference mandatory, and one budgeted 80
+person-days for it. The user kept the report's order ("weiter mit P105-S1" without changes), so
+migration comes first.
+
+User decisions this session:
+- **Original dates as provenance fields.** `created_at` stays the real time a record entered OG Doc,
+  so the audit trail and the data agree. The legacy system's creation date, author, modification date,
+  system and id are kept beside it, per document and per version.
+- **A new `import-service`**, not a second area inside migration-service.
+- **Sources:** allow-listed server paths mounted into the container, a ZIP upload for small holdings,
+  and `dms import` pushing from a workstation. All three feed the same kind of run.
+- **A discarded test run is removed completely.** It goes into its own test folder and is purged
+  without the trash or the deletion register, because it never became records. The audit trail keeps
+  the run with its counts.
+
+## What exists
+
+- **migration-service** (ADR 0034, 0173, 0182) moves a folder tree between two *paired OG Doc
+  installations*:
+  - lock, copy, verify, release, delete the source after a waiting period;
+  - a BPMN process in workflow-service, four-eyes, the maintenance-mode gate, checksums in the verify
+    step;
+  - role assignments carried by role name.
+
+  It has no notion of a foreign source. Its pairing API, inbound API and step endpoints assume the
+  other side is OG Doc.
+- **The xdomea/XJustiz import** (archival-service `general_import.py`, ADR 0128, 0139, 0142) reads one
+  `Abgabe.0401` or XJustiz `0005005` package synchronously into a case:
+  - only the 4.0.0 schema is vendored;
+  - of several `Version` elements only the latest is taken, so the history is lost;
+  - `Teilakte`/`Teilvorgang` are skipped;
+  - the target is always a case with a process instance, never a folder tree;
+  - no rights and no original dates are taken over.
+- **cmis-connector** (ADR 0036) makes OG Doc a CMIS 1.1 *server* (Browser Binding). Nothing in OG Doc
+  is a CMIS *client*.
+- **Ingestion paths** that create documents one at a time: upload, mail-connector, WebDAV, the Office
+  add-ins, batch scanning (ADR 0281). None takes a manifest, keeps an item ledger, resumes or reports
+  reconciliation.
+- **The building blocks a loader needs:**
+  - folder-service (tree, object type, attributes);
+  - document-service (documents, version upload, object types, virus scan, quotas);
+  - permission-service (role assignments on resource nodes; `resource_type` folder or document);
+  - a service acting on behalf of a user (ADR 0240, acting identity from the verified principal);
+  - audit through the event bus.
+- **Missing:** a generic importer, provenance fields, a principal mapping, test runs, a reconciliation
+  report, xdomea 3.x and a CMIS client. P103-S5's gap table rated this "unclear/absent".
+
+## Decision 1 — A new import-service with its own schema
+
+`services/import-service` is service number 33, with its own Postgres schema `import`, registry
+registration, gateway route `/api/import-service/`, Helm values and a compose block.
+- **Why not migration-service:** the user's choice. Transfers between installations and imports from
+  foreign systems share little code. A transfer's source is trusted OG Doc with its own model; an import
+  must map, validate and report on data it doesn't control.
+- **What it shares:** the patterns, not the code:
+  - four-eyes for a production run (`action_type=import.run.start`);
+  - the maintenance-mode gate (`503`);
+  - the SSRF validation of outbound URLs (ADR 0182, 0229) for CMIS endpoints;
+  - the item checksums of the verify step.
+- **Role:** a new domain `domain-admin-import` with `admin.import_management`, following
+  `domain-admin-migration`'s precedent (a new admin concern gets its own domain).
+- **UI:** an „Importläufe" area in **migration-console**, the standalone console the concept names for
+  migration work (Konzept 8). admin-ui gets no import page. This was not asked this session, so it can
+  be revisited in P105-S6.
+
+## Decision 2 — One neutral item model; sources are adapters
+
+Every source becomes the same stream of items, and one loader writes them:
+
+```
+Item
+  source_id, parent_source_id        stable ids in the legacy system
+  kind                               folder | document
+  name, path
+  object_type, attributes            after mapping (Decision 5)
+  versions[]                         document only, oldest first:
+    file (reference into the source), sha256, size, mime
+    created_at, created_by, comment  original values
+  acl[]                              source principal + right
+  provenance                         system, created_at, created_by, modified_at, extra
+```
+
+- **Adapters:**
+  - **file share:** a directory tree, one version per file, rights from a sidecar or the manifest;
+  - **CSV/JSON manifest:** paths plus metadata columns, object type, versions, rights;
+  - **xdomea bulk:** many packages, 3.x and 4.0.0, history kept;
+  - **CMIS pull:** a legacy DMS read over Browser Binding or AtomPub.
+
+  Each adapter reads only. None writes to the source.
+- **Loader:**
+  - folders through folder-service, documents and their versions through document-service, oldest
+    version first;
+  - role assignments through permission-service;
+  - everything on behalf of the user who started the run (ADR 0240);
+  - files keep the ordinary path: virus scan, quota and type checks. An import doesn't bypass the
+    scanner.
+- **Why one model:** reconciliation, resume, test runs, mapping and the report are written once, not
+  per source. A new source is one adapter.
+
+## Decision 3 — Provenance beside the record, never over it
+
+- **document-service:** a `provenance` JSON on the document and on each version, holding system,
+  source id, original creation date and author, modification date and extra fields.
+  - **Who may write it:** only the import-service principal. Everyone else gets `403`, so provenance
+    can't be forged through an ordinary upload.
+  - **Where it shows:** read-only in the user-ui metadata pane („Herkunft") and in the API. It is
+    searchable as filters (source system, original date).
+- **Retention:** where an object type's retention counts from the document date, an import counts from
+  the original date. The exact rule is settled in P105-S3 against the retention code.
+- **Audit:** each run is one entry with its counts. Each created record keeps its ordinary events,
+  marked with the run id.
+
+## Decision 4 — Runs, a ledger, resume and reconciliation
+
+- **A run** has a source, a target folder, a mapping and a mode:
+  - **validate:** read and map only, write nothing. The result lists errors per item.
+  - **test:** load into a test folder below the target, marked as a test.
+  - **production:** load into the target, with four-eyes when configured.
+- **The ledger:** one row per item: source id, target id, checksum, state and error.
+  - **Resume:** a rerun skips items already loaded with the same checksum, so a broken run continues
+    where it stopped.
+  - **Delta:** an item whose checksum or version count changed gets the missing versions added.
+- **The reconciliation report**, per run and per folder:
+  - items found, loaded, skipped and failed;
+  - sizes;
+  - SHA-256 of source and target per version;
+  - unmapped principals, types and attributes.
+
+  Downloadable as CSV and JSON. This is the report tenders ask for after a test migration.
+- **Discarding a test run** purges its test folder completely, without the trash or the deletion
+  register (user decision). It is only possible for runs in `test` mode, and only while nothing in the
+  folder was registered, released or put on legal hold. Otherwise it is refused, and the refusal names
+  the items.
+
+## Decision 5 — Mapping is configuration of the run
+
+- **Principals:** a mapping table from source user or group to an OG Doc user, group or role.
+  - An unmapped principal doesn't stop the run. It is listed in the report, and its rights are not
+    granted.
+  - This works best once candidate 2 (LDAP/AD sync) has brought the directory into OG Doc. Until then
+    the mapping can name existing users and groups only.
+- **Rights:** source rights (read, write, delete, full) become role assignments on the folder or
+  document. The right-to-role table is configurable, with a default.
+- **Types and attributes:** source type or path pattern → object type; source field → attribute, with
+  a conversion (date formats, lists, codes). Values that fail the type's validation make the item fail
+  in `validate`, before anything is written.
+- **Saved mappings** can be reused across runs, so a test run and the production run use the same one.
+
+## Decision 6 — The sources in detail
+
+- **Mounted paths:** `DMS_IMPORT_ALLOWED_ROOTS` lists the roots that may be read. A run names a path
+  below one, and anything outside, including through symlinks or `..`, is refused.
+- **ZIP:**
+  - capped in size and entry count;
+  - no absolute paths, no `..` and no symlinks (zip-slip);
+  - unpacked into the service's own workspace.
+- **CLI:** `dms import` walks a local directory and streams items and files to the run. Same model,
+  same ledger.
+- **xdomea 3.x:** the 3.x schemas are vendored beside 4.0.0.
+  - Akte → folder, Vorgang → subfolder, Dokument → document with all versions; Aktenzeichen and Betreff
+    as attributes.
+  - Parsing moves into a shared library (`libs/dms-xdomea`) so archival-service and import-service
+    read packages the same way.
+  - The single-package import into a case (ADR 0128) stays as it is.
+- **CMIS pull:** a read-only client of its own on httpx, like the connector's server (ADR 0036). The
+  Python CMIS clients are unmaintained.
+  - Browser Binding (1.1) first, AtomPub (1.0) for older systems;
+  - tree walk, properties, `getAllVersions`, ACLs where the repository exposes them, the change log for
+    delta runs;
+  - credentials stored encrypted and write-only, like the preservation client key.
+
+## Sessions
+
+- **P105-S2 — Service and first sources.**
+  - import-service skeleton (registry, gateway, compose, Helm, role), item model, runs and ledger.
+  - Mounted path, ZIP and CSV/JSON manifest adapters.
+  - Loader for folders, documents and versions; document-service provenance with the principal gate.
+  - Validate mode, resume, reconciliation report; CLI `dms import`.
+- **P105-S3 — Rights, mapping, test runs.**
+  - Principal and right mapping into role assignments; type and attribute mapping; saved mappings.
+  - Retention from the original date.
+  - Test runs and discarding them; four-eyes for production; delta runs.
+  - A generated file share of about 10,000 files measured live.
+- **P105-S4 — xdomea bulk.** `libs/dms-xdomea` (shared with archival), 3.x schemas, full version
+  history, Akte/Vorgang as folders, many packages per run.
+- **P105-S5 — CMIS pull.** Browser Binding and AtomPub client, versions, ACLs, change log. Tested
+  against OG Doc's own cmis-connector and a containerised open-source CMIS repository if one runs here.
+- **P105-S6 — Console and phase close.**
+  - „Importläufe" in migration-console: start, progress, report, discard; „Herkunft" in user-ui.
+  - Skill recipe; a live rehearsal from file share to production; docs; full regression.
+
+## Consequences
+
+- OG Doc gets an answer to the most frequent tender requirement. The neutral model keeps the next
+  source (another DMS's export format, a mail archive) to one adapter.
+- A 33rd service adds deployment weight: compose, Helm, registry, monitoring defaults and the
+  regression script all gain an entry.
+- Provenance makes imported records honest. The audit trail shows when a record came in, and the
+  provenance shows where it came from.
+- Rights depend on the directory. Without candidate 2 the principal mapping covers only accounts that
+  already exist. The report makes the gap visible instead of hiding it.
+- **Not decided here:** throughput targets (measured in P105-S3), and whether the CMIS client also
+  serves a later continuous sync. A sync is a different shape: it runs continuously and its conflicts
+  must be resolved, not just reported.
