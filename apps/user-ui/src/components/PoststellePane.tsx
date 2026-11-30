@@ -50,6 +50,8 @@ export function PoststellePane({ token }: { token: string }) {
   const [caseId, setCaseId] = useState("");
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeTo, setComposeTo] = useState("");
+  // P103-S1: "" = the service's SMTP server; else a Microsoft 365 mailbox.
+  const [composeFrom, setComposeFrom] = useState("");
   const [composeSubject, setComposeSubject] = useState("");
   const [composeBody, setComposeBody] = useState("");
   // Multi-inbox model & routing between mailboxes (14.2, post-roadmap phase
@@ -236,6 +238,11 @@ export function PoststellePane({ token }: { token: string }) {
     }
   }
 
+  // Microsoft 365 mailboxes that can send as themselves (P103-S1).
+  const senders = mailboxes.filter(
+    (m) => m.inbound_protocol === "graph" && m.enabled !== false && m.sender_address
+  );
+
   async function sendCompose() {
     setError(null);
     try {
@@ -243,6 +250,7 @@ export function PoststellePane({ token }: { token: string }) {
         toAddress: composeTo,
         subject: composeSubject,
         body: composeBody,
+        fromMailboxId: composeFrom || undefined,
       });
       setComposeOpen(false);
       setComposeTo("");
@@ -534,6 +542,23 @@ export function PoststellePane({ token }: { token: string }) {
           </button>
           {composeOpen && (
             <div className="poststelle-action-form">
+              {senders.length > 0 && (
+                <label>
+                  {t("poststelle.fromLabel")}
+                  <select
+                    className={fieldInput}
+                    value={composeFrom}
+                    onChange={(e) => setComposeFrom(e.target.value)}
+                  >
+                    <option value="">{t("poststelle.fromDefault")}</option>
+                    {senders.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({m.sender_address})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 {t("poststelle.toLabel")}
                 <input

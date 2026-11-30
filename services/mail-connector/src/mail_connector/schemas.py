@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class InboundAttachmentOut(BaseModel):
@@ -29,6 +29,10 @@ class MailboxOut(BaseModel):
     # P88-S4a: a disabled mailbox isn't polled but stays a name and a
     # routing target for its stored messages.
     enabled: bool = True
+    # P103-S1: a Microsoft 365 mailbox can be the sender of an outbound mail;
+    # its address is shown in the choice.
+    inbound_protocol: Literal["pop3", "imap", "graph"] = "pop3"
+    sender_address: str | None = None
 
 
 class MailboxConfigIn(BaseModel):
@@ -40,16 +44,43 @@ class MailboxConfigIn(BaseModel):
     name: str = Field(min_length=1, max_length=256)
     kind: Literal["central", "departmental"] = "central"
     owning_group_id: str | None = None
-    inbound_protocol: Literal["pop3", "imap"] = "pop3"
-    host: str = Field(min_length=1)
+    inbound_protocol: Literal["pop3", "imap", "graph"] = "pop3"
+    # POP3/IMAP: server, port, user. Microsoft 365 (P103-S1): the graph_*
+    # fields instead, and `password` is the app's client secret.
+    host: str | None = None
     port: int | None = Field(default=None, ge=1, le=65535)
-    username: str = Field(min_length=1)
+    username: str | None = None
     password: str | None = None
     use_tls: bool = True
     imap_mailbox: str = "INBOX"
+    graph_tenant_id: str | None = None
+    graph_client_id: str | None = None
+    graph_mailbox: str | None = None
     enabled: bool = True
 
-    def effective_port(self) -> int:
+    @model_validator(mode="after")
+    def _protocol_fields(self) -> "MailboxConfigIn":
+        if self.inbound_protocol == "graph":
+            missing = [
+                label
+                for label, value in (
+                    ("Tenant-ID", self.graph_tenant_id),
+                    ("Client-ID", self.graph_client_id),
+                    ("Postfachadresse", self.graph_mailbox),
+                )
+                if not (value or "").strip()
+            ]
+            if missing:
+                raise ValueError(f"Für Microsoft 365 fehlt: {', '.join(missing)}")
+            if "@" not in (self.graph_mailbox or ""):
+                raise ValueError("Die Postfachadresse muss eine E-Mail-Adresse sein")
+        elif not (self.host or "").strip() or not (self.username or "").strip():
+            raise ValueError("Server und Benutzername sind für POP3/IMAP erforderlich")
+        return self
+
+    def effective_port(self) -> int | None:
+        if self.inbound_protocol == "graph":
+            return None
         if self.port is not None:
             return self.port
         if self.inbound_protocol == "pop3":
@@ -65,10 +96,18 @@ class MailboxConfigOut(BaseModel):
     name: str
     kind: Literal["central", "departmental"]
     owning_group_id: str | None
-    inbound_protocol: Literal["pop3", "imap"]
-    host: str
-    port: int
-    username: str
+    inbound_protocol: Literal["pop3", "imap", "graph"]
+    host: str | None
+    port: int | None
+    username: str | None
+    graph_tenant_id: str | None = None
+    graph_client_id: str | None = None
+    graph_mailbox: str | None = None
+    # Microsoft 365: before the first sync, the setup time (mail received
+    # from then on is fetched); after it, the last completed sync.
+    graph_since: datetime | None = None
+    # Microsoft 365: whether a delta sync is established (P103-S1).
+    graph_synced: bool = False
     has_password: bool
     use_tls: bool
     imap_mailbox: str
@@ -174,6 +213,9 @@ class OutboundMessageCreate(BaseModel):
     body: str
     related_document_id: str | None = None
     related_case_id: str | None = None
+    # P103-S1: send through this Microsoft 365 mailbox, from its address;
+    # None = the service's SMTP server, as before.
+    from_mailbox_id: str | None = None
 
 
 class OutboundMessageOut(BaseModel):
@@ -187,5 +229,7 @@ class OutboundMessageOut(BaseModel):
     sent_at: datetime
     status: Literal["sent", "failed"]
     error_message: str | None
+    from_mailbox_id: str | None = None
+    from_address: str | None = None
 
     model_config = {"from_attributes": True}

@@ -1559,7 +1559,17 @@
     "edit": "Edit",
     "disable": "Disable",
     "enable": "Enable",
-    "deleteConfirm": "Delete mailbox \"{name}\"?"
+    "deleteConfirm": "Delete mailbox \"{name}\"?",
+    "graph": {
+      "protocol": "Microsoft 365 (Graph)",
+      "mailbox": "Mailbox address",
+      "tenantId": "Tenant ID (directory ID)",
+      "clientId": "Application (client) ID",
+      "clientSecret": "Client secret",
+      "hint": "An app registration in the Microsoft Entra tenant with the application permissions Mail.Read (and Mail.Send for sending), consented by the tenant admin. An Application Access Policy should limit the app to this mailbox. Mail is fetched from setup on; nothing in the mailbox is changed.",
+      "since": "Mail from {date}",
+      "syncedAt": "Synced: {date}"
+    }
   },
   "realmRoles": {
     "sectionTitle": "Realm roles (application access)",

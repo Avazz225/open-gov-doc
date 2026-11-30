@@ -1,5 +1,9 @@
 """Mailboxes (P96-S2) - mail-connector `/mailbox-config`. Passwords are
-write-only: they are never shown, and an update without one keeps it."""
+write-only: they are never shown, and an update without one keeps it.
+
+Microsoft 365 mailboxes (P103-S1) use the same files: `inbound_protocol`
+"graph" with `graph_tenant_id`, `graph_client_id`, `graph_mailbox` and the
+client secret as `password`; they have no host."""
 
 from __future__ import annotations
 
@@ -34,6 +38,7 @@ def list_cmd(ctx: typer.Context) -> None:
             "kind",
             "inbound_protocol",
             "host",
+            "graph_mailbox",
             "enabled",
             "last_poll_ok",
             "message_count",

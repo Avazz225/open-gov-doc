@@ -506,7 +506,9 @@
     "postbuchSearchPlaceholder": "Search term",
     "postbuchSearchSubmit": "Search",
     "postbuchEntry": "{from} → {to} (by {by})",
-    "postbuchCurrentLocation": "currently in {mailbox}"
+    "postbuchCurrentLocation": "currently in {mailbox}",
+    "fromLabel": "From",
+    "fromDefault": "Mail room (default sender)"
   },
   "kontakte": {
     "paneLabel": "Contacts",

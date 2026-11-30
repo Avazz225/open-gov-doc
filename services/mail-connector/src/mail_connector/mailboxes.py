@@ -54,8 +54,20 @@ def row_values(row: Mailbox) -> dict:
         "username": row.username,
         "use_tls": row.use_tls,
         "imap_mailbox": row.imap_mailbox,
+        "graph_tenant_id": row.graph_tenant_id,
+        "graph_client_id": row.graph_client_id,
+        "graph_mailbox": row.graph_mailbox,
+        "graph_delta_link": row.graph_delta_link,
+        "graph_since": row.graph_since,
         "enabled": row.enabled,
     }
+
+
+# The settings that make up a Microsoft 365 mailbox's identity: a change
+# restarts its sync from that moment (P103-S1).
+GRAPH_IDENTITY = ("graph_tenant_id", "graph_client_id", "graph_mailbox")
+# Sync state the poll loop writes, never the admin API.
+GRAPH_STATE = ("graph_delta_link", "graph_since")
 
 
 def build_config(values: dict, password: str | None) -> MailboxConfig:
@@ -63,19 +75,29 @@ def build_config(values: dict, password: str | None) -> MailboxConfig:
     fields `MailboxConfig` (and with it every backend) expects, and lets
     its validator check kind/group and completeness."""
     protocol = values["inbound_protocol"]
-    prefix = "pop3" if protocol == "pop3" else "imap"
     data = {
         "id": values["id"],
         "name": values["name"],
         "kind": values["kind"],
         "owning_group_id": values.get("owning_group_id"),
         "inbound_protocol": protocol,
-        f"{prefix}_host": values["host"],
-        f"{prefix}_port": values["port"],
-        f"{prefix}_username": values["username"],
-        f"{prefix}_password": password,
-        f"{prefix}_use_tls": values["use_tls"],
     }
+    if protocol == "graph":
+        data.update(
+            {key: values.get(key) for key in (*GRAPH_IDENTITY, *GRAPH_STATE)},
+            graph_client_secret=password,
+        )
+    else:
+        prefix = "pop3" if protocol == "pop3" else "imap"
+        data.update(
+            {
+                f"{prefix}_host": values.get("host"),
+                f"{prefix}_port": values.get("port"),
+                f"{prefix}_username": values.get("username"),
+                f"{prefix}_password": password,
+                f"{prefix}_use_tls": values.get("use_tls", True),
+            }
+        )
     if protocol == "imap":
         data["imap_mailbox"] = values.get("imap_mailbox") or "INBOX"
     try:
@@ -86,6 +108,24 @@ def build_config(values: dict, password: str | None) -> MailboxConfig:
 
 
 def _values_from_config(config: MailboxConfig) -> dict:
+    if config.inbound_protocol == "graph":
+        return {
+            "id": config.id,
+            "name": config.name,
+            "kind": config.kind,
+            "owning_group_id": config.owning_group_id,
+            "inbound_protocol": "graph",
+            "host": None,
+            "port": None,
+            "username": None,
+            "use_tls": True,
+            "imap_mailbox": "INBOX",
+            "graph_tenant_id": config.graph_tenant_id,
+            "graph_client_id": config.graph_client_id,
+            "graph_mailbox": config.graph_mailbox,
+            "graph_since": datetime.now(UTC),
+            "enabled": True,
+        }
     prefix = config.inbound_protocol
     return {
         "id": config.id,
@@ -130,7 +170,11 @@ async def adopt_from_settings(
         if await session.get(Mailbox, config.id) is not None:
             continue
         values = _values_from_config(config)
-        password = getattr(config, f"{config.inbound_protocol}_password")
+        password = (
+            config.graph_client_secret
+            if config.inbound_protocol == "graph"
+            else getattr(config, f"{config.inbound_protocol}_password")
+        )
         session.add(
             Mailbox(
                 **values,
@@ -179,6 +223,19 @@ async def save(
     if not create and row is None:
         raise MailboxNotFoundError(f"Postfach {values['id']!r} unbekannt")
     effective_password = resolve_password(row, password, key)
+    # A Microsoft 365 mailbox starts syncing when it is set up, or when its
+    # tenant, app or address changes; mail from before stays in the mailbox.
+    if values.get("inbound_protocol") == "graph":
+        changed = (
+            row is None
+            or row.inbound_protocol != "graph"
+            or any(getattr(row, key) != values.get(key) for key in GRAPH_IDENTITY)
+        )
+        values = {
+            **values,
+            "graph_delta_link": None if changed else row.graph_delta_link,
+            "graph_since": datetime.now(UTC) if changed else row.graph_since,
+        }
     build_config(values, effective_password)  # raises MailboxInvalidError
     if password and key is None:
         raise crypto.CredentialKeyError("DMS_MAILBOX_CREDENTIALS_KEY ist nicht gesetzt")
@@ -196,6 +253,17 @@ async def save(
     row.updated_by = actor
     await session.flush()
     return row
+
+
+async def save_sync_state(session: AsyncSession, mailbox_id: str, state: dict) -> None:
+    """The poll loop's record of a complete fetch (Graph's delta link)."""
+    row = await session.get(Mailbox, mailbox_id)
+    if row is None:
+        return
+    for key in GRAPH_STATE:
+        if key in state:
+            setattr(row, key, state[key])
+    await session.flush()
 
 
 async def message_count(session: AsyncSession, mailbox_id: str) -> int:

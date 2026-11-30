@@ -144,12 +144,75 @@ describe("MailboxSettings", () => {
         host: "imap.example.test",
         port: null,
         username: "fin",
+        graph_tenant_id: null,
+        graph_client_id: null,
+        graph_mailbox: null,
         password: "geheim",
         use_tls: true,
         imap_mailbox: "INBOX",
         enabled: true,
       })
     );
+  });
+
+  it("sets up a Microsoft 365 mailbox with tenant, app and client secret (P103-S1)", async () => {
+    mocks.testMailboxConfig.mockResolvedValue({ ok: true, error: null });
+    mocks.listMailboxConfig.mockResolvedValue([
+      CENTRAL,
+      {
+        ...CENTRAL,
+        id: "m365",
+        name: "Poststelle M365",
+        inbound_protocol: "graph",
+        host: null,
+        port: null,
+        username: null,
+        graph_tenant_id: "t-1",
+        graph_client_id: "c-1",
+        graph_mailbox: "poststelle@contoso.de",
+        graph_since: "2026-11-29T10:00:00Z",
+        graph_synced: true,
+        last_poll_ok: true,
+        last_poll_error: null,
+      },
+    ]);
+    renderPage();
+    const row = (await screen.findByText("Poststelle M365")).closest("tr")!;
+    expect(within(row).getByText(/Microsoft 365 \(Graph\) · poststelle@contoso.de/)).toBeInTheDocument();
+    // After the first sync the date is the last sync, not the setup.
+    expect(within(row).getByText(/Abgeglichen:/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Postfach anlegen" }));
+    const form = screen.getByRole("form", { name: "Neues Postfach" });
+    fireEvent.change(within(form).getByLabelText("Kennung"), { target: { value: "m365b" } });
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "Bauamt M365" } });
+    fireEvent.change(within(form).getByLabelText("Protokoll"), { target: { value: "graph" } });
+    expect(within(form).queryByLabelText("Server")).toBeNull();
+    expect(within(form).getByText(/Mail.Read/)).toBeInTheDocument();
+    fireEvent.change(within(form).getByLabelText("Postfachadresse"), {
+      target: { value: "bauamt@contoso.de" },
+    });
+    fireEvent.change(within(form).getByLabelText("Tenant-ID (Verzeichnis-ID)"), {
+      target: { value: "t-1" },
+    });
+    fireEvent.change(within(form).getByLabelText("Anwendungs-ID (Client-ID)"), {
+      target: { value: "c-1" },
+    });
+    fireEvent.change(within(form).getByLabelText("Geheimer Clientschlüssel"), {
+      target: { value: "s3cr3t" },
+    });
+    fireEvent.submit(form);
+    await waitFor(() => expect(mocks.createMailboxConfig).toHaveBeenCalled());
+    expect(mocks.createMailboxConfig.mock.calls[0][1]).toMatchObject({
+      inbound_protocol: "graph",
+      host: null,
+      port: null,
+      username: null,
+      graph_tenant_id: "t-1",
+      graph_client_id: "c-1",
+      graph_mailbox: "bauamt@contoso.de",
+      password: "s3cr3t",
+    });
   });
 
   it("disables a mailbox with messages and deletes one without", async () => {
@@ -186,6 +249,9 @@ describe("MailboxSettings", () => {
       host: "h",
       port: "",
       username: "u",
+      graphTenantId: "",
+      graphClientId: "",
+      graphMailbox: "",
       password: "",
       useTls: true,
       imapMailbox: "",

@@ -279,10 +279,18 @@ export interface MailboxConfig {
   name: string;
   kind: "central" | "departmental";
   owning_group_id: string | null;
-  inbound_protocol: "pop3" | "imap";
-  host: string;
-  port: number;
-  username: string;
+  // "graph" = Microsoft 365 (P103-S1): no host/port/user, the graph_* fields
+  // instead, and the stored secret is the app's client secret.
+  inbound_protocol: "pop3" | "imap" | "graph";
+  host: string | null;
+  port: number | null;
+  username: string | null;
+  graph_tenant_id?: string | null;
+  graph_client_id?: string | null;
+  graph_mailbox?: string | null;
+  // Mail received from then on is fetched.
+  graph_since?: string | null;
+  graph_synced?: boolean;
   has_password: boolean;
   use_tls: boolean;
   imap_mailbox: string;
@@ -300,10 +308,13 @@ export interface MailboxConfigInput {
   name: string;
   kind: "central" | "departmental";
   owning_group_id: string | null;
-  inbound_protocol: "pop3" | "imap";
-  host: string;
+  inbound_protocol: "pop3" | "imap" | "graph";
+  host: string | null;
   port: number | null;
-  username: string;
+  username: string | null;
+  graph_tenant_id?: string | null;
+  graph_client_id?: string | null;
+  graph_mailbox?: string | null;
   password: string | null;
   use_tls: boolean;
   imap_mailbox: string;

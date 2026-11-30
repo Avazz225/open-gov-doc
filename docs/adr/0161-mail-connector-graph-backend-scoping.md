@@ -1,6 +1,6 @@
 # 0161 — Microsoft Graph/O365 mailbox backend for `mail-connector`: scoping
 
-**Status:** accepted
+**Status:** accepted (P43-S3 scoping; built in P103-S1, see the addendum at the end)
 **Context:** P43-S3 (Post-Roadmap Phase 43, concludes the phase) — a **scoping-only** session, explicitly
 no implementation commitment (see `IMPLEMENTATION_PLAN.md` "Phase 43"). Follows up on the corrected gap
 framing (`IMPLEMENTATION_PLAN.md`/`PROGRESS.md`): the previously suspected "IMAP is only mocked" gap
@@ -126,3 +126,97 @@ Concrete recommendations for the future build session:
   project's own IMAP/POP3 backends already cover any mailbox that still permits basic auth/IMAP, which
   remains the majority case outside organizations that have specifically disabled it in favor of modern
   auth).
+
+## Built in P103-S1 (addendum)
+
+User decisions this session:
+- the first sync fetches only mail from the setup on;
+- the sender mailbox is selectable: a Graph mailbox sends through Graph, otherwise SMTP as before;
+- mail stays unchanged in Microsoft 365 after fetching.
+
+**Where the build differs from the scoping above:**
+- **Delta queries instead of `$filter` polling** (the plan for P103 asked for them, and mailboxes now
+  live in a table, ADR 0244, so the state has a home). The delta link is stored per mailbox
+  (`graph_delta_link`), so each tick asks only for what changed.
+- **Throttling** follows Graph's own `Retry-After` (at most three tries, capped at 30 s) instead of
+  `dms-retry`'s jittered backoff: Graph says how long to wait.
+
+**The backend** (`backends/graph_backend.py`, `GraphBackend`):
+- **Sign-in:** OAuth client credentials (`scope=https://graph.microsoft.com/.default`) with a client
+  secret. The token is cached per authority, tenant and app until two minutes before it expires, since
+  the backend object is rebuilt on every tick. A `401` signs in again once (a revoked or rotated token).
+- **First sync:** a delta query over the inbox with `receivedDateTime ge <setup time>` (`graph_since`,
+  set when the mailbox is created). Years of existing mail don't flood the mail room.
+- **Each new message:** fetched as raw MIME (`$value`), so the parsing pipeline is unchanged. Removed
+  items (`@removed`) are skipped. Immutable ids (`Prefer: IdType="ImmutableId"`) keep a message's id
+  when it is moved in Outlook; the id is the `source_uid`.
+- **Read-only:** only GET requests while fetching; nothing is marked read or moved.
+- **Delta state:** saved by the poll tick only after every fetched message is processed. A failure in
+  between fetches the same messages again, and dedupe by id skips the known ones.
+- **An expired delta link (`410`)** restarts from one hour before the last successful sync.
+- **A changed tenant, app or mailbox address** clears the delta link and sets a new start time; a
+  rename keeps them.
+- **`graph_since` changes meaning after the first sync:** before it, the setup time; after it, the
+  last completed sync (what a `410` restarts from). The admin API therefore also returns
+  `graph_synced`, and the list says „Mails ab …" before and „Abgeglichen: …" after the first sync.
+- **The connection test** signs in and reads the inbox's item count. The error names the cause:
+  sign-in (`invalid_client`, wrong tenant), `404` (no such mailbox in the tenant), `403` (permission
+  missing or an Application Access Policy excludes the mailbox).
+
+**Sending:** `POST /outbound` takes an optional `from_mailbox_id`.
+- **Allowed:** an enabled Graph mailbox the caller has access to (as for reading it); anything else
+  is `422`.
+- **How:** the message is built as before (attachment from `related_document_id` included) and sent
+  with `sendMail` as raw MIME from the mailbox's address. Microsoft 365 files it under „Gesendete
+  Elemente".
+- **Recorded:** `outbound_message.from_mailbox_id`/`from_address`.
+- **Without it:** SMTP as before.
+
+**Data:** `mailbox` gets `graph_tenant_id`, `graph_client_id`, `graph_mailbox`, `graph_delta_link`
+and `graph_since`; `host`, `port` and `username` become nullable. The client secret is stored
+encrypted in the existing password column (ADR 0244) and is write-only like every password.
+
+**Frontends and tools:**
+- **admin-ui** („Postfächer"): protocol „Microsoft 365 (Graph)" with Postfachadresse, Tenant-ID
+  (Verzeichnis-ID), Anwendungs-ID (Client-ID) and Geheimer Clientschlüssel, and a hint on the app
+  registration. The list shows „Microsoft 365 (Graph) · address" and „Mails ab …".
+- **user-ui** (Poststelle, „Neue Nachricht"): an „Absender" select appears when an enabled Graph
+  mailbox is visible: „Poststelle (Standardabsender)" or „Name (address)".
+- **CLI:** `dms mailbox test|create|update` take a Graph configuration file (`inbound_protocol`
+  "graph", the client secret as `password`); `list` shows `graph_mailbox`.
+
+**Operations (the tenant's admin, once):**
+1. Register an app in Entra ID.
+2. Grant the application permissions `Mail.Read`, and `Mail.Send` for sending; give admin consent.
+3. Create a client secret and note its expiry: a new secret must be entered before it runs out.
+4. Limit the app to the intended mailboxes with an Application Access Policy (Exchange Online
+   PowerShell `New-ApplicationAccessPolicy`, or RBAC for Applications). Without it, the app may read
+   every mailbox in the tenant.
+
+**Tested against a Graph mock** (`tests/graph_mock.py`): token endpoint, delta paging, `$value`,
+`sendMail`, throttling, revoked tokens, an expired delta link and refused access. There's no real
+tenant here, so live use against Microsoft 365 is environment-blocked; the endpoints and headers
+follow Microsoft's documentation.
+
+**Live against the running stack:** the same mock served over HTTP. The container was pointed at it
+through `DMS_GRAPH_AUTHORITY_BASE_URL`/`DMS_GRAPH_API_BASE_URL`; the setup, the poll loop and sending
+went through the real UIs.
+
+**Found and fixed while checking:**
+- **Encoded headers:** `_parse_message` left RFC 2047 encoded words undecoded
+  (`=?utf-8?q?Musterstra=C3=9Fe?=`). This affected every protocol: older POP3 mails in the mail room
+  showed the same. Subject, sender and attachment names are now decoded; mails already stored stay as
+  they are.
+- **Error lines:** a Graph error's line no longer starts with the class name (`GraphError: …`); POP3
+  and IMAP errors keep theirs.
+- **Narrow screens:** the compose form ran off the right edge on narrow screens. The shared inline-form
+  rule in user-ui now wraps, and a select stays within the pane.
+- **Password hint:** „Leer lassen, um das gespeicherte Passwort zu behalten" showed on new mailboxes
+  too; it now shows only when a secret is stored.
+
+**Not covered:**
+- certificate credentials;
+- push notifications (webhooks);
+- folders other than the inbox;
+- national clouds (the authority and API URLs are settings, `DMS_GRAPH_AUTHORITY_BASE_URL` and
+  `DMS_GRAPH_API_BASE_URL`, but untested).

@@ -1086,6 +1086,10 @@ export interface MailboxInfo {
   name: string;
   kind: "central" | "departmental";
   owning_group_id: string | null;
+  enabled?: boolean;
+  // P103-S1: a Microsoft 365 mailbox can send outbound mail as itself.
+  inbound_protocol?: "pop3" | "imap" | "graph";
+  sender_address?: string | null;
 }
 
 export interface RoutingLogEntry {
@@ -1289,6 +1293,8 @@ export async function sendOutboundMessage(
     body: string;
     relatedDocumentId?: string;
     relatedCaseId?: string;
+    // P103-S1: send through this Microsoft 365 mailbox, from its address.
+    fromMailboxId?: string;
   }
 ): Promise<OutboundMessage> {
   const response = await request(
@@ -1303,6 +1309,7 @@ export async function sendOutboundMessage(
         body: params.body,
         related_document_id: params.relatedDocumentId ?? null,
         related_case_id: params.relatedCaseId ?? null,
+        from_mailbox_id: params.fromMailboxId ?? null,
       }),
     },
     token

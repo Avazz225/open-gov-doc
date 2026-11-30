@@ -1559,7 +1559,17 @@
     "edit": "Bearbeiten",
     "disable": "Deaktivieren",
     "enable": "Aktivieren",
-    "deleteConfirm": "Postfach „{name}“ löschen?"
+    "deleteConfirm": "Postfach „{name}“ löschen?",
+    "graph": {
+      "protocol": "Microsoft 365 (Graph)",
+      "mailbox": "Postfachadresse",
+      "tenantId": "Tenant-ID (Verzeichnis-ID)",
+      "clientId": "Anwendungs-ID (Client-ID)",
+      "clientSecret": "Geheimer Clientschlüssel",
+      "hint": "Eine App-Registrierung im Microsoft-Entra-Tenant mit den Anwendungsberechtigungen Mail.Read (und Mail.Send zum Versenden), vom Tenant-Admin freigegeben. Eine Application Access Policy sollte die App auf dieses Postfach beschränken. Abgeholt werden Mails ab der Einrichtung; im Postfach bleibt alles unverändert.",
+      "since": "Mails ab {date}",
+      "syncedAt": "Abgeglichen: {date}"
+    }
   },
   "realmRoles": {
     "sectionTitle": "Realm-Rollen (Anwendungszugang)",

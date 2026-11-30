@@ -881,8 +881,20 @@ body {
 .vorlagen-apply-form,
 .quarantine-release-form {
   display: flex;
+  /* Wraps on narrow screens instead of running off the right edge
+     (found with the mail room's sender select, P103-S1). */
+  flex-wrap: wrap;
   gap: var(--dms-space-2);
   margin-bottom: var(--dms-space-3);
+}
+
+/* A long option (e.g. "Name (address)") must not push a select past the
+   pane's edge. */
+.inline-form label,
+.poststelle-action-form label,
+.inline-form select,
+.poststelle-action-form select {
+  max-width: 100%;
 }
 
 /* Phase 77 Session 11 - `HandFolderOverviewPane.tsx` is the only user-ui

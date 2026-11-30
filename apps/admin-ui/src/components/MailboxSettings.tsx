@@ -25,6 +25,9 @@ import { BoundedList } from "@/components/BoundedList";
 //   stored password), reading no message.
 // - A mailbox with messages can only be disabled; delete is offered only
 //   without messages.
+// - Microsoft 365 (P103-S1, ADR 0161): tenant, app (client) id, mailbox
+//   address and the app's client secret instead of server and user; mail is
+//   fetched from the moment the mailbox is set up.
 // - The page needs `admin.mail_config`; the route guard and the server
 //   both check it.
 
@@ -33,10 +36,13 @@ type Draft = {
   name: string;
   kind: "central" | "departmental";
   owningGroupId: string;
-  protocol: "pop3" | "imap";
+  protocol: "pop3" | "imap" | "graph";
   host: string;
   port: string;
   username: string;
+  graphTenantId: string;
+  graphClientId: string;
+  graphMailbox: string;
   password: string;
   useTls: boolean;
   imapMailbox: string;
@@ -52,13 +58,17 @@ const EMPTY_DRAFT: Draft = {
   host: "",
   port: "",
   username: "",
+  graphTenantId: "",
+  graphClientId: "",
+  graphMailbox: "",
   password: "",
   useTls: true,
   imapMailbox: "INBOX",
   enabled: true,
 };
 
-export function defaultPort(protocol: "pop3" | "imap", useTls: boolean): number {
+export function defaultPort(protocol: "pop3" | "imap" | "graph", useTls: boolean): number {
+  if (protocol === "graph") return 443;
   if (protocol === "pop3") return useTls ? 995 : 110;
   return useTls ? 993 : 143;
 }
@@ -70,9 +80,12 @@ function draftFrom(mailbox: MailboxConfig): Draft {
     kind: mailbox.kind,
     owningGroupId: mailbox.owning_group_id ?? "",
     protocol: mailbox.inbound_protocol,
-    host: mailbox.host,
-    port: String(mailbox.port),
-    username: mailbox.username,
+    host: mailbox.host ?? "",
+    port: mailbox.port === null ? "" : String(mailbox.port),
+    username: mailbox.username ?? "",
+    graphTenantId: mailbox.graph_tenant_id ?? "",
+    graphClientId: mailbox.graph_client_id ?? "",
+    graphMailbox: mailbox.graph_mailbox ?? "",
     password: "",
     useTls: mailbox.use_tls,
     imapMailbox: mailbox.imap_mailbox,
@@ -81,15 +94,19 @@ function draftFrom(mailbox: MailboxConfig): Draft {
 }
 
 export function toInput(draft: Draft): MailboxConfigInput {
+  const graph = draft.protocol === "graph";
   return {
     id: draft.id.trim(),
     name: draft.name.trim(),
     kind: draft.kind,
     owning_group_id: draft.kind === "departmental" ? draft.owningGroupId.trim() || null : null,
     inbound_protocol: draft.protocol,
-    host: draft.host.trim(),
-    port: draft.port.trim() ? Number(draft.port) : null,
-    username: draft.username.trim(),
+    host: graph ? null : draft.host.trim(),
+    port: graph || !draft.port.trim() ? null : Number(draft.port),
+    username: graph ? null : draft.username.trim(),
+    graph_tenant_id: graph ? draft.graphTenantId.trim() : null,
+    graph_client_id: graph ? draft.graphClientId.trim() : null,
+    graph_mailbox: graph ? draft.graphMailbox.trim() : null,
     // Empty = keep the stored password (write-only on the server).
     password: draft.password ? draft.password : null,
     use_tls: draft.useTls,
@@ -295,8 +312,35 @@ export function MailboxSettings() {
                   >
                     <option value="imap">IMAP</option>
                     <option value="pop3">POP3</option>
+                    <option value="graph">{t("mailboxes.graph.protocol")}</option>
                   </select>
                 </label>
+                {draft.protocol === "graph" ? (
+                  <>
+                    <label className="flex flex-col gap-1 text-sm">
+                      {t("mailboxes.graph.mailbox")}
+                      <input
+                        type="email"
+                        value={draft.graphMailbox}
+                        onChange={(e) => patch({ graphMailbox: e.target.value })}
+                        required
+                        placeholder="poststelle@contoso.de"
+                        className={`${fieldInput} w-64`}
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-sm">
+                      {t("mailboxes.graph.tenantId")}
+                      <input
+                        value={draft.graphTenantId}
+                        onChange={(e) => patch({ graphTenantId: e.target.value })}
+                        required
+                        autoComplete="off"
+                        className={`${fieldInput} w-80 font-mono`}
+                      />
+                    </label>
+                  </>
+                ) : (
+                  <>
                 <label className="flex flex-col gap-1 text-sm">
                   {t("mailboxes.host")}
                   <input value={draft.host} onChange={(e) => patch({ host: e.target.value })} required className={fieldInput} />
@@ -327,8 +371,22 @@ export function MailboxSettings() {
                     />
                   </label>
                 )}
+                  </>
+                )}
               </div>
               <div className="mt-3 flex flex-wrap items-end gap-3">
+                {draft.protocol === "graph" ? (
+                  <label className="flex flex-col gap-1 text-sm">
+                    {t("mailboxes.graph.clientId")}
+                    <input
+                      value={draft.graphClientId}
+                      onChange={(e) => patch({ graphClientId: e.target.value })}
+                      required
+                      autoComplete="off"
+                      className={`${fieldInput} w-80 font-mono`}
+                    />
+                  </label>
+                ) : (
                 <label className="flex flex-col gap-1 text-sm">
                   {t("mailboxes.username")}
                   <input
@@ -339,8 +397,9 @@ export function MailboxSettings() {
                     className={fieldInput}
                   />
                 </label>
+                )}
                 <label className="flex flex-col gap-1 text-sm">
-                  {t("mailboxes.password")}
+                  {draft.protocol === "graph" ? t("mailboxes.graph.clientSecret") : t("mailboxes.password")}
                   <input
                     type="password"
                     value={draft.password}
@@ -352,7 +411,12 @@ export function MailboxSettings() {
                   />
                 </label>
               </div>
-              <p className="mb-0 mt-2 text-xs opacity-70">{t("mailboxes.passwordHint")}</p>
+              {editing?.has_password && (
+                <p className="mb-0 mt-2 text-xs opacity-70">{t("mailboxes.passwordHint")}</p>
+              )}
+              {draft.protocol === "graph" && (
+                <p className="mb-0 mt-1 text-xs opacity-70">{t("mailboxes.graph.hint")}</p>
+              )}
             </fieldset>
 
             <label className="flex items-center gap-1 text-sm">
@@ -423,11 +487,25 @@ export function MailboxSettings() {
                   </td>
                   <td className="text-sm">
                     <div className="whitespace-nowrap">
-                      {mailbox.inbound_protocol.toUpperCase()} {mailbox.host}:{mailbox.port}
-                      {mailbox.use_tls ? " · TLS" : ""}
+                      {mailbox.inbound_protocol === "graph" ? (
+                        <>
+                          {t("mailboxes.graph.protocol")} · {mailbox.graph_mailbox}
+                        </>
+                      ) : (
+                        <>
+                          {mailbox.inbound_protocol.toUpperCase()} {mailbox.host}:{mailbox.port}
+                          {mailbox.use_tls ? " · TLS" : ""}
+                        </>
+                      )}
                     </div>
                     <div className="opacity-70">
-                      {mailbox.username}
+                      {mailbox.inbound_protocol === "graph"
+                        ? mailbox.graph_since &&
+                          // Before the first sync: the setup time; after it, the last sync.
+                          t(mailbox.graph_synced ? "mailboxes.graph.syncedAt" : "mailboxes.graph.since", {
+                            date: new Date(mailbox.graph_since).toLocaleString(locale === "en" ? "en-GB" : "de-DE"),
+                          })
+                        : mailbox.username}
                       {!mailbox.has_password && (
                         <span className="ml-1 text-danger">{t("mailboxes.noPassword")}</span>
                       )}

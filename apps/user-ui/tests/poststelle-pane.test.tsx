@@ -222,6 +222,36 @@ describe("PoststellePane", () => {
     );
   });
 
+  it("sends from a Microsoft 365 mailbox when one is chosen (P103-S1)", async () => {
+    listMailboxesMock.mockResolvedValue([
+      { id: "central", name: "Poststelle", kind: "central", owning_group_id: null },
+      {
+        id: "m365",
+        name: "Poststelle M365",
+        kind: "central",
+        owning_group_id: null,
+        enabled: true,
+        inbound_protocol: "graph",
+        sender_address: "poststelle@contoso.de",
+      },
+    ]);
+    sendOutboundMessageMock.mockResolvedValue({ id: "out-2", status: "sent" });
+    const user = userEvent.setup();
+    renderPane();
+    await screen.findByText(/Zulauf|Ohne Bezug/);
+    await user.click(screen.getByText("Postausgang"));
+    await user.click(screen.getByText("Neue Nachricht"));
+    const from = screen.getByLabelText("Absender");
+    expect(screen.getByRole("option", { name: "Poststelle M365 (poststelle@contoso.de)" })).toBeInTheDocument();
+    await user.selectOptions(from, "m365");
+    await user.type(screen.getByLabelText("Empfänger"), "extern@example.com");
+    await user.type(screen.getByLabelText("Betreff"), "Antwort");
+    await user.type(screen.getByLabelText("Text"), "Hallo");
+    await user.click(screen.getByText("Senden"));
+    await waitFor(() => expect(sendOutboundMessageMock).toHaveBeenCalled());
+    expect(sendOutboundMessageMock.mock.calls[0][1]).toMatchObject({ fromMailboxId: "m365" });
+  });
+
   it("hides the mailbox filter and routing action with only one configured mailbox", async () => {
     listInboundMessagesMock.mockResolvedValue([unassignedMessage]);
 

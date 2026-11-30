@@ -6010,6 +6010,19 @@ covered at all.
   - the mailbox test, CLI and admin UI fields.
 
   Tested against a Graph mock, since there's no real tenant here (environment-blocked for live).
+  - ✅ **Result** ([ADR 0161](docs/adr/0161-mail-connector-graph-backend-scoping.md), section „Built in
+    P103-S1"):
+    - **User decisions:** mail only from the setup on; the sender mailbox is selectable; nothing
+      changed in Microsoft 365.
+    - **mail-connector:** `GraphBackend` (client credentials, delta queries from the setup time, raw
+      MIME, `Retry-After`, `410` restart); sending with `from_mailbox_id`; the connection test names the
+      cause.
+    - **Frontends and tools:** admin-ui fields and list line, user-ui „Absender", CLI `dms mailbox`,
+      skill reference `mail.md`.
+    - **Found and fixed:** RFC 2047 encoded headers were not decoded for any protocol; the compose form
+      ran off narrow screens.
+    - **Live:** against the Graph mock served over HTTP (setup, test, fetching, sending through the
+      real UIs); a real tenant is environment-blocked.
 - **P103-S2 — Extended e-invoicing.**
   - Pure XRechnung/UBL invoices without a PDF: render the structured data as a readable document
     (ADR 0207's missing capability) and file both.

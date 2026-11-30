@@ -355,9 +355,13 @@ async def create_outbound_message(
     sent_by: str,
     status: str,
     error_message: str | None,
+    from_mailbox_id: str | None = None,
+    from_address: str | None = None,
 ) -> OutboundMessage:
     message = OutboundMessage(
         id=str(uuid.uuid4()),
+        from_mailbox_id=from_mailbox_id,
+        from_address=from_address,
         to_address=to_address,
         subject=subject,
         body=body,

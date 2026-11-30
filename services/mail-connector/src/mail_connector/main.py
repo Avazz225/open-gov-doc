@@ -1,5 +1,6 @@
 import asyncio
 import email
+import functools
 import logging
 import os
 import re
@@ -8,10 +9,12 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from email.header import decode_header, make_header
 from email.message import EmailMessage
 from email.utils import parsedate_to_datetime
 
 import aiosmtplib
+import httpx
 from dms_common import configure_logging
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
@@ -26,6 +29,7 @@ from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, status
 from mail_connector import crypto, mailboxes, matching, repository
 from mail_connector.backends import RawIncomingMessage, build_backend
+from mail_connector.backends.graph_backend import GraphError
 from mail_connector.case_client import CaseClient
 from mail_connector.document_client import DocumentClient, StructureRefusedError
 from mail_connector.models import Base
@@ -68,6 +72,19 @@ def _has_poststelle_role(x_dms_roles: str) -> bool:
     return settings.poststelle_role in roles
 
 
+def _decode_header(value: str | None, default: str) -> str:
+    """A header as text: RFC 2047 encoded words (`=?utf-8?q?Stra=C3=9Fe?=`,
+    what every mail client sends for umlauts) decoded. `message_from_bytes`'s
+    default policy leaves them encoded (found in P103-S1; POP3/IMAP mail had
+    the same problem). An undecodable header stays as it came."""
+    if not value:
+        return default
+    try:
+        return str(make_header(decode_header(value)))
+    except (LookupError, UnicodeDecodeError, ValueError):
+        return value
+
+
 def _parse_message(
     raw_bytes: bytes,
 ) -> tuple[str, str, datetime, str, list[tuple[str, str | None, bytes]]]:
@@ -76,8 +93,8 @@ def _parse_message(
     attachment - see `_ingest_message` - so it goes through the same
     mandatory virus scan (10.3) as any real file attachment."""
     msg = email.message_from_bytes(raw_bytes)
-    from_address = msg.get("From", "unbekannt")
-    subject = msg.get("Subject", "(kein Betreff)")
+    from_address = _decode_header(msg.get("From"), "unbekannt")
+    subject = _decode_header(msg.get("Subject"), "(kein Betreff)")
     date_header = msg.get("Date")
     try:
         received_at = parsedate_to_datetime(date_header) if date_header else datetime.now(UTC)
@@ -97,7 +114,7 @@ def _parse_message(
             if payload is None:
                 continue
             if disposition == "attachment":
-                filename = part.get_filename() or "anhang"
+                filename = _decode_header(part.get_filename(), "anhang")
                 attachments.append((filename, part.get_content_type(), payload))
             elif part.get_content_type() == "text/plain" and not body_text:
                 charset = part.get_content_charset() or "utf-8"
@@ -404,12 +421,27 @@ async def _poll_tick(session_factory) -> None:
         try:
             config = mailboxes.to_config(row, app.state.credentials_key)
             backend = app.state.backend_factory(config)
-            messages = await backend.fetch_new_messages()
-            for raw in messages:
-                async with session_factory() as session:
-                    if await repository.get_by_source_uid(session, mailbox_id, raw.uid) is not None:
-                        continue
-                    await _ingest_message_or_skip_duplicate(session, mailbox_id, raw)
+            try:
+                messages = await backend.fetch_new_messages()
+                for raw in messages:
+                    async with session_factory() as session:
+                        if (
+                            await repository.get_by_source_uid(session, mailbox_id, raw.uid)
+                            is not None
+                        ):
+                            continue
+                        await _ingest_message_or_skip_duplicate(session, mailbox_id, raw)
+                # Graph (P103-S1): the delta link only once every message is
+                # in, so a failure in between fetches them again.
+                state = getattr(backend, "sync_state", None)
+                if state:
+                    async with session_factory() as session:
+                        await mailboxes.save_sync_state(session, mailbox_id, state)
+                        await session.commit()
+            finally:
+                close = getattr(backend, "close", None)
+                if close is not None:
+                    await close()
             _record_poll(mailbox_id, None)
         except Exception as exc:
             _record_poll(mailbox_id, exc)
@@ -427,8 +459,17 @@ def _record_poll(mailbox_id: str, error: Exception | None) -> None:
     app.state.poll_status[mailbox_id] = {
         "at": datetime.now(UTC),
         "ok": error is None,
-        "error": None if error is None else f"{type(error).__name__}: {error}"[:500],
+        "error": None if error is None else _error_text(error),
     }
+
+
+def _error_text(error: Exception) -> str:
+    """The admin page's error line. POP3/IMAP errors keep their class name
+    (`error_proto: -ERR …` says which layer failed); Graph's are already
+    worded for the admin (P103-S1)."""
+    if isinstance(error, GraphError):
+        return str(error)[:500]
+    return f"{type(error).__name__}: {error}"[:500]
 
 
 @asynccontextmanager
@@ -494,6 +535,26 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                     "UNIQUE (mailbox_id, source_uid)"
                 )
             )
+        # Microsoft 365 mailboxes (P103-S1, ADR 0161): no server/user, Graph
+        # settings and sync state instead; the sender of an outbound mail.
+        for statement in (
+            "ALTER TABLE mail_connector.mailbox ALTER COLUMN host DROP NOT NULL",
+            "ALTER TABLE mail_connector.mailbox ALTER COLUMN port DROP NOT NULL",
+            "ALTER TABLE mail_connector.mailbox ALTER COLUMN username DROP NOT NULL",
+            "ALTER TABLE mail_connector.mailbox "
+            "ADD COLUMN IF NOT EXISTS graph_tenant_id VARCHAR(64)",
+            "ALTER TABLE mail_connector.mailbox "
+            "ADD COLUMN IF NOT EXISTS graph_client_id VARCHAR(64)",
+            "ALTER TABLE mail_connector.mailbox "
+            "ADD COLUMN IF NOT EXISTS graph_mailbox VARCHAR(320)",
+            "ALTER TABLE mail_connector.mailbox ADD COLUMN IF NOT EXISTS graph_delta_link TEXT",
+            "ALTER TABLE mail_connector.mailbox ADD COLUMN IF NOT EXISTS graph_since TIMESTAMPTZ",
+            "ALTER TABLE mail_connector.outbound_message "
+            "ADD COLUMN IF NOT EXISTS from_mailbox_id VARCHAR(128)",
+            "ALTER TABLE mail_connector.outbound_message "
+            "ADD COLUMN IF NOT EXISTS from_address VARCHAR(320)",
+        ):
+            await conn.execute(text(statement))
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -511,7 +572,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     except crypto.CredentialKeyError as exc:
         app.state.credentials_key = None
         logger.error("Postfach-Zugangsdaten nicht nutzbar: %s", exc)
-    app.state.backend_factory = build_backend
+    app.state.backend_factory = functools.partial(
+        build_backend,
+        graph_authority=settings.graph_authority_base_url,
+        graph_api=settings.graph_api_base_url,
+    )
     app.state.poll_status = {}
     async with app.state.session_factory() as session:
         try:
@@ -761,6 +826,8 @@ async def list_mailboxes(
             kind=row.kind,
             owning_group_id=row.owning_group_id,
             enabled=row.enabled,
+            inbound_protocol=row.inbound_protocol,
+            sender_address=row.graph_mailbox if row.inbound_protocol == "graph" else None,
         )
         for row in await _mailbox_rows()
     ]
@@ -1171,8 +1238,26 @@ async def send_outbound(
     session: AsyncSession = Depends(get_session),
 ) -> OutboundMessageOut:
     _require_poststelle(x_dms_principal, x_dms_roles)
+    # P103-S1: a Microsoft 365 mailbox as sender, if one is named.
+    graph_backend = None
+    from_address = settings.smtp_from_address
+    if payload.from_mailbox_id:
+        row = await mailboxes.get_row(session, payload.from_mailbox_id)
+        if row is None or row.inbound_protocol != "graph" or not row.enabled:
+            raise HTTPException(
+                status_code=422,
+                detail="Absender muss ein aktives Microsoft-365-Postfach sein",
+            )
+        await _require_mailbox_access(row.id, x_dms_principal, session)
+        try:
+            graph_backend = app.state.backend_factory(
+                mailboxes.to_config(row, app.state.credentials_key)
+            )
+        except _MAILBOX_ERRORS as exc:
+            raise _mailbox_error(exc) from exc
+        from_address = row.graph_mailbox
     message = EmailMessage()
-    message["From"] = settings.smtp_from_address
+    message["From"] = from_address
     message["To"] = payload.to_address
     message["Subject"] = payload.subject
     message.set_content(payload.body)
@@ -1188,17 +1273,28 @@ async def send_outbound(
 
     error_message = None
     send_status = "sent"
-    try:
-        client = aiosmtplib.SMTP(
-            hostname=settings.smtp_host, port=settings.smtp_port, start_tls=settings.smtp_use_tls
-        )
-        async with client:
-            if settings.smtp_username is not None:
-                await client.login(settings.smtp_username, settings.smtp_password or "")
-            await client.send_message(message)
-    except (aiosmtplib.SMTPException, OSError) as exc:
-        send_status = "failed"
-        error_message = str(exc)
+    if graph_backend is not None:
+        try:
+            await graph_backend.send(message)
+        except (GraphError, httpx.HTTPError) as exc:
+            send_status = "failed"
+            error_message = str(exc)[:1000]
+        finally:
+            await graph_backend.close()
+    else:
+        try:
+            client = aiosmtplib.SMTP(
+                hostname=settings.smtp_host,
+                port=settings.smtp_port,
+                start_tls=settings.smtp_use_tls,
+            )
+            async with client:
+                if settings.smtp_username is not None:
+                    await client.login(settings.smtp_username, settings.smtp_password or "")
+                await client.send_message(message)
+        except (aiosmtplib.SMTPException, OSError) as exc:
+            send_status = "failed"
+            error_message = str(exc)
 
     record = await repository.create_outbound_message(
         session,
@@ -1210,6 +1306,8 @@ async def send_outbound(
         sent_by=x_dms_principal,
         status=send_status,
         error_message=error_message,
+        from_mailbox_id=payload.from_mailbox_id,
+        from_address=from_address,
     )
     await session.commit()
     await publish_event(
@@ -1217,7 +1315,11 @@ async def send_outbound(
         if send_status == "sent"
         else "mail_connector.message.send_failed",
         subject=record.id,
-        payload={"to_address": payload.to_address, "sent_by": x_dms_principal},
+        payload={
+            "to_address": payload.to_address,
+            "sent_by": x_dms_principal,
+            "from_mailbox_id": payload.from_mailbox_id,
+        },
     )
     return record
 
@@ -1255,6 +1357,7 @@ async def _config_out(session: AsyncSession, row) -> MailboxConfigOut:
     return MailboxConfigOut(
         **mailboxes.row_values(row),
         has_password=row.password_encrypted is not None,
+        graph_synced=row.graph_delta_link is not None,
         message_count=await mailboxes.message_count(session, row.id),
         updated_at=row.updated_at,
         updated_by=row.updated_by,
@@ -1265,17 +1368,24 @@ async def _config_out(session: AsyncSession, row) -> MailboxConfigOut:
 
 
 def _values_from_payload(payload: MailboxConfigIn) -> dict:
+    graph = payload.inbound_protocol == "graph"
     return {
         "id": payload.id,
         "name": payload.name,
         "kind": payload.kind,
         "owning_group_id": payload.owning_group_id or None,
         "inbound_protocol": payload.inbound_protocol,
-        "host": payload.host,
+        "host": payload.host if not graph else None,
         "port": payload.effective_port(),
-        "username": payload.username,
+        "username": payload.username if not graph else None,
         "use_tls": payload.use_tls,
         "imap_mailbox": payload.imap_mailbox or "INBOX",
+        # Microsoft 365 (P103-S1); cleared when a mailbox leaves Graph.
+        "graph_tenant_id": (payload.graph_tenant_id or "").strip() or None if graph else None,
+        "graph_client_id": (payload.graph_client_id or "").strip() or None if graph else None,
+        "graph_mailbox": (payload.graph_mailbox or "").strip().lower() or None if graph else None,
+        "graph_delta_link": None,
+        "graph_since": None,
         "enabled": payload.enabled,
     }
 
@@ -1421,5 +1531,5 @@ async def test_mailbox_config(
     except TimeoutError:
         return MailboxTestResult(ok=False, error="Zeitüberschreitung beim Verbindungsaufbau")
     except Exception as exc:  # noqa: BLE001 - every failure is a test result
-        return MailboxTestResult(ok=False, error=f"{type(exc).__name__}: {exc}"[:500])
+        return MailboxTestResult(ok=False, error=_error_text(exc))
     return MailboxTestResult(ok=True)

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from dms_common import BaseServiceSettings
@@ -36,7 +37,7 @@ class MailboxConfig(BaseModel):
 
     # Interchangeable retrieval protocol following the same plugin principle
     # as the storage backends/virus-scan engines (3.3/3.6/10.3).
-    inbound_protocol: Literal["pop3", "imap"] = "pop3"
+    inbound_protocol: Literal["pop3", "imap", "graph"] = "pop3"
     pop3_host: str | None = None
     pop3_port: int = 995
     pop3_username: str | None = None
@@ -48,6 +49,16 @@ class MailboxConfig(BaseModel):
     imap_password: str | None = None
     imap_use_tls: bool = True
     imap_mailbox: str = "INBOX"
+    # Microsoft 365 through Graph (P103-S1, ADR 0161): an app registration
+    # with application permissions; the client secret is the stored secret.
+    graph_tenant_id: str | None = None
+    graph_client_id: str | None = None
+    graph_client_secret: str | None = None
+    graph_mailbox: str | None = None
+    # Sync state, not configuration: the delta link of the last complete
+    # fetch and when that fetch started (first sync: the setup time).
+    graph_delta_link: str | None = None
+    graph_since: datetime | None = None
 
     @model_validator(mode="after")
     def _check_required_fields(self) -> "MailboxConfig":
@@ -65,6 +76,18 @@ class MailboxConfig(BaseModel):
             raise ValueError(
                 f"Postfach {self.id!r}: pop3_host/pop3_username/pop3_password sind fuer "
                 "inbound_protocol=pop3 erforderlich"
+            )
+        if self.inbound_protocol == "graph" and not all(
+            [
+                self.graph_tenant_id,
+                self.graph_client_id,
+                self.graph_client_secret,
+                self.graph_mailbox,
+            ]
+        ):
+            raise ValueError(
+                f"Postfach {self.id!r}: Tenant-ID, Client-ID, Client-Secret und Postfachadresse "
+                "sind für Microsoft 365 erforderlich"
             )
         if self.inbound_protocol == "imap" and not all(
             [self.imap_host, self.imap_username, self.imap_password]
@@ -148,6 +171,11 @@ class Settings(BaseServiceSettings):
     smtp_use_tls: bool = False
     smtp_username: str | None = None
     smtp_password: str | None = None
+
+    # Microsoft Graph endpoints (P103-S1): the global cloud by default; a
+    # national cloud or a test mock sets its own.
+    graph_authority_base_url: str = "https://login.microsoftonline.com"
+    graph_api_base_url: str = "https://graph.microsoft.com/v1.0"
 
     # How often the poll loop retrieves new messages (same idiom as
     # document-service's `retention_poll_interval_seconds`) - considerably

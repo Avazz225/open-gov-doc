@@ -622,6 +622,15 @@ mailboxes, which moved from `DMS_MAILBOXES` into a table in P88-S4a. It needs `a
     required when one is stored, and an empty field keeps the stored secret.
   - **"Verbindung testen"** logs in with the form as it is (falling back to the stored password) and
     shows "Anmeldung erfolgreich" or the server's reply.
+- **Microsoft 365 (P103-S1, [ADR 0161](../adr/0161-mail-connector-graph-backend-scoping.md)
+  addendum):** protocol „Microsoft 365 (Graph)" replaces host, port, TLS and username with
+  Postfachadresse, Tenant-ID (Verzeichnis-ID) and Anwendungs-ID (Client-ID); the password field becomes
+  „Geheimer Clientschlüssel" (write-only as before). A hint names the app registration and the
+  permissions (`Mail.Read`, `Mail.Send`, an Application Access Policy). The table shows
+  „Microsoft 365 (Graph) · address" and „Mails ab …" (the setup) before the first sync, „Abgeglichen: …"
+  after it (`graph_synced`). i18n `mailboxes.graph.*`.
+- **Password hint** („Leer lassen, um das gespeicherte Passwort zu behalten"): only when a secret is
+  stored (since P103-S1; before, it showed on new mailboxes too).
 
 ## Realm Roles (P88-S4b)
 

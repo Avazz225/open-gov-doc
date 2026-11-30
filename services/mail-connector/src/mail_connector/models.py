@@ -9,6 +9,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     String,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -123,6 +124,10 @@ class OutboundMessage(Base):
     sent_by: Mapped[str] = mapped_column(String(128))
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(16))  # "sent" | "failed"
+    # P103-S1: the Microsoft 365 mailbox it was sent from; None = the SMTP
+    # server, as before.
+    from_mailbox_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    from_address: Mapped[str | None] = mapped_column(String(320), nullable=True)
     error_message: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
 
@@ -145,12 +150,20 @@ class Mailbox(Base):
     kind: Mapped[str] = mapped_column(String(16), default="central")
     owning_group_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     inbound_protocol: Mapped[str] = mapped_column(String(8), default="pop3")
-    host: Mapped[str] = mapped_column(String(255))
-    port: Mapped[int] = mapped_column(Integer)
-    username: Mapped[str] = mapped_column(String(255))
+    # POP3/IMAP only; empty for a Microsoft 365 mailbox (P103-S1).
+    host: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    port: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    username: Mapped[str | None] = mapped_column(String(255), nullable=True)
     password_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     use_tls: Mapped[bool] = mapped_column(Boolean, default=True)
     imap_mailbox: Mapped[str] = mapped_column(String(255), default="INBOX")
+    # Microsoft 365 through Graph (P103-S1, ADR 0161); the client secret is
+    # `password_encrypted`. Delta link and start time are sync state.
+    graph_tenant_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    graph_client_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    graph_mailbox: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    graph_delta_link: Mapped[str | None] = mapped_column(Text, nullable=True)
+    graph_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

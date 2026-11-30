@@ -1,10 +1,16 @@
+from mail_connector.backends.graph_backend import GraphBackend
 from mail_connector.backends.imap_backend import ImapBackend
 from mail_connector.backends.interface import MailboxBackend, RawIncomingMessage
 from mail_connector.backends.pop3_backend import Pop3Backend
 from mail_connector.settings import MailboxConfig
 
 
-def build_backend(mailbox: MailboxConfig) -> MailboxBackend:
+def build_backend(
+    mailbox: MailboxConfig,
+    *,
+    graph_authority: str | None = None,
+    graph_api: str | None = None,
+) -> MailboxBackend:
     """Since Post-Roadmap Phase 31 Session 12a, one backend instance per
     configured `MailboxConfig` (previously one per `Settings`, service-wide)
     - `main.py`'s lifespan builds a `dict[mailbox_id, MailboxBackend]`,
@@ -28,7 +34,25 @@ def build_backend(mailbox: MailboxConfig) -> MailboxBackend:
             use_tls=mailbox.imap_use_tls,
             mailbox=mailbox.imap_mailbox,
         )
+    if mailbox.inbound_protocol == "graph":
+        return GraphBackend(
+            tenant_id=mailbox.graph_tenant_id,
+            client_id=mailbox.graph_client_id,
+            client_secret=mailbox.graph_client_secret,
+            mailbox=mailbox.graph_mailbox,
+            delta_link=mailbox.graph_delta_link,
+            since=mailbox.graph_since,
+            **({"authority": graph_authority} if graph_authority else {}),
+            **({"api": graph_api} if graph_api else {}),
+        )
     raise ValueError(f"Unbekanntes Posteingang-Protokoll: {mailbox.inbound_protocol!r}")
 
 
-__all__ = ["ImapBackend", "MailboxBackend", "Pop3Backend", "RawIncomingMessage", "build_backend"]
+__all__ = [
+    "GraphBackend",
+    "ImapBackend",
+    "MailboxBackend",
+    "Pop3Backend",
+    "RawIncomingMessage",
+    "build_backend",
+]

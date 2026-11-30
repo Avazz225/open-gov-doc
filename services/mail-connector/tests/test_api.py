@@ -585,6 +585,9 @@ def test_list_mailboxes_returns_configured_mailboxes_without_credentials(client)
         "kind": "central",
         "owning_group_id": None,
         "enabled": True,
+        # Since P103-S1: the protocol, and a Graph mailbox's address as sender.
+        "inbound_protocol": "pop3",
+        "sender_address": None,
     }
     # Keine Zugangsdaten in der Antwort - since P88-S4a they live encrypted
     # in the mailbox table and never appear in any GET response.

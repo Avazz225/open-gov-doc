@@ -72,6 +72,83 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P103-S1, Microsoft 365 mailboxes through Graph
+([ADR 0161](docs/adr/0161-mail-connector-graph-backend-scoping.md), section „Built in P103-S1").
+
+**User decisions:**
+- the first sync fetches only mail from the setup on;
+- the sender mailbox is selectable: a Graph mailbox sends through Graph, otherwise SMTP as before;
+- mail stays unchanged in Microsoft 365 after fetching.
+
+**What was built:**
+- **mail-connector, `GraphBackend`** (`inbound_protocol: "graph"`):
+  - OAuth client credentials with a client secret, the token cached per tenant and app, one re-sign-in
+    on `401`;
+  - a delta query over the inbox, starting at the setup time (`graph_since`), then the stored delta
+    link;
+  - raw MIME via `$value`, immutable ids as `source_uid`; only GET requests while fetching;
+  - `429`/`503` wait per `Retry-After`; an expired delta link (`410`) restarts an hour before the last
+    sync;
+  - the connection test names the cause (sign-in, no such mailbox, missing permission or access
+    policy).
+- **Sending:** `POST /outbound` with `from_mailbox_id` sends through `sendMail` from the mailbox's
+  address; `outbound_message.from_mailbox_id|from_address`.
+- **Data:** `mailbox.graph_*` columns; `host`/`port`/`username` nullable. The delta state is saved by
+  the poll tick once the messages are in. A new tenant, app or address restarts the sync.
+- **Frontends and tools:**
+  - admin-ui „Postfächer": protocol „Microsoft 365 (Graph)" with address, tenant id, client id and
+    secret, a hint on the app registration; the list shows the address and „Mails ab …" or
+    „Abgeglichen: …";
+  - user-ui outbox: an „Absender" select when a Graph mailbox is available;
+  - CLI `dms mailbox` takes Graph files, `list` shows `graph_mailbox`;
+  - skill reference `mail.md` (preparation in Entra ID, test errors, expiring secrets).
+
+**Found and fixed while checking:**
+- **Encoded headers:** subjects, senders and attachment names with umlauts arrived encoded
+  (`=?utf-8?q?…?=`). This affected every protocol: older POP3 mails in the mail room showed it too.
+  `_parse_message` decodes them now; mails already stored stay as they are.
+- **„Mails ab …" in the admin list:** after the first sync it showed the last sync, not the setup. The
+  API now returns `graph_synced`, and the list says „Abgeglichen: …" after the first sync.
+- **Error line:** a Graph error no longer starts with `GraphError:`.
+- **Password hint:** „Leer lassen, …" showed on new mailboxes too; now only when a secret is stored.
+- **Compose form on narrow screens:** it ran off the right edge. The shared inline-form rule in user-ui
+  now wraps; selects stay within the pane.
+- **mail-connector's test for `GET /mailboxes`:** it expected the old response; updated for
+  `inbound_protocol`/`sender_address`.
+
+**Checks:**
+- **mail-connector:** 105 tests (`scripts/run-tests.sh`); 6 against the Graph mock
+  (`tests/graph_mock.py`), 2 for header decoding. ruff green.
+- **Frontends and CLI:** admin-ui 454, user-ui 364 (new: sender select), CLI 334 (new:
+  `test_mailbox_commands.py`); tsc and eslint green.
+- **Live, against the Graph mock served over HTTP** (no real tenant: environment-blocked); mail-connector
+  was pointed at it through `DMS_GRAPH_*_BASE_URL`:
+  - the mailbox was created in admin-ui; the test with a wrong secret showed `invalid_client`, the
+    right one „Anmeldung erfolgreich";
+  - a mail from before the setup was not fetched; new mails arrived within one tick (15 s), with the
+    subject decoded;
+  - a reply sent from user-ui with „Absender: P103 Poststelle M365" reached the mock with
+    `From: poststelle@contoso.test`;
+  - only GET requests went to the mailbox.
+- **Narrow screen:** the compose form at 390 px with every field reachable, no horizontal scrolling.
+
+**Cleaned up:**
+- removed: the probe account `p103-postfach` with its role assignments, and the mailbox `p103-m365`
+  with its 3 incoming mails and 1 sent mail;
+- the mock server is stopped, and mail-connector runs again with the default Graph URLs;
+- left behind: the three body-text objects of those mails in storage (`posteingang/…`, a few bytes
+  each).
+
+**Not checked:** a real Microsoft 365 tenant (sign-in, consent, Application Access Policy), national
+clouds, certificate credentials.
+
+**Open (not part of this session):** on a 390 px screen the mail room's tab bar („Posteingang |
+Postausgang | Postbuch") is cut off at the right.
+
+**Next session:** P103-S2 (extended e-invoicing). `graphify update .` runs at the end of P103.
+
+---
+
 **Last completed:** P102-S7, storage quotas ([ADR 0278](docs/adr/0278-storage-quotas.md)). **Phase 102 is
 closed.**
 
