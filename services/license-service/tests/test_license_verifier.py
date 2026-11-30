@@ -1,7 +1,7 @@
+import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from jose import jwt
 from license_factory import make_license_token
 from license_service.license_verifier import InvalidLicenseError, decode
 from license_service.settings import Settings

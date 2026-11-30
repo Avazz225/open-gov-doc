@@ -3,8 +3,9 @@ import time
 from datetime import UTC, datetime
 
 import bcrypt
-from jose import jwk as jose_jwk
-from jose import jwt
+import jwt
+from cryptography.hazmat.primitives.serialization import load_pem_public_key
+from jwt.algorithms import RSAAlgorithm
 
 from auth_service import federation_crypto
 from auth_service.models import LocalSigningKey
@@ -47,7 +48,7 @@ def build_jwks(public_key_pem: bytes, kid: str) -> dict:
     """Returns the same JWKS format as Keycloak's `/protocol/openid-connect/
     certs` - `dms_auth_client.TokenValidator` doesn't distinguish where a
     JWKS came from."""
-    public_jwk = jose_jwk.construct(public_key_pem.decode("ascii"), algorithm="RS256").to_dict()
+    public_jwk = RSAAlgorithm.to_jwk(load_pem_public_key(public_key_pem), as_dict=True)
     public_jwk["kid"] = kid
     public_jwk["alg"] = "RS256"
     public_jwk["use"] = "sig"
@@ -104,7 +105,7 @@ def is_local_token(token: str) -> bool:
     (then falls back to the existing Keycloak path, whose error behavior
     for broken tokens is already established)."""
     try:
-        claims = jwt.get_unverified_claims(token)
+        claims = jwt.decode(token, options={"verify_signature": False})
     except Exception:
         return False
     return claims.get("iss") == LOCAL_ISSUER

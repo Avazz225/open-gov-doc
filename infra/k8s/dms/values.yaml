@@ -123,7 +123,7 @@ services:
     enabled: true
     image:
       repository: dms/registry-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~276 (container port, host mapping is 8001)
     replicas: 1
     # no own resources block -> entirely resources.baseline (verification case
@@ -145,7 +145,7 @@ services:
     enabled: true
     image:
       repository: dms/gateway-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~1437 (host mapping 8009)
     replicas: 2
     resources:
@@ -206,7 +206,7 @@ services:
     enabled: true
     image:
       repository: dms/document-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~481 (host mapping 8006)
     replicas: 2
     resources:
@@ -251,7 +251,7 @@ services:
     enabled: true
     image:
       repository: dms/storage-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~433 (host mapping 8005)
     replicas: 1
     autoscaling:
@@ -298,7 +298,7 @@ services:
     enabled: true
     image:
       repository: dms/audit-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~287 (host mapping 8002)
     replicas: 1
     autoscaling:
@@ -333,7 +333,7 @@ services:
     enabled: true
     image:
       repository: dms/auth-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~317 (host mapping 8003)
     replicas: 1
     autoscaling:
@@ -370,7 +370,7 @@ services:
     enabled: true
     image:
       repository: dms/permission-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~364 (host mapping 8004)
     replicas: 1
     autoscaling:
@@ -399,7 +399,7 @@ services:
     enabled: true
     image:
       repository: dms/virus-scan-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~500 (host mapping 8010)
     replicas: 2
     autoscaling:
@@ -427,7 +427,7 @@ services:
     enabled: true
     image:
       repository: dms/rendering-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~537 (host mapping 8011)
     replicas: 2
     resources:
@@ -465,7 +465,7 @@ services:
     enabled: true
     image:
       repository: dms/ocr-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~578 (host mapping 8012)
     replicas: 1
     resources:
@@ -499,7 +499,7 @@ services:
     enabled: true
     image:
       repository: dms/search-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~610 (host mapping 8013)
     replicas: 2
     resources:
@@ -533,7 +533,7 @@ services:
     enabled: true
     image:
       repository: dms/workflow-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~648 (host mapping 8014)
     # Two replicas with a PDB (P101-S1, ADR 0273): each poll tick (SLA
     # timers, claim abandonment) and the startup seeding run in one replica at
@@ -570,7 +570,7 @@ services:
     enabled: true
     image:
       repository: dms/notification-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~687 (host mapping 8015)
     replicas: 1
     autoscaling:
@@ -589,7 +589,7 @@ services:
     enabled: true
     image:
       repository: dms/case-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~716 (host mapping 8016)
     replicas: 1
     autoscaling:
@@ -614,7 +614,7 @@ services:
     enabled: true
     image:
       repository: dms/signature-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~750 (host mapping 8017)
     replicas: 1
     autoscaling:
@@ -651,7 +651,7 @@ services:
     registersWithRegistry: false
     image:
       repository: dms/federation-hub-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~788 (host mapping 8018)
     replicas: 1
     autoscaling:
@@ -676,7 +676,7 @@ services:
     enabled: true
     image:
       repository: dms/favorite-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~805 (host mapping 8019)
     replicas: 1
     autoscaling:
@@ -706,7 +706,7 @@ services:
     enabled: true
     image:
       repository: dms/reporting-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~827 (host mapping 8020)
     replicas: 1
     autoscaling:
@@ -729,7 +729,7 @@ services:
     enabled: true
     image:
       repository: dms/archival-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~869 (host mapping 8021)
     replicas: 1
     autoscaling:
@@ -762,7 +762,7 @@ services:
     enabled: true
     image:
       repository: dms/query-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~914 (host mapping 8022)
     replicas: 1
     autoscaling:
@@ -785,7 +785,7 @@ services:
     enabled: true
     image:
       repository: dms/license-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~960 (host mapping 8023)
     replicas: 1
     autoscaling:
@@ -821,7 +821,7 @@ services:
     enabled: true
     image:
       repository: dms/plugin-orchestration-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~1010 (host mapping 8024)
     replicas: 1
     autoscaling:
@@ -841,7 +841,7 @@ services:
     enabled: true
     image:
       repository: dms/monitoring-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~1040 (host mapping 8026)
     replicas: 1
     autoscaling:
@@ -877,7 +877,7 @@ services:
     enabled: true
     image:
       repository: dms/webdav-connector
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~1073 (host mapping 8027)
     replicas: 1
     autoscaling:
@@ -900,7 +900,7 @@ services:
     enabled: true
     image:
       repository: dms/cmis-connector
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~1103 (host mapping 8030)
     replicas: 1
     autoscaling:
@@ -921,7 +921,7 @@ services:
     enabled: true
     image:
       repository: dms/mail-connector
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~1134 (host mapping 8033)
     replicas: 1
     autoscaling:
@@ -958,7 +958,7 @@ services:
     enabled: true
     image:
       repository: dms/migration-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~1186 (host mapping 8028)
     replicas: 1
     autoscaling:
@@ -980,7 +980,7 @@ services:
     enabled: true
     image:
       repository: dms/config-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~1222 (host mapping 8029)
     replicas: 1
     autoscaling:
@@ -1014,7 +1014,7 @@ services:
     registersWithRegistry: false
     image:
       repository: dms/fleet-management-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~1269 (host mapping 8031)
     replicas: 1
     autoscaling:
@@ -1031,7 +1031,7 @@ services:
     enabled: true
     image:
       repository: dms/teamspace-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~1289 (host mapping 8032)
     replicas: 1
     autoscaling:
@@ -1051,7 +1051,7 @@ services:
     enabled: true
     image:
       repository: dms/object-type-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~1355 (host mapping 8007)
     replicas: 1
     autoscaling:
@@ -1068,7 +1068,7 @@ services:
     enabled: true
     image:
       repository: dms/folder-service
-      tag: latest
+      tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~1374 (host mapping 8008)
     replicas: 1
     autoscaling:
@@ -1090,7 +1090,7 @@ services:
   #
   # 1. Statically exported SPA (ADR 0006, next.config.mjs `output:
   #    "export"`), served via nginx (apps/<name>/Dockerfile, second
-  #    stage `nginx:1.27-alpine`) — there is NO Node process at
+  #    stage `nginx:1.30-alpine`) — there is NO Node process at
   #    runtime that could read an environment variable. `NEXT_PUBLIC_*`
   #    variables (gateway address etc.) are baked into the JS bundle via
   #    Dockerfile `ARG`/`ENV` BEFORE `RUN npm run build` — overridable
@@ -1155,7 +1155,7 @@ services:
     enabled: true
     image:
       repository: dms/user-ui
-      tag: latest # see the block comment above — effectively an environment tag in production
+      tag: "1.0.1" # see the block comment above — per installation, e.g. "1.0.0-<environment>"
     port: 80 # nginx (apps/user-ui/Dockerfile EXPOSE 80), NOT 8000 like the FastAPI services
     replicas: 2
     staticFrontend: true
@@ -1186,7 +1186,7 @@ services:
     enabled: true
     image:
       repository: dms/admin-ui
-      tag: latest
+      tag: "1.0.1"
     port: 80
     replicas: 2
     staticFrontend: true
@@ -1219,7 +1219,7 @@ services:
     enabled: true
     image:
       repository: dms/process-designer
-      tag: latest
+      tag: "1.0.1"
     port: 80
     replicas: 1
     staticFrontend: true
@@ -1248,7 +1248,7 @@ services:
     enabled: true
     image:
       repository: dms/reviewer-ui
-      tag: latest
+      tag: "1.0.1"
     port: 80
     replicas: 1
     staticFrontend: true
@@ -1277,7 +1277,7 @@ services:
     enabled: true
     image:
       repository: dms/migration-console
-      tag: latest
+      tag: "1.0.1"
     port: 80
     replicas: 1
     staticFrontend: true
@@ -1317,7 +1317,7 @@ services:
     enabled: true
     image:
       repository: dms/office-addin
-      tag: latest
+      tag: "1.0.1"
     port: 80
     replicas: 1
     staticFrontend: true

@@ -1,6 +1,6 @@
 [project]
 name = "monitoring-service"
-version = "0.1.0"
+version = "1.0.1"
 description = "Sensor-Registry, Sensor-Konfiguration und Prometheus-Scrape-Proxy fuer die Fach-Services (Konzept 10.1)"
 requires-python = ">=3.12"
 dependencies = [

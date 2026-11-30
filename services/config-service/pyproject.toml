@@ -1,6 +1,6 @@
 [project]
 name = "config-service"
-version = "0.1.0"
+version = "1.0.1"
 description = "Konfigurationsimport/-export (JSON, Schema-Versionierung), Konzept 7.3, P12-S3"
 requires-python = ">=3.12"
 dependencies = [

@@ -1,8 +1,11 @@
 import time
 
 import httpx
-from jose import jwt
-from jose.exceptions import JWTError
+import jwt
+from jwt import PyJWK, PyJWTError
+
+# PyJWT since P103-S4 (ADR 0282): python-jose is unmaintained and carries
+# CVE-2024-33663 without a fix (and pulls in ecdsa, CVE-2024-23342).
 
 
 class InvalidTokenError(Exception):
@@ -58,7 +61,7 @@ class TokenValidator:
         jwks = self._get_jwks()
         try:
             header = jwt.get_unverified_header(token)
-        except JWTError as exc:
+        except PyJWTError as exc:
             raise InvalidTokenError("Ungültiger Token-Header") from exc
 
         key = next((k for k in jwks.get("keys", []) if k.get("kid") == header.get("kid")), None)
@@ -66,14 +69,15 @@ class TokenValidator:
             raise InvalidTokenError(f"Kein passender Schlüssel für kid={header.get('kid')}")
 
         try:
+            # The algorithm comes from the server's JWKS, never from the token.
             return jwt.decode(
                 token,
-                key,
+                PyJWK(key).key,
                 algorithms=[key.get("alg", "RS256")],
                 audience=self._audience,
                 issuer=self._issuer,
             )
-        except JWTError as exc:
+        except PyJWTError as exc:
             raise InvalidTokenError("Token-Validierung fehlgeschlagen") from exc
 
 
@@ -94,8 +98,8 @@ class MultiIssuerTokenValidator:
 
     def validate(self, token: str) -> dict:
         try:
-            claims = jwt.get_unverified_claims(token)
-        except JWTError as exc:
+            claims = jwt.decode(token, options={"verify_signature": False})
+        except PyJWTError as exc:
             raise InvalidTokenError("Ungültiger Token-Payload") from exc
 
         issuer = claims.get("iss")

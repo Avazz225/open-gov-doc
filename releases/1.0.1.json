@@ -1,0 +1,220 @@
+{
+  "product": "OG Doc",
+  "version": "1.0.1",
+  "date": "2026-11-30",
+  "notes": "Sicherheitsrelease: alle behebbaren Schwachstellen geschlossen (P103-S4, ADR 0282), siehe CHANGELOG.md.",
+  "components": {
+    "archival-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "audit-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "auth-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "case-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "cmis-connector": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "config-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "document-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "favorite-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "federation-hub-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "fleet-management-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "folder-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "gateway-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "license-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "mail-connector": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "migration-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "monitoring-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "notification-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "object-type-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "ocr-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "permission-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "plugin-orchestration-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "query-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "registry-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "rendering-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "reporting-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "search-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "signature-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "storage-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "teamspace-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "virus-scan-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "webdav-connector": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "workflow-service": {
+      "kind": "service",
+      "version": "1.0.1"
+    },
+    "dms-auth-client": {
+      "kind": "library",
+      "version": "1.0.1"
+    },
+    "dms-common": {
+      "kind": "library",
+      "version": "1.1.0"
+    },
+    "dms-connector-sdk": {
+      "kind": "library",
+      "version": "1.0.0"
+    },
+    "dms-constraint-engine": {
+      "kind": "library",
+      "version": "1.0.0"
+    },
+    "dms-db-base": {
+      "kind": "library",
+      "version": "1.0.0"
+    },
+    "dms-einvoice": {
+      "kind": "library",
+      "version": "1.0.1"
+    },
+    "dms-eventbus-client": {
+      "kind": "library",
+      "version": "1.0.1"
+    },
+    "dms-metrics-client": {
+      "kind": "library",
+      "version": "1.0.0"
+    },
+    "dms-permission-client": {
+      "kind": "library",
+      "version": "1.0.0"
+    },
+    "dms-registry-client": {
+      "kind": "library",
+      "version": "1.0.0"
+    },
+    "dms-retry": {
+      "kind": "library",
+      "version": "1.0.0"
+    },
+    "cli": {
+      "kind": "tool",
+      "version": "1.0.0"
+    },
+    "license-tool": {
+      "kind": "tool",
+      "version": "1.0.1"
+    },
+    "admin-ui": {
+      "kind": "frontend",
+      "version": "1.0.1"
+    },
+    "migration-console": {
+      "kind": "frontend",
+      "version": "1.0.1"
+    },
+    "office-addin": {
+      "kind": "frontend",
+      "version": "1.0.1"
+    },
+    "process-designer": {
+      "kind": "frontend",
+      "version": "1.0.1"
+    },
+    "reviewer-ui": {
+      "kind": "frontend",
+      "version": "1.0.1"
+    },
+    "user-ui": {
+      "kind": "frontend",
+      "version": "1.0.1"
+    },
+    "libreoffice-addin": {
+      "kind": "addin",
+      "version": "1.0.0"
+    },
+    "office-addin-manifest": {
+      "kind": "addin",
+      "version": "1.0.0"
+    }
+  }
+}

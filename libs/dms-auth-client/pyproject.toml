@@ -1,10 +1,10 @@
 [project]
 name = "dms-auth-client"
-version = "0.1.0"
+version = "1.0.1"
 description = "Zustandslose OIDC/JWT-Validierung gegen Keycloak (Konzept 4.4)"
 requires-python = ">=3.12"
 dependencies = [
-    "python-jose[cryptography]>=3.3",
+    "PyJWT[crypto]>=2.10",
     "httpx>=0.27",
     "fastapi>=0.115",
 ]

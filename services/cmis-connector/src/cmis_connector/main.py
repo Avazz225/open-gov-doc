@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from dms_common import configure_logging
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
+from dms_common.version import component_version
 from dms_connector_sdk import (
     ConnectorDescriptor,
     DmsTreeClient,
@@ -96,7 +97,7 @@ def _repository_info() -> dict:
         "repositoryDescription": "DMS CMIS-Referenz-Connector (Konzept 3.3, P12-S4)",
         "vendorName": "DMS-Projekt",
         "productName": "cmis-connector",
-        "productVersion": "0.1.0",
+        "productVersion": component_version("cmis-connector"),
         "rootFolderId": settings.cmis_root_folder_id,
         "rootFolderUrl": root_url,
         "repositoryUrl": f"{settings.self_address}/browser/{settings.cmis_repository_id}",
@@ -459,7 +460,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         registry_service_base_url=settings.registry_service_base_url,
         self_address=settings.self_address,
         service_type=settings.service_name,
-        version="0.1.0",
+        version=component_version("cmis-connector"),
         capabilities=_DESCRIPTOR.as_capability_list(),
         sensors=http_sensor_declarations(),
     )

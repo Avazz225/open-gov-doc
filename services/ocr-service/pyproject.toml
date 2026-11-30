@@ -1,6 +1,6 @@
 [project]
 name = "ocr-service"
-version = "0.1.0"
+version = "1.0.1"
 description = "OCR-Service: Worterkennung inkl. Wort-Bounding-Boxes für bildbasierte/gescannte Dokumente (Konzept 3.9)"
 requires-python = ">=3.12"
 dependencies = [
@@ -9,7 +9,7 @@ dependencies = [
     "httpx>=0.27",
     "pytesseract>=0.3.10",
     "pymupdf>=1.24",
-    "Pillow>=10.4",
+    "Pillow>=13.0.0",
     "dms-common",
     "dms-db-base",
     "dms-eventbus-client",

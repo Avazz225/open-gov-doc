@@ -27,6 +27,8 @@ from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
 
+from dms_common.version import component_version
+
 COMPONENTS_FILE = Path("/app/META-INF/components.cdx.json")
 DPKG_STATUS = Path("/var/lib/dpkg/status")
 OS_RELEASE = Path("/etc/os-release")
@@ -148,7 +150,13 @@ def build_document(name: str, *, status_file: Path = DPKG_STATUS) -> dict:
         "version": 1,
         "metadata": {
             "timestamp": datetime.now(UTC).isoformat(),
-            "component": {"type": "application", "name": name, "bom-ref": name},
+            # The component's own version (P103-S4, ADR 0282).
+            "component": {
+                "type": "application",
+                "name": name,
+                "version": component_version(name),
+                "bom-ref": name,
+            },
             "tools": {"components": [{"type": "library", "name": "dms_common.components"}]},
         },
         "components": components,

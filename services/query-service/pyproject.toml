@@ -1,6 +1,6 @@
 [project]
 name = "query-service"
-version = "0.1.0"
+version = "1.0.1"
 description = "Zentrale Query- & Trace-Konsole: foederierte, RBAC-gefilterte Lesezugriffe auf die Read-Modelle anderer Services (Konzept 6.1)"
 requires-python = ">=3.12"
 dependencies = [

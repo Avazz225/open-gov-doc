@@ -1,6 +1,6 @@
 [project]
 name = "notification-service"
-version = "0.1.0"
+version = "1.0.1"
 description = "Notification Service: E-Mail/In-App/Webhook-Benachrichtigungen, Konsument von workflow.task.escalated (Konzept 7.1, P6-S2)"
 requires-python = ">=3.12"
 dependencies = [

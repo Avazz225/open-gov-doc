@@ -81,6 +81,12 @@ tar xzf helm.tar.gz
   `resources`, `autoscaling`, `podDisruptionBudget`, `dependsOnServices`,
   `env`). For field details/descriptions see the comment block at the
   top of `values.yaml`.
+- **Image tags** (since P103-S4, [ADR 0282](../../docs/adr/0282-versioning-and-closing-cves.md)):
+  - each OG Doc image's `image.tag` is that component's version;
+  - the chart's `version`/`appVersion` is the product version;
+  - both are set by `scripts/versions.py release` (see `releases/<version>.json`).
+
+  Frontend images are built per environment, so their tag is `<version>-<environment>` by convention.
 - **`tracing`** (P94-S1, [ADR 0250](../../docs/adr/0250-distributed-tracing.md)): off by default.
   `enabled: true` sets `DMS_OTEL_EXPORTER_ENDPOINT`/`DMS_OTEL_SAMPLING_RATIO` on every service
   (`dms.baseEnv`). `bundled.enabled: true` (default) deploys an OpenTelemetry collector and a single-binary

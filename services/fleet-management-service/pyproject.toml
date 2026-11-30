@@ -1,6 +1,6 @@
 [project]
 name = "fleet-management-service"
-version = "0.1.0"
+version = "1.0.1"
 description = "Fleet-/Lizenz-Management: uebergeordnete, installationsunabhaengige Verwaltungsebene fuer mehrere Installationen (Konzept 3a, P13-S2)"
 requires-python = ">=3.12"
 dependencies = [

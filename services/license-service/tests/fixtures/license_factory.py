@@ -5,7 +5,7 @@ the licensor's key. The issuing tool is `tools/license-tool` (ADR 0266)."""
 import os
 from datetime import UTC, datetime, timedelta
 
-from jose import jwt
+import jwt
 
 # Set by conftest.py at import time, before any test module imports this.
 _PRIVATE_KEY_PEM = os.environ["TEST_LICENSE_PRIVATE_KEY_PEM"]

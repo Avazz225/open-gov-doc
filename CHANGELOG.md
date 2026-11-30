@@ -1,0 +1,178 @@
+# Changelog
+
+All notable changes to OG Doc per product release. Component versions per release are in
+`releases/<version>.json`; the scheme is described in
+[ADR 0282](docs/adr/0282-versioning-and-closing-cves.md). Format: [Keep a Changelog](https://keepachangelog.com/),
+versions per [SemVer](https://semver.org/).
+
+## [Unreleased]
+
+## [1.0.1] — 2026-11-30
+
+Security release: every vulnerability OG Doc's own scan (ADR 0272, online via OSV) reported as fixable is
+closed. 327 vulnerability ids closed, 0 fixable left. Before: 654 vulnerabilities, 340 fixable; after: 327,
+all without a fix in their distribution.
+
+### Security
+
+- **Python:**
+  - Pillow 13.0.0;
+  - cryptography 50.0.2;
+  - pypdf 6.21.4 (held below 7);
+  - soupsieve 4.1.3;
+  - oauthlib 4.0.1;
+  - aiohttp 3.14.5, multidict 6.9.1, urllib3 2.8.0, certifi 2026.11.20;
+  - the OpenTelemetry family 1.45.2/0.66b2.
+
+  The floors of direct dependencies are raised to the fixed versions.
+- **python-jose replaced by PyJWT 2.15.1** in dms-auth-client, auth-service, license-service and
+  license-tool. This removes python-jose (CVE-2024-33663, no fix upstream) and with it ecdsa
+  (CVE-2024-23342, won't be fixed), rsa and pyasn1. Neither was exploitable in OG Doc (algorithms are
+  fixed server-side), but both packages are unmaintained.
+- **Frontends:**
+  - next 15.5.29;
+  - via npm overrides: postcss ^8.5.28, sharp ^0.35.5 (unused by the static export), source-map-js
+    ^1.2.2.
+- **Images:**
+  - frontends on `nginx:1.30-alpine` (nginx 1.30.8, Alpine 3.24; 1.27/1.28/1.29 carry 2026 nginx
+    advisories);
+  - every image upgrades its distribution packages at build time and is built with `--pull`.
+- **Closed vulnerability ids by package:**
+- **Python packages:**
+  - `aiohttp`: CVE-2026-111063, CVE-2026-111064, CVE-2026-111065, CVE-2026-111066, CVE-2026-111748, CVE-2026-111749, CVE-2026-111750, CVE-2026-123817, CVE-2026-128124, CVE-2026-128125, CVE-2026-128126, CVE-2026-128127, CVE-2026-128128, CVE-2026-128129, CVE-2026-128130, CVE-2026-128131, CVE-2026-128132
+  - `certifi`: GHSA-6q48-6c7w-9gw2
+  - `cryptography`: CVE-2026-69247
+  - `ecdsa`: CVE-2024-23342
+  - `multidict`: CVE-2026-104874
+  - `oauthlib`: CVE-2026-118669, CVE-2026-49264, CVE-2026-49265, CVE-2026-49272
+  - `opentelemetry-api`: CVE-2026-114603, CVE-2026-126360
+  - `pillow`: CVE-2026-112390, CVE-2026-112391, CVE-2026-112392, CVE-2026-112393, CVE-2026-112394, CVE-2026-112395, CVE-2026-112396, CVE-2026-112397, CVE-2026-112398, CVE-2026-112399, CVE-2026-112400, CVE-2026-112401, CVE-2026-112402, CVE-2026-112403, CVE-2026-112404, CVE-2026-112405, CVE-2026-112406, CVE-2026-112891, CVE-2026-112892, CVE-2026-112893, CVE-2026-112894, CVE-2026-112895, CVE-2026-112896, CVE-2026-112897, CVE-2026-112898, CVE-2026-112899, CVE-2026-112900, CVE-2026-112901, CVE-2026-112902, CVE-2026-114501, CVE-2026-128066, CVE-2026-128067, CVE-2026-96636, CVE-2026-96637, CVE-2026-96638, CVE-2026-96639, CVE-2026-96640, CVE-2026-96641, CVE-2026-96642, CVE-2026-96643, CVE-2026-96644, CVE-2026-96778, GHSA-78g4-xqwv-q3g8
+  - `pyasn1`: CVE-2026-119194, CVE-2026-119195, CVE-2026-119196, CVE-2026-119197
+  - `pypdf`: CVE-2026-102993, CVE-2026-102994, CVE-2026-102995, CVE-2026-102996, CVE-2026-102997, CVE-2026-102998, CVE-2026-102999, CVE-2026-103000, CVE-2026-113786, CVE-2026-113789, CVE-2026-113790, CVE-2026-113791, CVE-2026-113792, CVE-2026-113793, CVE-2026-113794, CVE-2026-113795, CVE-2026-115572, CVE-2026-115580, CVE-2026-115585, CVE-2026-119203, CVE-2026-119204, CVE-2026-119205, CVE-2026-119206, CVE-2026-119207, CVE-2026-119208, CVE-2026-119209, CVE-2026-71852, CVE-2026-71870, CVE-2026-82398, CVE-2026-84309, CVE-2026-84310, CVE-2026-84311
+  - `python-jose`: CVE-2024-33663
+  - `soupsieve`: CVE-2026-126190, CVE-2026-126191, CVE-2026-126192, CVE-2026-126193
+  - `urllib3`: CVE-2026-97687, CVE-2026-97688, CVE-2026-97689
+- **npm packages (frontends):**
+  - `next`: CVE-2026-119346, CVE-2026-119347, CVE-2026-119348, CVE-2026-75604, CVE-2026-94482, CVE-2026-94484, CVE-2026-94543, GHSA-2464-fhr4-w9xw, GHSA-2xp9-vwfh-vxw4
+  - `postcss`: CVE-2026-41305, CVE-2026-45623, CVE-2026-69153, CVE-2026-73646
+  - `sharp`: CVE-2026-114111, CVE-2026-114112, CVE-2026-114113
+  - `source-map-js`: CVE-2026-93749
+- **Alpine packages (frontend images):**
+  - `brotli-libs`: CVE-2026-111497
+  - `busybox`: CVE-2024-58251, CVE-2025-46394
+  - `busybox-binsh`: CVE-2024-58251, CVE-2025-46394
+  - `c-ares`: CVE-2025-62408, CVE-2026-33630
+  - `curl`: CVE-2025-10148, CVE-2025-13034, CVE-2025-14524, CVE-2025-14819, CVE-2025-4947, CVE-2025-5025, CVE-2026-1965, CVE-2026-3783, CVE-2026-3784, CVE-2026-4873, CVE-2026-5545, CVE-2026-5773, CVE-2026-6253, CVE-2026-6276, CVE-2026-6429, CVE-2026-7168, CVE-2026-8286
+  - `libcrypto3`: CVE-2025-15467, CVE-2025-15468, CVE-2025-66199, CVE-2025-68160, CVE-2025-69418, CVE-2025-69419, CVE-2025-69420, CVE-2025-69421, CVE-2025-9230, CVE-2025-9231, CVE-2025-9232, CVE-2026-14456, CVE-2026-22795, CVE-2026-22796, CVE-2026-28387, CVE-2026-34180, CVE-2026-34183, CVE-2026-35189, CVE-2026-42768
+  - `libcurl`: CVE-2025-10148, CVE-2025-13034, CVE-2025-14524, CVE-2025-14819, CVE-2025-4947, CVE-2025-5025, CVE-2026-1965, CVE-2026-3783, CVE-2026-3784, CVE-2026-4873, CVE-2026-5545, CVE-2026-5773, CVE-2026-6253, CVE-2026-6276, CVE-2026-6429, CVE-2026-7168, CVE-2026-8286
+  - `libexpat`: CVE-2025-59375, CVE-2026-102633, CVE-2026-24515, CVE-2026-25210, CVE-2026-32776, CVE-2026-32777, CVE-2026-32778, CVE-2026-41080, CVE-2026-45186, CVE-2026-50219, CVE-2026-56131, CVE-2026-56132, CVE-2026-56403, CVE-2026-56404, CVE-2026-56405, CVE-2026-56406, CVE-2026-56407, CVE-2026-56408, CVE-2026-56409, CVE-2026-56410, CVE-2026-56411, CVE-2026-56412, CVE-2026-76641
+  - `libpng`: CVE-2025-64505, CVE-2025-64506, CVE-2025-64720, CVE-2025-65018, CVE-2025-66293, CVE-2026-22801, CVE-2026-25646, CVE-2026-33416, CVE-2026-33636, CVE-2026-34757, CVE-2026-40930
+  - `libssl3`: CVE-2025-15467, CVE-2025-15468, CVE-2025-66199, CVE-2025-68160, CVE-2025-69418, CVE-2025-69419, CVE-2025-69420, CVE-2025-69421, CVE-2025-9230, CVE-2025-9231, CVE-2025-9232, CVE-2026-14456, CVE-2026-22795, CVE-2026-22796, CVE-2026-28387, CVE-2026-34180, CVE-2026-34183, CVE-2026-35189, CVE-2026-42768
+  - `libxml2`: CVE-2025-32414, CVE-2025-32415, CVE-2025-49794, CVE-2025-49795, CVE-2025-49796, CVE-2025-6021, CVE-2025-6170, CVE-2026-0989, CVE-2026-0990, CVE-2026-0992, CVE-2026-1757, CVE-2026-6732, CVE-2026-86137, CVE-2026-86139
+  - `libxpm`: CVE-2026-4367
+  - `libxslt`: CVE-2026-125350, CVE-2026-87636, CVE-2026-9947
+  - `musl`: CVE-2026-107891, CVE-2026-40200, CVE-2026-6042
+  - `musl-utils`: CVE-2026-107891, CVE-2026-40200, CVE-2026-6042
+  - `nghttp2-libs`: CVE-2026-27135
+  - `pcre2`: CVE-2026-103111, CVE-2026-86145, CVE-2026-89156, CVE-2026-89157, CVE-2026-89158, CVE-2026-89160, CVE-2026-89161
+  - `ssl_client`: CVE-2024-58251, CVE-2025-46394
+  - `tiff`: CVE-2025-8961, CVE-2025-9165, CVE-2026-4775
+  - `xz-libs`: CVE-2026-34743
+  - `zlib`: CVE-2026-22184, CVE-2026-27171, CVE-2026-4738
+- **Debian packages (service images):**
+  - `apt`: CVE-2026-109518
+  - `ca-certificates`: DSA-6572-1
+  - `gzip`: CVE-2026-41991, CVE-2026-41992
+  - `libapt-pkg7.0`: CVE-2026-109518
+  - `libblkid1`: CVE-2025-14104, CVE-2026-13595, CVE-2026-53615
+  - `libbrotli1`: CVE-2026-111497
+  - `libc-bin`: CVE-2026-18374, CVE-2026-19499, CVE-2026-19542, CVE-2026-4046, CVE-2026-4437, CVE-2026-4438, CVE-2026-5435, CVE-2026-5450, CVE-2026-5928, CVE-2026-6238, CVE-2026-6368, CVE-2026-6791, CVE-2026-77117, CVE-2026-80489, CVE-2026-8674, CVE-2026-86805, CVE-2026-89092, CVE-2026-95818, CVE-2026-97399
+  - `libc6`: CVE-2026-18374, CVE-2026-19499, CVE-2026-19542, CVE-2026-4046, CVE-2026-4437, CVE-2026-4438, CVE-2026-5435, CVE-2026-5450, CVE-2026-5928, CVE-2026-6238, CVE-2026-6368, CVE-2026-6791, CVE-2026-77117, CVE-2026-80489, CVE-2026-8674, CVE-2026-86805, CVE-2026-89092, CVE-2026-95818, CVE-2026-97399
+  - `libcap2`: CVE-2026-4878
+  - `libcurl3t64-gnutls`: CVE-2026-8286
+  - `libcurl4t64`: CVE-2026-8286
+  - `libeot0`: CVE-2026-132998
+  - `libexpat1`: CVE-2026-102633, CVE-2026-72522
+  - `libfreetype6`: CVE-2026-95512
+  - `libglib2.0-0t64`: CVE-2026-15588, CVE-2026-16118, CVE-2026-58010, CVE-2026-58011, CVE-2026-58012, CVE-2026-58013, CVE-2026-58014, CVE-2026-58015, CVE-2026-58016
+  - `libgpgme11t64`: CVE-2026-129975
+  - `libgpgmepp6t64`: CVE-2026-129975
+  - `libgssapi-krb5-2`: CVE-2026-107364
+  - `libgstreamer-plugins-base1.0-0`: CVE-2026-18297
+  - `libk5crypto3`: CVE-2026-107364
+  - `libkrb5-3`: CVE-2026-107364
+  - `libkrb5support0`: CVE-2026-107364
+  - `liblastlog2-2`: CVE-2025-14104, CVE-2026-13595, CVE-2026-53615
+  - `liblzma5`: CVE-2026-34743, DSA-6549-1
+  - `libmount1`: CVE-2025-14104, CVE-2026-13595, CVE-2026-53615
+  - `libnghttp2-14`: CVE-2026-58055
+  - `libnss3`: DSA-6599-1
+  - `libpcre2-8-0`: CVE-2026-103111, CVE-2026-86145, CVE-2026-89156, CVE-2026-89157, CVE-2026-89158, CVE-2026-89160, CVE-2026-89161, CVE-2026-89162
+  - `libpng16-16t64`: CVE-2026-46675
+  - `libreoffice-base-core`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libreoffice-calc`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libreoffice-common`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libreoffice-core`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libreoffice-draw`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libreoffice-impress`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libreoffice-style-colibre`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libreoffice-uiconfig-calc`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libreoffice-uiconfig-common`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libreoffice-uiconfig-draw`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libreoffice-uiconfig-impress`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libreoffice-uiconfig-writer`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libreoffice-writer`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libsmartcols1`: CVE-2025-14104, CVE-2026-13595, CVE-2026-53615
+  - `libsqlite3-0`: CVE-2026-11822, CVE-2026-11824
+  - `libssh2-1t64`: CVE-2026-58050, CVE-2026-58051, CVE-2026-66032, CVE-2026-66033, CVE-2026-66034, CVE-2026-66035
+  - `libssl3t64`: CVE-2026-14456, CVE-2026-2673, CVE-2026-28387, CVE-2026-34180, CVE-2026-34181, CVE-2026-34183, CVE-2026-35189, CVE-2026-42764, CVE-2026-42767, CVE-2026-42768, CVE-2026-42769
+  - `libsystemd0`: CVE-2026-29111, CVE-2026-40225, CVE-2026-40226, CVE-2026-4105
+  - `libudev1`: CVE-2026-29111, CVE-2026-40225, CVE-2026-40226, CVE-2026-4105
+  - `libuno-cppu3t64`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libuno-cppuhelpergcc3-3t64`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libuno-purpenvhelpergcc3-3t64`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libuno-sal3t64`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libuno-salhelpergcc3-3t64`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `libuuid1`: CVE-2025-14104, CVE-2026-13595, CVE-2026-53615
+  - `libvisio-0.1-1`: CVE-2026-106535
+  - `libzstd1`: CVE-2026-124851
+  - `login.defs`: CVE-2026-135901
+  - `mount`: CVE-2025-14104, CVE-2026-13595, CVE-2026-53615
+  - `openssl`: CVE-2026-14456, CVE-2026-2673, CVE-2026-28387, CVE-2026-34180, CVE-2026-34181, CVE-2026-34183, CVE-2026-35189, CVE-2026-42764, CVE-2026-42767, CVE-2026-42768, CVE-2026-42769
+  - `openssl-provider-legacy`: CVE-2026-14456, CVE-2026-2673, CVE-2026-28387, CVE-2026-34180, CVE-2026-34181, CVE-2026-34183, CVE-2026-35189, CVE-2026-42764, CVE-2026-42767, CVE-2026-42768, CVE-2026-42769
+  - `passwd`: CVE-2026-135901
+  - `perl-base`: CVE-2025-15649, CVE-2026-12087, CVE-2026-13221, CVE-2026-19487, CVE-2026-42496, CVE-2026-42497, CVE-2026-48959, CVE-2026-48961, CVE-2026-48962, CVE-2026-57432, CVE-2026-57433, CVE-2026-7010, CVE-2026-7017, CVE-2026-8376
+  - `sed`: CVE-2026-5958
+  - `uno-libs-private`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `ure`: CVE-2024-12426, CVE-2026-101351, CVE-2026-76181
+  - `util-linux`: CVE-2025-14104, CVE-2026-13595, CVE-2026-53615
+  - `zlib1g`: CVE-2026-27171
+
+### Changed
+
+- **Versioning** (ADR 0282): SemVer per component plus a product version.
+  - `scripts/versions.py` with `list`, `bump`, `release` and `check`.
+  - Release manifests under `releases/`.
+  - The Helm chart's version and image tags follow the release.
+- **Version reporting:** services report their real version (from the package) to the registry, in
+  CMIS `productVersion` and in each image's CycloneDX file (`metadata.component.version`).
+- **dms-common 1.1.0:** `dms_common.version.component_version()`.
+
+### Fixed
+
+- **Frontend inventory:** the components file of the frontend images described a separate, older nginx
+  image instead of the one that ships. Both now come from one runtime stage.
+
+### Known, without a fix
+
+- 327 vulnerabilities in Debian 13 packages of the service images, for which
+  Debian has no fixed version yet: 12 critical, 106 high,
+  132 medium, 24 low, 53 unrated. They
+  are picked up by the next image build once Debian publishes fixes; the daily scan reports them.
+- Development-only findings of `npm audit` (vite, vitest, playwright as next's optional peer) are not in
+  any image; they are a follow-up.
+
+## [1.0.0] — 2026-11-30
+
+The state before P103-S4, written down as the first product version (baseline for the scheme of ADR 0282;
+53 components, `releases/1.0.0.json`).

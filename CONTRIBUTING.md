@@ -10,6 +10,14 @@ This project is built across many individual work sessions (see [`IMPLEMENTATION
 4. `PROGRESS.md` must be updated: completed session checked off, next session named, open questions noted.
 5. `graphify dms/ --update`: run this **only at the end of a complete phase** (after the last `PX-Sy` session of that phase per `IMPLEMENTATION_PLAN.md`), not after every individual session — a generalized standing rule (originally introduced for Phase 13, confirmed as a general project convention since P14-S1).
 6. Tests must pass (`pytest` per service, `docker compose up --build` must start without errors).
+7. Versions ([ADR 0282](docs/adr/0282-versioning-and-closing-cves.md)), since P103-S4:
+   - every component changed since the last product release gets its version raised **once per
+     release** (`python3 scripts/versions.py bump patch|minor|major <names>`: patch for fixes and
+     dependency updates, minor for compatible new functions, major for breaking changes);
+   - the change is noted under `## [Unreleased]` in `CHANGELOG.md` (security fixes with their CVE ids);
+   - a release session runs `scripts/versions.py release <version>` and `check`;
+   - a version is never written by hand anywhere else (services read it with
+     `dms_common.version.component_version()`).
 
 **Pitfall in the Docker smoke test**: `docker compose up -d` does **not** automatically rebuild an already-existing image, even if the code has changed. After code changes to a service, always explicitly run `docker compose build <service>` (or `up -d --build`) before the smoke test, or you will inadvertently test the old state.
 

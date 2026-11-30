@@ -118,3 +118,15 @@ def test_endpoint_answers_monitoring_only_and_compares_with_the_image_file(tmp_p
     assert report["service"] == "example-service"
     assert report["image_file"]["matches_image"] is True
     assert report["image_file"]["fingerprint"] == report["fingerprint"]
+
+
+def test_the_document_names_the_components_own_version():
+    """P103-S4 (ADR 0282): the image's own component carries its version,
+    read from the installed distribution."""
+    from dms_common.components import build_document
+    from dms_common.version import component_version
+
+    document = build_document("dms-common")
+    assert document["metadata"]["component"]["version"] == component_version("dms-common")
+    assert component_version("dms-common").count(".") == 2
+    assert component_version("gibt-es-nicht") == "0.0.0"

@@ -1,6 +1,6 @@
 [project]
 name = "dms-metrics-client"
-version = "0.1.0"
+version = "1.0.0"
 description = "Sensor-Konzept (10.1): konfigurierbare, kostenbewusste Prometheus-Sensoren, die bei Deaktivierung gar nicht erst erfasst werden"
 requires-python = ">=3.12"
 dependencies = [

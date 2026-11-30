@@ -1,6 +1,6 @@
 [project]
 name = "gateway-service"
-version = "0.1.0"
+version = "1.0.1"
 description = "API-Gateway/BFF: Auth-Validierung, Rate Limiting, Routing über die Registry (Konzept 3.5)"
 requires-python = ">=3.12"
 dependencies = [
@@ -21,7 +21,7 @@ dms-metrics-client = { workspace = true }
 dms-registry-client = { workspace = true }
 
 [dependency-groups]
-dev = ["cryptography>=42.0", "python-jose[cryptography]>=3.3"]
+dev = ["cryptography>=50.0.2", "PyJWT[crypto]>=2.10"]
 
 [build-system]
 requires = ["hatchling"]

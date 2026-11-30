@@ -1,6 +1,6 @@
 [project]
 name = "case-service"
-version = "0.1.0"
+version = "1.0.1"
 description = "Umlaufmappen: Referenzen auf Dokumente, dynamisch waehrend der Bearbeitung, fixiert als Abschluss-Snapshot (Konzept 2.3)"
 requires-python = ">=3.12"
 dependencies = [
@@ -13,7 +13,7 @@ dependencies = [
     "dms-registry-client",
     "dms-permission-client",
     "dms-metrics-client",
-    "cryptography>=42",
+    "cryptography>=50.0.2",
 ]
 
 [tool.uv.sources]

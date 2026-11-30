@@ -6,6 +6,13 @@
 # relative `@import` in globals.css zur geteilten libs/dms-ui/tokens.css
 # funktioniert damit identisch zu einem lokalen `npm run build`, ohne
 # Sonderfall-Pfade.
+# The runtime base, one stage for both uses (P103-S4, ADR 0282): nginx stable on
+# Alpine 3.24 with the security updates published since the image was built.
+# The components file reads its Alpine packages from here, so it describes
+# exactly what ships (it used to read a separate, older nginx image).
+FROM nginx:1.30-alpine AS runtime
+RUN apk upgrade --no-cache
+
 FROM node:22-alpine AS build
 WORKDIR /repo
 COPY apps/reviewer-ui/package.json apps/reviewer-ui/package-lock.json* apps/reviewer-ui/
@@ -24,11 +31,11 @@ RUN npm run build --prefix apps/reviewer-ui
 # runtime image's Alpine packages (copied in from it), kept in the image for
 # scanners; the npm part alone is also served (it ships to browsers anyway).
 COPY scripts/frontend-components.mjs scripts/
-COPY --from=nginx:1.27-alpine /lib/apk/db/installed /tmp/runtime-apk-installed
-COPY --from=nginx:1.27-alpine /etc/os-release /tmp/runtime-os-release
+COPY --from=runtime /lib/apk/db/installed /tmp/runtime-apk-installed
+COPY --from=runtime /etc/os-release /tmp/runtime-os-release
 RUN node scripts/frontend-components.mjs reviewer-ui apps/reviewer-ui/package-lock.json /repo/components /tmp/runtime-apk-installed /tmp/runtime-os-release
 
-FROM nginx:1.27-alpine
+FROM runtime
 COPY apps/reviewer-ui/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/reviewer-ui/out /usr/share/nginx/html
 COPY --from=build /repo/components/components.cdx.json /app/META-INF/components.cdx.json

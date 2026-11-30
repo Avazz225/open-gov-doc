@@ -1,13 +1,22 @@
 import time
 
+import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from dms_auth_client import InvalidTokenError, MultiIssuerTokenValidator, TokenValidator
-from jose import jwk, jwt
 
 SECOND_ISSUER = "https://auth-service.local/technical"
 SECOND_KID = "local-technical-key-1"
+
+
+def _public_jwk(public_pem) -> dict:
+    """The RSA public key as a JWK (PyJWT since P103-S4)."""
+    from cryptography.hazmat.primitives.serialization import load_pem_public_key
+    from jwt.algorithms import RSAAlgorithm
+
+    pem = public_pem.encode() if isinstance(public_pem, str) else public_pem
+    return RSAAlgorithm.to_jwk(load_pem_public_key(pem), as_dict=True)
 
 
 @pytest.fixture(scope="session")
@@ -28,7 +37,7 @@ def second_keypair():
 @pytest.fixture(scope="session")
 def second_jwks(second_keypair):
     _, public_pem = second_keypair
-    public_jwk = jwk.construct(public_pem, algorithm="RS256").to_dict()
+    public_jwk = _public_jwk(public_pem)
     public_jwk["kid"] = SECOND_KID
     public_jwk["alg"] = "RS256"
     public_jwk["use"] = "sig"

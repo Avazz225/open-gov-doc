@@ -8,6 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libreoffice-writer libreoffice-calc libreoffice-impress \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+# Security updates of the base image's packages at build time (P103-S4, ADR 0282):
+# a slim image can lag behind Debian's fixes by weeks.
+RUN apt-get update && apt-get -y upgrade && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 # Third-party dependencies first, from the lock alone (P100-S1, ADR 0271): a change to

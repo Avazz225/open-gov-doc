@@ -6129,6 +6129,24 @@ covered at all.
   - **What stays open:** a CVE without a fix (e.g. Debian „unfixed") or where the code path isn't
     used is documented with a reason. It is not suppressed silently.
   - **Verify:** scan again; the regression runs at the round's close.
+  - ✅ **Result** ([ADR 0282](docs/adr/0282-versioning-and-closing-cves.md), `CHANGELOG.md`):
+    - **User decisions:** SemVer per component plus a product version; the earlier state is 1.0.0;
+      major jumps allowed with a check; python-jose replaced by PyJWT.
+    - **Versioning:**
+      - `scripts/versions.py` (`list`/`bump`/`release`/`check`), `VERSION`, `releases/1.0.0.json` and
+        `1.0.1.json`;
+      - the Helm chart and image tags follow the release;
+      - services report their real version (`dms_common.version.component_version()`: registry,
+        CMIS, CycloneDX);
+      - the DoD rule is in CONTRIBUTING.md.
+    - **Fixes:** Pillow 13, cryptography 50, pypdf 6.21.4, soupsieve 4, oauthlib 4 and more; PyJWT
+      instead of python-jose/ecdsa; next 15.5.29 with postcss/sharp/source-map-js overrides;
+      `nginx:1.30-alpine`; distribution upgrades at build time.
+    - **Found:** the frontend inventory read an older nginx image than the one shipping; nginx 1.28 was
+      itself affected.
+    - **Scan:** 654 → 327 vulnerabilities, 340 → 0 fixable; 327 ids closed. The rest is Debian 13
+      without a fix.
+    - **Release 1.0.1:** 42 components patched, dms-common 1.1.0.
 - **P103-S5 — Research: public tenders for e-file (E-Akte) systems (user request 2026-11-30).**
   - **Search online:** current and recent tenders across Europe (TED, national portals), weighted
     towards Germany:

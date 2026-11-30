@@ -21,8 +21,8 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from jose import jwt
-from jose.exceptions import JWTError
+import jwt
+from jwt import PyJWTError as JWTError
 
 ALGORITHM = "RS256"
 ISSUER = "og-license-tool"

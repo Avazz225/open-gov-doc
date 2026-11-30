@@ -1,6 +1,6 @@
 [project]
 name = "registry-service"
-version = "0.1.0"
+version = "1.0.1"
 description = "Service Discovery: Registrierung, Heartbeat, aktive Routingtabelle (Konzept 3.2a)"
 requires-python = ">=3.12"
 dependencies = [

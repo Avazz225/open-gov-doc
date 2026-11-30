@@ -1,6 +1,6 @@
 [project]
 name = "folder-service"
-version = "0.1.0"
+version = "1.0.1"
 description = "Ordner-Hierarchie inkl. Struktur-Events für den Permission Service (Konzept 2.1)"
 requires-python = ">=3.12"
 dependencies = [
@@ -14,7 +14,7 @@ dependencies = [
     "dms-permission-client",
     "dms-metrics-client",
     "dms-constraint-engine",
-    "cryptography>=42",
+    "cryptography>=50.0.2",
 ]
 
 [tool.uv.sources]

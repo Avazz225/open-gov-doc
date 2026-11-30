@@ -72,6 +72,83 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P103-S4, close open CVEs; versioning rules
+([ADR 0282](docs/adr/0282-versioning-and-closing-cves.md), `CHANGELOG.md`). **OG Doc 1.0.1.**
+
+**User decisions:**
+- SemVer per component plus a product version; the state before this session is 1.0.0;
+- a major jump is allowed for a CVE fix when the current major has none, after a check;
+- python-jose is replaced by PyJWT instead of being documented as unexploitable.
+
+**Versioning:**
+- **The tool:** `scripts/versions.py` (standard library only): `list`, `bump patch|minor|major`,
+  `set-all` (once, for the baseline), `release <version> --notes`, `check`.
+- **Releases:** 1.0.0 (baseline, 53 components) and 1.0.1 are written down: `VERSION`,
+  `releases/*.json`, the Helm chart's `version`/`appVersion`, 38 image tags. A note on a tag line is
+  kept; the frontend tags are by convention `<version>-<environment>`.
+- **One source for a version:** `dms_common.version.component_version()` (dms-common 1.1.0) reads the
+  installed distribution. It replaces the hard-coded `version="0.1.0"` in 30 registry registrations
+  and the CMIS `productVersion`, and adds `metadata.component.version` to every image's CycloneDX
+  file. All 30 registered services report 1.0.1.
+- **Rules:** CHANGELOG.md (Keep a Changelog, with `[Unreleased]`); the DoD in CONTRIBUTING.md (bump
+  once per release, never write a version by hand); the Helm README.
+
+**CVE fixes:**
+- **Python:**
+  - Pillow 13.0.0, cryptography 50.0.2, soupsieve 4.1.3, oauthlib 4.0.1 (major jumps; their suites
+    run);
+  - pypdf 6.21.4 (held below 7);
+  - aiohttp, multidict, urllib3, certifi and the OpenTelemetry family;
+  - the floors of direct dependencies raised to the fixed versions.
+- **PyJWT 2.15.1 instead of python-jose** in dms-auth-client, auth-service, license-service and
+  license-tool. python-jose, ecdsa, rsa and pyasn1 are gone.
+- **npm:** next 15.5.29 in all six apps; overrides postcss ^8.5.28, sharp ^0.35.5, source-map-js ^1.2.2.
+- **Images:**
+  - frontends on `nginx:1.30-alpine` (nginx 1.30.8, Alpine 3.24);
+  - every image runs `apt-get -y upgrade` / `apk upgrade` at build time;
+  - full rebuild with `--pull` (18 minutes).
+
+**Found and fixed while checking:**
+- **The frontend inventory** read the Alpine packages of a separate `nginx:1.27-alpine` reference, not
+  of the image that ships, so the scan still showed Alpine 3.21 after the switch. It now comes from one
+  runtime stage.
+- **nginx 1.28 was itself affected:** the official image installs nginx from nginx.org, so `apk upgrade`
+  doesn't reach it, and nginx.org's advisories list twelve 2026 CVEs fixed only in 1.30.8/1.31.10. The
+  frontends are now on 1.30.
+- **pypdf** was first resolved to 7.2.0; it is now held within its major.
+- **A comment on the user-ui tag line** in values.yaml was lost by the first `release` run; the tool now
+  keeps it.
+
+**Checks:**
+- **Scan** (OG Doc's own, online via OSV):
+  - before: 654 vulnerabilities, 13,001 installations, 340 fixable;
+  - after: 327, 7,162, **0 fixable**;
+  - 327 ids closed (all listed by package in CHANGELOG.md), none appeared;
+  - the rest is Debian 13 packages without a fix (12 critical, 106 high, …).
+- **Service suites** (`run-tests.sh`): auth-service 172, license-service 41, gateway-service 38. The
+  other suites run in the round's full regression (P103-S5).
+- **Libraries, CLI, frontends:**
+  - all 11 libraries green (dms-common 45 with the new test, dms-auth-client 12, dms-einvoice 17 with
+    pypdf 6.21.4); CLI 340; license-tool 10;
+  - all six frontends: tsc and vitest green (admin-ui 455, user-ui 371, reviewer-ui 72,
+    process-designer 65, migration-console 25, office-addin 23).
+- **Live after the rebuild:**
+  - **Login with PyJWT:** a Keycloak token and a local token via `/login` → `/me` through the gateway
+    (200), refresh (200), a tampered token refused (401);
+  - **Stack:** user-ui on nginx 1.30.8 answers; all containers healthy.
+
+**Open:**
+- development-only `npm audit` findings (vite/vitest, playwright as next's optional peer), not in
+  any image;
+- the Debian findings without a fix, which the next build picks up once Debian publishes;
+- publishing images with these tags (no CI pipeline here).
+
+**Cleaned up:** the probe account `p103-cve` is removed, and so is the CLI login in the scratchpad.
+
+**Next session:** P103-S5 (tender research; round close with the full regression and `graphify update .`).
+
+---
+
 **Last completed:** P103-S3, ERP or archive connector: scoping
 ([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md)). Scoping only, no code.
 

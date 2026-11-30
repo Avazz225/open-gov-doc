@@ -1,6 +1,6 @@
 [project]
 name = "plugin-orchestration-service"
-version = "0.1.0"
+version = "1.0.1"
 description = "Plugin Orchestration Service Grundgeruest: Manifest-Format, Cold-Start-Platzierung, eigene minimale Ressourcen-Stichprobe (Konzept 3.8)"
 requires-python = ">=3.12"
 dependencies = [

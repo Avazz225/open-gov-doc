@@ -1,10 +1,10 @@
 """Verifikation signierter Lizenzdateien (9.2) - ADR 0032: JWT/RS256 ueber
-`python-jose[cryptography]`, statisch eingebetteter oeffentlicher Schluessel
+PyJWT (since P103-S4, ADR 0282; before python-jose), statisch eingebetteter oeffentlicher Schluessel
 statt eines JWKS-Abrufs (kein Online-Dienst fuer Lizenzverifikation
 vorgesehen, Installationen koennen luftgetrennt betrieben werden)."""
 
-from jose import jwt
-from jose.exceptions import JWTError
+import jwt
+from jwt import PyJWTError as JWTError
 
 
 class InvalidLicenseError(Exception):
@@ -12,9 +12,9 @@ class InvalidLicenseError(Exception):
 
 
 def decode(token: str, *, public_key_pem: str, previous_public_key_pem: str | None = None) -> dict:
-    """Prueft Signatur sowie `exp`/`nbf` (jose-Standardverhalten) und gibt die
+    """Prueft Signatur sowie `exp`/`nbf` (Standardverhalten der JWT-Bibliothek) und gibt die
     Claims zurueck. Ein abgelaufenes, aber signaturgueltiges Token wird
-    bewusst NICHT hier abgelehnt - `jose` wirft bei abgelaufenem `exp`
+    bewusst NICHT hier abgelehnt - die Bibliothek wirft bei abgelaufenem `exp`
     ebenfalls einen `JWTError`, daher wird `exp` separat mit
     `options={"verify_exp": False}` toleriert und die eigentliche
     Gueltigkeitspruefung dem Aufrufer ueberlassen (siehe usage.py) - eine

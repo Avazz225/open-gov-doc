@@ -1,13 +1,22 @@
 import time
 
+import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from jose import jwk, jwt
 
 ISSUER = "https://keycloak.test/realms/dms"
 AUDIENCE = "dms-api"
 KID = "test-key-1"
+
+
+def _public_jwk(public_pem) -> dict:
+    """The RSA public key as a JWK (PyJWT since P103-S4)."""
+    from cryptography.hazmat.primitives.serialization import load_pem_public_key
+    from jwt.algorithms import RSAAlgorithm
+
+    pem = public_pem.encode() if isinstance(public_pem, str) else public_pem
+    return RSAAlgorithm.to_jwk(load_pem_public_key(pem), as_dict=True)
 
 
 @pytest.fixture(scope="session")
@@ -38,7 +47,7 @@ def rsa_keypair():
 @pytest.fixture(scope="session")
 def jwks(rsa_keypair):
     _, public_pem = rsa_keypair
-    public_jwk = jwk.construct(public_pem, algorithm="RS256").to_dict()
+    public_jwk = _public_jwk(public_pem)
     public_jwk["kid"] = KID
     public_jwk["alg"] = "RS256"
     public_jwk["use"] = "sig"

@@ -7,6 +7,7 @@ import httpx
 from dms_common import configure_logging
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
+from dms_common.version import component_version
 from dms_eventbus_client import NatsEventBusClient
 from dms_metrics_client import (
     SensorConfigClient,
@@ -186,7 +187,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         registry_service_base_url=settings.registry_service_base_url,
         self_address=settings.self_address,
         service_type=settings.service_name,
-        version="0.1.0",
+        version=component_version("config-service"),
         capabilities=["config_export", "config_import"],
         sensors=http_sensor_declarations(),
     )

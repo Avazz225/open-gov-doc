@@ -1,6 +1,6 @@
 [project]
 name = "dms-permission-client"
-version = "0.1.0"
+version = "1.0.0"
 description = "HTTP-Client gegen den Permission Service (RBAC-Prüfung, Rollenzuweisung) - konsolidiert die zuvor je Service duplizierte PermissionServiceClient-Klasse"
 requires-python = ">=3.12"
 dependencies = [
