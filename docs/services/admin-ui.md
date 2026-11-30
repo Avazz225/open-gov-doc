@@ -842,6 +842,10 @@ edits "Metadaten aus Dateien übernehmen": one row per mapping, Dateieigenschaft
 
   „Erneut versuchen" appears for a failure or an open deletion (`canRetry`). The table scrolls inside
   its box at 390 px.
+- **Since P104-S3:**
+  - the package fieldset has „Beweisnachweis prüfen alle (Tage)" (`evidence_check_days`);
+  - the submissions table shows the last check (green „Beweisnachweis gültig (…)", red „Prüfung nicht
+    bestanden (…)" with the reason), or the evidence note before the first check.
 - **Object-type editor:** for document types, the select „Beweiswerterhaltende Archivierung (TR-ESOR)"
   (Aus / Bei der Registrierung / Beim Abschluss des Vorgangs / Nur von Hand) with a hint. It is sent on
   create and update (`preservation`).

@@ -107,3 +107,39 @@ def test_submit_records_and_retry(cli_home, runner, logged_in, mock_transport_fa
     retried = runner.invoke(app, ["preservation", "retry", "r1"])
     assert retried.exit_code == 0
     assert calls[3][:2] == ("POST", f"{BASE}/records/r1/retry")
+
+
+def test_check_evidence_and_restore(cli_home, runner, logged_in, mock_transport_factory, tmp_path):
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path.endswith("/check"):
+            ok = "r1" in path
+            return httpx.Response(
+                200,
+                json={**RECORD, "last_verify_ok": ok, "evidence_message": "Prüfsumme weicht ab"},
+            )
+        if path.endswith("/evidence"):
+            return httpx.Response(200, content=b"\x30\x80ers")
+        return httpx.Response(
+            200,
+            json={
+                "document_id": "doc-1",
+                "version_number": 2,
+                "restored_bytes": 3,
+                "sha256": "ab",
+                "rehydrated": False,
+            },
+        )
+
+    mock_transport_factory(handler)
+    good = runner.invoke(app, ["preservation", "check", "r1"])
+    assert good.exit_code == 0 and good.output.startswith("gültig")
+    bad = runner.invoke(app, ["preservation", "check", "r2"])
+    assert bad.exit_code == 1 and "NICHT bestanden" in bad.output
+
+    target = tmp_path / "nachweis.ers"
+    saved = runner.invoke(app, ["preservation", "evidence", "r1", "--out", str(target)])
+    assert saved.exit_code == 0 and target.read_bytes() == b"\x30\x80ers"
+
+    restored = runner.invoke(app, ["preservation", "restore", "r1"])
+    assert restored.exit_code == 0 and "restored_bytes" in restored.output

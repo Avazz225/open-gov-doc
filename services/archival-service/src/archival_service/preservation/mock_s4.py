@@ -64,6 +64,9 @@ class MockState:
     deletions: list[dict] = field(default_factory=list)
     # (ResultMajor, ResultMinor, message) for the next request, then cleared.
     reject_next: tuple[str, str | None, str] | None = None
+    # True: ArchiveEvidence answers without records, as a real middleware
+    # does until its next timestamp batch.
+    evidence_pending: bool = False
 
 
 def _fault(message: str) -> Response:
@@ -134,6 +137,19 @@ def _version_ids(xaip: etree._Element) -> list[str]:
             f"{_q(XAIP_NS, 'packageHeader')}/{_q(XAIP_NS, 'versionManifest')}"
         )
     ]
+
+
+def _as_xaip(package: etree._Element) -> etree._Element:
+    """A retrieval answers with an XAIP (the schema allows nothing else): a
+    stored delta package becomes the version's XAIP - the same content
+    without its `updateSection`. A real middleware returns the merged
+    package; for OG Doc's checks the version's own objects are what count."""
+    if etree.QName(package).localname != "DXAIP":
+        return package
+    package.tag = _q(XAIP_NS, "XAIP")
+    for update in package.findall(_q(XAIP_NS, "updateSection")):
+        package.remove(update)
+    return package
 
 
 def fixture_evidence(aoid: str, version_id: str, package: bytes) -> bytes:
@@ -232,13 +248,13 @@ def _handle(
             _result(answer, RESULT_ERROR, None, f"Version {version} unbekannt")
             return answer
         _result(answer, RESULT_OK)
-        answer.append(schema.parse(stored.versions[version]))
+        answer.append(_as_xaip(schema.parse(stored.versions[version])))
         return answer
 
     if local == "ArchiveEvidenceRequest":
         wanted = [v.text for v in payload.iterfind(_q(TR_NS, "VersionID"))] or list(stored.versions)
         _result(answer, RESULT_OK)
-        for version in wanted:
+        for version in [] if state.evidence_pending else wanted:
             if version not in stored.versions:
                 continue
             record = etree.SubElement(answer, _q(XAIP_NS, "evidenceRecord"), AOID=aoid)

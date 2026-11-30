@@ -72,6 +72,88 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P104-S3, evidence-preserving storage (TR-ESOR): the evidence. **Phase 104 is
+closed** ([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md), "Built in P104-S3").
+
+**What changed:**
+- **archival-service** (1.1.0 for this release):
+  - **`preservation/evidence.py`:** the tick checks sent versions whose `evidence_due_at` has passed:
+    - `ArchiveEvidenceRequest`;
+    - retrieval with the file compared to the hash recorded at submission;
+    - `Verify`.
+
+    All passing makes the record `preserved`, and the next check comes after `evidence_check_days`
+    (default 90, new setting). "No record yet" comes back in an hour. A failed check is shown, comes
+    back after a day, and the state stays. The check runs in a savepoint.
+  - **Storage:** table `preservation_evidence` (renewals as new rows, the middleware's report kept),
+    deleted with the archive object.
+  - **API:**
+    - `GET …/evidence` (download `.ers`/`.xml`) and `…/evidence-history` (readers of the document);
+    - `POST …/check` (`preservation.submit` or admin);
+    - `POST …/restore` (admin + archive retrieval role; only when OG Doc's copy is missing or damaged,
+      otherwise 409).
+  - **The archive retrieval** falls back to the middleware when the archive copy is unreadable.
+  - **Exports:** XDOMEA/XJustiz (document and case) carry `beweiswerterhaltung/<doc>_V<n>.ers` + `.json`.
+  - **Events and monitoring:** events `archival.preservation.verified|restored`; sensor label
+    `verify_failed`; monitoring-defaults rule „Beweisnachweis ungültig".
+  - **Migrations:** `preservation/migrations.py`, shared by the lifespan and the tests.
+  - **The mock:** answers a retrieval of a later version with an XAIP (the schema requires it), and
+    `evidence_pending` simulates a middleware that has no record yet.
+- **user-ui 1.1.0:** `PreservationPanel` in the metadata pane: since when, the AOID, the last check,
+  download; check now and submission with `preservation.submit`.
+- **admin-ui:** check interval, check results in the submissions table.
+- **CLI:** `dms preservation check|evidence|restore`, `set --evidence-check-days`.
+- **Skill:** recipe 18 (TR-ESOR), scenario T16.
+- **Docs:**
+  - ADR 0279 addendum and phase close;
+  - archival-service (evidence, restoring, BSI validator, API, events, Open Points);
+  - user-ui, admin-ui, cli;
+  - CHANGELOG `[Unreleased]`, the plan result.
+
+**Decided in the build:**
+- **Storage:** evidence records live in archival's own table, not in storage-service as scoped. They are
+  small, belong to one record and go with it.
+- **The check:** evidence, retrieval and Verify form one check; only all three make a record
+  `preserved`.
+
+**Found and fixed in the build:**
+- a failed evidence check rolled back the whole tick, including accepted submissions → savepoint;
+- the mock's retrieval of a DXAIP version was schema-invalid → returned as an XAIP;
+- the manual submission also ran the check → it skips it (the tick does it).
+
+**Checks:**
+- **Tests:**
+  - archival-service 212 (+10), user-ui 375 (+4), admin-ui 461, CLI 354;
+  - libraries all green (dms-common 45, eventbus 22, metrics 31, …), license-tool 10.
+- **Live, through the gateway**, against the mock in the container. Probe account `p104-beweis` with the
+  preservation and config roles and the realm role dms-admin.
+  - **The check:** registration → V1 submitted and checked by the loop after 15 s („Beweisnachweis gültig,
+    Fassung unverändert", next check in 30 days). Download (`.ers`, 99 bytes), history, check now; V2 as
+    DXAIP, preserved.
+  - **Exports:** XDOMEA and XJustiz both carry `.ers` + `.json` (AOID and check in the note).
+  - **Restore:** the live storage object of V2 overwritten → restore 200 → the content via the gateway is
+    the original again; a second restore 409.
+  - **Audit:** config_changed, submitted ×2, verified ×3, restored.
+  - **UI:** the user-ui panel at 1400/390 px (no overflow), admin-ui with the check results.
+  - **BSI AIP validator** (built from source, Java 21 container): live V1/V2 schema-conform, all data and
+    metadata checksums valid. The PDF/A transform is "indetermined" (profiles not evaluated). Packages
+    with credentials have a valid structure; the signature check needs an eCard service
+    (environment-blocked).
+- **Phase close, full regression:** 32 services, 3,606 tests, all green; ruff green; test debris removed
+  by the script.
+- **Cleaned up:** probe account, roles, realm role, type, folder, document, records, evidence,
+  settings; archival-service restarted.
+
+**Not done:**
+- `graphify update .`: the plan isn't finished, because Phase 105 (tender readiness) still waits for
+  its approval.
+- Retrieval fallback and `on_close` were tested only, not live (they need a dehydrated document or a
+  completed process).
+
+**Next:** plan approval for Phase 105 (tender readiness): order and cut of the 15 candidates.
+
+---
+
 **Last completed:** P104-S2, evidence-preserving storage (TR-ESOR): the lifecycle
 ([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md), "Built in P104-S2").
 

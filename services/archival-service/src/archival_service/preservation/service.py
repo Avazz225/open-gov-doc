@@ -12,6 +12,7 @@ follow in P104-S2; evidence and retrieval in P104-S3."""
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -26,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from archival_service import crypto
 from archival_service.keystore import KeyNotFoundError, KeyStore
 from archival_service.models import PreservationConfig, PreservationRecord
-from archival_service.preservation import schema, xaip
+from archival_service.preservation import evidence, schema, xaip
 from archival_service.preservation.backend import PreservationBackend, PreservationError
 from archival_service.preservation.s4 import TrEsorS4Backend, build_ssl_context
 
@@ -43,6 +44,10 @@ class NotConfiguredError(Exception):
 
 class PackageTooLargeError(Exception):
     pass
+
+
+class RestoreNotNeededError(Exception):
+    """OG Doc's own copy of the version is intact."""
 
 
 # --- settings ---------------------------------------------------------------------------
@@ -71,6 +76,7 @@ def config_out(config: PreservationConfig) -> dict:
         "max_inline_bytes": config.max_inline_bytes,
         "default_retention_years": config.default_retention_years,
         "include_pdfa": config.include_pdfa,
+        "evidence_check_days": config.evidence_check_days,
         "last_test_at": config.last_test_at,
         "last_test_ok": config.last_test_ok,
         "last_test_message": config.last_test_message,
@@ -383,6 +389,7 @@ class Runtime:
     object_type_client: object
     signature_client: object | None = None
     case_client: object | None = None
+    storage_client: object | None = None
     publish: Publish | None = None
     transport_factory: Callable[[], httpx.AsyncBaseTransport | None] = lambda: None
     max_attempts: int = 8
@@ -418,6 +425,7 @@ def runtime_from_state(state) -> Runtime:
         object_type_client=state.object_type_client,
         signature_client=getattr(state, "signature_client", None),
         case_client=getattr(state, "case_client", None),
+        storage_client=getattr(state, "storage_client", None),
         publish=getattr(state, "publish_event", None),
         transport_factory=lambda: getattr(state, "preservation_transport", None),
         max_attempts=getattr(state, "preservation_max_attempts", 8),
@@ -529,6 +537,16 @@ def _due(now: datetime):
             PreservationRecord.retryable.is_(True),
             retry_due,
         ),
+        # P104-S3: an evidence check is due.
+        and_(
+            PreservationRecord.state.in_(evidence.CHECKABLE_STATES),
+            PreservationRecord.aoid.is_not(None),
+            PreservationRecord.delete_requested_at.is_(None),
+            or_(
+                PreservationRecord.evidence_due_at.is_(None),
+                PreservationRecord.evidence_due_at <= now,
+            ),
+        ),
         and_(
             PreservationRecord.delete_requested_at.is_not(None),
             PreservationRecord.deleted_at.is_(None),
@@ -580,15 +598,49 @@ async def process_document(
     backend: PreservationBackend,
     *,
     force: bool = False,
+    check_evidence: bool = True,
 ) -> list[PreservationRecord]:
     """Does what is open for one document: its deletion if one was
-    requested, otherwise its open versions in order. `force` (a manual
-    submission or retry) ignores the backoff wait."""
+    requested; otherwise its open versions in order, then the evidence
+    checks that are due (P104-S3). `force` (a manual submission or retry)
+    ignores the backoff wait; a manual submission skips the evidence check,
+    which the next tick does."""
     records = await document_records(session, document_id)
     if any(r.delete_requested_at and not r.deleted_at for r in records):
         await _process_deletion(session, document_id, records, runtime, backend)
         return records
 
+    await _send_open(session, document_id, records, runtime, config, backend, force=force)
+    if check_evidence:
+        now = datetime.now(UTC)
+        due_records = [r for r in records if evidence.due(r, now)]
+        if due_records:
+            # A broken check must not undo the submissions above, which the
+            # middleware has already accepted.
+            try:
+                async with session.begin_nested():
+                    await evidence.check_records(
+                        session,
+                        due_records,
+                        backend,
+                        check_days=config.evidence_check_days,
+                        emit=runtime.emit,
+                    )
+            except Exception:
+                logger.exception("Beweisnachweis-Prüfung für %s fehlgeschlagen", document_id)
+    return records
+
+
+async def _send_open(
+    session: AsyncSession,
+    document_id: str,
+    records: list[PreservationRecord],
+    runtime: Runtime,
+    config: PreservationConfig,
+    backend: PreservationBackend,
+    *,
+    force: bool,
+) -> None:
     now = datetime.now(UTC)
     sent = [r for r in records if r.state in ("submitted", "preserved") and r.aoid]
     aoid = sent[0].aoid if sent else None
@@ -603,7 +655,7 @@ async def process_document(
         )
     ]
     if not open_records:
-        return records
+        return
     try:
         document = await runtime.document_client.get_document(document_id)
     except httpx.HTTPStatusError as exc:
@@ -611,7 +663,7 @@ async def process_document(
             for record in open_records:
                 _cancel(record, "Dokument gibt es nicht mehr")
             await session.flush()
-            return records
+            return
         for record in open_records:
             record.attempts += 1
             _fail(
@@ -621,7 +673,7 @@ async def process_document(
                 max_attempts=runtime.max_attempts,
             )
         await session.flush()
-        return records
+        return
 
     for record in open_records:
         if record.version_number <= last_version:
@@ -686,6 +738,7 @@ async def process_document(
         record.next_retry_at = None
         record.submitted_at = datetime.now(UTC)
         record.updated_at = record.submitted_at
+        record.evidence_due_at = None  # check at the next tick
         last_version = record.version_number
         await runtime.emit(
             "archival.preservation.submitted",
@@ -699,7 +752,6 @@ async def process_document(
             },
         )
     await session.flush()
-    return records
 
 
 def _failed_payload(record: PreservationRecord) -> dict:
@@ -773,6 +825,7 @@ async def _process_deletion(
         record.retryable = None
         record.next_retry_at = None
         record.updated_at = now
+    await evidence.remove_for_document(session, document_id)
     await session.flush()
     await _note(runtime, document_id, note)
     await runtime.emit(
@@ -891,3 +944,123 @@ async def handle_event(runtime: Runtime, event_type: str, subject: str, payload:
                         principal=actor or "system:archival-service",
                     )
         await session.commit()
+
+
+# --- restoring from the middleware (P104-S3) ---------------------------------------------------
+
+
+async def preserved_record(
+    session: AsyncSession, document_id: str, version_number: int
+) -> PreservationRecord | None:
+    record = await find_record(session, document_id, version_number)
+    if record is None or record.state not in evidence.CHECKABLE_STATES or not record.aoid:
+        return None
+    return record
+
+
+async def middleware_content(
+    record: PreservationRecord, runtime: Runtime, config: PreservationConfig
+) -> bytes:
+    """The version's file from the middleware, checked against the hash
+    recorded at submission. Raises `NotConfiguredError`,
+    `PreservationError` or `evidence.ContentMismatchError`."""
+    backend = build_backend(
+        config, keystore=runtime.keystore, transport=runtime.transport_factory()
+    )
+    try:
+        return await evidence.content_from_middleware(record, backend)
+    finally:
+        await backend.close()
+
+
+async def restore_version(
+    session: AsyncSession, record: PreservationRecord, runtime: Runtime, config: PreservationConfig
+) -> dict:
+    """Writes the middleware's copy of a version back into OG Doc's live
+    storage - only when OG Doc's own copy is missing or no longer matches
+    the hash recorded at submission. A dehydrated document whose current
+    version this is counts as rehydrated afterwards."""
+    if record.state not in evidence.CHECKABLE_STATES or not record.aoid:
+        raise RestoreNotNeededError(f"Version nicht in der Middleware (Zustand {record.state})")
+    document = await runtime.document_client.get_document(record.document_id)
+    version = await runtime.document_client.get_version(record.document_id, record.version_number)
+    try:
+        own = await runtime.document_client.download_version_content(
+            record.document_id, record.version_number
+        )
+    except httpx.HTTPError:
+        own = None
+    if own is not None and hashlib.sha256(own).hexdigest() == record.file_sha256:
+        raise RestoreNotNeededError("OG Docs eigene Kopie ist intakt - nichts wiederherzustellen")
+
+    data = await middleware_content(record, runtime, config)
+    await runtime.storage_client.upload(
+        version["storage_object_key"],
+        data,
+        version.get("content_type") or "application/octet-stream",
+    )
+    rehydrated = False
+    if (
+        document.get("dehydrated_at")
+        and document.get("current_version_number") == record.version_number
+    ):
+        await runtime.document_client.mark_rehydrated(record.document_id)
+        rehydrated = True
+    digest = hashlib.sha256(data).hexdigest()
+    await runtime.emit(
+        "archival.preservation.restored",
+        record.document_id,
+        {
+            "version_number": record.version_number,
+            "aoid": record.aoid,
+            "sha256": digest,
+            "rehydrated": rehydrated,
+            "own_copy": "damaged" if own is not None else "missing",
+        },
+    )
+    return {
+        "document_id": record.document_id,
+        "version_number": record.version_number,
+        "restored_bytes": len(data),
+        "sha256": digest,
+        "rehydrated": rehydrated,
+    }
+
+
+async def evidence_files(
+    session: AsyncSession, document_id: str, version_number: int
+) -> list[tuple[str, bytes]]:
+    """The TR-ESOR evidence of one version for an export package (P104-S3):
+    the latest evidence record as the middleware returned it, and a short
+    JSON note saying what it proves (archive object, version, file hash,
+    the last check). Nothing for a version that isn't preserved."""
+    record = await preserved_record(session, document_id, version_number)
+    if record is None:
+        return []
+    row = await evidence.latest(session, record.id)
+    base = f"beweiswerterhaltung/{document_id}_V{version_number}"
+    note = {
+        "standard": "BSI TR-03125 (TR-ESOR) 1.3",
+        "document_id": document_id,
+        "version_number": version_number,
+        "aoid": record.aoid,
+        "middleware_version_id": record.middleware_version_id,
+        "file_sha256": record.file_sha256,
+        "submitted_at": record.submitted_at.isoformat() if record.submitted_at else None,
+        "evidence_record": None,
+    }
+    files: list[tuple[str, bytes]] = []
+    if row is not None:
+        name = f"{base}.{'ers' if row.format == 'asn1' else 'xml'}"
+        files.append((name, row.data))
+        note["evidence_record"] = {
+            "file": name.rsplit("/", 1)[-1],
+            "format": "RFC 4998 (ASN.1)" if row.format == "asn1" else "RFC 6283 (XML)",
+            "sha256": row.sha256,
+            "fetched_at": row.fetched_at.isoformat(),
+            "verified_at": row.verified_at.isoformat() if row.verified_at else None,
+            "verify_ok": row.verify_ok,
+            "verify_message": row.verify_message,
+        }
+    files.append((f"{base}.json", json.dumps(note, ensure_ascii=False, indent=2).encode()))
+    return files

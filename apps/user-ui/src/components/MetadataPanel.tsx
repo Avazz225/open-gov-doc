@@ -25,6 +25,7 @@ import { LayoutFormFields } from "./LayoutFormFields";
 import { RecordsQuarantinePanel } from "./RecordsQuarantinePanel";
 import { RetentionPanel } from "./RetentionPanel";
 import { SignaturesPanel } from "./SignaturesPanel";
+import { PreservationPanel } from "./PreservationPanel";
 
 // Must match the document-service setting `kennzeichen_admin_role` (default,
 // P5e-S2) - only principals with this role may change an already-assigned
@@ -300,6 +301,7 @@ export function MetadataPanel({
 
       <EinvoicePanel document={activeDocument} />
       <SignaturesPanel document={activeDocument} onSigned={onSigned} />
+      <PreservationPanel document={activeDocument} />
       <RetentionPanel document={activeDocument} />
       <ClassificationPanel document={activeDocument} onChanged={onSaved} />
       <RecordsQuarantinePanel document={activeDocument} />

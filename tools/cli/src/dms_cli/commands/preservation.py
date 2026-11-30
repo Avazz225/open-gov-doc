@@ -6,6 +6,10 @@
   `--clear-client-key` removes it, and it is never shown.
 - `submit`: hands a document version over now (`preservation.submit`).
 - `records`/`retry`: the submissions and a fresh start of a failed one.
+- `check`/`evidence`/`restore` (P104-S3): check a version's evidence now,
+  save its evidence record, write a version back from the middleware when
+  OG Doc's own copy is gone (`admin.preservation` and the archive retrieval
+  role).
 
 Which documents go by themselves is the object type's `preservation`
 (`off`, `on_registration`, `on_close`, `manual`), set with
@@ -66,6 +70,9 @@ def set_config(
         None, help="Aufbewahrung ohne eigene Frist (Jahre)."
     ),
     pdfa: bool | None = typer.Option(None, "--pdfa/--no-pdfa", help="PDF/A-Fassung mitgeben."),
+    evidence_check_days: int | None = typer.Option(
+        None, help="Beweisnachweise prüfen alle N Tage."
+    ),
 ) -> None:
     """Ändert nur die angegebenen Felder."""
     body = {
@@ -81,6 +88,7 @@ def set_config(
         "max_inline_bytes": max_inline_mb * 1024 * 1024 if max_inline_mb else None,
         "default_retention_years": retention_years,
         "include_pdfa": pdfa,
+        "evidence_check_days": evidence_check_days,
     }
     body = {key: value for key, value in body.items() if value is not None}
     if clear_client_key:
@@ -143,5 +151,38 @@ def retry(ctx: typer.Context, record_id: str) -> None:
     """Startet eine fehlgeschlagene Übergabe oder Löschung neu."""
     emit(
         get_client().post(SERVICE, f"preservation/records/{record_id}/retry"),
+        output_format=output_format(ctx),
+    )
+
+
+@preservation_app.command("check")
+def check(ctx: typer.Context, record_id: str) -> None:
+    """Ruft den Beweisnachweis jetzt ab und prüft ihn."""
+    record = get_client().post(SERVICE, f"preservation/records/{record_id}/check")
+    if output_format(ctx) == "json":
+        emit(record, output_format="json")
+    else:
+        verdict = {True: "gültig", False: "NICHT bestanden", None: "noch nicht geprüft"}
+        typer.echo(f"{verdict[record.get('last_verify_ok')]}: {record.get('evidence_message')}")
+    if record.get("last_verify_ok") is False:
+        raise typer.Exit(code=1)
+
+
+@preservation_app.command("evidence")
+def evidence(
+    record_id: str,
+    out: Path = typer.Option(..., "--out", "-f", help="Zieldatei (.ers oder .xml)."),
+) -> None:
+    """Speichert den letzten Beweisnachweis einer Version."""
+    data = get_client().get_bytes(SERVICE, f"preservation/records/{record_id}/evidence")
+    out.write_bytes(data)
+    typer.echo(f"{len(data)} Byte nach {out}")
+
+
+@preservation_app.command("restore")
+def restore(ctx: typer.Context, record_id: str) -> None:
+    """Schreibt eine Version aus der Middleware zurück, wenn OG Docs Kopie fehlt."""
+    emit(
+        get_client().post(SERVICE, f"preservation/records/{record_id}/restore"),
         output_format=output_format(ctx),
     )

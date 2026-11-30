@@ -395,7 +395,8 @@ evidence (hash trees, timestamps, renewal). OG Doc is not TR-ESOR-certified itse
   - deletion when OG Doc deletes for good;
   - retries with backoff, sensors and monitoring rules, audit events;
   - admin-ui and CLI.
-- **Still to come:** evidence records, the user-ui panel and retrieval (P104-S3).
+- **P104-S3:** evidence records fetched, kept and checked; the user-ui panel; evidence in the exports;
+  restoring from the middleware.
 
 **OG Doc always keeps its own copy** (user decision, P104-S2): the middleware holds a second,
 evidence-preserving copy, never the only one.
@@ -410,6 +411,8 @@ evidence-preserving copy, never the only one.
 | `schema.py` | the vendored BSI 1.3 schemas (`tresor_schema/`, Apache 2.0), compiled once and offline |
 | `service.py` | settings; collecting a version (document-, rendering-, object-type- and signature-service); the queue, the tick, deletion, `handle_event` |
 | `consumer.py` | the NATS subscriptions that feed the queue (P104-S2) |
+| `evidence.py` | evidence records: fetch, keep, check; a version's content from the middleware (P104-S3) |
+| `migrations.py` | the additive columns of the preservation tables (lifespan and tests) |
 | `api.py` | the HTTP API below |
 | `mock_s4.py` | mock middleware for tests and live checks |
 
@@ -547,10 +550,72 @@ All of them point at the version's file and are protected objects of the package
 | `POST` | `/preservation/documents/{id}/submit` | `preservation.submit` + reading the document | Submits `{version_number}` (default: current) and waits for the answer. Returns `409` when off, already submitted, or the document is in the trash. A failed attempt returns `200` with the record in state `failed` |
 | `GET` | `/preservation/records?document_id=&state=` | `admin.preservation`, or reading the document when `document_id` is given | Records, newest first |
 | `GET` | `/preservation/records/{id}` | as above | One record |
+| `GET` | `/preservation/records/{id}/evidence[?evidence_id=]` | as for reading a record | The latest (or a given) evidence record as returned, `.ers` (RFC 4998) or `.xml` (RFC 6283); `404` before the first (P104-S3) |
+| `GET` | `/preservation/records/{id}/evidence-history` | as above | Every kept evidence record with its check, without the bytes (P104-S3) |
+| `POST` | `/preservation/records/{id}/check` | `preservation.submit` (+ reading the document) or `admin.preservation` | Fetch and check now (P104-S3); `409` for a record that isn't sent, or while off |
+| `POST` | `/preservation/records/{id}/restore` | `admin.preservation` + archive retrieval role | Write the middleware's copy back when OG Doc's own is missing or damaged (P104-S3); `409` while intact, `502` if the middleware's copy doesn't match |
 | `POST` | `/preservation/records/{id}/retry` | `admin.preservation` | Starts a failed submission or an open deletion again (fresh attempts, at once); `409` without anything to retry or while off (P104-S2) |
 
 Both permissions come with the seeded role `domain-admin-preservation` (permission-service).
 `preservation.submit` can also be given alone through a custom role.
+
+### Evidence (P104-S3)
+
+**The check:**
+- The tick checks the sent versions of a document whose `evidence_due_at` has passed. It runs right after
+  the submission, then every `evidence_check_days` (default 90; admin settings, CLI).
+- **The steps:**
+  1. `ArchiveEvidenceRequest` for the archive object (all its versions in one call);
+  2. `ArchiveRetrievalRequest` per version and a comparison of the file's SHA-256 with the hash recorded at
+     submission (`file_from_package` also checks the package's own checksum);
+  3. `Verify` of the evidence record against the retrieved package.
+- **All passed:** the record is `preserved`, `last_verify_ok` is true, and the next check comes in
+  `evidence_check_days`.
+- **No record yet:** a middleware timestamps in batches, so this is normal at first. The note says
+  "Noch kein Beweisnachweis", and the check comes back in an hour.
+- **Failed:** `last_verify_ok` is false with the reason (changed copy, invalid record, version not
+  retrievable). The state is unchanged, the next check is a day later, the sensor counts it, and the
+  monitoring rule raises an error.
+- **Isolation:** a check runs in a savepoint, so it can't undo the submissions of the same tick. A manual
+  submission skips it; the next tick does it.
+
+**Storage, `preservation_evidence`** (decided in the build, differing from the scoping that named
+storage-service):
+- evidence records are a few kilobytes and belong to one record, so they live in archival's own table;
+- a renewed record (new bytes) is a new row, which keeps the history of renewals; fetching the same bytes
+  again only updates the check;
+- the middleware's verification report (`dss:OptionalOutputs`) is kept with it;
+- rows are deleted when the middleware deletes the archive object.
+
+**In the exports:** XDOMEA and XJustiz packages (document and case) carry, per preserved exported
+version:
+- `beweiswerterhaltung/<document>_V<n>.ers` (or `.xml`), the latest evidence record as returned;
+- `beweiswerterhaltung/<document>_V<n>.json`: standard, AOID, middleware version, file hash, submission
+  time, and the record's format, hash and last check.
+
+**Restoring:**
+- `POST /preservation/records/{id}/restore` writes the middleware's copy of a version back into the live
+  storage key, after checking it against the recorded hash.
+- It only acts when OG Doc's own copy is missing or no longer matches that hash; otherwise it returns
+  `409`.
+- A dehydrated document whose current version this is is marked rehydrated.
+- Gate: `admin.preservation` plus the archive retrieval role.
+- **The archive retrieval** (`POST /archival-transfers/{id}/retrieve`) falls back to the middleware when
+  the archive copy can't be read. This needs a preserved current version; otherwise `502` names both
+  reasons.
+- OG Doc keeps its own copy (P104-S2 decision), so both are recovery paths, not routine.
+
+**Checking packages with the BSI AIP validator** (`de-bund-bsi-tr-esor/tr-esor-AIP-eIDAS-SigValidator`,
+Apache 2.0, not shipped):
+- **Build and run:** build with `mvn clean package` in `maven:3.9-eclipse-temurin-21`, then run in a
+  JRE 21 container:
+  `java -jar aip-validator-cli/target/aip-validator-cli.jar -i <xaip> -o <report>
+  -Mvalidator.schemaDir=default-syntax-validator/src/main/resources/definitions`.
+- **Live in P104-S3:** OG Doc's packages are schema-conform, and every data and metadata checksum is
+  valid.
+  - The PDF/A `transformInfo` is "indetermined": the validator doesn't evaluate XAIP profiles.
+  - Signatures in the credentials section are found, but checking them needs an eCard verification
+    service (`-v -c default.conf`), which this environment lacks.
 
 ### Mock middleware
 
@@ -570,6 +635,9 @@ Both permissions come with the seeded role `domain-admin-preservation` (permissi
 - `archival.preservation.submitted`: version, AOID, middleware version, trigger, package hash;
 - `archival.preservation.failed`: version, error, retryable, attempts;
 - `archival.preservation.deleted`: AOID, reason, the middleware's result;
+- `archival.preservation.verified` (P104-S3): version, AOID, ok, message, the evidence record's hash;
+- `archival.preservation.restored` (P104-S3): version, AOID, hash, rehydrated, whether OG Doc's copy was
+  missing or damaged;
 - `archival.preservation.config_changed`: the names of the changed fields only (never the key or the
   certificates), who changed them, enabled.
 
@@ -585,6 +653,19 @@ None yet — follows in Phase 11.
 
 ## Tests
 
+- **Since P104-S3: 212 tests**, +10 in `test_preservation_evidence.py`:
+  - the tick fetches and verifies (`preserved`, due in 30 days, not again before);
+  - "no record yet";
+  - a changed copy in the middleware fails the check;
+  - a renewed record becomes a new row;
+  - deletion removes evidence;
+  - exports carry `.ers` and `.json`;
+  - check now, download and history with their permissions;
+  - restore only when needed, with the role gate and rehydration;
+  - the retrieval fallback to the middleware;
+  - the `verify_failed` sensor.
+
+  Lifecycle tests now expect `preserved` after a tick.
 - **Since P104-S2: 202 tests**, +18 in `test_preservation_lifecycle.py`: DXAIP with credentials,
   credentials collection, version order, an older version cancelled, backoff until giving up, a refusal
   holding back later versions, the tick while off, the four triggers, deletion (sent, refused and noted,
@@ -642,19 +723,20 @@ definition, confirmed in case-service with the correct name (see `PROGRESS.md`).
 
 ## Open Points
 
-- **Evidence-preserving long-term storage (TR-ESOR): the connection (P104-S1) and the lifecycle
-  (P104-S2) are built; the evidence is not yet** ([ADR 0279](../adr/0279-tr-esor-preservation-scoping.md)).
-  See "Evidence-Preserving Storage" above.
-  - **P104-S3:** evidence records, the user-ui panel, retrieval for rehydration, and the BSI AIP
-    validator.
-  - **Environment-blocked:** submission against a real certified middleware.
+- **Evidence-preserving long-term storage (TR-ESOR) is built (Phase 104,
+  [ADR 0279](../adr/0279-tr-esor-preservation-scoping.md))**; see "Evidence-Preserving Storage" above.
+  - **Environment-blocked:**
+    - submission, renewal and Verify against a real certified middleware (with real evidence
+      records);
+    - the BSI validator's signature check, which needs an eCard verification service.
   - **Later:** LXAIP for versions above the inline limit.
-  - **Events while off are not caught up:** a type switched on later doesn't preserve documents
-    registered before. A backfill ("preserve all registered documents of this type") is a candidate.
-  - **`on_close` is not verified live:** closing a case needs a completed process. It is covered by
-    tests with case-service's reference format.
-  - **A refused deletion stays open** until an admin retries or accepts it; there is no "mark as
-    settled".
+  - **Events while off are not caught up:** a backfill ("preserve all registered documents of this
+    type") is a candidate.
+  - **`on_close` is not verified live:** a case close needs a completed process; covered by tests.
+  - **A refused deletion stays open** until an admin retries; there is no "mark as settled".
+  - **The mock answers a retrieval of a later version** with that version's delta package as an XAIP. A
+    real middleware returns the merged package, and OG Doc's checks only rely on the version's own
+    objects.
 
 - ~~No role/permission check except for retrieval~~ — **fixed in Post-Roadmap Phase 19 Session 7** ([ADR 0072](../adr/0072-archival-reporting-rbac.md)): all eight endpoints now check `archival.read`/`archival.write` against `permission-service` (`_require_archival_permission`, `resource_id="root"`). The existing `archive_retrieval_role` gate (X-DMS-Roles) for retrieval/`/released-items`/package download remains additionally in place, unchanged.
 - ~~`xdomea.py`/`xjustiz.py`'s `etree.fromstring(xml_bytes)` on attacker-supplied import XML had no XXE hardening~~ — **closed in Phase 60 Session 2** ([ADR 0184](../adr/0184-archival-service-xxe-hardening.md)): all five attacker-facing parse sites now use a hardened `etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)` via a shared `_parse_untrusted_xml` helper per module. Testing found the finding's own "classic `file://` exfiltration" framing was already unreachable by default in this project's pinned lxml/libxml2 version (`load_dtd` defaults `False`) — the fix's real, demonstrated effect is closing internal-entity-expansion (billion-laughs-style DoS), which WAS reachable, plus genuine defense-in-depth against the file-read vector regardless. See ADR 0184's Rationale for the full testing trail.

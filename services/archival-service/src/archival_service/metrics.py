@@ -49,7 +49,8 @@ PRESERVATION = SensorSpec(
     cost=2,
     description=(
         "Übergaben an die TR-ESOR-Middleware je Zustand (pending, submitted, preserved, "
-        "failed, deleted, cancelled); failed_final = aufgegeben, wartet auf Hand"
+        "failed, deleted, cancelled); failed_final = aufgegeben, wartet auf Hand; "
+        "verify_failed = letzte Prüfung des Beweisnachweises negativ"
     ),
 )
 PRESERVATION_OVERDUE = SensorSpec(
@@ -111,6 +112,12 @@ def build_sensors(registry: SensorRegistry, app) -> None:
                 for state in ("pending", "submitted", "preserved", "failed", "deleted", "cancelled")
             }
             counts[("failed_final",)] = 0.0
+            counts[("verify_failed",)] = await _count(
+                session,
+                PreservationRecord,
+                PreservationRecord.last_verify_ok.is_(False)
+                & PreservationRecord.state.in_(("submitted", "preserved")),
+            )
             for state, retryable, count in rows:
                 counts[(state,)] = counts.get((state,), 0.0) + float(count)
                 if state == "failed" and not retryable:

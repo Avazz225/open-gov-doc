@@ -1068,5 +1068,27 @@
     },
     "close": "Close",
     "page": "page {pages}"
+  },
+  "preservation": {
+    "heading": "Evidence preservation (TR-ESOR)",
+    "none": "Not yet in evidence-preserving storage.",
+    "version": "Version {number}",
+    "since": "in evidence-preserving storage since {date}",
+    "aoid": "Archive object",
+    "checkOk": "Evidence record checked on {date}: valid, content unchanged",
+    "checkFailed": "Check on {date} failed",
+    "download": "Download evidence record",
+    "checkNow": "Check now",
+    "submit": "Preserve version {number}",
+    "downloadError": "The evidence record could not be loaded.",
+    "actionError": "The action failed.",
+    "states": {
+      "pending": "waiting for submission",
+      "submitted": "submitted",
+      "preserved": "submitted",
+      "failed": "submission failed",
+      "deleted": "deleted in the middleware",
+      "cancelled": "dropped"
+    }
   }
 }

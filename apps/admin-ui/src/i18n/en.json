@@ -2216,6 +2216,9 @@
       "on_registration": "Registration",
       "on_close": "Case closed",
       "new_version": "New version"
-    }
+    },
+    "evidenceCheckDays": "Check evidence every (days)",
+    "verifyOk": "Evidence valid ({at})",
+    "verifyFailed": "Check failed ({at})"
   }
 }

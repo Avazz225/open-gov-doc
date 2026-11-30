@@ -2216,6 +2216,9 @@
       "on_registration": "Registrierung",
       "on_close": "Vorgangsabschluss",
       "new_version": "Neue Version"
-    }
+    },
+    "evidenceCheckDays": "Beweisnachweis prüfen alle (Tage)",
+    "verifyOk": "Beweisnachweis gültig ({at})",
+    "verifyFailed": "Prüfung nicht bestanden ({at})"
   }
 }

@@ -279,3 +279,65 @@ User decisions this session:
 - admin-ui at 1400 and 390 px; the CLI.
 
 `on_close` is covered by tests only (a live case close needs a completed process).
+
+## Built in P104-S3 — the evidence; Phase 104 closed
+
+**The check:**
+- **Combined check:** evidence fetch, retrieval and Verify are one check, run by the preservation tick.
+  - **When:** right after a submission, then every `evidence_check_days` (default 90, admin setting).
+  - **Steps:** `ArchiveEvidenceRequest` for the archive object; `ArchiveRetrievalRequest` per version, with
+    the file compared to the SHA-256 recorded at submission; `Verify` of the record against that package.
+  - **Outcome:** only all three passing makes a record `preserved`. "No record yet" is normal for a
+    middleware that timestamps in batches and comes back in an hour. A failed check is a finding: it is
+    shown, counted by the sensor (`verify_failed`), raises the monitoring rule „Beweisnachweis ungültig"
+    and is checked again a day later; the state is not changed back.
+- **A savepoint:** the check runs in one, so its failure never undoes submissions the middleware has
+  already accepted (found when the first implementation rolled back a whole tick).
+
+**Decided in the build:**
+- **Storage:** evidence records live in archival-service's own table `preservation_evidence`, not in
+  storage-service as scoped above.
+  - **Why:** they are kilobytes, belong to one record, and go with it.
+  - **Renewals:** a renewed record (new bytes) is a new row, so renewals are visible; the same bytes only
+    update the check. The middleware's verification report is kept with it.
+- **The mock retrieval:** retrieving a later version from the mock returns that version's delta as an
+  XAIP, because the response schema allows only an XAIP. A real middleware returns the merged package;
+  OG Doc only relies on the version's own objects.
+
+**Surfaces:**
+- **user-ui:** panel „Beweiswerterhaltung (TR-ESOR)": since when, the AOID, the last check, and the
+  evidence record to download; „Jetzt prüfen" and the submission with `preservation.submit`.
+- **admin-ui:** the check interval and the check results.
+- **CLI:** `check`, `evidence`, `restore`.
+- **Skill:** recipe 18, which never claims OG Doc is TR-ESOR-certified.
+- **Exports:** XDOMEA and XJustiz exports (document and case) carry `beweiswerterhaltung/<doc>_V<n>.ers`
+  and a JSON note per preserved version.
+
+**Restoring:**
+- `POST /preservation/records/{id}/restore` writes the middleware's checked copy back when OG Doc's own
+  copy is missing or damaged; `409` while it is intact.
+- The archive retrieval falls back to the middleware when the archive copy is unreadable.
+- OG Doc keeps its own copy, so these are recovery paths.
+
+**The BSI AIP validator:**
+- **Setup:** built from source (Maven, Java 21) and run as a container against live packages.
+- **Live V1 and V2:** schema-conform, every data and metadata checksum valid. The PDF/A `transformInfo` is
+  "indetermined" (profiles not evaluated).
+- **Packages with credentials:** structure valid. The signature check is skipped without an eCard
+  verification service (environment-blocked).
+
+**Verified live** through the gateway against the mock:
+- registration → V1 submitted and checked by the loop (15 s, „gültig, Fassung unverändert");
+- download (`.ers`), history, check now;
+- V2 by DXAIP, preserved;
+- XDOMEA and XJustiz exports with `beweiswerterhaltung/`;
+- OG Doc's live copy of V2 overwritten → restore → the content matches; a second restore `409`;
+- audit events `verified`/`restored`;
+- user-ui panel at 1400/390 px, admin-ui.
+
+**Phase 104 is closed.** OG Doc works as a TR-ESOR application with any certified middleware speaking S.4
+1.3. Open, as listed in archival-service's Open Points:
+- a real middleware;
+- LXAIP;
+- a backfill for types switched on later;
+- `on_close` live.

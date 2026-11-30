@@ -124,6 +124,7 @@ class PreservationConfigOut(BaseModel):
     max_inline_bytes: int
     default_retention_years: int
     include_pdfa: bool
+    evidence_check_days: int = 90
     last_test_at: datetime | None
     last_test_ok: bool | None
     last_test_message: str | None
@@ -148,6 +149,7 @@ class PreservationConfigIn(BaseModel):
     max_inline_bytes: int | None = Field(default=None, ge=1024, le=2 * 1024 * 1024 * 1024)
     default_retention_years: int | None = Field(default=None, ge=1, le=500)
     include_pdfa: bool | None = None
+    evidence_check_days: int | None = Field(default=None, ge=1, le=3650)
 
 
 class PreservationProfileOut(BaseModel):
@@ -190,6 +192,8 @@ class PreservationRecordOut(BaseModel):
     last_verify_ok: bool | None
     next_retry_at: datetime | None = None
     credentials_summary: str | None = None
+    evidence_due_at: datetime | None = None
+    evidence_message: str | None = None
     delete_requested_at: datetime | None = None
     delete_reason: str | None = None
     deleted_at: datetime | None = None
@@ -198,3 +202,27 @@ class PreservationRecordOut(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class PreservationEvidenceOut(BaseModel):
+    """One evidence record of a preserved version (P104-S3); the bytes are
+    downloaded separately."""
+
+    id: str
+    version_id: str | None
+    format: str
+    sha256: str
+    fetched_at: datetime
+    verified_at: datetime | None
+    verify_ok: bool | None
+    verify_message: str | None
+
+    model_config = {"from_attributes": True}
+
+
+class PreservationRestoreOut(BaseModel):
+    document_id: str
+    version_number: int
+    restored_bytes: int
+    sha256: str
+    rehydrated: bool

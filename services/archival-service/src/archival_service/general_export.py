@@ -12,10 +12,16 @@ none of that machinery's retry/verification/encryption phases apply here.
   `nachricht.gds.uebermittlungSchriftgutobjekte.0005005` package (ZIP:
   `xjustiz_nachricht.xml` - the exact filename XJustiz's own specification
   mandates - + `dokumente/<paketname>`), same shape, same data-fetching
-  logic, different message format via `xjustiz.py`."""
+  logic, different message format via `xjustiz.py`.
+
+Since P104-S3 (ADR 0279) every package can carry the TR-ESOR evidence of
+the exported versions under `beweiswerterhaltung/`: the caller passes an
+`evidence` lookup, which returns the files for one version (none for a
+version that isn't preserved)."""
 
 import io
 import zipfile
+from collections.abc import Awaitable, Callable
 
 import httpx
 
@@ -24,6 +30,20 @@ from archival_service.clients import CaseClient, DocumentClient
 
 _ABGABE_MESSAGE_FILENAME = "abgabe.xml"
 _XJUSTIZ_MESSAGE_FILENAME = "xjustiz_nachricht.xml"
+
+# (document_id, version_number) -> [(path inside the ZIP, bytes)]
+EvidenceLookup = Callable[[str, int], Awaitable[list[tuple[str, bytes]]]]
+
+
+async def _evidence_files(
+    evidence: EvidenceLookup | None, versions: list[tuple[str, int]]
+) -> list[tuple[str, bytes]]:
+    if evidence is None:
+        return []
+    files: list[tuple[str, bytes]] = []
+    for document_id, version_number in versions:
+        files.extend(await evidence(document_id, version_number))
+    return files
 
 
 class ExportError(Exception):
@@ -67,7 +87,11 @@ class ReferencedDocumentMissingError(Exception):
 
 
 async def build_document_export_package(
-    document_id: str, *, document_client: DocumentClient, leser_name: str
+    document_id: str,
+    *,
+    document_client: DocumentClient,
+    leser_name: str,
+    evidence: EvidenceLookup | None = None,
 ) -> bytes:
     """Exports the CURRENT version only (same scope as document-service's
     own `POST /documents/{id}/export`, P28-S1) - not the full version
@@ -92,10 +116,13 @@ async def build_document_export_package(
     except xdomea.ValidationError as exc:
         raise ExportError(f"XDOMEA-Nachricht ungueltig: {exc}") from exc
 
+    proofs = await _evidence_files(evidence, [(document_id, version_number)])
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(_ABGABE_MESSAGE_FILENAME, message_xml)
         archive.writestr(f"dokumente/{filename}", content)
+        for path, data in proofs:
+            archive.writestr(path, data)
     return buffer.getvalue()
 
 
@@ -105,6 +132,7 @@ async def build_case_export_package(
     case_client: CaseClient,
     document_client: DocumentClient,
     leser_name: str,
+    evidence: EvidenceLookup | None = None,
 ) -> bytes:
     """Exports every currently-active document reference of the case -
     unlike disposal, the case does NOT need to be closed; any case may be
@@ -164,16 +192,25 @@ async def build_case_export_package(
     except xdomea.ValidationError as exc:
         raise ExportError(f"XDOMEA-Nachricht ungueltig: {exc}") from exc
 
+    proofs = await _evidence_files(
+        evidence, [(d["document_id"], d["version_number"]) for d in documents]
+    )
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(_ABGABE_MESSAGE_FILENAME, message_xml)
         for filename, data in contents.items():
             archive.writestr(f"dokumente/{filename}", data)
+        for path, data in proofs:
+            archive.writestr(path, data)
     return buffer.getvalue()
 
 
 async def build_document_export_package_xjustiz(
-    document_id: str, *, document_client: DocumentClient, empfaenger_name: str
+    document_id: str,
+    *,
+    document_client: DocumentClient,
+    empfaenger_name: str,
+    evidence: EvidenceLookup | None = None,
 ) -> bytes:
     """XJustiz counterpart to `build_document_export_package` above - same
     data fetching, different message format (`xjustiz.py`)."""
@@ -200,10 +237,13 @@ async def build_document_export_package_xjustiz(
     except xjustiz.ValidationError as exc:
         raise ExportError(f"XJustiz-Nachricht ungueltig: {exc}") from exc
 
+    proofs = await _evidence_files(evidence, [(document_id, version_number)])
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(_XJUSTIZ_MESSAGE_FILENAME, message_xml)
         archive.writestr(f"dokumente/{filename}", content)
+        for path, data in proofs:
+            archive.writestr(path, data)
     return buffer.getvalue()
 
 
@@ -213,6 +253,7 @@ async def build_case_export_package_xjustiz(
     case_client: CaseClient,
     document_client: DocumentClient,
     empfaenger_name: str,
+    evidence: EvidenceLookup | None = None,
 ) -> bytes:
     """XJustiz counterpart to `build_case_export_package` above - same data
     fetching (incl. the same `ReferencedDocumentMissingError` data-integrity
@@ -264,9 +305,14 @@ async def build_case_export_package_xjustiz(
     except xjustiz.ValidationError as exc:
         raise ExportError(f"XJustiz-Nachricht ungueltig: {exc}") from exc
 
+    proofs = await _evidence_files(
+        evidence, [(d["document_id"], d["version_number"]) for d in documents]
+    )
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(_XJUSTIZ_MESSAGE_FILENAME, message_xml)
         for filename, data in contents.items():
             archive.writestr(f"dokumente/{filename}", data)
+        for path, data in proofs:
+            archive.writestr(path, data)
     return buffer.getvalue()

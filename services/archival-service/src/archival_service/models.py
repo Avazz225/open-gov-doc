@@ -153,6 +153,10 @@ class PreservationConfig(Base):
     # `retentionPeriod` for a document without its own retention date.
     default_retention_years: Mapped[int] = mapped_column(Integer, default=30)
     include_pdfa: Mapped[bool] = mapped_column(Boolean, default=True)
+    # How often evidence records are fetched and checked again (P104-S3):
+    # a middleware renews them before algorithms weaken, and a check proves
+    # the archived copy is still intact.
+    evidence_check_days: Mapped[int] = mapped_column(Integer, default=90)
 
     last_test_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_test_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
@@ -214,6 +218,40 @@ class PreservationRecord(Base):
     deletion_result: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     # What went into the credentials section: "signatures=1, reports=2".
     credentials_summary: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    # Evidence (P104-S3): when the next fetch and check is due, and what the
+    # last one said ("noch kein Beweisnachweis", "Prüfsumme weicht ab", ...).
+    evidence_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    evidence_message: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PreservationEvidence(Base):
+    """An evidence record the TR-ESOR middleware returned for one preserved
+    version (P104-S3, ADR 0279), with the result of checking it.
+
+    Kept in this table rather than in storage-service: evidence records are
+    a few kilobytes, belong to exactly one `PreservationRecord`, and go with
+    it - a renewed record (different bytes) is a new row, so the history of
+    renewals stays visible; fetching the same bytes again only updates the
+    check. Removed when the middleware deletes the archive object."""
+
+    __tablename__ = "preservation_evidence"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    record_id: Mapped[str] = mapped_column(String(36), index=True)
+    document_id: Mapped[str] = mapped_column(String(128), index=True)
+    version_number: Mapped[int] = mapped_column(Integer)
+    aoid: Mapped[str] = mapped_column(String(256))
+    version_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # "asn1" (RFC 4998) | "xml" (RFC 6283)
+    format: Mapped[str] = mapped_column(String(8))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    sha256: Mapped[str] = mapped_column(String(64))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    verify_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    verify_message: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    # The middleware's `dss:OptionalOutputs` (verification report), if any.
+    verify_report: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)

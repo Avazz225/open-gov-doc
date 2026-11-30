@@ -41,6 +41,7 @@ type Draft = {
   maxInlineMb: string;
   defaultRetentionYears: string;
   includePdfa: boolean;
+  evidenceCheckDays: string;
 };
 
 const MB = 1024 * 1024;
@@ -61,6 +62,7 @@ export function draftFrom(config: PreservationConfig): Draft {
     maxInlineMb: String(Math.round(config.max_inline_bytes / MB)),
     defaultRetentionYears: String(config.default_retention_years),
     includePdfa: config.include_pdfa,
+    evidenceCheckDays: String(config.evidence_check_days),
   };
 }
 
@@ -80,6 +82,7 @@ export function toInput(draft: Draft): PreservationConfigInput {
     max_inline_bytes: Math.round(Number(draft.maxInlineMb) * MB),
     default_retention_years: Number(draft.defaultRetentionYears),
     include_pdfa: draft.includePdfa,
+    evidence_check_days: Number(draft.evidenceCheckDays),
   };
 }
 
@@ -343,6 +346,17 @@ export function PreservationSettings() {
                   />
                   {t("preservation.includePdfa")}
                 </label>
+                <label className="flex flex-col gap-1 text-sm">
+                  {t("preservation.evidenceCheckDays")}
+                  <input
+                    type="number"
+                    min={1}
+                    max={3650}
+                    value={draft.evidenceCheckDays}
+                    onChange={(e) => patch({ evidenceCheckDays: e.target.value })}
+                    className={`${fieldInput} w-24`}
+                  />
+                </label>
               </div>
             </fieldset>
 
@@ -433,6 +447,26 @@ export function PreservationSettings() {
                       )}
                       {record.deletion_result && (
                         <span className="block">{record.deletion_result}</span>
+                      )}
+                      {record.last_verified_at && (
+                        <span
+                          className={`block ${record.last_verify_ok ? "text-success" : "text-danger"}`}
+                        >
+                          {t(
+                            record.last_verify_ok
+                              ? "preservation.verifyOk"
+                              : "preservation.verifyFailed",
+                            {
+                              at: formatDate(record.last_verified_at),
+                            }
+                          )}
+                          {!record.last_verify_ok && record.evidence_message
+                            ? `: ${record.evidence_message}`
+                            : ""}
+                        </span>
+                      )}
+                      {!record.last_verified_at && record.evidence_message && (
+                        <span className="block text-xs opacity-80">{record.evidence_message}</span>
                       )}
                       {record.credentials_summary && (
                         <span className="block text-xs opacity-80">

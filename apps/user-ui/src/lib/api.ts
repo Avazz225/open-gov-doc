@@ -3979,3 +3979,68 @@ export async function getStorageQuotaForFolder(
   );
   return response.json();
 }
+
+// --- Evidence-preserving storage, TR-ESOR (P104-S3, ADR 0279) -------------
+// archival-service: what of a document went to the TR-ESOR middleware, the
+// evidence records, a check on demand and the submission.
+
+export type PreservationState = "pending" | "submitted" | "preserved" | "failed" | "deleted" | "cancelled";
+
+export interface PreservationRecord {
+  id: string;
+  document_id: string;
+  version_number: number;
+  state: PreservationState;
+  aoid: string | null;
+  middleware_version_id: string | null;
+  file_sha256: string | null;
+  with_pdfa: boolean;
+  trigger: string;
+  error_message: string | null;
+  submitted_at: string | null;
+  last_evidence_at: string | null;
+  last_verified_at: string | null;
+  last_verify_ok: boolean | null;
+  evidence_message: string | null;
+  credentials_summary: string | null;
+}
+
+export async function listDocumentPreservation(token: string, documentId: string): Promise<PreservationRecord[]> {
+  const response = await request(
+    "archival-service",
+    `preservation/records?document_id=${encodeURIComponent(documentId)}`,
+    {},
+    token
+  );
+  return response.json();
+}
+
+export async function downloadPreservationEvidence(token: string, recordId: string): Promise<Blob> {
+  const response = await request(
+    "archival-service",
+    `preservation/records/${encodeURIComponent(recordId)}/evidence`,
+    {},
+    token
+  );
+  return response.blob();
+}
+
+export async function checkPreservationNow(token: string, recordId: string): Promise<PreservationRecord> {
+  const response = await request(
+    "archival-service",
+    `preservation/records/${encodeURIComponent(recordId)}/check`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}
+
+export async function submitForPreservation(token: string, documentId: string): Promise<PreservationRecord> {
+  const response = await request(
+    "archival-service",
+    `preservation/documents/${encodeURIComponent(documentId)}/submit`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) },
+    token
+  );
+  return response.json();
+}

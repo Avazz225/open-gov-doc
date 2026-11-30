@@ -44,6 +44,7 @@ from archival_service.clients import (
 from archival_service.keystore import EnvKeyStore, KeyNotFoundError
 from archival_service.models import Base
 from archival_service.preservation import consumer as preservation_consumer
+from archival_service.preservation import migrations as preservation_migrations
 from archival_service.preservation import service as preservation_service
 from archival_service.preservation.api import router as preservation_router
 from archival_service.schemas import (
@@ -216,19 +217,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 "ADD COLUMN IF NOT EXISTS next_retry_at TIMESTAMPTZ"
             )
         )
-        # P104-S2 (ADR 0279): deletion and credentials on preservation records
-        # (the table came in P104-S1).
-        for column in (
-            "delete_requested_at TIMESTAMPTZ",
-            "delete_reason VARCHAR(1024)",
-            "delete_requestor VARCHAR(256)",
-            "deleted_at TIMESTAMPTZ",
-            "deletion_result VARCHAR(1024)",
-            "credentials_summary VARCHAR(256)",
-        ):
-            await conn.execute(
-                text(f"ALTER TABLE archival.preservation_record ADD COLUMN IF NOT EXISTS {column}")
-            )
+        # P104-S2/S3 (ADR 0279): columns added to the preservation tables
+        # after they first shipped.
+        await preservation_migrations.apply(conn)
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -242,6 +233,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.signature_client = SignatureClient(settings.signature_service_base_url)
     app.state.preservation_max_attempts = settings.preservation_max_attempts
     app.state.preservation_overdue_hours = settings.preservation_overdue_hours
+    app.state.archive_retrieval_role = settings.archive_retrieval_role
 
     # Events (P104-S2): a producer stream "archival" for the audit trail and
     # a consumer for the preservation triggers. Off in the unit tests.
@@ -420,6 +412,51 @@ async def retry_archival_transfer(
     return transfer
 
 
+def _evidence_lookup():
+    """The TR-ESOR evidence of a version for the export packages (P104-S3)."""
+
+    async def lookup(document_id: str, version_number: int) -> list[tuple[str, bytes]]:
+        async with app.state.session_factory() as session:
+            return await preservation_service.evidence_files(session, document_id, version_number)
+
+    return lookup
+
+
+async def _decrypt_if_needed(transfer, data: bytes) -> bytes:
+    if not transfer.encrypted:
+        return data
+    try:
+        key = app.state.keystore.get_key("default")
+    except KeyNotFoundError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    try:
+        return crypto.decrypt(data, key)
+    except crypto.DecryptionError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+async def _content_from_preservation(
+    session: AsyncSession, document_id: str, version_number: int, cause: Exception
+) -> bytes:
+    """Fallback of the retrieval (P104-S3): the version from the TR-ESOR
+    middleware. `502` with both reasons when that isn't possible either."""
+    record = await preservation_service.preserved_record(session, document_id, version_number)
+    if record is None:
+        raise HTTPException(
+            status_code=502, detail=f"Archivkopie nicht lesbar ({cause}); keine TR-ESOR-Fassung"
+        ) from cause
+    config = await preservation_service.get_config(session)
+    try:
+        return await preservation_service.middleware_content(
+            record, preservation_service.runtime_from_state(app.state), config
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Archivkopie nicht lesbar ({cause}); TR-ESOR-Fassung auch nicht ({exc})",
+        ) from exc
+
+
 @app.post("/archival-transfers/{transfer_id}/retrieve", response_model=ArchivalTransferOut)
 async def retrieve_archival_transfer(
     transfer_id: str,
@@ -450,18 +487,19 @@ async def retrieve_archival_transfer(
             detail=f"Transfer hat Status {transfer.status!r} - keine Archivkopie zum Zurückholen",
         )
 
-    data = await app.state.storage_client.download_archive_copy(transfer.storage_object_key)
-    if transfer.encrypted:
-        try:
-            key = app.state.keystore.get_key("default")
-        except KeyNotFoundError as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-        try:
-            data = crypto.decrypt(data, key)
-        except crypto.DecryptionError as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-
     document = await app.state.document_client.get_document(transfer.document_id)
+    try:
+        data = await app.state.storage_client.download_archive_copy(transfer.storage_object_key)
+    except httpx.HTTPError as exc:
+        # P104-S3 (ADR 0279): the archive copy is gone - fetch the version from
+        # the TR-ESOR middleware if it holds it, checked against the hash
+        # recorded at submission. Its content is never encrypted.
+        data = await _content_from_preservation(
+            session, transfer.document_id, document["current_version_number"], exc
+        )
+    else:
+        data = await _decrypt_if_needed(transfer, data)
+
     version = await app.state.document_client.get_version(
         transfer.document_id, document["current_version_number"]
     )
@@ -671,7 +709,10 @@ async def export_document_xdomea(
         raise HTTPException(status_code=422, detail="leser_name darf nicht leer sein")
     try:
         package = await general_export.build_document_export_package(
-            document_id, document_client=app.state.document_client, leser_name=leser_name
+            document_id,
+            document_client=app.state.document_client,
+            leser_name=leser_name,
+            evidence=_evidence_lookup(),
         )
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 404:
@@ -708,6 +749,7 @@ async def export_case_xdomea(
             case_client=app.state.case_client,
             document_client=app.state.document_client,
             leser_name=leser_name,
+            evidence=_evidence_lookup(),
         )
     except general_export.ReferencedDocumentMissingError as exc:
         # Data drift, not a caller mistake (409, not 404/422) - the case
@@ -792,6 +834,7 @@ async def export_document_xjustiz(
             document_id,
             document_client=app.state.document_client,
             empfaenger_name=empfaenger_name,
+            evidence=_evidence_lookup(),
         )
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 404:
@@ -828,6 +871,7 @@ async def export_case_xjustiz(
             case_client=app.state.case_client,
             document_client=app.state.document_client,
             empfaenger_name=empfaenger_name,
+            evidence=_evidence_lookup(),
         )
     except general_export.ReferencedDocumentMissingError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

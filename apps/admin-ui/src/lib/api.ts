@@ -373,6 +373,8 @@ export interface PreservationConfig {
   max_inline_bytes: number;
   default_retention_years: number;
   include_pdfa: boolean;
+  // How often evidence records are fetched and checked (P104-S3).
+  evidence_check_days: number;
   last_test_at: string | null;
   last_test_ok: boolean | null;
   last_test_message: string | null;
@@ -420,6 +422,11 @@ export interface PreservationRecord {
   submitted_at: string | null;
   next_retry_at: string | null;
   credentials_summary: string | null;
+  // P104-S3: the evidence check.
+  last_evidence_at: string | null;
+  last_verified_at: string | null;
+  last_verify_ok: boolean | null;
+  evidence_message: string | null;
   delete_requested_at: string | null;
   delete_reason: string | null;
   deleted_at: string | null;

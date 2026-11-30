@@ -2,6 +2,7 @@ import os
 
 import pytest
 from archival_service.models import Base
+from archival_service.preservation import migrations as preservation_migrations
 from dms_db_base import build_engine, make_session_factory
 from sqlalchemy import text
 
@@ -24,11 +25,13 @@ async def _clean_tables():
     async with eng.begin() as conn:
         await conn.execute(text("CREATE SCHEMA IF NOT EXISTS archival"))
         await conn.run_sync(Base.metadata.create_all)
+        await preservation_migrations.apply(conn)
         await conn.execute(text("TRUNCATE archival.archival_transfer"))
         await conn.execute(text("TRUNCATE archival.case_archival_transfer"))
         await conn.execute(text("TRUNCATE archival.case_destruction"))
         await conn.execute(text("TRUNCATE archival.preservation_record"))
         await conn.execute(text("TRUNCATE archival.preservation_config"))
+        await conn.execute(text("TRUNCATE archival.preservation_evidence"))
     await eng.dispose()
     yield
 

@@ -1068,5 +1068,27 @@
     },
     "close": "Schließen",
     "page": "Seite {pages}"
+  },
+  "preservation": {
+    "heading": "Beweiswerterhaltung (TR-ESOR)",
+    "none": "Noch nicht beweiswerterhaltend archiviert.",
+    "version": "Version {number}",
+    "since": "beweiswerterhaltend archiviert seit {date}",
+    "aoid": "Archivobjekt",
+    "checkOk": "Beweisnachweis geprüft am {date}: gültig, Fassung unverändert",
+    "checkFailed": "Prüfung am {date} nicht bestanden",
+    "download": "Beweisnachweis herunterladen",
+    "checkNow": "Jetzt prüfen",
+    "submit": "Version {number} beweiswerterhaltend archivieren",
+    "downloadError": "Der Beweisnachweis konnte nicht geladen werden.",
+    "actionError": "Die Aktion ist fehlgeschlagen.",
+    "states": {
+      "pending": "wartet auf Übergabe",
+      "submitted": "übergeben",
+      "preserved": "übergeben",
+      "failed": "Übergabe fehlgeschlagen",
+      "deleted": "in der Middleware gelöscht",
+      "cancelled": "entfallen"
+    }
   }
 }

@@ -62,6 +62,7 @@ const CONFIG = {
   max_inline_bytes: 100 * 1024 * 1024,
   default_retention_years: 30,
   include_pdfa: true,
+  evidence_check_days: 90,
   last_test_at: null,
   last_test_ok: null,
   last_test_message: null,
@@ -88,6 +89,10 @@ const RECORD = {
   submitted_at: null,
   next_retry_at: null,
   credentials_summary: null,
+  last_evidence_at: null,
+  last_verified_at: null,
+  last_verify_ok: null,
+  evidence_message: null,
   delete_requested_at: null,
   delete_reason: null,
   deleted_at: null,
@@ -121,6 +126,7 @@ describe("PreservationSettings", () => {
     ).toContain("PRIVATE");
     expect(toInput({ ...draft, clearClientKey: true }).clear_client_key).toBe(true);
     expect(toInput({ ...draft, maxInlineMb: "50" }).max_inline_bytes).toBe(50 * 1024 * 1024);
+    expect(toInput({ ...draft, evidenceCheckDays: "30" }).evidence_check_days).toBe(30);
   });
 
   it("offers a retry for failures and open deletions only", () => {

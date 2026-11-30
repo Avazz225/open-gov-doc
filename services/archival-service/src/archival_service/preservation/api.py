@@ -17,18 +17,21 @@ from collections.abc import AsyncIterator
 
 import httpx
 from dms_permission_client import PermissionServiceClient
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from archival_service.models import PreservationRecord
-from archival_service.preservation import service
+from archival_service.models import PreservationEvidence, PreservationRecord
+from archival_service.preservation import evidence, service
 from archival_service.preservation.backend import PreservationError
 from archival_service.schemas import (
     PreservationConfigIn,
     PreservationConfigOut,
+    PreservationEvidenceOut,
     PreservationProfileOut,
     PreservationRecordOut,
+    PreservationRestoreOut,
     PreservationSubmitIn,
     PreservationTestOut,
 )
@@ -191,7 +194,9 @@ async def _process_now(request: Request, session: AsyncSession, config, document
     except (service.NotConfiguredError, PreservationError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     try:
-        await service.process_document(session, document_id, runtime, config, backend, force=True)
+        await service.process_document(
+            session, document_id, runtime, config, backend, force=True, check_evidence=False
+        )
     finally:
         await backend.close()
     await session.commit()
@@ -263,3 +268,137 @@ async def get_record(
     if not await _has(request, x_dms_principal, ADMIN_PERMISSION):
         await _readable_document(request, record.document_id, x_dms_principal)
     return record
+
+
+# --- Evidence and restoring (P104-S3) -------------------------------------------------------
+
+
+async def _record_for_reader(request: Request, session: AsyncSession, record_id: str, principal):
+    if not principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    record = await session.get(PreservationRecord, record_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Übergabe nicht gefunden")
+    if not await _has(request, principal, ADMIN_PERMISSION):
+        await _readable_document(request, record.document_id, principal)
+    return record
+
+
+@router.get("/records/{record_id}/evidence-history", response_model=list[PreservationEvidenceOut])
+async def evidence_history(
+    record_id: str,
+    request: Request,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(_session),
+) -> list[PreservationEvidence]:
+    """Every evidence record kept for the version, newest first - a renewal
+    by the middleware is a new entry."""
+    await _record_for_reader(request, session, record_id, x_dms_principal)
+    rows = await session.execute(
+        select(PreservationEvidence)
+        .where(PreservationEvidence.record_id == record_id)
+        .order_by(PreservationEvidence.fetched_at.desc())
+    )
+    return list(rows.scalars())
+
+
+@router.get("/records/{record_id}/evidence")
+async def download_evidence(
+    record_id: str,
+    request: Request,
+    evidence_id: str | None = None,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(_session),
+) -> Response:
+    """The evidence record itself (the latest, or `evidence_id`): ASN.1 per
+    RFC 4998 (`.ers`) or XML per RFC 6283 (`.xml`), as the middleware
+    returned it. Who may read the document may download it."""
+    record = await _record_for_reader(request, session, record_id, x_dms_principal)
+    if evidence_id:
+        row = await session.get(PreservationEvidence, evidence_id)
+        if row is not None and row.record_id != record.id:
+            row = None
+    else:
+        row = await evidence.latest(session, record.id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Noch kein Beweisnachweis")
+    extension, media_type = (
+        ("ers", "application/octet-stream") if row.format == "asn1" else ("xml", "application/xml")
+    )
+    filename = f"beweisnachweis-{record.document_id}-v{record.version_number}.{extension}"
+    return Response(
+        content=row.data,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/records/{record_id}/check", response_model=PreservationRecordOut)
+async def check_now(
+    record_id: str,
+    request: Request,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(_session),
+) -> PreservationRecord:
+    """Fetches and checks the version's evidence now, instead of at its next
+    due date. Needs `preservation.submit` (and reading the document) or
+    `admin.preservation`."""
+    record = await _record_for_reader(request, session, record_id, x_dms_principal)
+    if not (
+        await _has(request, x_dms_principal, ADMIN_PERMISSION)
+        or await _has(request, x_dms_principal, SUBMIT_PERMISSION)
+    ):
+        raise HTTPException(status_code=403, detail=f"Fehlende Berechtigung {SUBMIT_PERMISSION!r}")
+    if record.state not in evidence.CHECKABLE_STATES or record.delete_requested_at is not None:
+        raise HTTPException(status_code=409, detail=f"Nichts zu prüfen (Zustand {record.state})")
+    config = await service.get_config(session)
+    if not config.enabled:
+        raise HTTPException(
+            status_code=409, detail="Die beweiswerterhaltende Archivierung ist ausgeschaltet"
+        )
+    runtime = service.runtime_from_state(request.app.state)
+    backend = service.build_backend(
+        config, keystore=runtime.keystore, transport=runtime.transport_factory()
+    )
+    try:
+        await evidence.check_records(
+            session, [record], backend, check_days=config.evidence_check_days, emit=runtime.emit
+        )
+    finally:
+        await backend.close()
+    await session.commit()
+    await session.refresh(record)
+    return record
+
+
+@router.post("/records/{record_id}/restore", response_model=PreservationRestoreOut)
+async def restore_from_middleware(
+    record_id: str,
+    request: Request,
+    x_dms_principal: str = Header(default=""),
+    x_dms_roles: str = Header(default=""),
+    session: AsyncSession = Depends(_session),
+) -> dict:
+    """Writes a version's content back from the middleware into OG Doc's
+    live storage, when OG Doc's own copy is gone or damaged (P104-S3). The
+    middleware's file is checked against the hash recorded at submission
+    first. `409` while OG Doc's own copy is intact. Same gate as the
+    archive retrieval: `admin.preservation` and the archive retrieval
+    role."""
+    await _require(request, x_dms_principal, ADMIN_PERMISSION)
+    role = request.app.state.archive_retrieval_role
+    if role not in {r.strip() for r in x_dms_roles.split(",") if r.strip()}:
+        raise HTTPException(status_code=403, detail=f"Rolle {role!r} erforderlich")
+    record = await session.get(PreservationRecord, record_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Übergabe nicht gefunden")
+    config = await service.get_config(session)
+    runtime = service.runtime_from_state(request.app.state)
+    try:
+        result = await service.restore_version(session, record, runtime, config)
+    except service.RestoreNotNeededError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (service.NotConfiguredError, evidence.ContentMismatchError, PreservationError) as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    await session.commit()
+    return result

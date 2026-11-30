@@ -38,6 +38,21 @@ versions per [SemVer](https://semver.org/).
   - **admin-ui 1.1.0:** page „Beweiswerterhaltung" and the mode in the object-type editor.
   - **CLI 1.1.0:** `dms preservation …`.
   - **monitoring-defaults package 1.5.0:** two rules.
+- **Evidence-preserving storage, the evidence** (P104-S3, ADR 0279):
+  - **archival-service:**
+    - evidence records fetched after submission and every `evidence_check_days` (default 90), checked
+      (the middleware's copy against the recorded hash, then `Verify`), kept with their renewals;
+    - `preserved` once checked;
+    - download, history and "check now" APIs;
+    - restoring a version from the middleware when OG Doc's copy is missing or damaged, also as the
+      fallback of the archive retrieval;
+    - XDOMEA/XJustiz exports carry the evidence under `beweiswerterhaltung/`;
+    - sensor label `verify_failed`.
+  - **user-ui 1.1.0:** panel „Beweiswerterhaltung (TR-ESOR)" with download, check and submission.
+  - **admin-ui:** check interval and check results.
+  - **CLI:** `dms preservation check|evidence|restore`, `set --evidence-check-days`.
+  - **monitoring-defaults:** rule „Beweisnachweis ungültig".
+  - **Skill:** recipe 18 (TR-ESOR).
 
 ## [1.0.1] — 2026-11-30
 

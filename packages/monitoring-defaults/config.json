@@ -225,6 +225,22 @@
       "description": "Übergaben oder Löschungen, die länger als einen Tag offen sind."
     },
     {
+      "name": "Beweisnachweis ungültig",
+      "sensor": "archival.preservation.records",
+      "label_filter": {
+        "state": "verify_failed"
+      },
+      "aggregation": "sum",
+      "min_error": null,
+      "min_warning": null,
+      "max_warning": null,
+      "max_error": 0,
+      "warning_repeat": 1,
+      "error_repeat": 1,
+      "enabled": true,
+      "description": "Archivierte Versionen, deren Beweisnachweis oder Fassung in der TR-ESOR-Middleware die letzte Prüfung nicht bestanden hat."
+    },
+    {
       "name": "Papierkorb überfällig",
       "sensor": "document.trash.overdue",
       "label_filter": {},

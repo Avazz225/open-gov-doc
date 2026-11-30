@@ -6243,6 +6243,18 @@ From P103-S3's scoping ([ADR 0279](docs/adr/0279-tr-esor-preservation-scoping.md
   - Skill recipe.
   - Live check with the mock and the BSI (L)XAIP validator as a container.
   - **Phase close:** regression.
+  - **Result (done):**
+    - **The check:** evidence fetched after submission and every `evidence_check_days`; the
+      middleware's copy compared to the recorded hash, then `Verify`; `preserved` when all pass.
+    - **Storage:** kept with renewals in `preservation_evidence` (not storage-service: small, one per
+      record).
+    - **Surfaces:** user-ui panel with download, check and submission; admin-ui interval and results;
+      CLI `check|evidence|restore`; skill recipe 18.
+    - **Exports and recovery:** evidence in the XDOMEA/XJustiz exports; restore from the middleware
+      and the retrieval fallback.
+    - **BSI AIP validator:** live packages schema-conform with valid checksums.
+    - **Tests:** 10 new in archival, 4 in user-ui, 1 CLI.
+    - **Phase close:** full regression (see PROGRESS).
 
 ## Phase 105 — Tender readiness (candidates from P103-S5)
 

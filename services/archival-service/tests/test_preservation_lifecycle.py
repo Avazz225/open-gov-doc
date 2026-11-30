@@ -217,15 +217,18 @@ async def test_versions_go_in_order_the_first_as_xaip_the_next_as_dxaip(setup, s
     assert await service.run_tick(setup) == 1
 
     first, second = await _records(session_factory)
-    assert (first.state, second.state) == ("submitted", "submitted")
+    # The same tick checked their evidence too (P104-S3).
+    assert (first.state, second.state) == ("preserved", "preserved")
     assert first.aoid == second.aoid
     assert (first.middleware_version_id, second.middleware_version_id) == ("V1", "V2")
-    assert setup.mock.requests == ["ArchiveSubmission", "ArchiveUpdate"]
+    sent = [r for r in setup.mock.requests if r in ("ArchiveSubmission", "ArchiveUpdate")]
+    assert sent == ["ArchiveSubmission", "ArchiveUpdate"]
     stored = setup.mock.objects[first.aoid].versions
     delta = etree.fromstring(stored["V2"])
     assert etree.QName(delta).localname == "DXAIP"
     assert delta.findtext(".//xaip:prevVersion", namespaces=NS) == "V1"
-    assert [e[0] for e in setup.published] == ["archival.preservation.submitted"] * 2
+    submitted = [e for e in setup.published if e[0] == "archival.preservation.submitted"]
+    assert len(submitted) == 2
 
 
 async def test_an_older_version_after_a_newer_one_is_cancelled(setup, session_factory):
@@ -369,7 +372,7 @@ async def test_a_refused_deletion_is_noted_and_kept_for_a_manual_retry(setup, se
     await service.run_tick(setup)
 
     (record,) = await _records(session_factory)
-    assert record.state == "submitted" and record.deleted_at is None
+    assert record.state in ("submitted", "preserved") and record.deleted_at is None
     assert record.retryable is False and "abgelehnt" in record.deletion_result
     assert "läuft noch" in setup.document_client.note_deletion.await_args.args[1]
     assert await service.run_tick(setup) == 0, "not retried by itself"
