@@ -588,3 +588,157 @@ def _zip(xml: bytes) -> bytes:
     with zipfile.ZipFile(buffer, "w") as bundle:
         bundle.writestr("x_Aussonderung.AnbietungEmpfangBestaetigen.0504.xml", xml)
     return buffer.getvalue()
+
+
+# --- Abgabe confirmations (P105-S15) -----------------------------------------
+
+
+async def test_the_recipient_confirms_an_abgabe_in_4_0_0_and_3_1_0(rt):
+    from archival_service.aussonderung import abgabe
+
+    for version in ("4.0.0", "3.1.0"):
+        records = [
+            xm.Sgo(
+                kind="Dokument",
+                uuid=xm.deterministic_uuid("document", f"d-{version}"),
+                versions=[xm.FileVersion("1", xm.package_filename(f"d-{version}", 1, None))],
+            )
+        ]
+        sent_env = xm.Envelope(
+            version=version,
+            process_id=xm.deterministic_uuid("p", version),
+            sender=AMT,
+            recipient=ARCHIV,
+        )
+        package = _zip_named(f"x_{xm.CODES['0401']}.xml", xm.abgabe(sent_env, records))
+        async with rt.session_factory() as session:
+            row = await abgabe.record_outgoing(
+                rt,
+                session,
+                package,
+                kind="document",
+                object_id=f"d-{version}",
+                partner="Landratsamt",
+                created_by="anna",
+            )
+            await session.commit()
+        assert row.state == "sent" and row.version == version
+        origin = sent_env.message_id if version == "4.0.0" else None
+
+        def answer_env(version=version, process_id=sent_env.process_id):
+            return xm.Envelope(version=version, process_id=process_id, sender=ARCHIV, recipient=AMT)
+
+        received = await _receive(rt, xm.empfangsbestaetigung(answer_env(), "0403", origin))
+        assert received["state"] == "received"
+        result = await _receive(
+            rt,
+            xm.importbestaetigung(
+                answer_env(),
+                "0402",
+                origin,
+                [xm.ItemResult(records[0].uuid, False, ["Typ unbekannt"])],
+            ),
+        )
+        assert result["state"] == "import_failed"
+        async with rt.session_factory() as session:
+            stored = await session.get(abgabe.Abgabe, row.id)
+            assert stored.outcomes[0]["errors"] == ["Typ unbekannt"]
+
+    stray = xm.Envelope(
+        version="4.0.0", process_id=xm.deterministic_uuid("unbekannt"), sender=ARCHIV, recipient=AMT
+    )
+    with pytest.raises(service.AussonderungError, match="keine Abgabe"):
+        await _receive(
+            rt, xm.empfangsbestaetigung(stray, "0403", "33333333-3333-4333-8333-333333333333")
+        )
+
+
+async def test_exports_of_one_object_in_both_versions_get_their_own_answers(rt):
+    """Live finding P105-S15: two exports of one document share the
+    deterministic process id; the 3.1.0 answers (no origin) must not go to
+    the newer 4.0.0 Abgabe."""
+    from archival_service.aussonderung import abgabe
+
+    process = xm.deterministic_uuid("document", "d-both", "abgabe-prozess")
+    record = xm.Sgo(
+        kind="Dokument",
+        uuid=xm.deterministic_uuid("document", "d-both"),
+        versions=[xm.FileVersion("1", xm.package_filename("d-both", 1, None))],
+    )
+    rows = {}
+    for version in ("3.1.0", "4.0.0", "3.1.0"):
+        sent = xm.Envelope(version=version, process_id=process, sender=AMT, recipient=ARCHIV)
+        package = _zip_named(f"x_{xm.CODES['0401']}.xml", xm.abgabe(sent, [record]))
+        async with rt.session_factory() as session:
+            row = await abgabe.record_outgoing(
+                rt,
+                session,
+                package,
+                kind="document",
+                object_id="d-both",
+                partner="LRA",
+                created_by="anna",
+            )
+            await session.commit()
+        rows.setdefault(version, []).append(row.id)
+
+    def answer(version):
+        return xm.Envelope(version=version, process_id=process, sender=ARCHIV, recipient=AMT)
+
+    first = await _receive(
+        rt, xm.importbestaetigung(answer("3.1.0"), "0402", None, [xm.ItemResult(record.uuid, True)])
+    )
+    assert first["abgabe_id"] == rows["3.1.0"][1] and first["state"] == "imported"
+    second = await _receive(
+        rt, xm.importbestaetigung(answer("3.1.0"), "0402", None, [xm.ItemResult(record.uuid, True)])
+    )
+    # The newest is done, so the second answer goes to the one still waiting.
+    assert second["abgabe_id"] == rows["3.1.0"][0]
+    async with rt.session_factory() as session:
+        assert (await session.get(abgabe.Abgabe, rows["4.0.0"][0])).state == "sent"
+
+
+async def test_an_imported_abgabe_is_confirmed_at_once(rt):
+    from archival_service.aussonderung import abgabe
+    from dms_xdomea import testing
+
+    for incoming, answered in (("4.0.0", "4.0.0"), ("3.1.0", "3.1.0"), ("3.0.0", "3.1.0")):
+        package = testing.package_zip(incoming)
+        async with rt.session_factory() as session:
+            row = await abgabe.confirm_incoming(rt, session, package, created_by="anna")
+            await session.commit()
+            messages = (
+                (
+                    await session.execute(
+                        select(AussonderungMessage).where(AussonderungMessage.abgabe_id == row.id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+        assert row.direction == "in" and row.state == "confirmed" and row.version == answered
+        assert row.partner == "Bauamt alt"
+        assert sorted(m.code for m in messages) == ["0402", "0403"]
+        sent = dms_xdomea.read_message(dms_xdomea.messages and _zip_message(package))
+        for m in messages:
+            xml = _read(m.path)
+            assert dms_xdomea.validate(xml) == answered
+            reply = dms_xdomea.read_reply(xml)
+            assert reply.header.process_id == sent.header.process_id
+            assert reply.header.recipient == "Bauamt alt"
+            if answered == "4.0.0":
+                assert reply.header.origin_id == sent.header.message_id
+            if m.code == "0402":
+                assert [o.uuid for o in reply.outcomes] == [r.uuid for r in sent.records]
+
+
+def _zip_named(name: str, xml: bytes) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        bundle.writestr(name, xml)
+    return buffer.getvalue()
+
+
+def _zip_message(package: bytes) -> bytes:
+    with zipfile.ZipFile(io.BytesIO(package)) as bundle:
+        return bundle.read(dms_xdomea.find_message(bundle.namelist(), bundle.read))

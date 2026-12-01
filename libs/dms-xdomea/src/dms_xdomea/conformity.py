@@ -3,7 +3,8 @@ self-declaration, not a certification: per message, whether OG Doc sends or
 receives it, in which versions, and how far the support goes.
 
 `status`:
-- `produkt`: used by OG Doc's own flows (the Aussonderung since P105-S14);
+- `produkt`: used by OG Doc's own flows (the Aussonderung since P105-S14, the
+  Abgabe confirmations since P105-S15);
 - `bibliothek`: built and read by `dms_xdomea` and tested against the
   schemas, wired into OG Doc's flows in the session named in `planned`;
 - `nicht_unterstuetzt`: not supported, with the reason in `note`.
@@ -45,8 +46,8 @@ MATRIX: tuple[Entry, ...] = (
         READ_VERSIONS,
         "produkt",
         note=(
-            "Export und Import im Produkt seit Phase 31; der Export erzeugt bisher 4.0.0, "
-            "3.1.0 ab P105-S15."
+            "Export und Import im Produkt seit Phase 31; der Export erzeugt 4.0.0 oder 3.1.0 "
+            "(seit P105-S15), jede Abgabe wird für die Bestätigungen vermerkt."
         ),
     ),
     Entry(
@@ -56,8 +57,11 @@ MATRIX: tuple[Entry, ...] = (
         "sendet, empfängt",
         BUILD_VERSIONS,
         READ_VERSIONS,
-        "bibliothek",
-        planned="P105-S15",
+        "produkt",
+        note=(
+            "Seit P105-S15: OG Doc bestätigt jeden Import einer Abgabe und ordnet die Bestätigung "
+            "des Empfängers seiner Abgabe zu; gelöscht wird dabei nichts."
+        ),
     ),
     Entry(
         "0403",
@@ -66,8 +70,8 @@ MATRIX: tuple[Entry, ...] = (
         "sendet, empfängt",
         BUILD_VERSIONS,
         READ_VERSIONS,
-        "bibliothek",
-        planned="P105-S15",
+        "produkt",
+        note="Seit P105-S15, wie 0402.",
     ),
     Entry(
         "0501",

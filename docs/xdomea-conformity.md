@@ -1,6 +1,6 @@
 # xdomea-Konformität von OG Doc
 
-> **Entwurf, Stand P105-S14.** Die endgültige Fassung erscheint mit P105-S16, wenn alle Nachrichten
+> **Entwurf, Stand P105-S15.** Die endgültige Fassung erscheint mit P105-S16, wenn alle Nachrichten
 > in den Abläufen von OG Doc verwendet werden
 > ([ADR 0285](adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md)). Die Daten dieser
 > Seite stehen maschinenlesbar in `libs/dms-xdomea/src/dms_xdomea/conformity.py`; ab P105-S16 liefert
@@ -26,9 +26,9 @@ Stand der Spalte „Umsetzung":
 
 | Code | Nachricht | Zweck | OG Doc | Erzeugt | Gelesen | Umsetzung |
 |---|---|---|---|---|---|---|
-| 0401 | Abgabe.Abgabe.0401 | Abgabe von Schriftgut an eine andere Behörde | sendet, empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (Export bisher 4.0.0; 3.1.0 ab P105-S15) |
-| 0402 | Abgabe.ImportBestaetigen.0402 | Importbestätigung einer Abgabe, je Objekt | sendet, empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Bibliothek (P105-S15) |
-| 0403 | Abgabe.EmpfangBestaetigen.0403 | Empfangsbestätigung einer Abgabe | sendet, empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Bibliothek (P105-S15) |
+| 0401 | Abgabe.Abgabe.0401 | Abgabe von Schriftgut an eine andere Behörde | sendet, empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (Export in 4.0.0 oder 3.1.0 seit P105-S15; jede Abgabe wird für die Bestätigungen vermerkt) |
+| 0402 | Abgabe.ImportBestaetigen.0402 | Importbestätigung einer Abgabe, je Objekt | sendet, empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S15): nach jedem Import gesendet; die Bestätigung des Empfängers wird der Abgabe zugeordnet, gelöscht wird nichts |
+| 0403 | Abgabe.EmpfangBestaetigen.0403 | Empfangsbestätigung einer Abgabe | sendet, empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S15), wie 0402 |
 | 0501 | Aussonderung.Anbieteverzeichnis.0501 | Anbieten fälliger Akten, Vorgänge und Dokumente | sendet | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
 | 0502 | Aussonderung.Bewertungsverzeichnis.0502 | Bewertung des Archivs je Objekt | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
 | 0503 | Aussonderung.Aussonderung.0503 | Übergabe der archivwürdigen Objekte mit Inhalt | sendet | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt: Übergabe an das zuständige Archiv, voll und vereinfacht (seit P105-S14); Umlaufmappen auch in den eigenen Archivspeicher |
@@ -51,7 +51,8 @@ Stand der Spalte „Umsetzung":
     Ordner vertritt und als Kontextobjekt gekennzeichnet ist.
 - **Zuordnung der Antworten:**
   - 4.0.0: über `UUIDUrsprungsnachricht` und die Prozess-ID;
-  - 3.1.0: über die Prozess-ID;
+  - 3.1.0: über die Prozess-ID; bei Abgaben zusätzlich über die Version, und wiederholte Abgaben
+    desselben Objekts nach der noch offenen;
   - Objekte über ihre gleichbleibende xdomea-UUID.
 - **Importbestätigung:** 0401 und 0503 fordern sie immer an; beide Schemas schreiben das fest vor.
 - **Codelisten:**
@@ -75,5 +76,9 @@ Stand der Spalte „Umsetzung":
 - **archival-service** `tests/test_aussonderung.py` (P105-S14): Läufe im vollen Verfahren (4.0.0) und im
   vereinfachten Verfahren (3.1.0) mit Antworten des Archivs. Geprüft werden auch das Löschen erst nach
   der Antwort, nicht zuordenbare Antworten, der Austauschordner und der Abbruch.
-- **Ab P105-S15** spielt ein Archiv-Simulator die Gegenstelle. **Ab P105-S16** gehören vollständige
-  Durchläufe gegen ihn in beiden Versionen zur Prüfung.
+- **archival-service** (P105-S15): Bestätigungen von Abgaben in beiden Richtungen und in beiden
+  Versionen, wiederholte Abgaben eines Objekts, der Export in 3.1.0.
+- **Archiv-Simulator** (`infra/xdomea-archive-sim`, seit P105-S15): spielt die Gegenstelle über den
+  Austauschordner und antwortet in der Version der eingehenden Nachricht. Live geprüft wurden ein volles
+  Verfahren in 4.0.0, ein vereinfachtes in 3.1.0 mit einem nicht übernommenen Objekt und Abgaben in beiden
+  Versionen. **Ab P105-S16** gehören diese Durchläufe zur festen Prüfung.

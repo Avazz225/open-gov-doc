@@ -34,6 +34,8 @@ volumes:
   directory-keytab:
   archival-aussonderung:
   xdomea-exchange:
+  # P105-S15: the archive simulator's received packages (profile `archive`).
+  xdomea-archive-sim:
   minio-data:
   # Azure Blob emulator (Azurite) for storage-service (post-roadmap phase 24
   # session 1) - analogous to minio-data, its own volume per emulated provider.
@@ -1360,6 +1362,29 @@ services:
         condition: service_healthy
       signature-service:
         condition: service_started
+    networks:
+      - dms-net
+
+  # P105-S15 (ADR 0285 Decision 8): a test archive for the Aussonderung and
+  # the Abgabe. It reads what archival-service writes to the exchange
+  # folder's `ausgang/` and answers into `eingang/` (0504/0502 to an offer,
+  # 0507/0506 to a transfer, 0403/0402 to an Abgabe), by the rules in
+  # infra/xdomea-archive-sim/rules.json. Only with `--profile archive`;
+  # never part of a real installation.
+  xdomea-archive-sim:
+    build:
+      context: ..
+      dockerfile: infra/xdomea-archive-sim/Dockerfile
+    profiles: ["archive"]
+    restart: unless-stopped
+    environment:
+      SIM_EXCHANGE_DIR: /srv/xdomea-austausch
+      SIM_ARCHIVE_DIR: /var/lib/xdomea-archive-sim
+      SIM_NAME: ${XDOMEA_ARCHIVE_SIM_NAME:-Testarchiv (Simulator)}
+      SIM_INTERVAL_SECONDS: ${XDOMEA_ARCHIVE_SIM_INTERVAL_SECONDS:-5}
+    volumes:
+      - xdomea-exchange:/srv/xdomea-austausch
+      - xdomea-archive-sim:/var/lib/xdomea-archive-sim
     networks:
       - dms-net
 

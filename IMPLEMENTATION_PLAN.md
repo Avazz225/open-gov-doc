@@ -6439,6 +6439,13 @@ reward integration, migration, identity and evidence more than single features.
 - **P105-S15 — Simulator, Abgabe confirmations, UI.**
   - The archive simulator (profile `archive`); the `abgabe` record with 0402/0403 both ways;
     admin-ui „Aussonderung"; CLI `dms aussonderung`.
+  - ✅ **Result** (ADR 0285, "Built in P105-S15"):
+    - archival-service: `abgabe` records with 0403/0402 both ways (matched by process id, version and
+      origin; repeated exports go to the Abgabe still waiting), own confirmations after an import, the
+      0401 export in 3.1.0, `/xdomea/abgaben`; the exchange folder only with that transport;
+    - archive simulator `infra/xdomea-archive-sim` (profile `archive`, rules in JSON);
+    - admin-ui „Aussonderung an das Archiv"; CLI `dms aussonderung …`, `dms abgabe …`;
+    - live: full 4.0.0 and simplified 3.1.0 against the simulator, Abgaben in both versions confirmed.
 - **P105-S16 — Live rehearsal and close.**
   - Full and simplified runs in 4.0.0 and 3.1.0 against the simulator, an Abgabe with confirmations.
   - Conformity statement published, operator docs, skill recipe, full regression; candidate 3 closed.

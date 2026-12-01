@@ -46,6 +46,9 @@ class XdomeaImportResultOut(BaseModel):
     Session 4, ADR 0142; `skipped_schriftstueck_count` added Post-Roadmap
     Phase 42 Session 1)."""
 
+    # P105-S15: the Abgabe record holding the 0403/0402 for the sender.
+    abgabe_id: str | None = None
+
     case_id: str | None
     case_created: bool
     vorgang_betreff: str | None

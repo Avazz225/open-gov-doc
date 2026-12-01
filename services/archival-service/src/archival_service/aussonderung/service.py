@@ -394,6 +394,7 @@ async def _store(
     data: bytes,
     status: str = "ok",
     detail: str | None = None,
+    abgabe_id: str | None = None,
 ) -> AussonderungMessage:
     folder = run_id or "_nicht_zuordenbar"
     path = rt.work_dir / folder / filename
@@ -409,11 +410,14 @@ async def _store(
         status=status,
         detail=detail,
         created_at=utcnow(),
+        abgabe_id=abgabe_id,
     )
     session.add(row)
     await session.flush()
+    # Into the exchange folder only when the configuration says so.
     if direction == "out" and rt.exchange_dir is not None:
-        await asyncio.to_thread(_write_atomic, rt.exchange_dir / "ausgang" / filename, data)
+        if (await get_config(session)).transport == "exchange":
+            await asyncio.to_thread(_write_atomic, rt.exchange_dir / "ausgang" / filename, data)
     return row
 
 
@@ -598,6 +602,11 @@ async def receive(rt: Runtime, session: AsyncSession, data: bytes, filename: str
     store_name = (
         f"{reply.header.message_id or utcnow().strftime('%Y%m%d%H%M%S%f')}_{reply.message_type}.xml"
     )
+    if code in ("0402", "0403"):
+        # P105-S15: the recipient's confirmation of an Abgabe OG Doc sent.
+        from archival_service.aussonderung import abgabe
+
+        return await abgabe.receive_confirmation(rt, session, reply, xml, version, store_name)
     if code not in EXPECTED_ORIGIN:
         raise AussonderungError(f"{reply.message_type} gehört nicht zur Aussonderung", 422)
     run = await session.get(Aussonderung, reply.header.process_id or "")

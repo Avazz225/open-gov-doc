@@ -13,6 +13,7 @@ from dms_cli.commands import (
     approvals,
     archival,
     audit,
+    aussonderung,
     auth,
     batch_scan,
     components,
@@ -91,6 +92,7 @@ approvals.register(app)
 mailbox.register(app)
 directory.register(app)
 saml.register(app)
+aussonderung.register(app)
 retention.register(app)
 failures.register(app)
 annotations.register(app)

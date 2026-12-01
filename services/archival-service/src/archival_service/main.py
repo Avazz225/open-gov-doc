@@ -4,6 +4,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from typing import Literal
 
 import httpx
 from dms_common import configure_logging
@@ -33,6 +34,7 @@ from archival_service import (
     pipeline,
     repository,
 )
+from archival_service.aussonderung import abgabe as aussonderung_abgabe
 from archival_service.aussonderung import service as aussonderung_service
 from archival_service.aussonderung.api import router as aussonderung_router
 from archival_service.clients import (
@@ -246,6 +248,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # P104-S2/S3 (ADR 0279): columns added to the preservation tables
         # after they first shipped.
         await preservation_migrations.apply(conn)
+        # P105-S15 (ADR 0285): an Aussonderung message may belong to an Abgabe.
+        await conn.execute(
+            text(
+                "ALTER TABLE archival.aussonderung_message "
+                "ADD COLUMN IF NOT EXISTS abgabe_id VARCHAR(36)"
+            )
+        )
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -354,6 +363,7 @@ metrics.build_sensors(sensor_registry, app)
 # Evidence-preserving storage via a TR-ESOR middleware (P104-S1, ADR 0279).
 app.include_router(preservation_router)
 app.include_router(aussonderung_router)
+app.include_router(aussonderung_abgabe.router)
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:
@@ -729,7 +739,10 @@ async def download_case_archival_package(
 
 @app.post("/xdomea/export/documents/{document_id}")
 async def export_document_xdomea(
-    document_id: str, leser_name: str, x_dms_principal: str = Header(default="")
+    document_id: str,
+    leser_name: str,
+    version: Literal["4.0.0", "3.1.0"] = "4.0.0",
+    x_dms_principal: str = Header(default=""),
 ) -> Response:
     """General XDOMEA export for inter-agency handoff (14.2, Post-Roadmap
     Phase 31 Session 13a, ADR 0126) - an `Abgabe.Abgabe.0401` package for a
@@ -749,6 +762,7 @@ async def export_document_xdomea(
             document_client=app.state.document_client,
             leser_name=leser_name,
             evidence=_evidence_lookup(),
+            xdomea_version=version,
         )
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 404:
@@ -758,12 +772,30 @@ async def export_document_xdomea(
         raise
     except general_export.ExportError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    return Response(content=package, media_type="application/zip")
+    abgabe_id = await _record_abgabe(package, "document", document_id, leser_name, x_dms_principal)
+    return Response(
+        content=package, media_type="application/zip", headers={"X-Abgabe-Id": abgabe_id}
+    )
+
+
+async def _record_abgabe(package: bytes, kind: str, object_id: str, partner: str, by: str) -> str:
+    """P105-S15 (ADR 0285 Decision 5): every exported 0401 is recorded, so the
+    recipient's 0403/0402 can be matched to it."""
+    rt = aussonderung_service.runtime_from_state(app.state)
+    async with app.state.session_factory() as session:
+        row = await aussonderung_abgabe.record_outgoing(
+            rt, session, package, kind=kind, object_id=object_id, partner=partner, created_by=by
+        )
+        await session.commit()
+        return row.id
 
 
 @app.post("/xdomea/export/cases/{case_id}")
 async def export_case_xdomea(
-    case_id: str, leser_name: str, x_dms_principal: str = Header(default="")
+    case_id: str,
+    leser_name: str,
+    version: Literal["4.0.0", "3.1.0"] = "4.0.0",
+    x_dms_principal: str = Header(default=""),
 ) -> Response:
     """Case counterpart to `export_document_xdomea` above - an
     `Abgabe.Abgabe.0401` package for an arbitrary case-service Case and its
@@ -786,6 +818,7 @@ async def export_case_xdomea(
             document_client=app.state.document_client,
             leser_name=leser_name,
             evidence=_evidence_lookup(),
+            xdomea_version=version,
         )
     except general_export.ReferencedDocumentMissingError as exc:
         # Data drift, not a caller mistake (409, not 404/422) - the case
@@ -795,7 +828,10 @@ async def export_case_xdomea(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except general_export.ExportError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    return Response(content=package, media_type="application/zip")
+    abgabe_id = await _record_abgabe(package, "case", case_id, leser_name, x_dms_principal)
+    return Response(
+        content=package, media_type="application/zip", headers={"X-Abgabe-Id": abgabe_id}
+    )
 
 
 @app.post("/xdomea/import", response_model=XdomeaImportResultOut)
@@ -840,7 +876,16 @@ async def import_xdomea(
         raise HTTPException(
             status_code=502, detail=f"Abhaengiger Dienst hat den Import abgelehnt: {exc}"
         ) from exc
+    # P105-S15 (ADR 0285 Decision 5): the 0403 and 0402 for the sender, at once.
+    rt = aussonderung_service.runtime_from_state(app.state)
+    async with app.state.session_factory() as session:
+        confirmed = await aussonderung_abgabe.confirm_incoming(
+            rt, session, zip_bytes, created_by=x_dms_principal
+        )
+        await session.commit()
+        abgabe_id = confirmed.id
     return XdomeaImportResultOut(
+        abgabe_id=abgabe_id,
         case_id=result.case_id,
         case_created=result.case_created,
         vorgang_betreff=result.vorgang_betreff,

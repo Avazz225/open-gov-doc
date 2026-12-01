@@ -942,6 +942,24 @@ least 40px tall. Before, wide layouts showed all of these inline next to the nam
   warning threshold; set, change, remove; recount now.
 - **Tests:** `storage-quotas.test.tsx` (3).
 
+## Aussonderung an das Archiv (P105-S15, [ADR 0285](../adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md))
+
+Under „Compliance", gated by `admin.deletion` (`/aussonderung/`, `AussonderungView.tsx`):
+- **Archiv und Verfahren:** archive and own authority with short names, xdomea 4.0.0/3.1.0, procedure
+  full/simplified, transport download/upload or the exchange folder (only offered when one is configured),
+  schedule.
+- **Fällig:** the due objects with a selection; „Lauf anlegen" for the selection or everything (only
+  with the Aussonderung active).
+- **Läufe:**
+  - the list with state and item counts;
+  - „Antwort hochladen" (XML/ZIP: archive answers and Abgabe confirmations);
+  - „Austauschordner jetzt lesen";
+  - opening a run shows its objects (evaluation, Archivkennung, error, deletion), „Freigeben" per
+    object, „Nächster Schritt", „Abbrechen", and the messages as download links.
+- **Nicht zuordenbare Antworten** when there are any.
+- **Abgaben** (with `archival.read`): both directions, partner, state, the 0401/0403/0402 as downloads.
+- Checked at 1400 and 390 px without horizontal scroll.
+
 ## Directory and SAML sign-in (P105-S8 to P105-S11, [ADR 0284](../adr/0284-identity-completion-directory-saml-kerberos-scoping.md))
 
 Under „Sicherheit", gated by `admin.user_management`:

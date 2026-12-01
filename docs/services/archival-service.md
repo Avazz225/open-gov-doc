@@ -215,8 +215,51 @@ Package `aussonderung/` (`service.py`, `api.py`); the messages come from `dms_xd
   - `eingang/` is read every tick or with `POST /aussonderung/exchange/poll`: processed files go to
     `eingang/verarbeitet/`, refused ones to `eingang/fehler/` with a `.fehler.txt` reason.
 - **Events:** `archival.aussonderung.offered|transferred|received_<code>|item_deleted|item_released|closed|cancelled|config_changed`.
-- **Not yet:** the admin-ui page and the CLI (P105-S15), the archive simulator (P105-S15), four-eyes on
-  the configuration.
+- **Since P105-S15:** the admin-ui page „Aussonderung an das Archiv", the CLI `dms aussonderung …`, and
+  the archive simulator (below). An outgoing message lands in `ausgang/` only when the configuration's
+  transport is `exchange` (S14 copied it for `manual` too). Answers 0403/0402 that come in through the
+  inbox or the exchange folder go to the Abgabe records (next section).
+- **Not yet:** four-eyes on the configuration.
+
+### Abgabe confirmations 0402/0403 (P105-S15, ADR 0285 Decision 5)
+
+Package `aussonderung/abgabe.py`, table `abgabe` (`direction` out|in, `process_id`, `message_uuid`,
+`version`, object, `partner`, `state`, `outcomes`); the messages are `aussonderung_message` rows with
+`abgabe_id`.
+- **Outgoing:** every `POST /xdomea/export/*` (now with `?version=4.0.0|3.1.0`) is recorded as `sent`, its
+  0401 kept as a message (and written to `ausgang/` with the exchange transport); the response carries
+  `X-Abgabe-Id`.
+  - **Matching:** the recipient's 0403 → `received`, its 0402 → `imported` or `import_failed` with the
+    per-object results. It is matched by `ProzessID` and the version, in 4.0.0 also by
+    `UUIDUrsprungsnachricht`.
+  - **Repeated exports:** they share the deterministic process id, so a 3.1.0 answer goes to the Abgabe
+    still waiting for it (live finding).
+  - **Unmatched answers** are kept as `unmatched`. Nothing is deleted on a 0402.
+- **Incoming:** after a successful `POST /xdomea/import` OG Doc builds the 0403 and a 0402 (one ok per
+  top-level object) in the incoming version (3.0.0 is answered in 3.1.0) and records a `confirmed` Abgabe.
+  The import response carries `abgabe_id`.
+- **API** (`archival.read`): `GET /xdomea/abgaben` (both directions with their messages),
+  `GET /xdomea/abgaben/messages/{id}`.
+- **Events:** `archival.abgabe.received_0403|received_0402|confirmed`.
+
+### Archive simulator (P105-S15, ADR 0285 Decision 8)
+
+`infra/xdomea-archive-sim` (`sim.py`, `rules.json`, tests `test_sim.py` run with the dms-xdomea
+environment). Compose service `xdomea-archive-sim`, profile `archive`, on the volume `xdomea-exchange`;
+received packages in the volume `xdomea-archive-sim`. Test setup only.
+- **Input and output:** it reads `ausgang/` every 5 s (`SIM_INTERVAL_SECONDS`) and answers in the incoming
+  version into `eingang/`:
+  - 0504 + 0502 to a 0501;
+  - 0507 + 0506 to a 0503, with Archivkennung `SIM-<n>`;
+  - 0403 + 0402 to a 0401.
+- **After answering:** handled files move to `ausgang/abgeholt/`, unreadable ones to
+  `ausgang/abgeholt/fehler/` with a `.grund.txt`.
+- **Rules** (`rules.json`): a regular expression on title, Kennzeichen or type, the first match wins.
+  - Shipped: `V:` → V, `B:` → B, everything else A.
+  - A title `FEHLER:` is reported as not imported.
+  - Evaluated are the offered objects only, not the 4.0.0 context Vorgang.
+- **Start:** `docker compose --profile archive up -d xdomea-archive-sim`; `python sim.py --once` answers
+  what is there and exits.
 
 ## Case Destruction (P89-S2, [ADR 0235](../adr/0235-case-service-destruction-scheduling-scoping.md))
 
@@ -264,8 +307,8 @@ authority — no persisted job, no poll loop, no encryption phase.
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/xdomea/export/documents/{id}?leser_name=...` | Exports the document's CURRENT version (same scope as document-service's own `POST /documents/{id}/export`, Phase 28) as an `Abgabe.Abgabe.0401` package — `404` unknown document, `422` empty `leser_name`, gated by `archival.write` |
-| `POST` | `/xdomea/export/cases/{id}?leser_name=...` | Exports every currently-active document reference of the case (case need NOT be closed, unlike disposal) as an `Abgabe.Abgabe.0401` package — `404` unknown case, `409` if one of the case's OWN document references points at a document that no longer exists (data drift, see "A live-verification-found data-integrity distinction" below), `422` empty `leser_name`, gated by `archival.write` |
+| `POST` | `/xdomea/export/documents/{id}?leser_name=...[&version=3.1.0]` | Exports the document's CURRENT version (same scope as document-service's own `POST /documents/{id}/export`, Phase 28) as an `Abgabe.Abgabe.0401` package — `404` unknown document, `422` empty `leser_name`, gated by `archival.write` |
+| `POST` | `/xdomea/export/cases/{id}?leser_name=...[&version=3.1.0]` | Exports every currently-active document reference of the case (case need NOT be closed, unlike disposal) as an `Abgabe.Abgabe.0401` package — `404` unknown case, `409` if one of the case's OWN document references points at a document that no longer exists (data drift, see "A live-verification-found data-integrity distinction" below), `422` empty `leser_name`, gated by `archival.write` |
 
 Both return the ZIP directly (`Response(media_type="application/zip")`), same response shape as
 `GET /case-archival-transfers/{id}/package`.

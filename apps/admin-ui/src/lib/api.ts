@@ -5355,3 +5355,196 @@ export async function putSamlIdp(
 export async function deleteSamlIdp(token: string, alias: string): Promise<void> {
   await request("auth-service", `saml-idps/${encodeURIComponent(alias)}`, { method: "DELETE" }, token);
 }
+
+// Aussonderung to the competent archive (P105-S14/S15, ADR 0285) - xdomea
+// 0501-0507 runs in archival-service, all behind `admin.deletion`
+// (role `domain-admin-deletion`): offering records decides when they are
+// deleted. The Abgaben (0401 with 0402/0403) need `archival.read`.
+export interface AussonderungConfig {
+  enabled: boolean;
+  archive_name: string;
+  archive_short_name: string | null;
+  sender_name: string;
+  sender_short_name: string | null;
+  version: "4.0.0" | "3.1.0";
+  procedure: "full" | "simplified";
+  transport: "manual" | "exchange";
+  schedule_days: number | null;
+  exchange_dir?: string | null;
+  last_collected_at?: string | null;
+  updated_at?: string | null;
+  updated_by?: string | null;
+}
+
+export type AussonderungKind = "folder" | "document" | "case";
+
+export interface AussonderungDue {
+  kind: AussonderungKind;
+  object_id: string;
+  title: string;
+  kennzeichen: string | null;
+  due_since: string | null;
+}
+
+export interface AussonderungItem {
+  id: number;
+  kind: AussonderungKind;
+  object_id: string;
+  xdomea_uuid: string;
+  title: string;
+  kennzeichen: string | null;
+  state: string;
+  evaluation: string | null;
+  archivkennung: string | null;
+  error: string | null;
+  deleted_at: string | null;
+}
+
+export interface AussonderungMessage {
+  id: string;
+  code: string;
+  direction: "in" | "out";
+  version: string;
+  message_uuid: string | null;
+  filename: string;
+  status: string;
+  detail: string | null;
+  created_at: string;
+}
+
+export interface AussonderungRun {
+  id: string;
+  state: string;
+  procedure: "full" | "simplified";
+  version: string;
+  archive_name: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  error: string | null;
+  counts: Record<string, number>;
+}
+
+export interface AussonderungRunDetail extends AussonderungRun {
+  items: AussonderungItem[];
+  messages: AussonderungMessage[];
+}
+
+export async function getAussonderungConfig(token: string): Promise<AussonderungConfig> {
+  const response = await request("archival-service", "aussonderung/config", {}, token);
+  return response.json();
+}
+
+export async function putAussonderungConfig(token: string, config: AussonderungConfig): Promise<AussonderungConfig> {
+  const response = await request(
+    "archival-service",
+    "aussonderung/config",
+    { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config) },
+    token
+  );
+  return response.json();
+}
+
+export async function listAussonderungDue(token: string): Promise<AussonderungDue[]> {
+  const response = await request("archival-service", "aussonderung/due", {}, token);
+  return response.json();
+}
+
+export async function listAussonderungRuns(token: string): Promise<AussonderungRun[]> {
+  const response = await request("archival-service", "aussonderung/runs", {}, token);
+  return response.json();
+}
+
+export async function getAussonderungRun(token: string, runId: string): Promise<AussonderungRunDetail> {
+  const response = await request("archival-service", `aussonderung/runs/${encodeURIComponent(runId)}`, {}, token);
+  return response.json();
+}
+
+// `selection` null offers everything due.
+export async function createAussonderungRun(
+  token: string,
+  selection: { kind: AussonderungKind; object_id: string }[] | null
+): Promise<AussonderungRunDetail> {
+  const response = await request("archival-service", "aussonderung/runs", jsonInit({ selection }), token);
+  return response.json();
+}
+
+export async function aussonderungRunAction(
+  token: string,
+  runId: string,
+  action: "cancel" | "advance"
+): Promise<AussonderungRunDetail> {
+  const response = await request(
+    "archival-service",
+    `aussonderung/runs/${encodeURIComponent(runId)}/${action}`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}
+
+export async function releaseAussonderungItem(
+  token: string,
+  runId: string,
+  itemId: number
+): Promise<AussonderungRunDetail> {
+  const response = await request(
+    "archival-service",
+    `aussonderung/runs/${encodeURIComponent(runId)}/items/${itemId}/release`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}
+
+export async function listAussonderungMessages(token: string, status?: string): Promise<AussonderungMessage[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  const response = await request("archival-service", `aussonderung/messages${query}`, {}, token);
+  return response.json();
+}
+
+export async function downloadAussonderungMessage(token: string, messageId: string): Promise<Blob> {
+  const response = await request("archival-service", `aussonderung/messages/${encodeURIComponent(messageId)}`, {}, token);
+  return response.blob();
+}
+
+// An answer of the archive (0504, 0502, 0507, 0506) or of an Abgabe's
+// recipient (0403, 0402), as XML or ZIP.
+export async function uploadAussonderungAnswer(token: string, file: File): Promise<Record<string, unknown>> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await request("archival-service", "aussonderung/inbox", { method: "POST", body: form }, token);
+  return response.json();
+}
+
+export async function pollAussonderungExchange(token: string): Promise<{ handled: number }> {
+  const response = await request("archival-service", "aussonderung/exchange/poll", { method: "POST" }, token);
+  return response.json();
+}
+
+export interface Abgabe {
+  id: string;
+  direction: "in" | "out";
+  process_id: string;
+  version: string;
+  object_kind: "document" | "case" | "package";
+  object_id: string | null;
+  partner: string;
+  state: string;
+  outcomes: { uuid: string; ok: boolean; errors: string[] }[];
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  messages: { id: string; code: string; direction: "in" | "out"; filename: string; created_at: string }[];
+}
+
+export async function listAbgaben(token: string): Promise<Abgabe[]> {
+  const response = await request("archival-service", "xdomea/abgaben", {}, token);
+  return response.json();
+}
+
+export async function downloadAbgabeMessage(token: string, messageId: string): Promise<Blob> {
+  const response = await request("archival-service", `xdomea/abgaben/messages/${encodeURIComponent(messageId)}`, {}, token);
+  return response.blob();
+}

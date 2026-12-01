@@ -23,13 +23,62 @@ import io
 import zipfile
 from collections.abc import Awaitable, Callable
 
+import dms_xdomea
 import httpx
+from dms_xdomea import messages as xm
 
 from archival_service import xdomea, xjustiz
 from archival_service.clients import CaseClient, DocumentClient
 
 _ABGABE_MESSAGE_FILENAME = "abgabe.xml"
 _XJUSTIZ_MESSAGE_FILENAME = "xjustiz_nachricht.xml"
+
+
+def _abgabe_31(
+    *, leser_name: str, autor_name: str, process_id: str, documents: list[dict], case: dict | None
+) -> bytes:
+    """The 3.1.0 profile of the 0401 (P105-S15, ADR 0285 Decision 6): the
+    same entries as the 4.0.0 builders, built and validated by
+    `dms_xdomea.messages`."""
+    records = [
+        xm.Sgo(
+            kind="Dokument",
+            uuid=xm.deterministic_uuid("document", d["document_id"]),
+            betreff=d.get("title") or d.get("original_filename"),
+            versions=[
+                xm.FileVersion(
+                    nummer=str(d["version_number"]),
+                    dateiname=d["package_filename"],
+                    original_name=d.get("original_filename"),
+                    content_type=d.get("content_type"),
+                )
+            ],
+        )
+        for d in documents
+    ]
+    if case is not None:
+        records = [
+            xm.Sgo(
+                kind="Vorgang",
+                uuid=xm.deterministic_uuid("case", case["id"]),
+                betreff=case.get("name"),
+                kennzeichen=case.get("vorgangsnummer"),
+                children=records,
+            )
+        ]
+    envelope = xm.Envelope(
+        version="3.1.0",
+        process_id=process_id,
+        sender=xm.Party(autor_name),
+        recipient=xm.Party(leser_name),
+    )
+    try:
+        return xm.abgabe(envelope, records)
+    except dms_xdomea_errors as exc:
+        raise ExportError(f"XDOMEA-Nachricht ungueltig: {exc}") from exc
+
+
+dms_xdomea_errors = (dms_xdomea.ValidationError, ValueError)
 
 # (document_id, version_number) -> [(path inside the ZIP, bytes)]
 EvidenceLookup = Callable[[str, int], Awaitable[list[tuple[str, bytes]]]]
@@ -92,6 +141,7 @@ async def build_document_export_package(
     document_client: DocumentClient,
     leser_name: str,
     evidence: EvidenceLookup | None = None,
+    xdomea_version: str = "4.0.0",
 ) -> bytes:
     """Exports the CURRENT version only (same scope as document-service's
     own `POST /documents/{id}/export`, P28-S1) - not the full version
@@ -110,11 +160,20 @@ async def build_document_export_package(
         "original_filename": version.get("filename"),
         "package_filename": filename,
     }
-    message_xml = xdomea.build_abgabe_message_for_document(entry, leser_name=leser_name)
-    try:
-        xdomea.validate_abgabe_message(message_xml)
-    except xdomea.ValidationError as exc:
-        raise ExportError(f"XDOMEA-Nachricht ungueltig: {exc}") from exc
+    if xdomea_version == "3.1.0":
+        message_xml = _abgabe_31(
+            leser_name=leser_name,
+            autor_name="DMS",
+            process_id=xm.deterministic_uuid("document", document_id, "abgabe-prozess"),
+            documents=[{**entry, "title": document.get("title")}],
+            case=None,
+        )
+    else:
+        message_xml = xdomea.build_abgabe_message_for_document(entry, leser_name=leser_name)
+        try:
+            xdomea.validate_abgabe_message(message_xml)
+        except xdomea.ValidationError as exc:
+            raise ExportError(f"XDOMEA-Nachricht ungueltig: {exc}") from exc
 
     proofs = await _evidence_files(evidence, [(document_id, version_number)])
     buffer = io.BytesIO()
@@ -133,6 +192,7 @@ async def build_case_export_package(
     document_client: DocumentClient,
     leser_name: str,
     evidence: EvidenceLookup | None = None,
+    xdomea_version: str = "4.0.0",
 ) -> bytes:
     """Exports every currently-active document reference of the case -
     unlike disposal, the case does NOT need to be closed; any case may be
@@ -186,11 +246,20 @@ async def build_case_export_package(
         )
         contents[filename] = content
 
-    message_xml = xdomea.build_abgabe_message_for_case(case, documents, leser_name=leser_name)
-    try:
-        xdomea.validate_abgabe_message(message_xml)
-    except xdomea.ValidationError as exc:
-        raise ExportError(f"XDOMEA-Nachricht ungueltig: {exc}") from exc
+    if xdomea_version == "3.1.0":
+        message_xml = _abgabe_31(
+            leser_name=leser_name,
+            autor_name="DMS",
+            process_id=xm.deterministic_uuid("case", case_id, "abgabe-prozess"),
+            documents=documents,
+            case=case,
+        )
+    else:
+        message_xml = xdomea.build_abgabe_message_for_case(case, documents, leser_name=leser_name)
+        try:
+            xdomea.validate_abgabe_message(message_xml)
+        except xdomea.ValidationError as exc:
+            raise ExportError(f"XDOMEA-Nachricht ungueltig: {exc}") from exc
 
     proofs = await _evidence_files(
         evidence, [(d["document_id"], d["version_number"]) for d in documents]

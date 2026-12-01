@@ -787,6 +787,8 @@ async def test_import_xdomea_standalone_document_creates_it_in_the_target_folder
 
     assert response.status_code == 200
     body = response.json()
+    # P105-S15: the import is recorded as an Abgabe with its 0403/0402.
+    assert body.pop("abgabe_id")
     assert body == {
         "case_id": None,
         "case_created": False,
@@ -1329,3 +1331,41 @@ async def test_case_destructions_list_filter_and_retry(client, session):
     assert retried.status_code == 200
     assert (retried.json()["status"], retried.json()["attempts"]) == ("pending", 0)
     assert client.post("/case-destructions/does-not-exist/retry").status_code == 404
+
+
+async def test_export_in_3_1_0_is_recorded_as_an_abgabe(client):
+    """P105-S15 (ADR 0285): the 3.1.0 profile of the 0401, and every export
+    recorded so the recipient's 0403/0402 can be matched."""
+    import dms_xdomea
+
+    app.state.document_client.get_document.return_value = {
+        "id": "doc-1",
+        "title": "Stellungnahme",
+        "current_version_number": 1,
+    }
+    app.state.document_client.get_version.return_value = {
+        "content_type": "application/pdf",
+        "filename": "stellungnahme.pdf",
+    }
+    app.state.document_client.download_version_content.return_value = b"%PDF-fake"
+    response = client.post(
+        "/xdomea/export/documents/doc-1",
+        params={"leser_name": "Landratsamt", "version": "3.1.0"},
+    )
+    assert response.status_code == 200, response.text
+    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+        message_xml = archive.read("abgabe.xml")
+    assert dms_xdomea.validate(message_xml) == "3.1.0"
+    message = dms_xdomea.read_message(message_xml)
+    assert message.records[0].betreff == "Stellungnahme"
+    assert message.header.recipient == "Landratsamt"
+    abgabe_id = response.headers["X-Abgabe-Id"]
+    listed = client.get("/xdomea/abgaben").json()
+    assert listed[0]["id"] == abgabe_id and listed[0]["state"] == "sent"
+    assert listed[0]["version"] == "3.1.0" and listed[0]["messages"][0]["code"] == "0401"
+    assert (
+        client.post(
+            "/xdomea/export/documents/doc-1", params={"leser_name": "x", "version": "3.0.0"}
+        ).status_code
+        == 422
+    )

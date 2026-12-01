@@ -361,3 +361,31 @@ class AussonderungMessage(Base):
     status: Mapped[str] = mapped_column(String(16), default="ok")  # ok | unmatched | refused
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # P105-S15: a message of an Abgabe (0401-0403) instead of a run.
+    abgabe_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+
+
+class Abgabe(Base):
+    """An Abgabe (0401) to or from another authority, and its confirmations
+    (P105-S15, ADR 0285 Decision 5).
+
+    - `direction="out"`: OG Doc exported it. `state`: sent → received (0403)
+      → imported | import_failed (0402). Nothing is deleted on a 0402.
+    - `direction="in"`: OG Doc imported it and confirmed it at once (0403 and
+      0402 built, `state` "confirmed")."""
+
+    __tablename__ = "abgabe"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    direction: Mapped[str] = mapped_column(String(3))
+    process_id: Mapped[str] = mapped_column(String(36), index=True)
+    message_uuid: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    version: Mapped[str] = mapped_column(String(8))
+    object_kind: Mapped[str] = mapped_column(String(16))  # document | case | package
+    object_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    partner: Mapped[str] = mapped_column(String(256), default="")
+    state: Mapped[str] = mapped_column(String(16))
+    outcomes: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

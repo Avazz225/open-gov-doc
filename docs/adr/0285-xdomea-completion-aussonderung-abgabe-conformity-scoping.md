@@ -309,3 +309,52 @@ User decisions this session:
       reason, and the Akte was deleted.
     - **Retention loop:** a due folder stayed while the archive was on and went to the trash after it
       was switched off. The events reached the audit trail.
+
+## Built in P105-S15 — simulator, Abgabe confirmations, UI and CLI
+
+- **Abgabe confirmations** (archival-service `aussonderung/abgabe.py`, table `abgabe`; Decision 5):
+  - **Outgoing:** every 0401 export is recorded (`X-Abgabe-Id`) and its package kept as a message. The
+    recipient's 0403 and 0402 arrive through the same inbox and exchange folder as the archive's answers;
+    `receive()` routes them by code before the Aussonderung matching.
+  - **Matching** by process id and version, in 4.0.0 also by origin message.
+  - **Refinement:** exports of one object share the deterministic process id (ADR 0127), so a 3.1.0
+    answer without an origin goes to the Abgabe still waiting for it, then to the newest. The live check
+    found this, when a 3.1.0 0402 landed on a newer 4.0.0 Abgabe.
+  - **Nothing is deleted on a 0402.**
+  - **Incoming:** after a successful import OG Doc builds the 0403 and a 0402 (one ok result per
+    top-level record) in the incoming version (3.0.0 answered in 3.1.0) and records a `confirmed` Abgabe.
+  - **Reading:** `GET /xdomea/abgaben` and `/messages/{id}` under `archival.read`.
+- **3.1.0 export** (Decision 6): `POST /xdomea/export/documents|cases/{id}?version=3.1.0` builds the 0401
+  with the shared `dms_xdomea.messages.abgabe`; 4.0.0 stays the default and keeps its own builder.
+- **Exchange folder fix:** S14 wrote outgoing messages to `ausgang/` whatever the transport. Now only with
+  `transport = exchange`.
+- **Archive simulator** (Decision 8, `infra/xdomea-archive-sim`, profile `archive`):
+  - Python on `dms-xdomea`; it reads `ausgang/` and answers into `eingang/` in the incoming version;
+  - received packages are kept;
+  - unreadable files go to `ausgang/abgeholt/fehler/` with their reason;
+  - **Rules in JSON, not YAML** (no extra dependency in the image): regular expressions on title,
+    Kennzeichen or type give A/V/B, a title pattern reports a failure. Only offered objects are
+    evaluated, not the 4.0.0 context Vorgang;
+  - Archivkennung `SIM-<n>`.
+- **admin-ui** „Aussonderung an das Archiv" (Compliance, `admin.deletion`): configuration, due list with
+  selection, runs with objects, release, next step, cancel, message downloads, answer upload, „read the
+  exchange folder now", unmatched answers, Abgaben (with `archival.read`).
+- **CLI:** `dms aussonderung config show|set, due, runs, show, create [--select kind:id], advance, cancel,
+  release, messages, download, upload, poll`; `dms abgabe export|list|download`.
+- **Not built:** four-eyes on the configuration; the header sender of the general export is still „DMS"
+  in both versions (ADR 0127). Naming it after the configured authority is left for S16.
+- **Checks:**
+  - **New tests:** archival-service 4 (export in 3.1.0, confirmations both versions, own confirmations
+    incl. 3.0.0, repeated exports); simulator 7; admin-ui 6; CLI 4.
+  - **Suites:** archival 227, dms-xdomea 37, admin-ui vitest 479, CLI 392; tsc, eslint, ruff green.
+  - **Live, through the gateway with the simulator:**
+    - **Full run in 4.0.0:** an Akte and a folder „V: …" were offered; the simulator answered 0504/0502
+      (A, V). The V folder was deleted and the 0503 went out with 0505. After 0507/0506 the Akte was
+      deleted with Archivkennung SIM-1 and the run closed: 0501, 0504, 0502, 0505, 0503, 0507, 0506.
+    - **Simplified run in 3.1.0:** one folder imported (SIM-2) and deleted; a folder „FEHLER: …" came back
+      `import_failed` („Format nicht lesbar") and stayed on hold until released.
+    - **Abgaben of one document in 3.1.0 and 4.0.0:** each got its own 0403/0402 from the simulator, both
+      `imported`, after the matching refinement.
+    - **Import of a 4.0.0 Abgabe:** OG Doc's own 0403/0402 were recorded.
+    - No unmatched answers.
+    - **The page** at 1400 and 390 px without horizontal scroll.

@@ -22,6 +22,14 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Abgabe confirmations, archive simulator, Aussonderung page and CLI** (P105-S15, ADR 0285) —
+  archival-service, admin-ui, CLI:
+  - an Abgabe to another authority is recorded, and the recipient's receipt and import confirmation
+    (xdomea 0403/0402) are matched to it; an imported Abgabe is confirmed by OG Doc at once;
+  - the Abgabe export can produce xdomea 3.1.0 besides 4.0.0;
+  - admin-ui page „Aussonderung an das Archiv" and CLI `dms aussonderung …`, `dms abgabe …`;
+  - a test archive in the compose profile `archive` answers offers, transfers and Abgaben through the
+    exchange folder.
 - **Aussonderung to the competent archive** (P105-S14, ADR 0285) — archival-service, folder-service,
   document-service, object-type-service, config-service:
   - with an archive configured, Akten, single documents and circulation folders past their retention are
@@ -176,6 +184,10 @@ versions per [SemVer](https://semver.org/).
   - **Skill:** recipe 18 (TR-ESOR).
 
 ### Fixed
+
+- **Aussonderung messages in the exchange folder with manual transport** (P105-S15) — archival-service:
+  outgoing messages were also written to the exchange folder's `ausgang/` when the transport was set to
+  download/upload; now only with the exchange folder as transport.
 
 - **SSO sign-in failed in the compose stack** — gateway-service, auth-service: tokens from the browser
   redirect carry Keycloak's public address as issuer and were refused („Unbekannter Issuer"); and the

@@ -26,6 +26,12 @@ async def _clean_tables():
         await conn.execute(text("CREATE SCHEMA IF NOT EXISTS archival"))
         await conn.run_sync(Base.metadata.create_all)
         await preservation_migrations.apply(conn)
+        await conn.execute(
+            text(
+                "ALTER TABLE archival.aussonderung_message "
+                "ADD COLUMN IF NOT EXISTS abgabe_id VARCHAR(36)"
+            )
+        )
         await conn.execute(text("TRUNCATE archival.archival_transfer"))
         await conn.execute(text("TRUNCATE archival.case_archival_transfer"))
         await conn.execute(text("TRUNCATE archival.case_destruction"))
@@ -36,7 +42,7 @@ async def _clean_tables():
         await conn.execute(
             text(
                 "TRUNCATE archival.aussonderung, archival.aussonderung_item, "
-                "archival.aussonderung_message, archival.aussonderung_config"
+                "archival.aussonderung_message, archival.aussonderung_config, archival.abgabe"
             )
         )
     await eng.dispose()

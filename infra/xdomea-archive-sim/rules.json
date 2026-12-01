@@ -1,0 +1,11 @@
+{
+  "_comment": "Rules of the test archive (P105-S15, ADR 0285): per offered object (title, kennzeichen, typ) a regular expression; the first match decides. Titles starting with 'V:' are evaluated 'vernichten', 'B:' left undecided, 'FEHLER:' reported as not imported. Everything else is kept (A).",
+  "default": "A",
+  "rules": [
+    {"field": "title", "pattern": "^V:", "art": "V"},
+    {"field": "title", "pattern": "^B:", "art": "B"}
+  ],
+  "fail": [
+    {"field": "title", "pattern": "^FEHLER:", "error": "Format nicht lesbar"}
+  ]
+}

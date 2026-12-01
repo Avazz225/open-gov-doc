@@ -110,7 +110,11 @@ export const GROUPS: NavGroup[] = [
       // P88-S4b (ADR 0244): mail-connector's mailboxes, formerly an env list.
       { href: "/mailboxes/", labelKey: "nav.mailboxes", requiresCapability: "admin.mail_config" },
       // P104-S2 (ADR 0279): the TR-ESOR middleware connection and submissions.
-      { href: "/preservation/", labelKey: "nav.preservation", requiresCapability: "admin.preservation" },
+      {
+        href: "/preservation/",
+        labelKey: "nav.preservation",
+        requiresCapability: "admin.preservation",
+      },
       {
         href: "/signature-config/",
         labelKey: "nav.signatureConfig",
@@ -122,7 +126,11 @@ export const GROUPS: NavGroup[] = [
     id: "storage",
     labelKey: "nav.groupStorage",
     items: [
-      { href: "/storage-guard/", labelKey: "nav.storageGuard", requiresCapability: "admin.storage" },
+      {
+        href: "/storage-guard/",
+        labelKey: "nav.storageGuard",
+        requiresCapability: "admin.storage",
+      },
       // P102-S7 (ADR 0278): quotas per filing area.
       {
         href: "/storage-quotas/",
@@ -150,6 +158,12 @@ export const GROUPS: NavGroup[] = [
         href: "/archival-transfers/",
         labelKey: "nav.archivalTransfers",
         requiresCapability: "archival.read",
+      },
+      // P105-S15 (ADR 0285): xdomea Aussonderung to the competent archive.
+      {
+        href: "/aussonderung/",
+        labelKey: "nav.aussonderung",
+        requiresCapability: "admin.deletion",
       },
     ],
   },
@@ -239,9 +253,7 @@ export const GROUPS: NavGroup[] = [
   {
     id: "license",
     labelKey: "nav.groupLicense",
-    items: [
-      { href: "/license/", labelKey: "nav.license", requiresCapability: "admin.license" },
-    ],
+    items: [{ href: "/license/", labelKey: "nav.license", requiresCapability: "admin.license" }],
   },
 ];
 
@@ -303,7 +315,9 @@ export function AdminSidebar({ variant = "column" }: { variant?: "column" | "dra
 
   return (
     <nav
-      className={isDrawer ? "px-3 pb-4" : "w-[220px] flex-shrink-0 border-r border-border px-3 py-4"}
+      className={
+        isDrawer ? "px-3 pb-4" : "w-[220px] flex-shrink-0 border-r border-border px-3 py-4"
+      }
       aria-label={t("nav.ariaLabel")}
     >
       {GROUPS.map((group) => {
@@ -363,7 +377,10 @@ function UpgradeHintsGroup({
   const missing = notFullyLicensed(hints.components);
   if (missing.length === 0) return null;
   return (
-    <div className="mt-4 border-t border-border pt-2 text-sm opacity-70" data-testid="license-upgrade-hints">
+    <div
+      className="mt-4 border-t border-border pt-2 text-sm opacity-70"
+      data-testid="license-upgrade-hints"
+    >
       <p className="m-0 px-1 py-2 font-semibold">{t("nav.groupUpgrade")}</p>
       <ul className="m-0 list-none py-0 pr-0 pl-4">
         {missing.map((c) => (

@@ -72,6 +72,58 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S15, archive simulator, Abgabe confirmations, UI and CLI
+([ADR 0285](docs/adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md), „Built in P105-S15").
+**Next: P105-S16**, live rehearsal against the simulator, the final conformity statement with
+`GET /xdomea/conformity`, operator docs, skill recipe, full regression; candidate 3 closed.
+
+**What changed:**
+- **archival-service:**
+  - **Abgabe records** (`aussonderung/abgabe.py`, table `abgabe`):
+    - every 0401 export is recorded (`X-Abgabe-Id`);
+    - the recipient's 0403/0402 come in through the inbox or the exchange folder and are matched by
+      process id and version (4.0.0 also by origin); repeated exports of one object go to the Abgabe
+      still waiting;
+    - after an import OG Doc sends its own 0403/0402 in the incoming version (`abgabe_id` in the
+      response);
+    - `GET /xdomea/abgaben`, `/messages/{id}` (`archival.read`).
+  - **Export:** `?version=3.1.0` on `/xdomea/export/documents|cases/{id}`.
+  - **Fix:** outgoing messages land in `ausgang/` only with the exchange transport.
+- **Archive simulator** `infra/xdomea-archive-sim` (compose profile `archive`, volumes `xdomea-exchange`
+  and `xdomea-archive-sim`):
+  - answers 0501 → 0504/0502, 0503 → 0507/0506 (`SIM-<n>`), 0401 → 0403/0402, in the incoming version;
+  - rules in `rules.json` (`V:` → V, `B:` → B, `FEHLER:` → not imported, else A).
+- **admin-ui** „Aussonderung an das Archiv" (Compliance, `admin.deletion`):
+  - configuration and due list with selection;
+  - runs with objects, release, next step, cancel, downloads;
+  - answer upload, read the exchange folder;
+  - unmatched answers, Abgaben.
+- **CLI:** `dms aussonderung …` (config, due, runs, show, create, advance, cancel, release, messages,
+  download, upload, poll) and `dms abgabe export|list|download`.
+- **Conformity:** 0402/0403 now „Produkt", 0401 with the 3.1.0 export; the page is a draft as of S15.
+- **Docs:** ADR 0285 addendum, archival-service, admin-ui, CLI.
+
+**Checks:**
+- **New tests:** archival 4, simulator 7, admin-ui 6, CLI 4.
+- **Suites:** archival 227, dms-xdomea 37, admin-ui 479, CLI 392; tsc, eslint, ruff green.
+- **Live, through the gateway with the simulator:**
+  - **Full 4.0.0:** A and V; the V folder was deleted after 0502; the Akte was deleted after 0506
+    (SIM-1); the run closed with seven messages.
+  - **Simplified 3.1.0:** one folder imported and deleted (SIM-2); „FEHLER: …" came back
+    `import_failed` and stayed on hold.
+  - **Abgaben of one document in 3.1.0 and 4.0.0:** both were confirmed and `imported`. The first
+    attempt showed the 3.1.0 answers landing on the 4.0.0 Abgabe; matching was fixed and a test added.
+  - **Import:** OG Doc's own 0403/0402 were recorded.
+  - **The page** at 1400/390 px without horizontal scroll.
+- **Cleaned up:**
+  - test folders and documents;
+  - Aussonderung and Abgabe rows, message files, exchange folder, simulator archive;
+  - temporary roles (users-admin back at [3, 722, 723]);
+  - modes off, no holds left.
+  - The simulator container keeps running (profile `archive`) for S16.
+- **Open:** the general export still names „DMS" as sender (ADR 0127), to be decided in S16.
+- No full regression (phase end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S14, the Aussonderung run
 ([ADR 0285](docs/adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md), „Built in P105-S14").
 **Next: P105-S15**, archive simulator, Abgabe confirmations 0402/0403, admin-ui page and CLI.
