@@ -188,9 +188,43 @@ def _mtime(path: Path) -> str:
     return datetime.fromtimestamp(path.stat().st_mtime, tz=UTC).isoformat()
 
 
-def scan(root: Path, *, max_file_bytes: int) -> tuple[list[Item], list[str]]:
-    """The items of a source root and the files no manifest names."""
+def scan(
+    root: Path,
+    *,
+    max_file_bytes: int,
+    xdomea_root: Path | None = None,
+    max_unpacked: int = 20 * 1024**3,
+    max_entries: int = 100_000,
+    notes: dict | None = None,
+) -> tuple[list[Item], list[str]]:
+    """The items of a source root and the files no manifest names. With an
+    `xdomea_root`, a source holding xdomea packages is read as those
+    (P105-S4, `xdomea_source`); their summaries go into `notes`."""
     files = _files(root)
+    if xdomea_root is not None:
+        from import_service import xdomea_source
+
+        def version_of(reference: str, problems: list[str], **values) -> Version:
+            try:
+                path = xdomea_source.locate(root, xdomea_root, reference)
+            except SourceError as exc:
+                problems.append(str(exc))
+                return Version(file=reference, **values)
+            return _version_at(path, reference, problems, max_file_bytes, **values)
+
+        packaged = xdomea_source.scan(
+            root,
+            files,
+            xdomea_root,
+            max_file_bytes=max_file_bytes,
+            max_unpacked=max_unpacked,
+            max_entries=max_entries,
+            version_of=version_of,
+            notes=notes if notes is not None else {},
+        )
+        if packaged is not None:
+            found, unlisted = packaged
+            return found, unlisted[:_UNLISTED_LIMIT]
     manifest = next((name for name in MANIFEST_NAMES if name in files), None)
     folder_rights: dict[str, list[dict]] = {}
     if manifest is None:
@@ -300,12 +334,24 @@ def _version(
     max_file_bytes: int,
     **values: str | None,
 ) -> Version:
-    version = Version(file=relative, **values)
     try:
         path = inside(root, relative)
     except SourceError as exc:
         problems.append(str(exc))
-        return version
+        return Version(file=relative, **values)
+    return _version_at(path, relative, problems, max_file_bytes, **values)
+
+
+def _version_at(
+    path: Path,
+    relative: str,
+    problems: list[str],
+    max_file_bytes: int,
+    **values: str | None,
+) -> Version:
+    """A version of the file at `path`, referenced as `relative`, with
+    checksum and size; problems for a missing, empty or too large file."""
+    version = Version(file=relative, **values)
     if not path.is_file():
         problems.append(f"Datei fehlt: {relative}")
         return version

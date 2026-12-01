@@ -3,7 +3,7 @@
 Unmodified copies of the official XDOMEA 4.0.0 schema files (5.6/14.2,
 [ADR 0029](../../../../../docs/adr/0029-aussonderung-xdomea-eigenimplementierung-kdbx-plugin.md)/
 [ADR 0126](../../../../../docs/adr/0126-xdomea-general-exchange-split-download-upload-not-federation-hub.md)) -
-exactly the dependency chain that `xdomea.py` needs for the two messages it
+exactly the dependency chain that archival-service's `xdomea.py` needs for the two messages it
 builds/validates, `Aussonderung.Aussonderung.0503` (P7-S3b) and
 `Abgabe.Abgabe.0401` (Post-Roadmap Phase 31 Session 13a) - both verified
 compilable via `lxml.etree.XMLSchema`. No GPL/copyleft concern: all files

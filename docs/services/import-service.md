@@ -18,6 +18,9 @@ Since P105-S3:
 - a **delta run** adds only what changed since an earlier production run;
 - **retention** counts from the original date.
 
+Since P105-S4: **xdomea packages** (3.0.0, 3.1.0, 4.0.0; many per run, ZIP or unpacked) as a source,
+Akte and Vorgang as folders, documents with their whole version history.
+
 Not migration-service: that one moves trees between two paired OG Doc installations (ADR 0034).
 
 **Concept reference:** 7.2 (migration), 8 (migration console)
@@ -173,6 +176,54 @@ Every source becomes the same items (`items.py`):
 
 Duplicate ids are problems. Files no manifest names are left out and listed as `unlisted_files`, at
 most 1,000.
+
+## xdomea packages (P105-S4)
+
+A source that holds xdomea messages (`Abgabe.Abgabe.0401`, `Aussonderung.Aussonderung.0503`) of version
+3.0.0, 3.1.0 or 4.0.0 is read as packages (`xdomea_source.py`, through the shared library `dms-xdomea`).
+Any other file in it is listed as unlisted. Several packages per run, mixed versions allowed:
+
+| Package form | How |
+|---|---|
+| a **ZIP** anywhere in the source | One whose root holds a message is unpacked into the run's xdomea workspace (`<workspace>/<run>.xdomea/<n>/`), with the upload's ZIP checks. Its files are referenced as `@xdomea/<n>/<entry>`. A ZIP without a message stays an ordinary file. |
+| an **unpacked package** | A directory with a message XML is a package with everything below it. Its files stay in the share. A ZIP upload (`POST /runs/{id}/zip`) of one package arrives like this. |
+
+The message is the XML whose root is an xdomea message (by the specification `<uuid>_<message>.xml`; OG
+Doc's own export says `abgabe.xml`). A `Dateiname` is found next to it, in `dokumente/`, or as the only file
+of that name in the package.
+
+**What becomes what:**
+- `Akte`, `Teilakte`, `Vorgang`, `Teilvorgang` → folders, nested as in the package, named
+  „&lt;Kennzeichen&gt; &lt;Betreff&gt;" (`/` becomes `-`). Packages naming the same Akte share its folder.
+- `Dokument` → a document with **every version** that has a file, by `Nummer` (numbers, also dotted),
+  oldest first:
+  - per version the file of its first format (a later one is usually a rendition);
+  - `Primaerdokument/Ersteller` and `DatumUhrzeit` as the version's provenance, „xdomea-Version
+    &lt;Nummer&gt;" as its comment;
+  - the document's original date: its first version's date, else `DatumDesSchreibens`,
+    `Posteingangsdatum`, `Postausgangsdatum`. Retention counts from it.
+- the pages of a `DokumentMitSchriftstueck` and a document's `Anlage` → documents in the same folder,
+  titled „&lt;Dokument&gt; – &lt;Seite&gt;" / „&lt;Dokument&gt; – Anlage …".
+- the source id is the record's xdomea UUID (3.x `ID`), stable across later packages, so a **delta run**
+  adds the versions a later Abgabe carries.
+- provenance `extra.xdomea`: package, version, message, uuid, Kennzeichen.
+
+**Mapping:** the xdomea `Typ` is a legacy type that a type rule by value can map (`{"source": "Bescheid",
+"object_type": "Bescheid"}`); on its own it never becomes an object type. xdomea metadata are **fields**:
+`Kennzeichen`, `Betreff`, `Bemerkung`, `Posteingangsdatum`, `DatumDesSchreibens`, `Laufzeit.Beginn`, …,
+and of the enclosing containers `Akte.Kennzeichen`, `Akte.Betreff`, `Vorgang.Kennzeichen`. A field becomes
+an attribute only through an attribute rule (`{"Kennzeichen": {"attribute": "Aktenzeichen"}}`), and only
+on a typed document whose type has that attribute. Otherwise it is left out (reported as an unknown
+attribute on a typed document), never a problem. An attribute the source gives directly wins.
+
+**Checks:**
+- every package is validated against its version's schema. One that isn't valid makes **all its documents
+  invalid** with the schema's message, so validate mode shows it before anything is written;
+- a missing file, or a document with no file at all (metadata only), makes that document invalid;
+- the same document uuid twice is a problem of the second one.
+
+The report (`packages`) and `notes.xdomea` list each package: name, version, message, valid, error. The
+workspace's unpacked packages go when the run is deleted or discarded.
 
 ## Rights in the source
 
@@ -348,7 +399,7 @@ The HTTP sensors only (`http_sensor_declarations`). A run's progress is in its c
 
 ## Tests
 
-76 tests:
+83 tests (and 8 in `libs/dms-xdomea`):
 - `test_sources.py`: directory, CSV/JSON manifests, path checks, ZIP safety;
 - `test_mapping.py` (P105-S3): rights from `rights.csv` and manifests; type rules by value and path;
   attribute conversions and their problems; the resolver (users, groups, roles, pass-through, an
@@ -360,9 +411,12 @@ The HTTP sensors only (`http_sensor_declarations`). A run's progress is in its c
   second grant on resume or a reused record, unknown types reported, a test run in its own folder,
   delta runs (changed, unchanged, removed, new; a delta of a delta; more versions in the manifest),
   approval approved and rejected, discarding in batches;
+- `test_xdomea_source.py` (P105-S4): a share of ZIP and unpacked packages of all three versions (folders,
+  history, provenance, fields, unlisted files); an invalid package and a missing file; an ordinary ZIP; a
+  run with type and attribute rules; a later Abgabe as a delta;
 - `test_api.py`: path, ZIP and CLI runs; access; report; delete; maintenance mode; saved mappings;
   the mapping copied at the start; discarding a test run (refused, then done); four-eyes for
-  production but not for a test run; delta checks.
+  production but not for a test run; delta checks; an xdomea package uploaded as a ZIP.
 
 Run with `scripts/run-tests.sh import-service`.
 
@@ -388,11 +442,14 @@ ledger makes a run resumable. Several items at once would be the next step if a 
 - **Empty folders:** a folder whose documents are all invalid is still created.
 - **Duplicate on crash:** a crash between document-service's answer and the ledger commit can create
   the document (or a version, or a role assignment) twice on resume. The window is one call.
+- **Version 1's comment:** document-service takes no comment on creation, so the first version's
+  „xdomea-Version 1" is only in its provenance.
+- **xdomea:** `Aussonderung.Anbieteverzeichnis` and the other negotiation messages aren't read;
+  attachments of attachments are not followed; `AnwendungsspezifischeErweiterung` is ignored.
 - **The user directory** needs a manual grant of `service-user-lookup` to `import-service`.
 - **A foreign document added during a discard,** between the check and the last batch, makes the
   folder step refuse; the run's documents are gone by then, its folders stay, and the run names the
   folder. Discarding again finishes it once the foreign document is moved.
 - **Planned (ADR 0283):**
-  - P105-S4: xdomea;
   - P105-S5: CMIS;
   - P105-S6: the console, „Herkunft" in the user-ui.

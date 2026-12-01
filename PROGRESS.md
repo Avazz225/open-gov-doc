@@ -72,6 +72,73 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S4, migration from third-party systems: xdomea bulk
+([ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md), "Built in P105-S4").
+
+**What changed:**
+- **`libs/dms-xdomea` 1.0.0** (new):
+  - the official schemas of xdomea 3.0.0 and 3.1.0, downloaded from the KoSIT XRepository (Abgabe and
+    Aussonderung families plus `xoev-code.xsd`), beside 4.0.0, which moved here from archival-service;
+  - `schema`: validation by the message's own namespace, the XXE-safe parser;
+  - `reader`: the record tree (Akte, Teilakte, Vorgang, Teilvorgang, Dokument with every version,
+    `DokumentMitSchriftstueck` pages, `Anlage`), hiding the version differences (`ID`/`xdomeaUUID`,
+    `DokumentOderDokumentMitSchriftstueck`, `Akteninhalt`);
+  - `package`: finding the message in a package, resolving a `Dateiname`;
+  - `testing`: a builder of valid 0401 messages for tests and live checks.
+- **archival-service:** `xdomea.py` validates and reads through the library; the single-package import
+  takes 3.0.0, 3.1.0 and 4.0.0; its builders stay 4.0.0. `xdomea_schema/` is gone.
+- **import-service** (still 1.0.0, unreleased): `xdomea_source.py`:
+  - ZIP packages unpacked into `<workspace>/<run>.xdomea/`, unpacked packages read in place, other files
+    unlisted;
+  - Akte/Vorgang/Teilvorgang → folders „Kennzeichen Betreff"; documents with the whole history,
+    per-version author and date, original date for retention;
+  - `Item` got `source_type` (the xdomea `Typ`, for type rules), `fields` (metadata, for attribute rules)
+    and `extra` (provenance `extra.xdomea`);
+  - packages are validated; an invalid one makes its documents invalid; the report lists the packages.
+- **Docs:** import-service (xdomea section), archival-service, libs README, ADR 0283 addendum, plan,
+  CHANGELOG.
+
+**Decided in the build:**
+- Legacy fields are optional: an attribute only on a typed document whose type has it.
+- An invalid package is refused, not loaded leniently.
+- Of several formats per version, the first is the file.
+
+**Found and fixed in the build:** the first live run made 43 untyped documents invalid („Attribute ohne
+Objekttyp"), because the rule `Kennzeichen → Aktenzeichen` applied to them too. Fields now drop out
+where there is no type, or where the type lacks the attribute.
+
+**Checks:**
+- **Tests:** dms-xdomea 8 (all three versions, history order, pages, invalid and foreign messages, XXE,
+  packages); import-service 83 (+7: xdomea source, run with mapping, delta, upload; field rules);
+  archival-service 216 (full, +4: an Abgabe of every version, an Aussonderung refused as Abgabe);
+  CLI 359; ruff green; `versions.py check` passes.
+- **Live, through the gateway** (probe account `p105-xdomea`; a generated share
+  `infra/import-sources/p105s4`: 20 ZIP packages cycling 3.0.0/3.1.0/4.0.0, one unpacked 3.0.0
+  package, one with an unknown element, one with a missing file, a stray letter):
+  - **validate** in 1 s, nothing written: 23 packages (7× 3.0.0, 8× 3.1.0, 8× 4.0.0), the broken one
+    named with the schema's message; 5 documents invalid (its 4 and the missing file); the letter
+    unlisted.
+  - **production** in 18 s: 92 folders, 87 documents with 163 versions, no checksum mismatch. One Akte's
+    tree: „63-03-2013 Bauvorhaben Nr. 3" with „…-A Bauantrag", its „Nachforderung", and „…-B Abnahme".
+    A Bescheid typed through the `Typ` rule with `Aktenzeichen` from `Kennzeichen`; provenance with
+    `extra.xdomea` (package, 3.0.0, uuid). A document with two versions by different authors.
+  - **archival-service single import** of a 3.1.0 package → `200`, the document created.
+  - (The first live attempt showed the field problem above; data cleaned, rebuilt, rerun.)
+- **Cleaned up:** the probe account and its roles, the type, the runs (SQL), the target tree with the
+  archival import's document (trashed, purged with a temporary deletion role, removed afterwards).
+  `users-admin` is back to [3, 722, 723]. The generated share `infra/import-sources/p105s4` stays
+  (gitignored) for trying.
+
+**Not done:**
+- version 1's comment only in provenance (document-service takes none on creation);
+- negotiation messages and `AnwendungsspezifischeErweiterung` not read;
+- Helm volumes; the manual `service-user-lookup` grant; search filters and „Herkunft" (S6);
+- `graphify update .` (end of the plan).
+
+**Next:** P105-S5, CMIS pull.
+
+---
+
 **Last completed:** P105-S3, migration from third-party systems: rights, mapping, test runs
 ([ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md), "Built in P105-S3").
 

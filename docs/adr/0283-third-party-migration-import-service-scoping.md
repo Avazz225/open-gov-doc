@@ -289,3 +289,36 @@ Item
   minute, no checksum mismatch); the discard check ≈ 6 s.
 - **Open:** Helm volumes; untyped folders; a duplicate after a crash in the one-call window; the manual
   `service-user-lookup` grant; a foreign document added during a discard stops the folder step.
+
+## Built in P105-S4
+
+- **`libs/dms-xdomea` 1.0.0** (new):
+  - the official schemas of xdomea 3.0.0 and 3.1.0 (KoSIT XRepository, Abgabe and Aussonderung families)
+    beside 4.0.0 (moved from archival-service);
+  - validation by the message's own namespace; the XXE-safe parser;
+  - a reader for the whole record tree: Akte, Teilakte, Vorgang, Teilvorgang, Dokument with every version
+    and its formats, `DokumentMitSchriftstueck` pages and `Anlage`. It hides the version differences:
+    `ID`/`xdomeaUUID`, documents direct or in `DokumentOderDokumentMitSchriftstueck`, `Akteninhalt`;
+  - package helpers (finding the message, resolving a `Dateiname`);
+  - `dms_xdomea.testing`, a builder of valid messages for tests and live checks.
+- **archival-service:** validation and reading through the library; the single-package import accepts
+  3.0.0, 3.1.0 and 4.0.0. Its builders stay 4.0.0.
+- **import-service:** an xdomea source (`xdomea_source.py`):
+  - ZIP packages are unpacked into the run's xdomea workspace; unpacked packages are read in place;
+  - Akte/Vorgang/Teilvorgang become folders („Kennzeichen Betreff"); documents keep their whole history,
+    each version's author and date as provenance;
+  - the xdomea `Typ` is a legacy type for type rules; metadata are fields for attribute rules;
+  - an invalid package makes all its documents invalid;
+  - the xdomea UUID is the source id, so a later Abgabe works as a delta.
+- **Decided in the build:**
+  - **Fields are optional.** The first live run made 43 untyped documents invalid: a rule mapping
+    `Kennzeichen` to an attribute gave untyped documents „attributes without a type". A field now becomes
+    an attribute only on a typed document whose type has it.
+  - **A package's validity is strict.** Real exports that fail their schema need fixing or a later
+    leniency switch, rather than loading silently.
+  - **Of several formats per version, the first is the file.** A later format is usually a rendition.
+- **Measured live:** 23 packages (7× 3.0.0, 8× 3.1.0, 8× 4.0.0; 22 ZIPs, one unpacked), 92 folders, 92
+  documents with 170 versions: validated in 1 s; loaded in 18 s. 87 documents with 163 versions, none
+  mismatched. The 5 invalid ones were the deliberately broken package and the missing file.
+- **Open:** version 1's comment only in provenance; negotiation messages (0501/0502) and
+  `AnwendungsspezifischeErweiterung` not read.

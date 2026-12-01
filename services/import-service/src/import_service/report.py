@@ -181,6 +181,8 @@ async def build(session: AsyncSession, run: ImportRun) -> dict:
             "attributes": unknown_attributes,
         },
         "removed_in_source": (run.notes or {}).get("removed_in_source", []),
+        # P105-S4: one entry per xdomea package (version, message, valid).
+        "packages": (run.notes or {}).get("xdomea", []),
         "folders": [b for b in folders.values() if b["documents"]],
         "unlisted_files": run.unlisted_files or [],
         "items": items,

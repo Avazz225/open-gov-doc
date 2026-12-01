@@ -118,14 +118,13 @@ def _path_matches(pattern: str, path: str) -> bool:
 
 
 def object_type_for(item: Item, mapping: MappingBody) -> str | None:
-    """The object type after the type rules (the legacy value when none
-    matches)."""
+    """The object type after the type rules, first match wins. A rule by
+    value matches the item's object type or the legacy system's own type
+    (xdomea `Typ`). Without a match the item keeps its object type; a legacy
+    type alone never becomes one."""
+    legacy = {(item.object_type or "").casefold(), (item.source_type or "").casefold()} - {""}
     for rule in mapping.types:
-        if (
-            rule.source
-            and item.object_type
-            and rule.source.casefold() == item.object_type.casefold()
-        ):
+        if rule.source and rule.source.casefold() in legacy:
             return rule.object_type
         if rule.path and _path_matches(rule.path, item.path):
             return rule.object_type
@@ -176,13 +175,13 @@ def _convert(name: str, value: object, rule: AttributeRule, problems: list[str])
     return text
 
 
-def apply(item: Item, mapping: MappingBody) -> list[str]:
+def apply(item: Item, mapping: MappingBody, optional: set[str] | None = None) -> list[str]:
     """Applies the type and attribute rules to a document item in place;
-    returns the problems."""
+    returns the problems. The names of attributes taken from legacy `fields`
+    go into `optional`: the caller leaves them out where the object type has
+    no such attribute, or where there is no type at all."""
     problems: list[str] = []
     item.object_type = object_type_for(item, mapping)
-    if not mapping.attributes:
-        return problems
     converted: dict = {}
     for name, value in item.attributes.items():
         rule = mapping.attributes.get(name)
@@ -194,6 +193,17 @@ def apply(item: Item, mapping: MappingBody) -> list[str]:
         result = _convert(name, value, rule, problems)
         if result is not None:
             converted[rule.attribute] = result
+    # Legacy metadata becomes an attribute only through a rule (P105-S4); an
+    # attribute the source gives directly wins.
+    for name, value in item.fields.items():
+        rule = mapping.attributes.get(name)
+        if rule is None or rule.attribute is None or rule.attribute in converted:
+            continue
+        result = _convert(name, value, rule, problems)
+        if result is not None:
+            converted[rule.attribute] = result
+            if optional is not None:
+                optional.add(rule.attribute)
     item.attributes = converted
     return problems
 

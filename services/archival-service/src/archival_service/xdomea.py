@@ -28,18 +28,20 @@
   (skipped, not a rejected whole-package import) - see that function's and
   `ParsedAbgabeMessage`'s own docstrings for the exact, still bounded scope.
 
-Every field here was validated against the real XDOMEA 4.0.0 schema vendored
-in `xdomea_schema/` (not speculative - see comments at the places where the
-structure was surprising)."""
+Every field here was validated against the real XDOMEA 4.0.0 schema (not
+speculative - see comments at the places where the structure was
+surprising). Since P105-S4 the schemas, validation and reading live in the
+shared library `dms-xdomea` (ADR 0283), which also reads 3.0.0 and 3.1.0:
+an imported 0401 package may be of any of the three versions; what this
+module builds stays 4.0.0."""
 
 import mimetypes
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+import dms_xdomea
 from lxml import etree
-
-from archival_service.xdomea_schema import SCHEMA_DIR
 
 XDOMEA_NS = "urn:xoev-de:xdomea:schema:4.0.0"
 _NSMAP = {"xdomea": XDOMEA_NS}
@@ -383,76 +385,39 @@ def build_abgabe_message_for_document(
     return etree.tostring(root, xml_declaration=True, encoding="UTF-8")
 
 
-class _LocalSchemaResolver(etree.Resolver):
-    """Resolves the external `xoev.de` imports (Baukasten.xsd) to the
-    vendored local files - no network access at runtime/in tests."""
-
-    _G2G_URL = (
-        "http://xoev.de/schemata/basisnachricht/unqualified/g2g/1_1/"
-        "xoev-basisnachricht-unqualified-g2g_1.1.xsd"
-    )
-    _URL_TO_FILENAME = {
-        "http://xoev.de/schemata/code/1_0/xoev-code.xsd": "xoev-code.xsd",
-        _G2G_URL: "xoev-basisnachricht-unqualified-g2g_1.1.xsd",
-        "https://xoev.de/schemata/din/91379/2022-08/din-norm-91379-datatypes.xsd": (
-            "din-norm-91379-datatypes.xsd"
-        ),
-    }
-
-    def resolve(self, url, id, context):  # noqa: A002 - lxml resolver signature
-        filename = self._URL_TO_FILENAME.get(url)
-        if filename is None:
-            return None
-        return self.resolve_filename(str(SCHEMA_DIR / filename), context)
-
-
-def _load_schema(filename: str) -> etree.XMLSchema:
-    parser = etree.XMLParser()
-    parser.resolvers.add(_LocalSchemaResolver())
-    schema_doc = etree.parse(str(SCHEMA_DIR / filename), parser)
-    return etree.XMLSchema(schema_doc)
-
-
-_SCHEMA = _load_schema("xdomea-Nachrichten-AussonderungDurchfuehren.xsd")
-_ABGABE_SCHEMA = _load_schema("xdomea-Nachrichten-AbgabeDurchfuehren.xsd")
-
-# XXE hardening (Phase 60 Session 2) - a shared parser for every call site
-# below that parses ATTACKER-SUPPLIED `xml_bytes` (from an uploaded ZIP's
-# `abgabe.xml`/etc., reached via `POST /xdomea/import`, gated only by the
-# "everyone"-granted `archival.write`). `_load_schema` above is unaffected -
-# it only ever parses trusted, vendored schema files at import time, never
-# attacker input. `resolve_entities=False` blocks the classic
-# `<!ENTITY xxe SYSTEM "file:///etc/passwd">` file-read/exfiltration
-# pattern (CWE-611); `no_network=True` blocks the network-fetch variant;
-# `huge_tree=False` (lxml's own default, named explicitly here for clarity)
-# keeps the existing entity-expansion/depth limits that guard against a
-# billion-laughs-style DoS.
-_UNTRUSTED_XML_PARSER = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)
+# The parser for attacker-supplied XML (XXE hardening, Phase 60 Session 2):
+# no entity resolution, no network, lxml's default expansion limits. Shared
+# with `dms-xdomea` since P105-S4.
+_UNTRUSTED_XML_PARSER = dms_xdomea.UNTRUSTED_PARSER
 
 
 def _parse_untrusted_xml(xml_bytes: bytes) -> "etree._Element":
     return etree.fromstring(xml_bytes, parser=_UNTRUSTED_XML_PARSER)
 
 
+def _validate(xml_bytes: bytes, *, family: str, version: str | None) -> None:
+    try:
+        root = dms_xdomea.parse_untrusted(xml_bytes)
+        name = etree.QName(root).localname
+        if not name.startswith(family):
+            raise ValidationError(f"Erwartet eine {family}-Nachricht, gefunden {name!r}")
+        dms_xdomea.validate(root, version=version)
+    except (dms_xdomea.ValidationError, dms_xdomea.UnsupportedMessageError) as exc:
+        raise ValidationError(str(exc)) from exc
+
+
 def validate_message(xml_bytes: bytes) -> None:
     """Raises `ValidationError` if `xml_bytes` (an `Aussonderung.
-    Aussonderung.0503` message) is not valid against the real, vendored
-    XDOMEA 4.0.0 schema."""
-    document = _parse_untrusted_xml(xml_bytes)
-    try:
-        _SCHEMA.assertValid(document)
-    except etree.DocumentInvalid as exc:
-        raise ValidationError(str(exc)) from exc
+    Aussonderung.0503` message, as this module builds it) is not valid
+    against the real XDOMEA 4.0.0 schema."""
+    _validate(xml_bytes, family="Aussonderung.", version=dms_xdomea.LATEST)
 
 
 def validate_abgabe_message(xml_bytes: bytes) -> None:
     """Raises `ValidationError` if `xml_bytes` (an `Abgabe.Abgabe.0401`
-    message) is not valid against the real, vendored XDOMEA 4.0.0 schema."""
-    document = _parse_untrusted_xml(xml_bytes)
-    try:
-        _ABGABE_SCHEMA.assertValid(document)
-    except etree.DocumentInvalid as exc:
-        raise ValidationError(str(exc)) from exc
+    message) is not valid against the schema of its own XDOMEA version -
+    3.0.0, 3.1.0 or 4.0.0 since P105-S4."""
+    _validate(xml_bytes, family="Abgabe.", version=None)
 
 
 class ParseError(Exception):
@@ -518,50 +483,22 @@ class ParsedAbgabeMessage:
     than an ordinary `Dokument` simply missing its `Primaerdokument`."""
 
 
-def _vorgang_name(el: "etree._Element", ns: dict) -> tuple[str | None, str | None]:
-    """Betreff/xdomeaUUID of a `Vorgang` OR `Akte` element - both types share
-    the identical `AllgemeineMetadaten`/`Identifikation` substructure."""
-    betreff_el = el.find("./xdomea:AllgemeineMetadaten/xdomea:Betreff", ns)
-    uuid_el = el.find("./xdomea:Identifikation/xdomea:xdomeaUUID", ns)
-    return (
-        betreff_el.text if betreff_el is not None else None,
-        uuid_el.text if uuid_el is not None else None,
-    )
-
-
-def _parse_dokument_element(dokument_el: "etree._Element") -> ParsedAbgabeDocument | None:
+def _parsed_document(record: dms_xdomea.Record) -> ParsedAbgabeDocument | None:
     """Returns `None` (not `ParseError`) for a schema-legal `Dokument` with
     no retrievable primary-document content - see
-    `ParsedAbgabeMessage.skipped_document_count`'s docstring. Among multiple
-    `Version` entries (a genuine version history, `DokumentType.Version` is
-    `maxOccurs="unbounded"`), picks the LAST one (by document order) that
-    carries a `Format`/`Primaerdokument` - the previous code blindly used a
-    single `find()` on the FIRST `Version`/`Format`, silently importing a
-    document's oldest content instead of its most recent whenever a real
-    third-party package actually carried version history."""
-    ns = {"xdomea": XDOMEA_NS}
-    format_el = None
-    for version_el in reversed(dokument_el.findall("./xdomea:Version", ns)):
-        format_el = version_el.find("./xdomea:Format", ns)
-        if format_el is not None:
-            break
-    if format_el is None:
-        return None
-    primaerdokument_el = format_el.find("./xdomea:Primaerdokument", ns)
-    if primaerdokument_el is None:
-        return None
-    dateiname_el = primaerdokument_el.find("./xdomea:Dateiname", ns)
-    if dateiname_el is None or not dateiname_el.text:
-        return None
-    original_el = primaerdokument_el.find("./xdomea:DateinameOriginal", ns)
-    sonstiger_name_el = format_el.find("./xdomea:SonstigerName", ns)
-    return ParsedAbgabeDocument(
-        dateiname=dateiname_el.text,
-        original_filename=(
-            original_el.text if original_el is not None and original_el.text else dateiname_el.text
-        ),
-        content_type=sonstiger_name_el.text if sonstiger_name_el is not None else None,
-    )
+    `ParsedAbgabeMessage.skipped_document_count`'s docstring. Among several
+    `Version` entries, the LAST one in document order that carries a file
+    (the previous code once imported a document's oldest content)."""
+    for version in reversed(record.versions):
+        primary = version.primary
+        if primary is not None:
+            # `SonstigerName` as written, as before P105-S4.
+            return ParsedAbgabeDocument(
+                dateiname=primary.dateiname,
+                original_filename=primary.original_name,
+                content_type=primary.declared_type,
+            )
+    return None
 
 
 def parse_abgabe_message(xml_bytes: bytes) -> ParsedAbgabeMessage:
@@ -610,50 +547,49 @@ def parse_abgabe_message(xml_bytes: bytes) -> ParsedAbgabeMessage:
     `_parse_dokument_element` helper, importing real scanned content when
     present and counting a missing one separately
     (`ParsedAbgabeMessage.skipped_schriftstueck_count`)."""
-    root = _parse_untrusted_xml(xml_bytes)
-    ns = {"xdomea": XDOMEA_NS}
+    try:
+        message = dms_xdomea.read_message(xml_bytes)
+    except dms_xdomea.UnsupportedMessageError as exc:
+        raise ParseError(str(exc)) from exc
+    records = list(message.walk())
 
-    akte_els = root.findall(".//xdomea:Schriftgutobjekt/xdomea:Akte", ns)
-    vorgang_els = root.findall(".//xdomea:Schriftgutobjekt//xdomea:Vorgang", ns)
+    akten = [r for r in message.records if r.kind == "akte"]
+    vorgaenge = [r for r in records if r.kind == "vorgang"]
 
     vorgang_betreff: str | None = None
     vorgang_xdomea_uuid: str | None = None
-    if akte_els:
-        vorgang_betreff, vorgang_xdomea_uuid = _vorgang_name(akte_els[0], ns)
-    elif len(vorgang_els) == 1:
-        vorgang_betreff, vorgang_xdomea_uuid = _vorgang_name(vorgang_els[0], ns)
-    elif vorgang_els:
-        betreffe = [
-            betreff for betreff, _ in (_vorgang_name(el, ns) for el in vorgang_els) if betreff
-        ]
+    if akten:
+        vorgang_betreff, vorgang_xdomea_uuid = akten[0].betreff, akten[0].uuid
+    elif len(vorgaenge) == 1:
+        vorgang_betreff, vorgang_xdomea_uuid = vorgaenge[0].betreff, vorgaenge[0].uuid
+    elif vorgaenge:
+        betreffe = [r.betreff for r in vorgaenge if r.betreff]
         vorgang_betreff = "; ".join(betreffe) if betreffe else None
         vorgang_xdomea_uuid = None
 
     if not vorgang_betreff:
-        teil_els = root.findall(
-            ".//xdomea:Schriftgutobjekt//xdomea:Teilvorgang", ns
-        ) + root.findall(".//xdomea:Schriftgutobjekt//xdomea:Teilakte", ns)
-        fallback_betreffe = [
-            betreff for betreff, _ in (_vorgang_name(el, ns) for el in teil_els) if betreff
+        teile = [r for r in records if r.kind == "teilvorgang"] + [
+            r for r in records if r.kind == "teilakte"
         ]
+        fallback_betreffe = [r.betreff for r in teile if r.betreff]
         if fallback_betreffe:
             vorgang_betreff = "; ".join(fallback_betreffe)
             vorgang_xdomea_uuid = None
 
     documents: list[ParsedAbgabeDocument] = []
     skipped_document_count = 0
-    for dokument_el in root.findall(".//xdomea:Schriftgutobjekt//xdomea:Dokument", ns):
-        parsed_document = _parse_dokument_element(dokument_el)
-        if parsed_document is None:
-            skipped_document_count += 1
-        else:
-            documents.append(parsed_document)
+    for record in records:
+        if record.kind == "dokument" and not record.with_pages:
+            parsed_document = _parsed_document(record)
+            if parsed_document is None:
+                skipped_document_count += 1
+            else:
+                documents.append(parsed_document)
 
     skipped_schriftstueck_count = 0
-    for dms_el in root.findall(".//xdomea:Schriftgutobjekt//xdomea:DokumentMitSchriftstueck", ns):
-        schriftstueck_els = dms_el.findall("./xdomea:Schriftstueck", ns)
-        for schriftstueck_el in schriftstueck_els:
-            parsed_schriftstueck = _parse_dokument_element(schriftstueck_el)
+    for record in records:
+        if record.kind == "schriftstueck":
+            parsed_schriftstueck = _parsed_document(record)
             if parsed_schriftstueck is None:
                 skipped_schriftstueck_count += 1
             else:

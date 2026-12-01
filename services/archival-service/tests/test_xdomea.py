@@ -668,3 +668,32 @@ def test_parse_abgabe_message_counts_a_contentless_schriftstueck_separately_from
     assert parsed.documents == []
     assert parsed.skipped_schriftstueck_count == 1
     assert parsed.skipped_document_count == 0
+
+
+@pytest.mark.parametrize("version", ["3.0.0", "3.1.0", "4.0.0"])
+def test_an_abgabe_of_every_supported_version_is_accepted(version):
+    """P105-S4: validation and reading come from dms-xdomea, which knows
+    xdomea 3.0.0 and 3.1.0 beside 4.0.0."""
+    from dms_xdomea.testing import PREFIX, sample
+
+    message, _ = sample(version)
+    xdomea.validate_abgabe_message(message)
+    parsed = xdomea.parse_abgabe_message(message)
+    assert parsed.vorgang_betreff == "Bauvorhaben Parkstraße 12"
+    assert parsed.vorgang_xdomea_uuid
+    # The latest version of the Antrag, the Teilvorgang's letter, the single one.
+    assert [d.dateiname for d in parsed.documents] == [
+        PREFIX + "antrag_v2.pdf",
+        PREFIX + "schreiben.txt",
+        PREFIX + "einzel.txt",
+    ]
+    assert parsed.documents[0].original_filename == "Antrag.pdf"
+    assert parsed.documents[0].content_type == "application/pdf"
+
+
+def test_an_aussonderung_is_not_an_abgabe():
+    message = xdomea.build_aussonderung_message(
+        {"id": "c1", "name": "Fall", "closed_at": "2024-01-01T00:00:00+00:00"}, []
+    )
+    with pytest.raises(xdomea.ValidationError, match="Abgabe"):
+        xdomea.validate_abgabe_message(message)

@@ -6312,6 +6312,12 @@ reward integration, migration, identity and evidence more than single features.
     - 10,000 files: validate 7 s, test load 1,007 s (≈ 590 documents/min), discard check ≈ 6 s.
 - **P105-S4 — xdomea bulk.** `libs/dms-xdomea` shared with archival-service; 3.x schemas; full version
   history; Akte/Vorgang as folders; many packages per run.
+  - ✅ **Result** (ADR 0283, "Built in P105-S4"):
+    - `libs/dms-xdomea` 1.0.0: schemas 3.0.0/3.1.0/4.0.0, validation by version, record-tree reader,
+      package helpers, a test builder; archival-service reads and validates through it and accepts 3.x;
+    - import-service xdomea source: ZIP and unpacked packages, many per run; Akte/Vorgang/Teilvorgang as
+      folders; whole version history; `Typ` and metadata for the mapping; invalid packages refused;
+    - live: 23 packages of all three versions, 87 documents with 163 versions in 18 s.
 - **P105-S5 — CMIS pull.** A Browser Binding and AtomPub client with versions, ACLs and the change log,
   tested against OG Doc's cmis-connector and an open-source CMIS repository if one runs here.
 - **P105-S6 — Console and close of candidate 1.**

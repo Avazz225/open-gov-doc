@@ -108,9 +108,22 @@ Deliberate simplifications (documented, not hidden):
 - **`Format/Version` always `"unbekannt"` ("unknown")** — this service does not track a format-specific version number (e.g. "PDF 1.4") per document version.
 - **`xdomeaUUID` deterministic** (`uuid.uuid5`, not `uuid4`) from `case_id`/`document_id` — reproducible on a retry of the same transfer, only the outer `nachrichtenUUID` itself is newly generated on every build (schema requirement: "a new UUID must be generated for every message").
 
-`validate_message(xml_bytes)` validates the generated message against the actual, locally vendored schema (`xdomea_schema/`, `lxml.etree.XMLSchema`) — raises `ValidationError` on any schema violation, no silent fallback. An `lxml.etree.Resolver` resolves the external `xoev.de` imports contained in the schema (`xoev-code.xsd`, the G2G base message module, DIN 91379 data types) to the local files — **no network access at runtime or in tests**.
+`validate_message(xml_bytes)` validates the generated message against the actual, locally vendored schema (since P105-S4 in the shared library `libs/dms-xdomea`, see below; before in `xdomea_schema/`, `lxml.etree.XMLSchema`) — raises `ValidationError` on any schema violation, no silent fallback. An `lxml.etree.Resolver` resolves the external `xoev.de` imports contained in the schema (`xoev-code.xsd`, the G2G base message module, DIN 91379 data types) to the local files — **no network access at runtime or in tests**.
 
-### Vendored Schema Files (`xdomea_schema/`)
+### Vendored Schema Files (since P105-S4: `libs/dms-xdomea`)
+
+**Moved in P105-S4** ([ADR 0283](../adr/0283-third-party-migration-import-service-scoping.md)): the files below
+now live in the shared library `dms-xdomea` (`src/dms_xdomea/schemas/4.0.0/`), beside the official 3.0.0 and
+3.1.0 schemas, because import-service reads xdomea packages too. `xdomea.py` takes validation, the
+untrusted-XML parser and the reader from there and keeps only its builders:
+- `validate_message` checks an `Aussonderung.*` message against 4.0.0 (what this service builds);
+- `validate_abgabe_message` checks an `Abgabe.*` message against the schema of **its own version** — the
+  single-package import (`POST /xdomea/import`) now accepts 3.0.0, 3.1.0 and 4.0.0;
+- `parse_abgabe_message` reads through `dms_xdomea.read_message`, with the same naming and skipping rules
+  as before (Akte first, one Vorgang, several joined, Teilvorgang/Teilakte as fallback; the latest version
+  with a file; `Schriftstueck` pages counted apart; `SonstigerName` as the content type).
+
+Before P105-S4:
 
 9 files, all sourced from the official KoSIT infrastructure (no GPL third-party mirror, see `xdomea_schema/README.md` for exact source URLs): `xdomea-Baukasten.xsd`, `xdomea-Datentypen.xsd`, `xdomea-Nachrichten-AussonderungDurchfuehren.xsd`, `xdomea-Typen-AussonderungDurchfuehren.xsd`, `xdomea-Nachrichten-AbgabeDurchfuehren.xsd`, `xdomea-Typen-AbgabeDurchfuehren.xsd` (since Post-Roadmap Phase 31 Session 13a), `xoev-code.xsd`, `xoev-basisnachricht-unqualified-g2g_1.1.xsd`, `din-norm-91379-datatypes.xsd` — the dependency chain of the `Aussonderung.Aussonderung.0503` AND `Abgabe.Abgabe.0401` messages, not the full XDOMEA schema scope. Automatically built in as package data by `hatchling` (verified: `uv build --wheel` includes all 9 `.xsd` files in the wheel).
 
@@ -213,6 +226,10 @@ mistake) — same pre-check-before-conflation principle as `mail-connector`'s `D
 (ADR 0124).
 
 ## General XDOMEA Import for Inter-Agency Handoff (14.2, Post-Roadmap Phase 31 Session 13b, [ADR 0128](../adr/0128-xdomea-import-existing-or-new-case-required-process-definition.md))
+
+> **Since P105-S4:** packages of xdomea 3.0.0 and 3.1.0 are accepted beside 4.0.0 (validation and reading
+> through `dms-xdomea`, see "Vendored Schema Files"). The bulk migration of many packages with their whole
+> version history is import-service's job (ADR 0283); this endpoint stays the single package into a case.
 
 The mirror of the export endpoints above — `POST /xdomea/import` (multipart: `file` the uploaded ZIP
 package, `folder_id` required, `case_id`/`process_definition_id` both optional and mutually exclusive)

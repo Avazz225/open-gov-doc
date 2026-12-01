@@ -20,8 +20,8 @@ not from a third-party mirror.
 | `xjustiz_0070_cl_justizvollzugsanstalt_3_1.xsd` | same ZIP |
 | `xjustiz_0080_cl_register_3_3.xsd` | same ZIP |
 | `xjustiz_0095_cl_personalstatut_3_0.xsd` | same ZIP |
-| `xoev-code.xsd` | reused verbatim from `../xdomea_schema/` - the identical shared XÖV-framework file (`http://xoev.de/schemata/code/1_0/xoev-code.xsd`), both XDOMEA and XJustiz build on the same base XÖV modules |
-| `din-norm-91379-datatypes.xsd` | reused verbatim from `../xdomea_schema/` - same reasoning |
+| `xoev-code.xsd` | reused verbatim from the xdomea 4.0.0 schemas (since P105-S4 in `libs/dms-xdomea/src/dms_xdomea/schemas/4.0.0/`) - the identical shared XÖV-framework file (`http://xoev.de/schemata/code/1_0/xoev-code.xsd`), both XDOMEA and XJustiz build on the same base XÖV modules |
+| `din-norm-91379-datatypes.xsd` | reused verbatim from the xdomea 4.0.0 schemas - same reasoning |
 
 The full ZIP (`XJustiz_3_6_2_Nachlieferung_ZVSTR_08_2026_XSD.zip`, downloaded directly via `curl` from
 `https://xjustiz.justiz.de`) contains the schema files for EVERY XJustiz specialized module (35+ files,

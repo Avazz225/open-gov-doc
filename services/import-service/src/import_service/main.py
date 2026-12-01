@@ -598,7 +598,7 @@ async def delete_run(
     await session.execute(delete(ImportItem).where(ImportItem.run_id == run_id))
     await session.delete(run)
     await session.commit()
-    shutil.rmtree(runs.workspace_of(settings, run_id), ignore_errors=True)
+    runs.remove_workspace(settings, run_id)
     await publish_event("import.run.deleted", run_id, {"name": run.name}, principal)
     return Response(status_code=204)
 

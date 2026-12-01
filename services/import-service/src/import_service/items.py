@@ -47,6 +47,13 @@ class Item:
     # The legacy system's rights on the item (P105-S3): {"principal": name,
     # "right": word}, mapped to role assignments by the run's mapping.
     rights: list[dict] = field(default_factory=list)
+    # P105-S4: the legacy system's own type (xdomea `Typ`), which only a
+    # mapping's type rule turns into an object type; legacy metadata an
+    # attribute rule may take (unmapped ones are left out, never a problem);
+    # and extra provenance (the xdomea package, version, uuid).
+    source_type: str | None = None
+    fields: dict = field(default_factory=dict)
+    extra: dict = field(default_factory=dict)
     # Problems found while reading the source (missing file, unreadable
     # row); an item with problems is invalid before anything is written.
     problems: list[str] = field(default_factory=list)
@@ -68,6 +75,7 @@ class Item:
             "modified_at": self.modified_at,
             # A test run's records keep no retention and can be discarded.
             "test": test,
+            "extra": self.extra,
         }
         return {k: v for k, v in values.items() if v}
 

@@ -35,7 +35,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from import_service import mapping as mapping_rules
-from import_service import sources
+from import_service import sources, xdomea_source
 from import_service.clients import Upstream, UpstreamError
 from import_service.items import Item
 from import_service.models import ImportItem, ImportRun
@@ -73,6 +73,17 @@ class RunInterrupted(Exception):
 
 
 # --- the source root ------------------------------------------------------
+
+
+def xdomea_root_of(settings: Settings, run_id: str) -> Path:
+    """Where a run's xdomea ZIP packages are unpacked (P105-S4): beside the
+    upload workspace, never inside it, so a rescan doesn't see them."""
+    return Path(settings.workspace_dir) / f"{run_id}.xdomea"
+
+
+def remove_workspace(settings: Settings, run_id: str) -> None:
+    shutil.rmtree(workspace_of(settings, run_id), ignore_errors=True)
+    shutil.rmtree(xdomea_root_of(settings, run_id), ignore_errors=True)
 
 
 def workspace_of(settings: Settings, run_id: str) -> Path:
@@ -223,7 +234,18 @@ def _common_prefix(first: list[str], second: list[str]) -> int:
 
 
 async def scan(session: AsyncSession, run: ImportRun, root: Path, settings: Settings) -> None:
-    found, unlisted = sources.scan(root, max_file_bytes=settings.max_file_bytes)
+    notes: dict = {}
+    shutil.rmtree(xdomea_root_of(settings, run.id), ignore_errors=True)
+    found, unlisted = sources.scan(
+        root,
+        max_file_bytes=settings.max_file_bytes,
+        xdomea_root=xdomea_root_of(settings, run.id),
+        max_unpacked=settings.max_unpacked_bytes,
+        max_entries=settings.max_zip_entries,
+        notes=notes,
+    )
+    if notes:
+        run.notes = {**(run.notes or {}), **notes}
     base = await delta_base(session, run) if run.delta_of else {}
     now = utcnow()
     seen: set[str] = set()
@@ -384,8 +406,14 @@ async def prepare(
         if not item.name.strip():
             result.problems.append("Ordner ohne Namen")
         return result
-    result.problems += mapping_rules.apply(item, ctx.mapping)
+    optional: set[str] = set()
+    result.problems += mapping_rules.apply(item, ctx.mapping, optional)
     result.attributes = dict(item.attributes)
+    if not item.object_type:
+        # Legacy fields (xdomea metadata) are attributes only of a typed
+        # document; untyped, they stay in the provenance.
+        for name in optional:
+            result.attributes.pop(name, None)
     if item.object_type:
         definition = ctx.catalog.find(item.object_type)
         if definition is None:
@@ -397,6 +425,9 @@ async def prepare(
             unknown = sorted(n for n in result.attributes if n not in known)
             if unknown:
                 result.details["unknown_attributes"] = unknown
+            # An optional one the type doesn't have is left out, not a problem.
+            for name in optional - known:
+                result.attributes.pop(name, None)
             result.attributes, conversion = convert_attributes(definition, result.attributes)
             result.problems += conversion
             if not conversion and ask_type:
@@ -490,7 +521,7 @@ async def _load_document(
             return
         first = item.versions[0]
         created = await rt.upstream.create_document(
-            file=sources.inside(root, first.file),
+            file=xdomea_source.locate(root, xdomea_root_of(rt.settings, run.id), first.file),
             filename=first.file.rpartition("/")[2],
             title=item.name,
             folder_id=folder_id,
@@ -517,7 +548,7 @@ async def _load_document(
             version = item.versions[row.versions_loaded]
             await rt.upstream.add_version(
                 document_id=row.target_id,
-                file=sources.inside(root, version.file),
+                file=xdomea_source.locate(root, xdomea_root_of(rt.settings, run.id), version.file),
                 filename=version.file.rpartition("/")[2],
                 base_version=current,
                 comment=version.comment,
@@ -913,7 +944,7 @@ async def tick(rt: Runtime) -> str | None:
     if run_id is not None:
         if state == "discarding":
             await discard(rt, run_id)
-            shutil.rmtree(workspace_of(rt.settings, run_id), ignore_errors=True)
+            remove_workspace(rt.settings, run_id)
         else:
             await execute(rt, run_id)
     return run_id

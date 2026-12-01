@@ -248,3 +248,29 @@ def test_a_missing_role_is_named():
     assert resolver.plan([{"principal": "bob", "right": "read"}])[0]["reason"] == (
         "Rolle 'Leser' gibt es nicht"
     )
+
+
+def test_legacy_fields_become_attributes_only_through_a_rule():
+    body = MappingBody(
+        types=[{"source": "Bescheid", "object_type": "Bescheid"}],
+        attributes={
+            "Kennzeichen": {"attribute": "Aktenzeichen"},
+            "Posteingangsdatum": {"attribute": "Eingang", "convert": "date"},
+        },
+    )
+    item = _document(
+        source_type="Bescheid",
+        fields={"Kennzeichen": "63-1", "Posteingangsdatum": "2019-03-04", "Bemerkung": "x"},
+        attributes={"Aktenzeichen": "direkt"},
+    )
+    optional: set[str] = set()
+    assert apply(item, body, optional) == []
+    # The legacy type matched the rule; a field without a rule is no attribute;
+    # an attribute the source gives directly wins over a field.
+    assert item.object_type == "Bescheid"
+    assert item.attributes == {"Aktenzeichen": "direkt", "Eingang": "2019-03-04"}
+    assert optional == {"Eingang"}
+    # A legacy type alone never becomes an object type.
+    untyped = _document(source_type="Vermerk")
+    apply(untyped, body)
+    assert untyped.object_type is None

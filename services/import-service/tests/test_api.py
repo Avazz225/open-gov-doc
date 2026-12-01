@@ -386,3 +386,26 @@ def test_delta_runs_are_checked(client, share):
     report = client.get(f"/runs/{delta.json()['id']}/report", headers=ADMIN).json()
     assert report["summary"]["delta"] == {"unchanged": 1}
     assert len(client.upstream.documents) == 1
+
+
+def test_an_xdomea_package_uploaded_as_zip(client):
+    """P105-S4: a single xdomea package uploaded as a ZIP is unpacked into the
+    workspace and read as an unpacked package."""
+    from dms_xdomea.testing import package_zip
+
+    run = _create(client, source_kind="upload", mode="production").json()
+    uploaded = client.post(
+        f"/runs/{run['id']}/zip",
+        files={"file": ("abgabe.zip", package_zip("3.1.0"), "application/zip")},
+        headers=ADMIN,
+    )
+    assert uploaded.status_code == 200
+    client.post(f"/runs/{run['id']}/start", headers=ADMIN)
+    _execute(run["id"])
+    done = _get(client, run["id"])
+    assert done["state"] == "completed", done["error"]
+    assert done["counts"]["documents"] == {"loaded": 3}
+    assert done["counts"]["versions_loaded"] == 4
+    assert done["notes"]["xdomea"][0]["version"] == "3.1.0"
+    report = client.get(f"/runs/{run['id']}/report", headers=ADMIN).json()
+    assert report["packages"][0]["valid"] is True

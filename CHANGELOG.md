@@ -20,6 +20,16 @@ versions per [SemVer](https://semver.org/).
   - a reconciliation report (JSON/CSV) with source and target SHA-256 per version;
   - role `domain-admin-import` (permission-service);
   - CLI `dms import start|load|runs|show|items|report|delete`.
+- **Import of xdomea packages** (P105-S4, ADR 0283) — import-service:
+  - many packages per run, of xdomea 3.0.0, 3.1.0 and 4.0.0, as ZIPs or unpacked;
+  - Akte, Vorgang and Teilvorgang become folders, documents keep their whole version history with the
+    original author and date per version;
+  - the xdomea `Typ` and metadata (Kennzeichen, Betreff, dates) available to the mapping;
+  - a package that isn't valid against its schema is refused in validation;
+  - a later Abgabe of the same records works as a delta run.
+- **`dms-xdomea` 1.0.0** (new library): the official schemas of xdomea 3.0.0, 3.1.0 and 4.0.0, validation,
+  a reader for the whole record tree, package helpers; shared by archival-service and import-service.
+- **The xdomea single-package import accepts 3.0.0 and 3.1.0** beside 4.0.0 — archival-service.
 - **Import: mapping, rights, test runs, four-eyes, delta runs** (P105-S3, ADR 0283) — import-service:
   - saved mappings (`/mappings`): legacy users and groups → OG Doc users and groups, legacy rights →
     roles, type rules by value or path, attribute rules with date/Ja-Nein/list/number/code conversions;
