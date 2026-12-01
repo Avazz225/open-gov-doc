@@ -8,6 +8,8 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "python-multipart>=0.0.9",
     "httpx>=0.27",
+    "cryptography>=50.0.2",
+    "lxml>=5.0",
     "dms-common",
     "dms-xdomea",
     "dms-db-base",

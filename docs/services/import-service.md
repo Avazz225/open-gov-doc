@@ -21,6 +21,9 @@ Since P105-S3:
 Since P105-S4: **xdomea packages** (3.0.0, 3.1.0, 4.0.0; many per run, ZIP or unpacked) as a source,
 Akte and Vorgang as folders, documents with their whole version history.
 
+Since P105-S5: a **CMIS repository** (Browser Binding or AtomPub) as a source, through saved connections
+with an encrypted password, with versions, ACLs and change-log deltas.
+
 Not migration-service: that one moves trees between two paired OG Doc installations (ADR 0034).
 
 **Concept reference:** 7.2 (migration), 8 (migration console)
@@ -225,6 +228,72 @@ attribute on a typed document), never a problem. An attribute the source gives d
 The report (`packages`) and `notes.xdomea` list each package: name, version, message, valid, error. The
 workspace's unpacked packages go when the run is deleted or discarded.
 
+## CMIS repositories (P105-S5)
+
+A run with `source_kind: "cmis"` reads a saved **connection** from a repository path (`source_path`,
+default `/`). The client (`cmis_client.py`) is OG Doc's own, on httpx and read-only, because the
+Python CMIS libraries are unmaintained (as for the connector's server, ADR 0036):
+
+| Binding | What it reads |
+|---|---|
+| **Browser Binding** (CMIS 1.1, JSON, `succinct=true`) | repository info, object by id/path, children (paged by 100), `versions`, `content`, `acl` (`onlyBasicPermissions`), `contentChanges` (paged), `parents` |
+| **AtomPub** (CMIS 1.0/1.1) | the service document (repository info, URI templates `objectbyid`/`objectbypath`, the changes link), the `down` feed (paged by `next`), `version-history`, `atom:content`/`edit-media`, the ACL link, the changes feed, `up` |
+
+A feed's entry may lack the ACL or history link that the object's own entry has (seen with Apache
+Chemistry's server); the client then fetches the entry. What a repository doesn't offer degrades: no
+version history means the object alone, no ACL means no rights, no change log means a full walk. Dates
+come as epoch milliseconds (Browser) or ISO text (AtomPub) and become ISO 8601.
+
+**Connections** (`/connections`): name, URL, binding, repository id (default: the first), user name,
+password, TLS check.
+- The password is **write-only**. It is encrypted with AES-256-GCM using `DMS_IMPORT_CREDENTIALS_KEY`
+  (base64 of 32 bytes); without the key, saving a password gives `400`. Responses say only
+  `has_password`.
+- On an update, a missing password stays; `clear_password` removes it.
+- `POST /connections/{id}/test` reads the repository's info with the stored credentials (name, CMIS
+  version, root folder, `capabilityChanges`, `capabilityACL`, the latest change-log token) or answers
+  `502` with the reason.
+
+**The walk** goes breadth first below the path:
+- folders become folders;
+- each document becomes a document with **every version** (`getAllVersions`), oldest first by creation
+  date and label;
+- every version's content is **downloaded into the run's stage** (`<workspace>/<run>.cmis/`) while
+  scanning, with its SHA-256. The load reads from the stage, so a run resumes and reconciles without
+  the repository. The stage needs as much disk as the content, and it is removed with the run;
+- the scan sends a heartbeat every 25 objects, so a long walk isn't taken over by another replica;
+- a version with a content length of 0 or none (metadata only) is skipped;
+- a document without any content is invalid.
+
+**What becomes what:**
+- **source id:** `cmis:versionSeriesId` (else the object id), stable across versions;
+- **version:** `cmis:creationDate` and `cmis:createdBy` as provenance; `cmis:checkinComment` (else
+  „CMIS-Version &lt;label&gt;") as its comment; `cmis:contentStreamFileName` as the upload's file name;
+- **type:** `cmis:objectTypeId` (other than `cmis:document`) is the legacy type for type rules (e.g.
+  `{"source": "ba:bauantrag", "object_type": "Bauantrag"}`);
+- **fields:** the repository's own properties (not `cmis:`) are fields for attribute rules; lists are
+  joined with „; ";
+- **rights:** the **direct** ACEs of the latest version (folders: their own ACL) are rights `cmis:read`,
+  `cmis:write`, `cmis:all`, mapped like any right (`cmis:all` → „Vollzugriff"). Only when the repository
+  reports `capabilityACL` discover/manage;
+- **provenance** `extra.cmis`: series id, the versions' object ids and labels, the type.
+
+**Delta runs** (`delta_of` a CMIS run with the same connection; connection and path are taken over):
+- `cmis_delta: "changes"` (default), when the repository keeps a change log (`capabilityChanges` not
+  `none`):
+  - only the objects changed since the earlier run's token are read. The token is taken **before** that
+    run's walk, so changes during the walk are seen again;
+  - deleted objects are matched to the earlier documents by their version object ids and listed as
+    removed in the source;
+  - objects outside the path are ignored.
+- `cmis_delta: "compare"`, or a repository without a change log: the whole tree is walked and compared
+  by checksum, like any other delta. This is for repositories whose change log can't be trusted. **Apache
+  Chemistry's InMemory server reports `objectidsonly` but keeps a fixed sample log**, so a log-based delta
+  there sees nothing.
+
+`run.notes.cmis` records the repository, binding, path, mode, capabilities and the token to continue
+from.
+
 ## Rights in the source
 
 Who had which right in the legacy system:
@@ -332,7 +401,7 @@ fails at the first item.
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/runs` | Set up a run: `name`, `source_kind` (`path`/`upload`), `source_path`, `source_system` (default `Dateiablage`), `target_folder_id`, `mode` (`validate` default/`test`/`production`), `mapping_id` or `mapping`, `delta_of`. `422` for a path outside the allowed roots, an unknown mapping, or a delta of a run that isn't a finished production run. `403`/`404` for the target. |
+| `POST` | `/runs` | Set up a run: `name`, `source_kind` (`path`/`upload`/`cmis`), `source_path`, `source_system` (default `Dateiablage`), `target_folder_id`, `mode` (`validate` default/`test`/`production`), `mapping_id` or `mapping`, `delta_of`; for `cmis` also `connection_id` and `cmis_delta` (`changes`/`compare`). `422` for a path outside the allowed roots, an unknown mapping, or a delta of a run that isn't a finished production run. `403`/`404` for the target. |
 | `GET` | `/runs[?state=]` | Newest first. |
 | `GET` | `/runs/{id}` | The run with its counts (fresh while it runs). |
 | `POST` | `/runs/{id}/zip` | Multipart `file`. `413` over `max_zip_bytes`, `422` for an unsafe or broken ZIP, `409` after the start. |
@@ -344,6 +413,9 @@ fails at the first item.
 | `DELETE` | `/runs/{id}` | Only a run that wrote nothing, or a discarded test run; with its uploaded files. `409` once anything was loaded: those records stay, and the run stays as their evidence. |
 | `GET`/`POST` | `/mappings` | Saved mappings (by name); `409` for a name taken, `422` for an invalid mapping. |
 | `GET`/`PUT`/`DELETE` | `/mappings/{id}` | One saved mapping. Runs that used it keep their copy. |
+| `GET`/`POST` | `/connections` | CMIS connections; the password is write-only (`has_password`); `400` without `DMS_IMPORT_CREDENTIALS_KEY`, `409` for a name taken. |
+| `GET`/`PUT`/`DELETE` | `/connections/{id}` | One connection; `clear_password` on `PUT`. |
+| `POST` | `/connections/{id}/test` | The repository's info with the stored credentials, or `502`. |
 | `GET` | `/healthz`, `/metrics` | |
 
 **Report:**
@@ -369,7 +441,8 @@ fails at the first item.
     `import.run.deleted`;
   - since P105-S3: `import.run.approval_requested`, `import.run.approval_decided`,
     `import.run.discard_requested`, `import.run.discarded`, `import.run.discard_refused`,
-    `import.mapping.saved`, `import.mapping.deleted`.
+    `import.mapping.saved`, `import.mapping.deleted`, `import.connection.saved`,
+    `import.connection.deleted`.
 - **Consumed:** none.
 - Each loaded record has its ordinary `document.created`/`document.version.created`. `document.created`
   carries the provenance.
@@ -386,6 +459,8 @@ fails at the first item.
 | `DMS_RUN_STALE_AFTER_SECONDS` | 300 | When a running run without heartbeat is taken over. |
 | `DMS_FOLDER_/DOCUMENT_/OBJECT_TYPE_/PERMISSION_SERVICE_BASE_URL` | | The services it writes through. |
 | `DMS_AUTH_SERVICE_BASE_URL` | | The user directory, for mapped users (needs `service-user-lookup`). |
+| `DMS_IMPORT_CREDENTIALS_KEY` | – | Base64 of 32 bytes: encrypts the CMIS connections' passwords (AES-256-GCM). Compose and Helm carry a dev value; set your own. |
+| `DMS_CMIS_TIMEOUT_SECONDS` | 120 | Calls to a CMIS repository. |
 
 Host port 8035 (compose); gateway route `/api/import-service/`.
 
@@ -399,7 +474,7 @@ The HTTP sensors only (`http_sensor_declarations`). A run's progress is in its c
 
 ## Tests
 
-83 tests (and 8 in `libs/dms-xdomea`):
+97 tests (and 8 in `libs/dms-xdomea`):
 - `test_sources.py`: directory, CSV/JSON manifests, path checks, ZIP safety;
 - `test_mapping.py` (P105-S3): rights from `rights.csv` and manifests; type rules by value and path;
   attribute conversions and their problems; the resolver (users, groups, roles, pass-through, an
@@ -414,9 +489,18 @@ The HTTP sensors only (`http_sensor_declarations`). A run's progress is in its c
 - `test_xdomea_source.py` (P105-S4): a share of ZIP and unpacked packages of all three versions (folders,
   history, provenance, fields, unlisted files); an invalid package and a missing file; an ordinary ZIP; a
   run with type and attribute rules; a later Abgabe as a delta;
+- `test_cmis_client.py` (P105-S5): Browser Binding (info, 150 children over two pages, versions,
+  content and its size limit, ACL, a paged change log, `notSupported` degrading, `401`, no change log,
+  an unknown repository) and AtomPub (service document, a paged feed, links from the object's own
+  entry, ACL, content, changes), dates;
+- `test_cmis_source.py` (P105-S5): the walk (versions, rights, properties, type, stage) against an
+  in-memory repository; a run loading from the stage; a change-log delta (new version, new document,
+  deleted, outside the path); without a change log; `cmis_delta: compare` against a log that saw
+  nothing; a missing connection;
 - `test_api.py`: path, ZIP and CLI runs; access; report; delete; maintenance mode; saved mappings;
   the mapping copied at the start; discarding a test run (refused, then done); four-eyes for
-  production but not for a test run; delta checks; an xdomea package uploaded as a ZIP.
+  production but not for a test run; delta checks; an xdomea package uploaded as a ZIP; CMIS
+  connections (write-only password, key missing, the test endpoint) and a CMIS run.
 
 Run with `scripts/run-tests.sh import-service`.
 
@@ -446,10 +530,13 @@ ledger makes a run resumable. Several items at once would be the next step if a 
   „xdomea-Version 1" is only in its provenance.
 - **xdomea:** `Aussonderung.Anbieteverzeichnis` and the other negotiation messages aren't read;
   attachments of attachments are not followed; `AnwendungsspezifischeErweiterung` is ignored.
+- **CMIS:** no CMIS query (the walk reads the tree); secondary types and relationships aren't read;
+  renditions are skipped (the first content stream is the file); the stage needs disk for the whole
+  content; a repository that accepts any login (Apache Chemistry InMemory) makes the connection test
+  pass with a wrong password.
 - **The user directory** needs a manual grant of `service-user-lookup` to `import-service`.
 - **A foreign document added during a discard,** between the check and the last batch, makes the
   folder step refuse; the run's documents are gone by then, its folders stay, and the run names the
   folder. Discarding again finishes it once the foreign document is moved.
 - **Planned (ADR 0283):**
-  - P105-S5: CMIS;
   - P105-S6: the console, „Herkunft" in the user-ui.

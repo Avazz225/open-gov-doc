@@ -18,6 +18,9 @@ class Version:
     created_at: str | None = None
     created_by: str | None = None
     comment: str | None = None
+    # The file name to upload under, when `file` is a staging reference
+    # (`@cmis/<hash>`, an xdomea `Dateiname` with its UUID prefix).
+    filename: str | None = None
 
     def provenance(self) -> dict | None:
         values = {

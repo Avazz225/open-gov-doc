@@ -34,7 +34,7 @@ async def _clean_tables():
         await conn.execute(
             text(
                 'TRUNCATE "import".import_item, "import".import_run, '
-                '"import".import_mapping CASCADE'
+                '"import".import_mapping, "import".import_connection CASCADE'
             )
         )
     await eng.dispose()

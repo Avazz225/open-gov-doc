@@ -409,3 +409,105 @@ def test_an_xdomea_package_uploaded_as_zip(client):
     assert done["notes"]["xdomea"][0]["version"] == "3.1.0"
     report = client.get(f"/runs/{run['id']}/report", headers=ADMIN).json()
     assert report["packages"][0]["valid"] is True
+
+
+# --- P105-S5: CMIS connections and runs -------------------------------------
+
+KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+
+
+def _connection(client, **extra):
+    body = {
+        "name": "Altes DMS",
+        "url": "https://cmis.example/browser",
+        "binding": "browser",
+        "username": "migration",
+        "password": "geheim",
+        **extra,
+    }
+    return client.post("/connections", json=body, headers=ADMIN)
+
+
+def test_cmis_connections_keep_the_password_write_only(client, monkeypatch):
+    monkeypatch.setattr(main.settings, "import_credentials_key", None)
+    refused = _connection(client)
+    assert refused.status_code == 400 and "DMS_IMPORT_CREDENTIALS_KEY" in refused.text
+    monkeypatch.setattr(main.settings, "import_credentials_key", KEY)
+    created = _connection(client)
+    assert created.status_code == 201, created.text
+    connection = created.json()
+    assert connection["has_password"] is True and "password" not in connection
+    assert _connection(client).status_code == 409
+    assert _connection(client, name="x", url="ftp://x").status_code == 422
+
+    # Left out on an update, the password stays; it can be cleared.
+    kept = client.put(
+        f"/connections/{connection['id']}",
+        json={"name": "Altes DMS", "url": "https://cmis.example/browser", "binding": "atompub"},
+        headers=ADMIN,
+    ).json()
+    assert kept["has_password"] is True and kept["binding"] == "atompub"
+    cleared = client.put(
+        f"/connections/{connection['id']}",
+        json={"name": "Altes DMS", "url": "https://cmis.example/browser", "clear_password": True},
+        headers=ADMIN,
+    ).json()
+    assert cleared["has_password"] is False
+    assert [c["name"] for c in client.get("/connections", headers=ADMIN).json()] == ["Altes DMS"]
+    client.permissions.admins = set()
+    assert client.get("/connections", headers=ADMIN).status_code == 403
+    client.permissions.admins = {"alice"}
+    assert client.delete(f"/connections/{connection['id']}", headers=ADMIN).status_code == 204
+
+
+def test_the_stored_password_reaches_the_client_and_the_test(client, monkeypatch):
+    from import_service import runs as run_module
+    from support import FakeCmis
+
+    monkeypatch.setattr(main.settings, "import_credentials_key", KEY)
+    connection = _connection(client).json()
+    seen = {}
+
+    def factory(stored):
+        seen["password"] = run_module.connect(stored, main.settings)._http.auth._auth_header
+        return FakeCmis()
+
+    app.state.cmis_factory = factory
+    try:
+        tested = client.post(f"/connections/{connection['id']}/test", headers=ADMIN)
+        assert tested.status_code == 200, tested.text
+        assert tested.json()["repository_name"] == "Altes DMS"
+        assert tested.json()["capability_changes"] == "objectidsonly"
+        import base64
+
+        assert base64.b64decode(seen["password"].split()[1]) == b"migration:geheim"
+    finally:
+        del app.state.cmis_factory
+
+
+def test_a_cmis_run_is_set_up_and_loads(client, monkeypatch):
+    from support import FakeCmis
+
+    monkeypatch.setattr(main.settings, "import_credentials_key", KEY)
+    connection = _connection(client).json()
+    assert _create(client, source_kind="cmis").status_code == 422
+    cmis = FakeCmis()
+    cmis.document("/Bauamt", "Vermerk.txt", [b"V1", b"V2"])
+    app.state.cmis_factory = lambda stored: cmis
+    try:
+        run = _create(
+            client,
+            source_kind="cmis",
+            connection_id=connection["id"],
+            source_path="Bauamt/",
+            mode="production",
+        ).json()
+        assert run["source_path"] == "/Bauamt" and run["connection_id"] == connection["id"]
+        client.post(f"/runs/{run['id']}/start", headers=ADMIN)
+        _execute(run["id"])
+        done = _get(client, run["id"])
+        assert done["state"] == "completed", done["error"]
+        assert done["counts"]["versions_loaded"] == 2
+        assert done["notes"]["cmis"]["repository"] == "fake"
+    finally:
+        del app.state.cmis_factory

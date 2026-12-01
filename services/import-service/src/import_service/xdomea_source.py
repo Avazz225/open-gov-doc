@@ -233,6 +233,7 @@ def items_of(
                     problems,
                     created_at=primary.created_at,
                     created_by=primary.created_by,
+                    filename=primary.original_name,
                     comment=f"xdomea-Version {entry.nummer}" if entry.nummer else None,
                 )
             )

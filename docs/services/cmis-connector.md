@@ -219,3 +219,11 @@ passing again (was 16 passed/1 failed).
 `createFolder`, `createDocument` and moves that the structure refuses answer with a CMIS `constraint`
 exception (`409`, the reason as `message`), via one exception handler for the connector SDK's
 `StructureRuleError`. Defaults apply as for WebDAV.
+
+
+## As a source of import-service (P105-S5)
+
+import-service's CMIS client reads this connector like any repository ([import-service](import-service.md),
+ADR 0283). Live in P105-S5 it imported an OG Doc folder through it. What it gets follows from the scope
+above: the latest version only (no `versions` selector), no rights (no `acl`), no change-log deltas
+(`capabilityChanges: none`), so a delta walks and compares.

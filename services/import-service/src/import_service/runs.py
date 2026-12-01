@@ -34,11 +34,12 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from import_service import cmis_source, crypto, sources, xdomea_source
 from import_service import mapping as mapping_rules
-from import_service import sources, xdomea_source
 from import_service.clients import Upstream, UpstreamError
+from import_service.cmis_client import make_client
 from import_service.items import Item
-from import_service.models import ImportItem, ImportRun
+from import_service.models import ImportConnection, ImportItem, ImportRun
 from import_service.settings import Settings
 
 logger = logging.getLogger(__name__)
@@ -66,6 +67,28 @@ class Runtime:
     settings: Settings
     publish: Publish
     maintenance_active: MaintenanceCheck
+    # P105-S5: a CMIS client for a saved connection (tests pass a fake).
+    cmis_factory: Callable = None
+
+    def __post_init__(self) -> None:
+        if self.cmis_factory is None:
+            self.cmis_factory = lambda connection: connect(connection, self.settings)
+
+
+def connect(connection: ImportConnection, settings: Settings):
+    """A CMIS client for a saved connection, its password decrypted."""
+    password = None
+    if connection.password_encrypted is not None:
+        password = crypto.decrypt(connection.password_encrypted, settings.import_credentials_key)
+    return make_client(
+        connection.binding,
+        connection.url,
+        username=connection.username,
+        password=password,
+        repository_id=connection.repository_id,
+        verify_tls=connection.verify_tls,
+        timeout=settings.cmis_timeout_seconds,
+    )
 
 
 class RunInterrupted(Exception):
@@ -81,9 +104,24 @@ def xdomea_root_of(settings: Settings, run_id: str) -> Path:
     return Path(settings.workspace_dir) / f"{run_id}.xdomea"
 
 
+def cmis_root_of(settings: Settings, run_id: str) -> Path:
+    """Where a CMIS run keeps the content it downloaded (P105-S5): the load
+    reads from here, so a run resumes without the repository."""
+    return Path(settings.workspace_dir) / f"{run_id}.cmis"
+
+
 def remove_workspace(settings: Settings, run_id: str) -> None:
     shutil.rmtree(workspace_of(settings, run_id), ignore_errors=True)
     shutil.rmtree(xdomea_root_of(settings, run_id), ignore_errors=True)
+    shutil.rmtree(cmis_root_of(settings, run_id), ignore_errors=True)
+
+
+def resolve_file(settings: Settings, run: ImportRun, root: Path, reference: str) -> Path:
+    """A version's file: CMIS content, an unpacked xdomea package, or the
+    source itself."""
+    if reference.startswith(cmis_source.PREFIX):
+        return sources.inside(cmis_root_of(settings, run.id), reference[len(cmis_source.PREFIX) :])
+    return xdomea_source.locate(root, xdomea_root_of(settings, run.id), reference)
 
 
 def workspace_of(settings: Settings, run_id: str) -> Path:
@@ -91,6 +129,10 @@ def workspace_of(settings: Settings, run_id: str) -> Path:
 
 
 def source_root(settings: Settings, run: ImportRun) -> Path:
+    if run.source_kind == "cmis":
+        root = cmis_root_of(settings, run.id)
+        root.mkdir(parents=True, exist_ok=True)
+        return root
     if run.source_kind == "path":
         return sources.resolve_mounted(run.source_path or "", settings.import_allowed_roots)
     root = workspace_of(settings, run.id)
@@ -244,6 +286,43 @@ async def scan(session: AsyncSession, run: ImportRun, root: Path, settings: Sett
         max_entries=settings.max_zip_entries,
         notes=notes,
     )
+    await write_ledger(session, run, found, unlisted, notes)
+
+
+async def scan_cmis(rt: Runtime, session: AsyncSession, run: ImportRun) -> None:
+    """A CMIS source (P105-S5): walks the repository (or reads its change
+    log for a delta), downloading every version's content into the run's
+    staging directory."""
+    connection = await session.get(ImportConnection, run.connection_id)
+    if connection is None:
+        raise sources.SourceError("Die CMIS-Verbindung des Laufs gibt es nicht mehr")
+    base_notes = None
+    if run.delta_of and (run.notes or {}).get("cmis_delta") != "compare":
+        base = await session.get(ImportRun, run.delta_of)
+        if base is not None and base.connection_id == run.connection_id:
+            base_notes = (base.notes or {}).get("cmis")
+    staging = cmis_root_of(rt.settings, run.id)
+    shutil.rmtree(staging, ignore_errors=True)
+    client = rt.cmis_factory(connection)
+    notes: dict = {}
+    try:
+        found = await cmis_source.scan(
+            client,
+            staging,
+            root_path=run.source_path or "/",
+            max_file_bytes=rt.settings.max_file_bytes,
+            heartbeat=lambda: _heartbeat(session, run),
+            base_notes=base_notes,
+            notes=notes,
+        )
+    finally:
+        await client.close()
+    await write_ledger(session, run, found, [], notes)
+
+
+async def write_ledger(
+    session: AsyncSession, run: ImportRun, found: list[Item], unlisted: list[str], notes: dict
+) -> None:
     if notes:
         run.notes = {**(run.notes or {}), **notes}
     base = await delta_base(session, run) if run.delta_of else {}
@@ -272,7 +351,17 @@ async def scan(session: AsyncSession, run: ImportRun, root: Path, settings: Sett
             _delta_row(row, base.get(item.source_id))
         session.add(row)
     run.unlisted_files = unlisted
-    if run.delta_of:
+    deleted_ids = ((notes or {}).get("cmis") or {}).get("deleted_object_ids")
+    if run.delta_of and deleted_ids is not None:
+        # A change-log delta saw only what changed: removed is what the log
+        # says was deleted, matched to the earlier runs' documents.
+        removed = sorted(await _series_of(session, run, set(deleted_ids)))
+        run.notes = {
+            **(run.notes or {}),
+            "removed_in_source": removed[:_NOTES_LIMIT],
+            "removed_in_source_count": len(removed),
+        }
+    elif run.delta_of:
         removed = sorted(set(base) - seen)
         run.notes = {
             **(run.notes or {}),
@@ -281,6 +370,30 @@ async def scan(session: AsyncSession, run: ImportRun, root: Path, settings: Sett
         }
     run.scanned = True
     await session.commit()
+
+
+async def _series_of(session: AsyncSession, run: ImportRun, object_ids: set[str]) -> set[str]:
+    """The source ids of the delta chain's documents one of whose CMIS
+    versions has one of these object ids."""
+    if not object_ids:
+        return set()
+    chain: list[str] = []
+    current = run.delta_of
+    while current and current not in chain:
+        chain.append(current)
+        earlier = await session.get(ImportRun, current)
+        current = earlier.delta_of if earlier is not None else None
+    found: set[str] = set()
+    rows = await session.execute(
+        select(ImportItem.source_id, ImportItem.item).where(
+            ImportItem.run_id.in_(chain), ImportItem.kind == "document"
+        )
+    )
+    for source_id, item in rows:
+        ids = (((item or {}).get("extra") or {}).get("cmis") or {}).get("object_ids") or []
+        if object_ids & set(ids) or source_id in object_ids:
+            found.add(source_id)
+    return found
 
 
 def _delta_row(row: ImportItem, base: BaseRecord | None) -> None:
@@ -521,8 +634,8 @@ async def _load_document(
             return
         first = item.versions[0]
         created = await rt.upstream.create_document(
-            file=xdomea_source.locate(root, xdomea_root_of(rt.settings, run.id), first.file),
-            filename=first.file.rpartition("/")[2],
+            file=resolve_file(rt.settings, run, root, first.file),
+            filename=first.filename or first.file.rpartition("/")[2],
             title=item.name,
             folder_id=folder_id,
             object_type_id=prepared.type_id,
@@ -548,8 +661,8 @@ async def _load_document(
             version = item.versions[row.versions_loaded]
             await rt.upstream.add_version(
                 document_id=row.target_id,
-                file=xdomea_source.locate(root, xdomea_root_of(rt.settings, run.id), version.file),
-                filename=version.file.rpartition("/")[2],
+                file=resolve_file(rt.settings, run, root, version.file),
+                filename=version.filename or version.file.rpartition("/")[2],
                 base_version=current,
                 comment=version.comment,
                 provenance=version.provenance(),
@@ -784,7 +897,9 @@ async def execute(rt: Runtime, run_id: str) -> None:
         )
         try:
             root = source_root(rt.settings, run)
-            if not run.scanned:
+            if not run.scanned and run.source_kind == "cmis":
+                await scan_cmis(rt, session, run)
+            elif not run.scanned:
                 await scan(session, run, root, rt.settings)
             ctx = await Context.build(rt.upstream, run)
             await validate(rt, session, run, ctx)
@@ -796,7 +911,13 @@ async def execute(rt: Runtime, run_id: str) -> None:
             await session.commit()
             logger.info("import_run_paused_for_maintenance", extra={"run_id": run.id})
             return
-        except (sources.SourceError, UpstreamError, OSError, ValueError) as exc:
+        except (
+            sources.SourceError,
+            UpstreamError,
+            cmis_source.CmisError,
+            OSError,
+            ValueError,
+        ) as exc:
             await session.rollback()
             run = await session.get(ImportRun, run_id)
             run.state = "failed"

@@ -39,10 +39,30 @@ DEFAULT_RIGHTS = {
 }
 # Words legacy systems and spreadsheets use for the four rights.
 _RIGHT_WORDS = {
-    "read": {"read", "r", "lesen", "leserecht", "view", "reader", "anzeigen"},
-    "write": {"write", "w", "schreiben", "ändern", "aendern", "bearbeiten", "edit", "modify"},
+    "read": {"read", "r", "lesen", "leserecht", "view", "reader", "anzeigen", "cmis:read"},
+    "write": {
+        "write",
+        "w",
+        "schreiben",
+        "ändern",
+        "aendern",
+        "bearbeiten",
+        "edit",
+        "modify",
+        "cmis:write",
+    },
     "delete": {"delete", "d", "löschen", "loeschen", "remove"},
-    "full": {"full", "f", "vollzugriff", "voll", "all", "admin", "owner", "fullcontrol"},
+    "full": {
+        "full",
+        "f",
+        "vollzugriff",
+        "voll",
+        "all",
+        "admin",
+        "owner",
+        "fullcontrol",
+        "cmis:all",
+    },
 }
 _TRUE = {"true", "ja", "yes", "1", "wahr", "x", "j", "y"}
 _FALSE = {"false", "nein", "no", "0", "falsch", "n", ""}

@@ -20,6 +20,14 @@ versions per [SemVer](https://semver.org/).
   - a reconciliation report (JSON/CSV) with source and target SHA-256 per version;
   - role `domain-admin-import` (permission-service);
   - CLI `dms import start|load|runs|show|items|report|delete`.
+- **Import from CMIS repositories** (P105-S5, ADR 0283) — import-service:
+  - Browser Binding (CMIS 1.1) and AtomPub (1.0/1.1), through saved connections whose password is
+    stored encrypted and never shown again (`DMS_IMPORT_CREDENTIALS_KEY`), with a connection test;
+  - every version of a document with its author, date and check-in comment; the repository's ACLs as
+    rights for the mapping; its object types and properties for type and attribute rules;
+  - the content is fetched once while scanning, so a run resumes without the repository;
+  - delta runs read the repository's change log, or compare the whole tree (`cmis_delta: compare`);
+  - CLI `dms import connection …` and `dms import start --cmis`.
 - **Import of xdomea packages** (P105-S4, ADR 0283) — import-service:
   - many packages per run, of xdomea 3.0.0, 3.1.0 and 4.0.0, as ZIPs or unpacked;
   - Akte, Vorgang and Teilvorgang become folders, documents keep their whole version history with the

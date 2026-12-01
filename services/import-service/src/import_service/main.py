@@ -50,10 +50,19 @@ from fastapi import (
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from import_service import report, runs, sources
+from import_service import cmis_client, crypto, report, runs, sources
 from import_service.clients import Upstream, UpstreamError
-from import_service.models import MIGRATIONS, Base, ImportItem, ImportMapping, ImportRun
+from import_service.models import (
+    MIGRATIONS,
+    Base,
+    ImportConnection,
+    ImportItem,
+    ImportMapping,
+    ImportRun,
+)
 from import_service.schemas import (
+    ConnectionIn,
+    ConnectionOut,
     ItemOut,
     MappingIn,
     MappingOut,
@@ -142,6 +151,8 @@ def runtime() -> runs.Runtime:
         settings=settings,
         publish=publish_event,
         maintenance_active=app.state.permission_client.is_maintenance_active,
+        # Tests put a fake CMIS client factory here.
+        cmis_factory=getattr(app.state, "cmis_factory", None),
     )
 
 
@@ -255,7 +266,16 @@ async def create_run(
     session: AsyncSession = Depends(get_session),
 ) -> ImportRun:
     source_path = None
-    if payload.source_kind == "path":
+    connection_id = payload.connection_id
+    if payload.source_kind == "cmis":
+        if payload.delta_of and connection_id is None:
+            base = await session.get(ImportRun, payload.delta_of)
+            connection_id = base.connection_id if base is not None else None
+            source_path = payload.source_path or (base.source_path if base else None)
+        if not connection_id or await session.get(ImportConnection, connection_id) is None:
+            raise HTTPException(status_code=422, detail="CMIS-Verbindung fehlt oder gibt es nicht")
+        source_path = "/" + (source_path or payload.source_path or "/").strip("/")
+    elif payload.source_kind == "path":
         if not payload.source_path:
             raise HTTPException(status_code=422, detail="source_path fehlt")
         try:
@@ -282,6 +302,11 @@ async def create_run(
             )
         if payload.mode == "test":
             raise HTTPException(status_code=422, detail="Ein Delta ist kein Testlauf")
+        if payload.source_kind == "cmis" and base.connection_id != connection_id:
+            raise HTTPException(
+                status_code=422,
+                detail="Ein CMIS-Delta liest dieselbe Verbindung wie der Bezugslauf",
+            )
         if target and target != base.target_folder_id:
             raise HTTPException(
                 status_code=422, detail="Ein Delta lädt in den Zielordner des Bezugslaufs"
@@ -306,7 +331,8 @@ async def create_run(
         mapping_id=mapping_id,
         mapping=mapping,
         delta_of=payload.delta_of,
-        notes={},
+        connection_id=connection_id if payload.source_kind == "cmis" else None,
+        notes={"cmis_delta": payload.cmis_delta} if payload.source_kind == "cmis" else {},
         created_by=principal,
         created_at=runs.utcnow(),
     )
@@ -693,3 +719,165 @@ async def delete_mapping(
     await session.commit()
     await publish_event("import.mapping.deleted", mapping_id, {"name": mapping.name}, principal)
     return Response(status_code=204)
+
+
+# --- CMIS connections (P105-S5) --------------------------------------------
+
+
+def _connection_out(connection: ImportConnection) -> ConnectionOut:
+    return ConnectionOut(
+        id=connection.id,
+        name=connection.name,
+        url=connection.url,
+        binding=connection.binding,
+        repository_id=connection.repository_id,
+        username=connection.username,
+        has_password=connection.password_encrypted is not None,
+        verify_tls=connection.verify_tls,
+        created_by=connection.created_by,
+        created_at=connection.created_at,
+        updated_by=connection.updated_by,
+        updated_at=connection.updated_at,
+    )
+
+
+async def _connection(session: AsyncSession, connection_id: str) -> ImportConnection:
+    found = await session.get(ImportConnection, connection_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Verbindung nicht gefunden")
+    return found
+
+
+def _apply_connection(connection: ImportConnection, payload: ConnectionIn) -> None:
+    connection.name = payload.name
+    connection.url = payload.url.rstrip("/")
+    connection.binding = payload.binding
+    connection.repository_id = payload.repository_id or None
+    connection.username = payload.username or None
+    connection.verify_tls = payload.verify_tls
+    if payload.clear_password:
+        connection.password_encrypted = None
+    if payload.password:
+        try:
+            connection.password_encrypted = crypto.encrypt(
+                payload.password, settings.import_credentials_key
+            )
+        except crypto.CredentialsKeyError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+async def _unique_connection_name(session: AsyncSession, name: str, own: str | None) -> None:
+    existing = (
+        await session.execute(select(ImportConnection).where(ImportConnection.name == name))
+    ).scalar_one_or_none()
+    if existing is not None and existing.id != own:
+        raise HTTPException(status_code=409, detail=f"Eine Verbindung {name!r} gibt es schon")
+
+
+@app.get("/connections", response_model=list[ConnectionOut])
+async def list_connections(
+    _: str = Depends(require_admin), session: AsyncSession = Depends(get_session)
+) -> list[ConnectionOut]:
+    query = select(ImportConnection).order_by(ImportConnection.name)
+    rows = (await session.execute(query)).scalars()
+    return [_connection_out(c) for c in rows]
+
+
+@app.post("/connections", response_model=ConnectionOut, status_code=201)
+async def create_connection(
+    payload: ConnectionIn,
+    principal: str = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> ConnectionOut:
+    await _unique_connection_name(session, payload.name, None)
+    now = runs.utcnow()
+    connection = ImportConnection(
+        id=str(uuid.uuid4()),
+        created_by=principal,
+        created_at=now,
+        updated_by=principal,
+        updated_at=now,
+    )
+    _apply_connection(connection, payload)
+    session.add(connection)
+    await session.commit()
+    await publish_event(
+        "import.connection.saved", connection.id, {"name": connection.name}, principal
+    )
+    return _connection_out(connection)
+
+
+@app.get("/connections/{connection_id}", response_model=ConnectionOut)
+async def get_connection(
+    connection_id: str,
+    _: str = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> ConnectionOut:
+    return _connection_out(await _connection(session, connection_id))
+
+
+@app.put("/connections/{connection_id}", response_model=ConnectionOut)
+async def update_connection(
+    connection_id: str,
+    payload: ConnectionIn,
+    principal: str = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> ConnectionOut:
+    connection = await _connection(session, connection_id)
+    await _unique_connection_name(session, payload.name, connection.id)
+    _apply_connection(connection, payload)
+    connection.updated_by = principal
+    connection.updated_at = runs.utcnow()
+    await session.commit()
+    await publish_event(
+        "import.connection.saved", connection.id, {"name": connection.name}, principal
+    )
+    return _connection_out(connection)
+
+
+@app.delete("/connections/{connection_id}", status_code=204)
+async def delete_connection(
+    connection_id: str,
+    principal: str = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Runs that used it keep their records; a run not yet scanned can't
+    start without it."""
+    connection = await _connection(session, connection_id)
+    await session.delete(connection)
+    await session.commit()
+    await publish_event(
+        "import.connection.deleted", connection_id, {"name": connection.name}, principal
+    )
+    return Response(status_code=204)
+
+
+@app.post("/connections/{connection_id}/test")
+async def test_connection(
+    connection_id: str,
+    _: str = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Reads the repository's info with the stored credentials: what it is,
+    whether it keeps a change log and exposes ACLs. `502` with the reason."""
+    connection = await _connection(session, connection_id)
+    try:
+        client = runtime().cmis_factory(connection)
+    except crypto.CredentialsKeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        info = await client.info()
+    except cmis_client.CmisError as exc:
+        raise HTTPException(status_code=502, detail=exc.message) from exc
+    finally:
+        await client.close()
+    return {
+        "binding": connection.binding,
+        "repository_id": info.id,
+        "repository_name": info.name,
+        "cmis_version": info.cmis_version,
+        "root_folder_id": info.root_folder_id,
+        "capability_changes": info.changes,
+        "capability_acl": info.acl,
+        "latest_change_log_token": info.latest_change_log_token,
+    }

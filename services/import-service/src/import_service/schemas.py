@@ -10,7 +10,7 @@ class RunCreate(BaseModel):
     name: str = Field(min_length=1, max_length=256)
     # "path": a mounted share below DMS_IMPORT_ALLOWED_ROOTS; "upload": a ZIP
     # or files sent afterwards (`POST .../zip`, `PUT .../files`).
-    source_kind: Literal["path", "upload"]
+    source_kind: Literal["path", "upload", "cmis"]
     source_path: str | None = None
     source_system: str = Field(default="Dateiablage", min_length=1, max_length=128)
     # Optional for a delta run: the earlier run's target is used.
@@ -21,6 +21,12 @@ class RunCreate(BaseModel):
     mapping: MappingBody | None = None
     # A delta run: the earlier production run whose records it continues.
     delta_of: str | None = None
+    # P105-S5: a CMIS run's saved connection (`source_path` is then the
+    # repository path, default "/"), and how a CMIS delta finds what changed:
+    # the repository's change log, or a full walk compared by checksum (for
+    # a repository whose change log can't be trusted).
+    connection_id: str | None = None
+    cmis_delta: Literal["changes", "compare"] = "changes"
 
 
 class RunStart(BaseModel):
@@ -51,6 +57,7 @@ class RunOut(BaseModel):
     approval_request_id: str | None = None
     notes: dict | None = None
     discarded_at: datetime | None = None
+    connection_id: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -97,3 +104,32 @@ class MappingOut(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class ConnectionIn(BaseModel):
+    """A CMIS connection (P105-S5). `password` is write-only: left out on an
+    update it stays, `clear_password` removes it."""
+
+    name: str = Field(min_length=1, max_length=256)
+    url: str = Field(min_length=1, max_length=2048, pattern="^https?://")
+    binding: Literal["browser", "atompub"] = "browser"
+    repository_id: str | None = Field(default=None, max_length=256)
+    username: str | None = Field(default=None, max_length=256)
+    password: str | None = Field(default=None, max_length=4096)
+    clear_password: bool = False
+    verify_tls: bool = True
+
+
+class ConnectionOut(BaseModel):
+    id: str
+    name: str
+    url: str
+    binding: str
+    repository_id: str | None
+    username: str | None
+    has_password: bool
+    verify_tls: bool
+    created_by: str
+    created_at: datetime
+    updated_by: str
+    updated_at: datetime

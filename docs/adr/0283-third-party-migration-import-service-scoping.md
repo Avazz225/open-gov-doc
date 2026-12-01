@@ -322,3 +322,40 @@ Item
   mismatched. The 5 invalid ones were the deliberately broken package and the missing file.
 - **Open:** version 1's comment only in provenance; negotiation messages (0501/0502) and
   `AnwendungsspezifischeErweiterung` not read.
+
+## Built in P105-S5
+
+- **CMIS client** (`cmis_client.py`, httpx, read-only): Browser Binding (CMIS 1.1, succinct JSON) and
+  AtomPub (1.0/1.1) behind one interface: repository info, object by id/path, paged children,
+  `getAllVersions`, content stream (size-capped, hashed while streaming), ACL, change log, parents. What
+  a repository lacks degrades (no history → the object, no ACL → no rights, no log → `None`).
+- **Connections** (`/connections`): URL, binding, repository, user, password. The password is
+  AES-256-GCM-encrypted with `DMS_IMPORT_CREDENTIALS_KEY` and write-only; a test endpoint reads the
+  repository's info.
+- **The CMIS source** (`cmis_source.py`):
+  - a breadth-first walk below a path; documents with every version, oldest first;
+  - content downloaded into the run's stage while scanning, so the load and a resume need no
+    repository;
+  - version series as source id; `cmis:objectTypeId` as legacy type; own properties as fields;
+    direct ACEs as rights (`cmis:read/write/all`); creation date, author and check-in comment per
+    version.
+- **Delta:** by change log since the earlier run's token (taken before its walk), deleted objects
+  matched through the versions' object ids; or `cmis_delta: compare`, a full walk compared by checksum.
+- **Also:** CLI `dms import connection …`, `start --cmis [--cmis-compare]`; compose/Helm carry
+  `DMS_IMPORT_CREDENTIALS_KEY`; the mapping knows the `cmis:` right words.
+- **Decided in the build:**
+  - **Content is staged at scan time.** Checksums exist before the load, and the load is
+    deterministic and resumable without the repository. The cost is disk for the whole content.
+  - **`cmis_delta: compare` exists** because a repository's change log can lie. Apache Chemistry's
+    InMemory server reports `objectidsonly` but keeps a fixed sample log; a log-based delta there saw
+    none of the real changes.
+  - **Only direct ACEs** become rights; inherited ones come from the folder's own assignment.
+- **Found in the build:**
+  - the settings field must be `import_credentials_key`: `DMS_IMPORT_CREDENTIALS_KEY` didn't reach
+    `credentials_key` (the same prefix trap as P105-S2's allowed roots);
+  - in AtomPub feeds the ACL/history links can be missing, so the client fetches the object's entry;
+    and the server refused `onlyBasicPermissions` on the ACL link;
+  - version 2+ still read through the xdomea resolver: a CMIS-staged file wasn't found.
+- **Tested live** against Apache Chemistry OpenCMIS InMemory 1.1.0 (Tomcat 9, Java 8, Browser Binding
+  and AtomPub, both CMIS 1.1) and OG Doc's own cmis-connector (Browser Binding).
+- **Open:** no CMIS query; secondary types, relationships and renditions not read; disk for the stage.

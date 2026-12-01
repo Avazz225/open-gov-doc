@@ -198,3 +198,66 @@ def test_test_runs_mappings_delta_and_discard(
     assert calls[-1][0] == "PUT" and calls[-1][1].endswith("/mappings/m-1")
     result = runner.invoke(app, ["import", "mapping", "save", "Neu", str(mapping_file)])
     assert calls[-1][0] == "POST" and "Neu gespeichert" in result.output
+
+
+def test_cmis_connections_and_runs(cli_home, runner, logged_in, mock_transport_factory):
+    calls = []
+    saved = [{"id": "c-1", "name": "Altes DMS"}]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.content else None
+        calls.append((request.method, request.url.path, body))
+        path = request.url.path
+        if path == "/api/import-service/connections":
+            if request.method == "GET":
+                return httpx.Response(200, json=saved)
+            return httpx.Response(201, json={"id": "c-2", "name": body["name"]})
+        if path.endswith("/test"):
+            return httpx.Response(200, json={"repository_id": "A1", "capability_changes": "all"})
+        if path == BASE:
+            return httpx.Response(201, json=_run("created"))
+        return httpx.Response(200, json=_run("queued", source_kind="cmis"))
+
+    mock_transport_factory(handler)
+    result = runner.invoke(
+        app,
+        [
+            "import",
+            "connection",
+            "save",
+            "Neu",
+            "https://cmis.example/browser",
+            "--username",
+            "m",
+            "--password-stdin",
+        ],
+        input="geheim\n",
+    )
+    assert result.exit_code == 0, result.output
+    assert calls[-1][2]["password"] == "geheim" and calls[-1][0] == "POST"
+    result = runner.invoke(app, ["import", "connection", "test", "Altes DMS"])
+    assert result.exit_code == 0 and "A1" in result.output
+    result = runner.invoke(
+        app, ["import", "start", "/Sites/bauamt", "--cmis", "Altes DMS", "--target", "f1"]
+    )
+    assert result.exit_code == 0, result.output
+    created = next(c[2] for c in calls if c[1] == BASE)
+    assert created["source_kind"] == "cmis" and created["connection_id"] == "c-1"
+    assert created["source_path"] == "/Sites/bauamt" and created["cmis_delta"] == "changes"
+    calls.clear()
+    args = [
+        "import",
+        "start",
+        "/Sites/bauamt",
+        "--cmis",
+        "c-1",
+        "--delta-of",
+        "r-1",
+        "--cmis-compare",
+    ]
+    assert runner.invoke(app, args).exit_code == 0
+    assert next(c[2] for c in calls if c[1] == BASE)["cmis_delta"] == "compare"
+    assert (
+        runner.invoke(app, ["import", "start", "/x", "--cmis", "Fehlt", "--target", "f"]).exit_code
+        == 2
+    )

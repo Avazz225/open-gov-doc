@@ -6320,6 +6320,12 @@ reward integration, migration, identity and evidence more than single features.
     - live: 23 packages of all three versions, 87 documents with 163 versions in 18 s.
 - **P105-S5 — CMIS pull.** A Browser Binding and AtomPub client with versions, ACLs and the change log,
   tested against OG Doc's cmis-connector and an open-source CMIS repository if one runs here.
+  - ✅ **Result** (ADR 0283, "Built in P105-S5"):
+    - read-only CMIS client on httpx for Browser Binding and AtomPub (versions, content, ACL, change log);
+    - saved connections with an AES-GCM-encrypted, write-only password and a test endpoint;
+    - CMIS source: walk with every version, content staged at scan, ACEs as rights, properties as fields,
+      object type as legacy type; deltas by change log or by `compare`;
+    - live against Apache Chemistry OpenCMIS InMemory (both bindings) and OG Doc's cmis-connector.
 - **P105-S6 — Console and close of candidate 1.**
   - „Importläufe" in migration-console; „Herkunft" in user-ui.
   - Skill recipe; a live rehearsal from file share to production; docs; full regression.

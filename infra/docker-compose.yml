@@ -1126,6 +1126,9 @@ services:
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
       DMS_OBJECT_TYPE_SERVICE_BASE_URL: http://object-type-service:8000
       DMS_AUTH_SERVICE_BASE_URL: http://auth-service:8000
+      # P105-S5: encrypts the CMIS connections' passwords (base64 of 32 bytes).
+      # A dev default; a real installation sets IMPORT_CREDENTIALS_KEY.
+      DMS_IMPORT_CREDENTIALS_KEY: ${IMPORT_CREDENTIALS_KEY:-jPFToZ/YpZswze8Ab/mzAruJHYCjyHVxWmsJyxI6HfY=}
       DMS_IMPORT_ALLOWED_ROOTS: '["/srv/import"]'
       DMS_WORKSPACE_DIR: /var/lib/import-service/work
     volumes:

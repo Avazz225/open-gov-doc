@@ -39,5 +39,10 @@ class Settings(BaseServiceSettings):
     run_stale_after_seconds: float = 300.0
     # Tests drive runs themselves.
     run_loop_enabled: bool = True
+    # P105-S5: the key the CMIS connections' passwords are encrypted with
+    # (base64 of 32 bytes, AES-256-GCM). Without it a password can't be saved.
+    import_credentials_key: str | None = None
+    # Calls to a CMIS repository.
+    cmis_timeout_seconds: float = 120.0
     # Calls to the other services per item.
     upstream_timeout_seconds: float = 120.0

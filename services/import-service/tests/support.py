@@ -185,3 +185,165 @@ class FakeUpstream:
         for folder_id in removed:
             self.folders.pop(folder_id)
         return {"blockers": [], "discarded": removed}
+
+
+class FakeCmis:
+    """A CMIS repository in memory: folders by path, documents with version
+    series, ACLs and a change log (P105-S5)."""
+
+    binding = "fake"
+
+    def __init__(self, *, changes: str = "objectidsonly", acl: str = "manage") -> None:
+        from import_service.cmis_client import CmisObject
+
+        self.CmisObject = CmisObject
+        self.objects: dict[str, object] = {}
+        self.content: dict[str, bytes] = {}
+        self.acls: dict[str, list[dict]] = {}
+        self.versions_of: dict[str, list[str]] = {}
+        self.parent: dict[str, str] = {}
+        self.log: list[tuple[str, str]] = []
+        self.capability_changes = changes
+        self.capability_acl = acl
+        self.closed = 0
+        self.root = self._add("root", "cmis:folder", "", path="/")
+
+    def _add(self, object_id, base, name, *, path=None, parent=None, **props):
+        properties = {
+            "cmis:objectId": object_id,
+            "cmis:baseTypeId": base,
+            "cmis:name": name,
+            "cmis:objectTypeId": props.pop("type_id", base),
+            **props,
+        }
+        if path is not None:
+            properties["cmis:path"] = path
+        obj = self.CmisObject(id=object_id, base_type=base, name=name, properties=properties)
+        self.objects[object_id] = obj
+        if parent is not None:
+            self.parent[object_id] = parent
+        return obj
+
+    def folder(self, path: str) -> str:
+        parent = "root"
+        current = ""
+        for part in [p for p in path.split("/") if p]:
+            current += "/" + part
+            found = next((o for o in self.objects.values() if o.get("cmis:path") == current), None)
+            if found is None:
+                found = self._add(
+                    f"f{len(self.objects)}", "cmis:folder", part, path=current, parent=parent
+                )
+                self.log.append((found.id, "created"))
+            parent = found.id
+        return parent
+
+    def document(self, folder_path: str, name: str, contents: list[bytes], **props) -> str:
+        """A version series with one version per content, oldest first."""
+        folder_id = self.folder(folder_path)
+        series = f"s{len(self.versions_of)}"
+        self.versions_of[series] = []
+        for index, data in enumerate(contents):
+            self.add_version(series, folder_id, name, data, index, **props)
+        return series
+
+    def add_version(self, series, folder_id, name, data, index=None, **props):
+        index = len(self.versions_of[series]) if index is None else index
+        object_id = f"{series}v{index + 1}"
+        for older in self.versions_of[series]:
+            self.objects[older].properties["cmis:isLatestVersion"] = False
+        self._add(
+            object_id,
+            "cmis:document",
+            name,
+            parent=folder_id,
+            **{
+                "cmis:versionSeriesId": series,
+                "cmis:versionLabel": f"{index + 1}.0",
+                "cmis:isLatestVersion": True,
+                "cmis:creationDate": 1_550_000_000_000 + index * 86_400_000,
+                "cmis:createdBy": f"autor{index + 1}",
+                "cmis:checkinComment": f"Fassung {index + 1}",
+                "cmis:contentStreamFileName": name,
+                "cmis:contentStreamLength": len(data),
+                **props,
+            },
+        )
+        self.content[object_id] = data
+        self.versions_of[series].append(object_id)
+        self.log.append((object_id, "created" if index == 0 else "updated"))
+        return object_id
+
+    def delete_series(self, series):
+        for object_id in self.versions_of.pop(series):
+            self.objects.pop(object_id)
+            self.log.append((object_id, "deleted"))
+
+    # --- the client interface ---------------------------------------------
+
+    async def info(self):
+        from import_service.cmis_client import RepositoryInfo
+
+        return RepositoryInfo(
+            id="fake",
+            name="Altes DMS",
+            root_folder_id="root",
+            latest_change_log_token=str(len(self.log)),
+            changes=self.capability_changes,
+            acl=self.capability_acl,
+            cmis_version="1.1",
+        )
+
+    async def object(self, object_id):
+        from import_service.cmis_client import CmisError
+
+        if object_id not in self.objects:
+            raise CmisError("404: objectNotFound", 404)
+        return self.objects[object_id]
+
+    async def object_by_path(self, path):
+        path = "/" + path.strip("/")
+        for obj in self.objects.values():
+            if obj.get("cmis:path") == path:
+                return obj
+        from import_service.cmis_client import CmisError
+
+        raise CmisError("404: objectNotFound", 404)
+
+    async def children(self, folder_id):
+        for object_id, parent in list(self.parent.items()):
+            obj = self.objects.get(object_id)
+            if parent != folder_id or obj is None:
+                continue
+            if obj.is_document and not obj.get("cmis:isLatestVersion", True):
+                continue
+            yield obj
+
+    async def versions(self, document):
+        series = document.series_id
+        return [self.objects[i] for i in reversed(self.versions_of.get(series, [document.id]))]
+
+    async def download(self, document, target, max_bytes):
+        import hashlib
+
+        data = self.content[document.id]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        return hashlib.sha256(data).hexdigest(), len(data)
+
+    async def acl(self, obj):
+        return self.acls.get(obj.id, [])
+
+    async def changes(self, token):
+        from import_service.cmis_client import Change
+
+        if self.capability_changes == "none":
+            return None
+        return [Change(i, kind) for i, kind in self.log[int(token) :]]
+
+    async def parents(self, obj):
+        parent = self.parent.get(obj.id)
+        return [self.objects[parent]] if parent in self.objects else []
+
+    async def close(self):
+        self.closed += 1

@@ -16,6 +16,9 @@
 - `discard`: removes everything a test run loaded, completely.
 - `delete`: a run that wrote nothing, or a discarded one.
 - `mapping list|show|save|delete`: saved mappings.
+- `connection list|save|test|delete` (P105-S5): saved CMIS connections; the
+  password is read from a prompt or `--password-stdin`, never shown again.
+  `start --cmis CONNECTION [REPOSITORY_PATH]` reads a CMIS repository.
 
 A directory or ZIP may carry `manifest.csv` or `manifest.json` at its root
 (titles, folders, versions, object types, attributes, original dates); see
@@ -46,6 +49,9 @@ _FINAL = {
 }
 mapping_app = typer.Typer(help="Gespeicherte Zuordnungen (Principals, Rechte, Typen, Felder).")
 imports_app.add_typer(mapping_app, name="mapping")
+connection_app = typer.Typer(help="CMIS-Verbindungen zu Fremdsystemen.")
+imports_app.add_typer(connection_app, name="connection")
+CONNECTION_COLUMNS = ["id", "name", "binding", "url", "username", "has_password", "updated_at"]
 MAPPING_COLUMNS = ["id", "name", "description", "updated_by", "updated_at"]
 
 
@@ -117,7 +123,9 @@ def _finish(ctx: typer.Context, run: dict, wait: bool) -> None:
 @imports_app.command("start")
 def start(
     ctx: typer.Context,
-    source: str = typer.Argument(..., help="Lokales Verzeichnis, ZIP-Datei oder Serverpfad."),
+    source: str = typer.Argument(
+        ..., help="Lokales Verzeichnis, ZIP-Datei, Serverpfad oder (mit --cmis) Repository-Pfad."
+    ),
     target: str | None = typer.Option(
         None, "--target", help="Zielordner (ID); bei --delta-of der des Bezugslaufs."
     ),
@@ -136,11 +144,36 @@ def start(
     delta_of: str | None = typer.Option(
         None, "--delta-of", help="Setzt diesen echten Lauf mit den Änderungen fort."
     ),
+    cmis: str | None = typer.Option(
+        None, "--cmis", help="CMIS-Verbindung (ID oder Name); SOURCE ist der Repository-Pfad."
+    ),
+    cmis_compare: bool = typer.Option(
+        False,
+        "--cmis-compare",
+        help="CMIS-Delta über den ganzen Baum statt das Änderungsprotokoll.",
+    ),
     wait: bool = typer.Option(False, "--wait", help="Auf das Ende warten."),
 ) -> None:
     """Legt einen Lauf an, füllt die Quelle und startet ihn."""
     client = get_client()
     local = Path(source)
+    if cmis is not None:
+        _start_cmis(
+            ctx,
+            client,
+            cmis,
+            source,
+            target,
+            name,
+            system,
+            mode,
+            production,
+            mapping,
+            delta_of,
+            wait,
+            compare=cmis_compare,
+        )
+        return
     if not server_path and not local.exists():
         typer.echo(f"{source} gibt es nicht (Serverpfad? --server-path)", err=True)
         raise typer.Exit(code=2)
@@ -186,6 +219,51 @@ def start(
                 )
     run = client.post(SERVICE, f"runs/{run['id']}/start")
     _finish(ctx, run, wait)
+
+
+def _connection_id(client, value: str) -> str:
+    for saved in client.get(SERVICE, "connections"):
+        if value in (saved["id"], saved["name"]):
+            return saved["id"]
+    typer.echo(f"Keine CMIS-Verbindung {value!r}", err=True)
+    raise typer.Exit(code=2)
+
+
+def _start_cmis(
+    ctx,
+    client,
+    cmis,
+    path,
+    target,
+    name,
+    system,
+    mode,
+    production,
+    mapping,
+    delta_of,
+    wait,
+    *,
+    compare: bool = False,
+) -> None:
+    if target is None and delta_of is None:
+        typer.echo("--target fehlt", err=True)
+        raise typer.Exit(code=2)
+    body = {
+        "name": name or f"CMIS {path}",
+        "source_kind": "cmis",
+        "source_path": path,
+        "source_system": system,
+        "target_folder_id": target,
+        "mode": mode or ("production" if production else "validate"),
+        "connection_id": _connection_id(client, cmis),
+        "cmis_delta": "compare" if compare else "changes",
+    }
+    if mapping:
+        body.update(_mapping_reference(mapping))
+    if delta_of:
+        body["delta_of"] = delta_of
+    run = client.post(SERVICE, "runs", json_body=body)
+    _finish(ctx, client.post(SERVICE, f"runs/{run['id']}/start"), wait)
 
 
 @imports_app.command("load")
@@ -317,3 +395,70 @@ def mapping_save(
 def mapping_delete(mapping_id: str) -> None:
     get_client().delete(SERVICE, f"mappings/{mapping_id}")
     typer.echo(f"Zuordnung {mapping_id} entfernt")
+
+
+@connection_app.command("list")
+def connection_list(ctx: typer.Context) -> None:
+    emit(
+        get_client().get(SERVICE, "connections"),
+        output_format=output_format(ctx),
+        columns=CONNECTION_COLUMNS,
+    )
+
+
+@connection_app.command("save")
+def connection_save(
+    name: str,
+    url: str,
+    binding: str = typer.Option("browser", help="browser oder atompub."),
+    repository: str | None = typer.Option(None, help="Repository-ID; ohne = das erste."),
+    username: str | None = typer.Option(None, "--username", help="Benutzer am Fremdsystem."),
+    password_stdin: bool = typer.Option(
+        False, "--password-stdin", help="Passwort von der Standardeingabe."
+    ),
+    no_password: bool = typer.Option(False, "--no-password", help="Ohne Passwort speichern."),
+    insecure: bool = typer.Option(False, "--insecure", help="TLS-Zertifikat nicht prüfen."),
+) -> None:
+    """Speichert eine CMIS-Verbindung (legt an oder ersetzt). Das Passwort wird
+    verschlüsselt abgelegt und nie wieder angezeigt."""
+    import sys
+
+    client = get_client()
+    password = None
+    if password_stdin:
+        password = sys.stdin.readline().rstrip("\n")
+    elif username and not no_password:
+        password = typer.prompt("Passwort", hide_input=True, default="", show_default=False)
+    body = {
+        "name": name,
+        "url": url,
+        "binding": binding,
+        "repository_id": repository,
+        "username": username,
+        "password": password or None,
+        "verify_tls": not insecure,
+    }
+    existing = next((c for c in client.get(SERVICE, "connections") if c["name"] == name), None)
+    if existing is None:
+        saved = client.post(SERVICE, "connections", json_body=body)
+    else:
+        saved = client.put(SERVICE, f"connections/{existing['id']}", json_body=body)
+    typer.echo(f"Verbindung {saved['name']} gespeichert ({saved['id']})")
+
+
+@connection_app.command("test")
+def connection_test(ctx: typer.Context, connection: str) -> None:
+    """Liest die Angaben des Repositorys mit den gespeicherten Zugangsdaten."""
+    client = get_client()
+    emit(
+        client.post(SERVICE, f"connections/{_connection_id(client, connection)}/test"),
+        output_format=output_format(ctx),
+    )
+
+
+@connection_app.command("delete")
+def connection_delete(connection: str) -> None:
+    client = get_client()
+    connection_id = _connection_id(client, connection)
+    client.delete(SERVICE, f"connections/{connection_id}")
+    typer.echo(f"Verbindung {connection_id} entfernt")

@@ -11,7 +11,18 @@ from __future__ import annotations
 from datetime import datetime
 
 from dms_db_base import make_declarative_base
-from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 Base = make_declarative_base("import")
@@ -95,6 +106,9 @@ class ImportRun(Base):
     # rights the starter's mapping couldn't resolve, ...
     notes: Mapped[dict] = mapped_column(JSON, default=dict)
     discarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # P105-S5: a CMIS run's saved connection; `source_path` is then the
+    # repository path read from.
+    connection_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
 
 class ImportItem(Base):
@@ -149,6 +163,27 @@ class ImportMapping(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class ImportConnection(Base):
+    """A saved connection to a CMIS repository (P105-S5, ADR 0283 Decision 6).
+    The password is stored encrypted (AES-256-GCM, `DMS_IMPORT_CREDENTIALS_KEY`)
+    and never returned."""
+
+    __tablename__ = "import_connection"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(256), unique=True)
+    url: Mapped[str] = mapped_column(String(2048))
+    binding: Mapped[str] = mapped_column(String(16))  # browser | atompub
+    repository_id: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    username: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    password_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    verify_tls: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[str] = mapped_column(String(128))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 # Columns added after the first release (create_all adds tables, not
 # columns).
 MIGRATIONS = (
@@ -161,4 +196,5 @@ MIGRATIONS = (
     'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS discarded_at TIMESTAMPTZ',
     'ALTER TABLE "import".import_item ADD COLUMN IF NOT EXISTS rights_result JSON',
     'ALTER TABLE "import".import_item ADD COLUMN IF NOT EXISTS details JSON',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS connection_id VARCHAR(36)',
 )

@@ -72,6 +72,77 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S5, migration from third-party systems: CMIS pull
+([ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md), "Built in P105-S5").
+
+**What changed:**
+- **import-service** (still 1.0.0, unreleased):
+  - **`cmis_client.py`:** a read-only client on httpx for Browser Binding (CMIS 1.1, succinct JSON) and
+    AtomPub (1.0/1.1): repository info, object by id/path, paged children, versions, content (size-capped,
+    hashed while streaming), ACL, change log, parents. Missing capabilities degrade.
+  - **Connections** (`/connections`, table `import_connection`): URL, binding, repository, user, password
+    AES-256-GCM-encrypted with `DMS_IMPORT_CREDENTIALS_KEY` and write-only, TLS check;
+    `POST /connections/{id}/test`.
+  - **`cmis_source.py`:** `source_kind: "cmis"` with `connection_id` and a repository path:
+    - a walk with every version, content staged in `<workspace>/<run>.cmis/` at scan time;
+    - version series as source id; object type as legacy type; own properties as fields; direct ACEs as
+      rights; creation date, author and check-in comment per version;
+    - deltas by change log (token taken before the earlier walk, deletions matched by version object
+      ids) or `cmis_delta: "compare"`.
+  - `Version.filename` (the upload's name for staged files, also for xdomea); `cmis:read/write/all` in
+    the mapping's right words; `cryptography`, `lxml` as dependencies.
+- **CLI:** `dms import connection list|save|test|delete`, `start --cmis CONNECTION [--cmis-compare]`.
+- **Infra:** `DMS_IMPORT_CREDENTIALS_KEY` in compose (dev default, `IMPORT_CREDENTIALS_KEY`) and Helm.
+- **Docs:** import-service (CMIS section, settings, API, tests, open points), cmis-connector (as a
+  source), cli, README, ADR 0283 addendum, plan, CHANGELOG.
+
+**Decided in the build:**
+- content is staged at scan time (resumable load without the repository; costs disk);
+- `cmis_delta: compare` for repositories whose change log can't be trusted;
+- only direct ACEs become rights.
+
+**Found and fixed in the build:**
+- **The credentials key didn't arrive:** `DMS_IMPORT_CREDENTIALS_KEY` maps to a field
+  `import_credentials_key`, not `credentials_key` (prefix `DMS_`). Same trap as P105-S2.
+- **AtomPub:** feed entries can lack the ACL and history links, so the client fetches the object's own
+  entry; Apache Chemistry refuses `onlyBasicPermissions` on the ACL link, so the parameter is dropped.
+- **Versions after the first** were resolved through the xdomea path and not found in the CMIS stage.
+- **A change log that lies:** the InMemory server reports `objectidsonly` but keeps a fixed sample log
+  (token `token-24` forever). A log-based delta there saw none of the real changes, hence `compare`.
+
+**Checks:**
+- **Tests:** import-service 97 (+14: CMIS client for both bindings, CMIS source and runs, deltas,
+  connections and a CMIS run through the API); CLI 360 (+1); ruff green; `versions.py check` passes.
+- **Live:**
+  - **Repository:** Apache Chemistry OpenCMIS InMemory 1.1.0 (the WAR from Maven Central, SHA-1
+    checked; Tomcat 9 on Java 8, port 8099, joined to the compose network). Test data: a folder with
+    „2019", a document with three versions and check-in comments, two more documents, an ACL on „2019"
+    (`mueller: cmis:write`).
+  - **Connections:** both bindings saved with a password (the answer shows only `has_password`); the
+    test endpoint shows CMIS 1.1, `objectidsonly`, `manage`.
+  - **Browser Binding, validate then production:** 1 folder, 3 documents, 5 versions. The Antrag has
+    versions 1–3 with „Korrektur"/„Endfassung" as comments, provenance with series id, object ids and
+    labels. The ACL became role „Bearbeiten" for the mapped user on „2019" and the Antrag; `anyone` and
+    `admin` reported as unmapped.
+  - **Deltas:** the log-based one saw only the sample log's entry (nothing loaded, documented). The
+    comparing one: Vermerk updated (now 2 versions in the same document), Antrag unchanged, Nachtrag
+    new, Entwurf removed in the source.
+  - **AtomPub test run:** the same 3 documents with 3/2/1 versions; discarded (3 documents, 2 folders).
+  - **OG Doc's cmis-connector as a source:** a document with two versions in OG Doc arrived with its
+    latest version only, no rights (`capabilityACL: none`), as its scope says; discarded.
+- **Cleaned up:** the probe accounts, the connections, the runs (SQL), the target trees (trashed and
+  purged with a temporary deletion role, removed afterwards); `users-admin` back to [3, 722, 723]; the
+  InMemory container removed. The WAR stays only in the session's scratchpad.
+
+**Not done:**
+- no CMIS query; secondary types, relationships, renditions not read; the stage needs disk;
+- Helm volumes (workspace and stage); the manual `service-user-lookup` grant;
+- the console and „Herkunft" (S6); `graphify update .` (end of the plan).
+
+**Next:** P105-S6, console and close of candidate 1.
+
+---
+
 **Last completed:** P105-S4, migration from third-party systems: xdomea bulk
 ([ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md), "Built in P105-S4").
 
