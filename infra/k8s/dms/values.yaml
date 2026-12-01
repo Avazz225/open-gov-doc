@@ -722,6 +722,10 @@ services:
       DMS_WORKSPACE_DIR: /tmp/import-work
       # P105-S5: encrypts the CMIS connections' passwords (base64 of 32 bytes);
       # a demo value like DMS_ARCHIVE_ENCRYPTION_KEY - set your own.
+      # P105-S6: internal networks (CIDRs/host names) CMIS connections may
+      # reach; public addresses always, link-local never. Name your legacy
+      # repository's network, e.g. '["10.20.0.0/16"]'.
+      DMS_CMIS_ALLOWED_NETWORKS: "[]"
       DMS_IMPORT_CREDENTIALS_KEY: "jPFToZ/YpZswze8Ab/mzAruJHYCjyHVxWmsJyxI6HfY="
 
   # DMS_GATEWAY_BASE_URL (settings.py default already "http://localhost:8009",

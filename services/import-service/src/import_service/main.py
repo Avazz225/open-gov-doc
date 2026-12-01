@@ -50,7 +50,7 @@ from fastapi import (
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from import_service import cmis_client, crypto, report, runs, sources
+from import_service import cmis_client, crypto, outbound, report, runs, sources
 from import_service.clients import Upstream, UpstreamError
 from import_service.models import (
     MIGRATIONS,
@@ -749,6 +749,10 @@ async def _connection(session: AsyncSession, connection_id: str) -> ImportConnec
 
 
 def _apply_connection(connection: ImportConnection, payload: ConnectionIn) -> None:
+    try:
+        outbound.check(payload.url, settings.cmis_allowed_networks)
+    except outbound.OutboundRefused as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     connection.name = payload.name
     connection.url = payload.url.rstrip("/")
     connection.binding = payload.binding
@@ -865,6 +869,8 @@ async def test_connection(
         client = runtime().cmis_factory(connection)
     except crypto.CredentialsKeyError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except sources.SourceError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
         info = await client.info()
     except cmis_client.CmisError as exc:

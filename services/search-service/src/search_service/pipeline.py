@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 
 import httpx
 from search_service import metrics, repository
@@ -106,6 +106,8 @@ async def _reindex_document(
                     full_text = text_from_rendering
 
         registered_at = doc.get("registered_at")
+        provenance = doc.get("provenance") or {}
+        original = provenance.get("created_at") or provenance.get("modified_at")
         records_quarantine_active = await document_client.has_active_quarantine(document_id)
 
         await repository.upsert_document(
@@ -123,8 +125,22 @@ async def _reindex_document(
             updated_at=_parse_datetime(doc["updated_at"]),
             registered_at=_parse_datetime(registered_at) if registered_at else None,
             records_quarantine_active=records_quarantine_active,
+            source_system=provenance.get("system"),
+            original_date=_original_date(original),
         )
         await session.commit()
+
+
+def _original_date(value: str | None) -> datetime | None:
+    """The original date of an imported record (P105-S6); a naive date is
+    taken as UTC, an unreadable one is left out."""
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def _parse_datetime(value: str) -> datetime:

@@ -185,6 +185,14 @@ Native to the system (not Keycloak realm roles) — full architectural rationale
 
 `domain-admin-users` and (since **P6-S6**) `domain-admin-config` have their own technical Keycloak account (`auth-service`'s `/users` or `workflow-service`'s process-definition endpoints, Admin UI gating). `domain-admin-query-console`/`-manipulate` (since **P8-S1**/**P8-S2**) as well as, since **P9-S1**, `domain-admin-license` are likewise actually enforced, but **without** their own technical account — the respective service checks the role assignment directly via `GET /effective-permissions/{principal}/root`, no dedicated account needed (see `docs/services/query-service.md`/`docs/services/license-service.md`). The remaining ones are predefined ("shipped by default", 4.6), but without an account/enforcement. `breakglass-approver` and (since P6-S6) `domain-admin-emergency` deliberately get no automatic account — the four-eyes rule from 4.6, or the trigger permission from 4.8, requires a real, individually attributable person, not a shared technical identity; assignment to actual humans happens via the existing, self-gated `POST /role-assignments` usage in the Admin UI.
 
+## `POST /resources` under a concurrent registration (P105-S6)
+
+The endpoint checks for the node and then inserts it. When the structure event's consumer registers the
+same node in between (a folder created a moment ago, then registered synchronously by import-service or
+a test), the insert hit the primary key and the endpoint answered `500`. Since P105-S6 it rolls back and
+answers with the node that now exists, as an idempotent call should
+(`test_registering_a_resource_survives_a_concurrent_registration`).
+
 ## Access Roles „Lesen", „Bearbeiten", „Vollzugriff" (P105-S3, [ADR 0283](../adr/0283-third-party-migration-import-service-scoping.md))
 
 Seeded beside the domain-admin roles (`repository.ACCESS_ROLES`), for assignment on a folder or

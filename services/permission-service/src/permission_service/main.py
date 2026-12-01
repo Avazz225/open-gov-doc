@@ -22,6 +22,7 @@ from dms_metrics_client import (
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from permission_service import approval_consumer, metrics, repository, structure_consumer
@@ -833,14 +834,24 @@ async def create_resource(
     accepted gap), and structure events themselves already carry no auth
     either - this endpoint is no less trusted than the event bus it
     mirrors."""
-    resource = await repository.create_resource_node(
-        session, payload.resource_id, payload.parent_id, payload.resource_type
-    )
-    # No cache invalidation (P89-S4, ADR 0254): a new node has no
-    # assignments of its own, so it changes no effective permission, and no
-    # cached answer for it can exist (unregistered resources aren't cached).
-    # Invalidating here cleared the whole cache once per uploaded document.
-    await session.commit()
+    try:
+        resource = await repository.create_resource_node(
+            session, payload.resource_id, payload.parent_id, payload.resource_type
+        )
+        # No cache invalidation (P89-S4, ADR 0254): a new node has no
+        # assignments of its own, so it changes no effective permission, and
+        # no cached answer for it can exist (unregistered resources aren't
+        # cached). Invalidating here cleared the whole cache once per
+        # uploaded document.
+        await session.commit()
+    except IntegrityError:
+        # P105-S6: the structure event's consumer registered the same node
+        # between the check and the insert (a folder created a moment ago).
+        # Idempotent means the existing node is the answer, not a 500.
+        await session.rollback()
+        resource = await session.get(ResourceNode, payload.resource_id)
+        if resource is None:
+            raise
     return resource
 
 

@@ -131,7 +131,8 @@ class _Base:
             verify=verify_tls,
             timeout=timeout,
             transport=transport,
-            follow_redirects=True,
+            # A redirect could lead past the outbound check (P105-S6).
+            follow_redirects=False,
         )
         self.url = url.rstrip("/")
         self.repository_id = repository_id

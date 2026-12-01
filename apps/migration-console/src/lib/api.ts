@@ -282,3 +282,227 @@ export async function createTransfer(
   );
   return response.json();
 }
+
+// --- Import from legacy systems (P105-S6, ADR 0283) ---------------------------
+// import-service: runs (validate, test, production, delta), their ledger and
+// reconciliation report, saved mappings and CMIS connections. Every call
+// needs `admin.import_management` (role domain-admin-import).
+
+export type ImportMode = "validate" | "test" | "production";
+export type ImportSourceKind = "path" | "upload" | "cmis";
+
+export interface ImportCounts {
+  folders?: Record<string, number>;
+  documents?: Record<string, number>;
+  versions?: number;
+  versions_loaded?: number;
+  bytes?: number;
+  rights?: Record<string, number>;
+  retention_expired?: number;
+}
+
+export interface ImportRun {
+  id: string;
+  name: string;
+  source_kind: ImportSourceKind;
+  source_path: string | null;
+  source_system: string;
+  target_folder_id: string;
+  mode: ImportMode;
+  state: string;
+  counts: ImportCounts;
+  unlisted_files: string[];
+  error: string | null;
+  created_by: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  mapping_id: string | null;
+  test_folder_id: string | null;
+  delta_of: string | null;
+  approval_request_id: string | null;
+  connection_id: string | null;
+  notes: Record<string, unknown> | null;
+  discarded_at: string | null;
+}
+
+export interface ImportRunCreate {
+  name: string;
+  source_kind: ImportSourceKind;
+  source_path?: string | null;
+  source_system?: string;
+  target_folder_id?: string | null;
+  mode: ImportMode;
+  mapping_id?: string | null;
+  delta_of?: string | null;
+  connection_id?: string | null;
+  cmis_delta?: "changes" | "compare";
+}
+
+export interface ImportItem {
+  id: number;
+  position: number;
+  kind: "folder" | "document";
+  source_id: string;
+  path: string;
+  name: string;
+  state: string;
+  target_id: string | null;
+  versions_total: number;
+  versions_loaded: number;
+  size_bytes: number;
+  error: string | null;
+  rights_result: Record<string, unknown>[] | null;
+  details: Record<string, unknown> | null;
+}
+
+export interface ImportReport {
+  summary: Record<string, unknown>;
+  unmapped: {
+    principals: Record<string, number>;
+    rights: Record<string, number>;
+    types: Record<string, number>;
+    attributes: Record<string, number>;
+  };
+  packages: { package: string; version: string | null; valid: boolean; error: string | null }[];
+  removed_in_source: string[];
+  unlisted_files: string[];
+}
+
+export interface ImportMapping {
+  id: string;
+  name: string;
+  description: string | null;
+  body: Record<string, unknown>;
+  updated_by: string;
+  updated_at: string;
+}
+
+export interface ImportConnection {
+  id: string;
+  name: string;
+  url: string;
+  binding: "browser" | "atompub";
+  repository_id: string | null;
+  username: string | null;
+  has_password: boolean;
+  verify_tls: boolean;
+  updated_at: string;
+}
+
+export interface ImportConnectionIn {
+  name: string;
+  url: string;
+  binding: "browser" | "atompub";
+  repository_id?: string | null;
+  username?: string | null;
+  password?: string | null;
+  clear_password?: boolean;
+  verify_tls?: boolean;
+}
+
+const IMPORT = "import-service";
+
+function jsonInit(method: string, body?: unknown): RequestInit {
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  };
+}
+
+export async function listImportRuns(token: string): Promise<ImportRun[]> {
+  return (await request(IMPORT, "runs", {}, token)).json();
+}
+
+export async function getImportRun(token: string, id: string): Promise<ImportRun> {
+  return (await request(IMPORT, `runs/${id}`, {}, token)).json();
+}
+
+export async function createImportRun(token: string, body: ImportRunCreate): Promise<ImportRun> {
+  return (await request(IMPORT, "runs", jsonInit("POST", body), token)).json();
+}
+
+export async function uploadImportZip(token: string, id: string, file: File): Promise<number> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await request(IMPORT, `runs/${id}/zip`, { method: "POST", body: form }, token);
+  return ((await response.json()) as { files: number }).files;
+}
+
+export async function startImportRun(
+  token: string,
+  id: string,
+  mode?: ImportMode
+): Promise<ImportRun> {
+  return (await request(IMPORT, `runs/${id}/start`, jsonInit("POST", mode ? { mode } : {}), token)).json();
+}
+
+export async function discardImportRun(token: string, id: string): Promise<ImportRun> {
+  return (await request(IMPORT, `runs/${id}/discard`, { method: "POST" }, token)).json();
+}
+
+export async function deleteImportRun(token: string, id: string): Promise<void> {
+  await request(IMPORT, `runs/${id}`, { method: "DELETE" }, token);
+}
+
+export async function listImportItems(
+  token: string,
+  id: string,
+  params: { state?: string; kind?: string; limit?: number; offset?: number } = {}
+): Promise<ImportItem[]> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== "") query.set(key, String(value));
+  }
+  return (await request(IMPORT, `runs/${id}/items?${query}`, {}, token)).json();
+}
+
+export async function getImportReport(token: string, id: string): Promise<ImportReport> {
+  return (await request(IMPORT, `runs/${id}/report`, {}, token)).json();
+}
+
+export async function getImportReportCsv(token: string, id: string): Promise<Blob> {
+  return (await request(IMPORT, `runs/${id}/report?format=csv`, {}, token)).blob();
+}
+
+export async function listImportMappings(token: string): Promise<ImportMapping[]> {
+  return (await request(IMPORT, "mappings", {}, token)).json();
+}
+
+export async function saveImportMapping(
+  token: string,
+  body: { name: string; description?: string | null; body: Record<string, unknown> },
+  id?: string
+): Promise<ImportMapping> {
+  const init = jsonInit(id ? "PUT" : "POST", body);
+  return (await request(IMPORT, id ? `mappings/${id}` : "mappings", init, token)).json();
+}
+
+export async function deleteImportMapping(token: string, id: string): Promise<void> {
+  await request(IMPORT, `mappings/${id}`, { method: "DELETE" }, token);
+}
+
+export async function listImportConnections(token: string): Promise<ImportConnection[]> {
+  return (await request(IMPORT, "connections", {}, token)).json();
+}
+
+export async function saveImportConnection(
+  token: string,
+  body: ImportConnectionIn,
+  id?: string
+): Promise<ImportConnection> {
+  const init = jsonInit(id ? "PUT" : "POST", body);
+  return (await request(IMPORT, id ? `connections/${id}` : "connections", init, token)).json();
+}
+
+export async function deleteImportConnection(token: string, id: string): Promise<void> {
+  await request(IMPORT, `connections/${id}`, { method: "DELETE" }, token);
+}
+
+export async function testImportConnection(
+  token: string,
+  id: string
+): Promise<Record<string, string | null>> {
+  return (await request(IMPORT, `connections/${id}/test`, { method: "POST" }, token)).json();
+}

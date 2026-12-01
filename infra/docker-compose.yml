@@ -1129,6 +1129,9 @@ services:
       # P105-S5: encrypts the CMIS connections' passwords (base64 of 32 bytes).
       # A dev default; a real installation sets IMPORT_CREDENTIALS_KEY.
       DMS_IMPORT_CREDENTIALS_KEY: ${IMPORT_CREDENTIALS_KEY:-jPFToZ/YpZswze8Ab/mzAruJHYCjyHVxWmsJyxI6HfY=}
+      # P105-S6: internal networks a CMIS connection may reach (dev: the
+      # private ranges; a real installation names its legacy system's network).
+      DMS_CMIS_ALLOWED_NETWORKS: '["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]'
       DMS_IMPORT_ALLOWED_ROOTS: '["/srv/import"]'
       DMS_WORKSPACE_DIR: /var/lib/import-service/work
     volumes:

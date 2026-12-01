@@ -1090,5 +1090,24 @@
       "deleted": "in der Middleware gelöscht",
       "cancelled": "entfallen"
     }
+  },
+  "provenance": {
+    "heading": "Herkunft",
+    "paneLabel": "Herkunft aus dem Altsystem",
+    "testBadge": "Testimport",
+    "hint": "Aus einem Fremdsystem übernommen. Als angelegt gilt in OG Doc der Import; hier stehen die Angaben des Altsystems.",
+    "system": "Altsystem",
+    "sourceId": "Kennung dort",
+    "path": "Pfad dort",
+    "createdAt": "Ursprünglich angelegt",
+    "createdBy": "Ursprünglich von",
+    "modifiedAt": "Zuletzt geändert dort",
+    "xdomea": "xdomea",
+    "xdomeaValue": "{version}, Paket {package}",
+    "kennzeichen": "Kennzeichen dort",
+    "cmisType": "CMIS-Typ",
+    "run": "Importlauf",
+    "versionsHeading": "Versionen im Altsystem ({count})",
+    "versionLine": "Version {number}: {date}, {author}"
   }
 }

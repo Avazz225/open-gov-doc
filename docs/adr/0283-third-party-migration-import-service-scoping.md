@@ -359,3 +359,50 @@ Item
 - **Tested live** against Apache Chemistry OpenCMIS InMemory 1.1.0 (Tomcat 9, Java 8, Browser Binding
   and AtomPub, both CMIS 1.1) and OG Doc's own cmis-connector (Browser Binding).
 - **Open:** no CMIS query; secondary types, relationships and renditions not read; disk for the stage.
+
+## Built in P105-S6 — candidate 1 closed
+
+- **„Importläufe" in migration-console** (1.1.0): the run list with live progress; a form for a new run
+  (server path, ZIP, CMIS; mapping; delta; the three modes explained); a run's detail with its actions
+  (test or production load, resume, discard, delete, CSV report), the four-eyes wait, discard
+  blockers, figures, unmapped lists, xdomea packages and findings; saved mappings as JSON; CMIS
+  connections with a write-only password and a test. Gated by `admin.import_management`.
+- **„Herkunft" in user-ui:** a read-only panel in the metadata pane for imported documents, with the
+  legacy system's values, the xdomea/CMIS details, the run, and the versions' legacy author and date.
+- **Search filters by provenance** (search-service): `source_system`, `original_after`,
+  `original_before`, as Decision 3 promised.
+- **Outbound guard for CMIS** (`outbound.py`), the SSRF pattern of ADR 0182/0229 that Decision 1 named
+  and P105-S5 left out:
+  - public addresses are allowed; private and loopback addresses only when listed in
+    `DMS_CMIS_ALLOWED_NETWORKS`; link-local never;
+  - checked when saving and before every use; no redirects.
+
+  It differs from migration-service's guard, which refuses all private addresses: a legacy repository
+  usually is internal.
+- **permission-service:** `POST /resources` answers with the existing node instead of `500` when the
+  structure consumer registered it concurrently. Found by search-service's suite during this session;
+  it also hit import-service's registration of folders created a moment before.
+- **Skill recipe** `skills/og-doc-admin/recipes/19-import.md` and scenario T17. The skill validates
+  first, loads a test run only after a yes, and never approves a production run itself.
+- **Live rehearsal** (file share `infra/import-sources/p105s3` with manifest and `rights.csv`, saved
+  mapping, four-eyes on), all through the gateway:
+  1. validate;
+  2. test run (records marked as test, no retention) and „Herkunft" in user-ui;
+  3. discard (4 documents, 5 folders, gone);
+  4. a production run waiting for approval; self-approval `403`, the second person approved;
+  5. loaded: the 2001 Antrag's retention at import + 90 days, as it had run out;
+  6. the search filters found the four records, the original-date filter only the 2001 one.
+
+  The console and the panel were screenshotted at 1400 and 390 px; no page scrolls sideways.
+- **Found in the build:** `--dms-warn`/`--dms-warn-bg` don't exist in the shared tokens, though admin-ui
+  references them. The console uses the accent surfaces instead; admin-ui's reference is an open point.
+- **Candidate 1 is closed.** Open, as listed in import-service's doc:
+  - Helm volumes;
+  - folder types;
+  - empty folders;
+  - the one-call duplicate window;
+  - version 1's comment;
+  - the xdomea negotiation messages;
+  - CMIS query, secondary types and renditions;
+  - the manual `service-user-lookup` grant;
+  - a folder picker and a mapping form in the console.

@@ -2668,3 +2668,35 @@ def test_explain_for_an_unregistered_resource(client, role_management_headers):
     ).json()
     assert body["allowed"] is False
     assert "nicht registriert" in body["reason"]
+
+
+def test_registering_a_resource_survives_a_concurrent_registration(client, monkeypatch):
+    """P105-S6: `POST /resources` checks, then inserts. When the structure
+    event's consumer registers the same node in between, the insert hits the
+    primary key; the endpoint answers with the existing node instead of 500."""
+    import uuid
+
+    from permission_service import main as main_module
+    from permission_service import repository as repo
+    from permission_service.models import ResourceNode
+
+    resource_id = f"race-{uuid.uuid4().hex[:8]}"
+    original = repo.create_resource_node
+
+    async def racing(session, rid, parent_id, resource_type="folder"):
+        # The other writer commits first, through its own session.
+        async with main_module.app.state.session_factory() as other:
+            await original(other, rid, parent_id, resource_type)
+            await other.commit()
+        node = ResourceNode(resource_id=rid, parent_id=parent_id, resource_type=resource_type)
+        session.add(node)
+        await session.flush()
+        return node
+
+    monkeypatch.setattr(main_module.repository, "create_resource_node", racing)
+    response = client.post(
+        "/resources",
+        json={"resource_id": resource_id, "parent_id": ROOT_RESOURCE_ID, "resource_type": "folder"},
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["resource_id"] == resource_id

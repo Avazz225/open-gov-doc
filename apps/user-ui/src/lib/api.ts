@@ -695,6 +695,28 @@ export interface DocumentSummary {
   // - `"redaction"` for a redacted copy, `null` otherwise. See
   // `redactDocument()`/`listDerivedDocuments()` below.
   derivation_type: string | null;
+  // Provenance of an imported record (P105-S2/S6, ADR 0283): the legacy
+  // system's values beside OG Doc's own `created_at`/`created_by`.
+  provenance?: Provenance | null;
+}
+
+// What import-service records about where a document came from (ADR 0283).
+// Only import-service may write it; read-only everywhere else.
+export interface Provenance {
+  system?: string;
+  source_id?: string;
+  path?: string;
+  run_id?: string;
+  created_at?: string;
+  created_by?: string;
+  modified_at?: string;
+  comment?: string;
+  test?: boolean;
+  extra?: {
+    xdomea?: { package?: string; version?: string; message?: string; uuid?: string; kennzeichen?: string };
+    cmis?: { series_id?: string; type?: string; version_labels?: (string | null)[] };
+    [key: string]: unknown;
+  };
 }
 
 export async function listDocumentsInFolder(
@@ -1647,6 +1669,9 @@ export interface DocumentVersion {
   // session 3, ADR 0114) - never retroactively updated by a later raise on
   // the owning document, see `Document.classification_level` below.
   classification_level: string | null;
+  // The legacy system's author, date and comment of an imported version
+  // (P105-S2/S6).
+  provenance?: Provenance | null;
 }
 
 // Version history (P5-S3, user request) - the backend has existed since

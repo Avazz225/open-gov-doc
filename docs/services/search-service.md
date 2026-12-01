@@ -45,6 +45,12 @@
 
 Consumes **four** NATS subject groups via the same `event_bus` client, across three separate durable consumers (no publisher — Search Service publishes no events of its own, the same pure consumer role as audit-service):
 
+- **Provenance filters (P105-S6, ADR 0283):** the index keeps an imported record's legacy system
+  (`source_system`, from `provenance.system`) and original date (`original_date`, from
+  `provenance.created_at`, else `modified_at`; a naive date as UTC). `GET /search` filters by
+  `source_system` (case-insensitive), `original_after` and `original_before`; results carry both
+  fields. Columns added by `ADD COLUMN IF NOT EXISTS`. Documents indexed before need a reindex to get
+  them.
 - **`document.>`** (durable `search-service`): `document.deleted` deletes the index row, and since P105-S3 so does `document.import_discarded` (a discarded import test run's records, hard-deleted without `document.deleted`); `document.created`/`document.version.created`/`document.metadata.updated` trigger `reindex_document()`. **Since Post-Roadmap Phase 35 Session 4**, additionally `document.registered`/`document.promoted` (both change `registered_at`, the latter also `folder_id`) — a work-tray document must disappear from the `registered=false` filter promptly, not just on its next unrelated metadata touch. **Since Post-Roadmap Phase 36 Session 2**, additionally `document.records_quarantine.set`/`.released`/`.auto_deleted` — see "Records Quarantine Awareness" below.
 - **`ocr.>` + `rendering.>`** (durable `search-service-text`): `ocr.completed` (status `ready`/`needs_review`) and `rendering.completed` (only `rendition_type=="substitute_text"`, status `ready`) likewise trigger `reindex_document()`.
 - **`folder.document_reference.>`** (durable `search-service-folder-references`, **since Post-Roadmap Phase 35 Session 4**, [ADR 0146](../adr/0146-hand-folder-cross-index-and-work-tray-browsing.md)): `.added` upserts a `FolderReference` row (folder name resolved via the ungated `GET /folders/{id}`, `added_at` read from the event payload — see Data Model above), `.removed` deletes it. Deliberately subscribed with `deliver_new=True`, unlike every other consumer in this service — see ADR 0146 for why a first-ever full-history replay would be an unbounded, growing cost for a stream this much older than the consumer, and the resulting scope limit (pre-rollout references aren't backfilled).

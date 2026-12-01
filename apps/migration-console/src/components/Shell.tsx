@@ -7,7 +7,8 @@ import { useI18n } from "@/i18n";
 import { AccountMenu } from "./AccountMenu";
 import { MaintenanceBanner } from "./MaintenanceBanner";
 
-// Lightweight console for transfer operations (concept 8) - only two areas,
+// Lightweight console for transfer operations (concept 8) - three areas
+// since P105-S6 (import from legacy systems),
 // so a simple tab bar instead of full page navigation like AdminShell
 // (admin-ui). Same header pattern (title/theme/logout) as the other apps.
 // Narrow widths (P83-S10, ADR 0238 Decision 2): the tabs scroll inside their
@@ -35,6 +36,12 @@ export function Shell({ children }: { children: ReactNode }) {
             className={tabClass(Boolean(pathname?.startsWith("/paired-installations")))}
           >
             {t("nav.pairedInstallations")}
+          </Link>
+          <Link
+            href="/import-runs/"
+            className={tabClass(Boolean(pathname?.startsWith("/import-runs")))}
+          >
+            {t("nav.importRuns")}
           </Link>
         </nav>
         <AccountMenu />

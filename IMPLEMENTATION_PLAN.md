@@ -6329,6 +6329,14 @@ reward integration, migration, identity and evidence more than single features.
 - **P105-S6 — Console and close of candidate 1.**
   - „Importläufe" in migration-console; „Herkunft" in user-ui.
   - Skill recipe; a live rehearsal from file share to production; docs; full regression.
+  - ✅ **Result** (ADR 0283, "Built in P105-S6 — candidate 1 closed"):
+    - „Importläufe" in migration-console 1.1.0 (runs, mappings, CMIS connections); „Herkunft" in
+      user-ui; search filters by provenance;
+    - outbound guard for CMIS addresses (`DMS_CMIS_ALLOWED_NETWORKS`);
+    - permission-service's `POST /resources` race fixed;
+    - skill recipe 19 and scenario T17;
+    - live rehearsal from file share through test run and discard to a four-eyes production run;
+    - full regression. **Candidate 1 closed.**
 
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk

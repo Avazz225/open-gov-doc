@@ -780,3 +780,50 @@ async def test_list_folder_references_filters_by_document_id(session):
 
     rows = await repository.list_folder_references(session, document_id="doc-1", limit=20, offset=0)
     assert {ref.folder_id for ref, _title in rows} == {"hf1", "hf2"}
+
+
+async def test_search_filters_imported_records_by_provenance(session):
+    """P105-S6 (ADR 0283): the legacy system (case-insensitive) and the
+    original date of imported records are filters."""
+    marker = uuid.uuid4().hex[:8]
+    old = await repository.upsert_document(
+        session,
+        document_id=f"alt-{marker}",
+        title=f"Bescheid {marker}",
+        folder_id="f1",
+        folder_name=None,
+        object_type_id=None,
+        attributes={},
+        current_version_number=1,
+        full_text="",
+        created_by="importer",
+        created_at=_now(),
+        updated_at=_now(),
+        source_system="Altes DMS",
+        original_date=datetime(2001, 2, 3, tzinfo=UTC),
+    )
+    await _index(session, document_id=f"neu-{marker}", title=f"Bescheid {marker}")
+    await session.commit()
+
+    def search(**filters):
+        return repository.search(
+            session,
+            query=marker,
+            folder_id=None,
+            object_type_id=None,
+            created_by=None,
+            created_after=None,
+            created_before=None,
+            attr_filters=[],
+            limit=20,
+            offset=0,
+            sort="relevance",
+            **filters,
+        )
+
+    assert [d.document_id for d, _ in await search(source_system="altes dms")] == [old.document_id]
+    assert [
+        d.document_id for d, _ in await search(original_before=datetime(2010, 1, 1, tzinfo=UTC))
+    ] == [old.document_id]
+    assert await search(original_after=datetime(2010, 1, 1, tzinfo=UTC)) == []
+    assert len(await search()) == 2

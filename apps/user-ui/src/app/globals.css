@@ -1122,10 +1122,13 @@ body {
    `.derived-documents-panel` (`RecordsQuarantinePanel.tsx`/
    `ClassificationPanel.tsx`/`DerivedDocumentsPanel.tsx`), all three also
    embedded in `MetadataPanel.tsx` and found dead in the same P77-S12 sweep. */
+/* `.provenance-panel` (`ProvenancePanel.tsx`, P105-S6): the same embedded
+   layout. */
 .signatures-panel,
 .records-quarantine-panel,
 .classification-panel,
-.derived-documents-panel {
+.derived-documents-panel,
+.provenance-panel {
   display: flex;
   flex-direction: column;
   gap: var(--dms-space-2);

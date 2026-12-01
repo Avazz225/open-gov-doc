@@ -20,6 +20,18 @@ versions per [SemVer](https://semver.org/).
   - a reconciliation report (JSON/CSV) with source and target SHA-256 per version;
   - role `domain-admin-import` (permission-service);
   - CLI `dms import start|load|runs|show|items|report|delete`.
+- **„Importläufe" in the migration console** (P105-S6, ADR 0283) — migration-console 1.1.0:
+  - import runs with live progress, start (file share, ZIP, CMIS; validate, test, production, delta),
+    the four-eyes wait, discarding a test run, findings, unmapped principals/types/fields, the
+    reconciliation report as CSV;
+  - saved mappings and CMIS connections (password write-only, connection test).
+- **„Herkunft" in the metadata pane** — user-ui: the legacy system, id, path, original date and author,
+  the import run, and the versions' legacy author and date, for imported documents.
+- **Search by provenance** — search-service: `source_system`, `original_after`, `original_before`.
+- **CMIS connections may reach internal addresses only when listed** (`DMS_CMIS_ALLOWED_NETWORKS`),
+  never link-local; no redirects — import-service.
+- **Admin skill:** recipe „Migration from a legacy system".
+
 - **Import from CMIS repositories** (P105-S5, ADR 0283) — import-service:
   - Browser Binding (CMIS 1.1) and AtomPub (1.0/1.1), through saved connections whose password is
     stored encrypted and never shown again (`DMS_IMPORT_CREDENTIALS_KEY`), with a connection test;
@@ -104,6 +116,11 @@ versions per [SemVer](https://semver.org/).
   - **CLI:** `dms preservation check|evidence|restore`, `set --evidence-check-days`.
   - **monitoring-defaults:** rule „Beweisnachweis ungültig".
   - **Skill:** recipe 18 (TR-ESOR).
+
+### Fixed
+
+- **`POST /resources` answered 500** when a structure event registered the same node at the same
+  moment; it now answers with the existing node — permission-service.
 
 ## [1.0.1] — 2026-11-30
 

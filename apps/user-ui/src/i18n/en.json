@@ -1090,5 +1090,24 @@
       "deleted": "deleted in the middleware",
       "cancelled": "dropped"
     }
+  },
+  "provenance": {
+    "heading": "Provenance",
+    "paneLabel": "Provenance from the legacy system",
+    "testBadge": "Test import",
+    "hint": "Taken over from a legacy system. In OG Doc the import counts as its creation; these are the legacy system's values.",
+    "system": "Legacy system",
+    "sourceId": "Id there",
+    "path": "Path there",
+    "createdAt": "Originally created",
+    "createdBy": "Originally by",
+    "modifiedAt": "Last changed there",
+    "xdomea": "xdomea",
+    "xdomeaValue": "{version}, package {package}",
+    "kennzeichen": "Reference there",
+    "cmisType": "CMIS type",
+    "run": "Import run",
+    "versionsHeading": "Versions in the legacy system ({count})",
+    "versionLine": "Version {number}: {date}, {author}"
   }
 }

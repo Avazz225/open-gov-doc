@@ -72,6 +72,98 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S6, migration from third-party systems: console and close of candidate 1
+([ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md), "Built in P105-S6").
+**Candidate 1 (migration) of Phase 105 is closed.**
+
+**What changed:**
+- **migration-console 1.1.0:** a third area „Importläufe" (`ImportConsole`, `ImportRuns`, `ImportSettings`):
+  - runs with live progress;
+  - a form for a new run (server path, ZIP, CMIS; mapping; delta; modes explained);
+  - a run's detail:
+    - **actions:** test or production load, resume, discard, delete, CSV report;
+    - **notes:** the four-eyes wait, discard blockers and result;
+    - **figures, lists and findings:** documents, folders, versions, rights, expired retention,
+      throughput, delta, CMIS info, xdomea packages, unmapped lists, findings with paging;
+  - saved mappings as JSON with a template;
+  - CMIS connections (write-only password, test).
+
+  Gated by `admin.import_management`. API calls in `lib/api.ts`.
+- **user-ui:** `ProvenancePanel` („Herkunft") in the metadata pane for imported documents, `Provenance`
+  types on documents and versions.
+- **search-service:** `source_system`/`original_date` in the index; filters `source_system`,
+  `original_after`, `original_before`.
+- **import-service:** `outbound.py`:
+  - CMIS connections may reach public addresses, internal ones only when listed in
+    `DMS_CMIS_ALLOWED_NETWORKS`, link-local never;
+  - checked on save and before every use; no redirects;
+  - compose lists the private ranges (dev), Helm none.
+- **permission-service:** `POST /resources` returns the existing node instead of 500 under a concurrent
+  registration.
+- **Skill:** recipe `19-import.md` (validate → test run → production, never approving itself), scenario T17.
+- **Docs:**
+  - import-service (outbound guard, close), migration-console, user-ui, search-service,
+    permission-service;
+  - migration-console README, ADR 0283 addendum, plan, CHANGELOG.
+
+**Decided in the build:**
+- **CMIS addresses:** internal ones are allowed only when listed. migration-service refuses all private
+  ones, but a legacy repository usually is internal.
+- **The console's warning tone** uses the accent surfaces. The shared tokens have no warn colours.
+
+**Found and fixed in the build:**
+- **`POST /resources` raced the structure consumer and answered 500.** search-service's suite hit it this
+  session, and import-service's folder registration could too.
+- **The console's figures stacked one per row at 390 px.** No preflight means `content-box`, so two cards
+  didn't fit side by side; now a two-column grid.
+- **„Herkunft":**
+  - a date without time showed „00:00:00";
+  - the hint pointed to „angelegt am/von oben", which the pane doesn't show;
+  - the heading sat on the save button.
+
+**Checks:**
+- **Tests:**
+  - **full regression** (`scripts/run-tests.sh`, unfiltered): all 33 services green, 3,732 tests
+    (import-service 99, document-service 516, permission-service 242, search-service 80,
+    archival-service 216, …); ruff green; test debris removed;
+  - **libraries:** 12 green (dms-xdomea 8); **CLI** 371 + 1 skipped;
+  - **migration-console:** Vitest 30 (+5 `import-console.test.tsx`), typecheck and lint clean;
+  - **user-ui:** Vitest 377 (+2 `provenance-panel.test.tsx` with axe), typecheck clean, lint only the 3
+    existing `<img>` warnings;
+  - `versions.py check` passes.
+- **Live rehearsal through the gateway** (probe accounts `p105-probe`, `p105-zweit`, `p105-mueller`;
+  group „P105 Bauamt"; type „Bauakte (Probe)" with 10-year retention; saved mapping; four-eyes for
+  `import.run.production`; share `infra/import-sources/p105s3`):
+  1. **validate:** 4 folders, 4 documents, 3 rights planned, 2 unmapped, 1 expired retention;
+  2. **test run:** loaded into „Testlauf Generalprobe – Test …", records marked as test, no
+     retention. Screenshots: the console's detail and „Herkunft" in user-ui (badge „Testimport", 1400
+     and 390 px, no sideways scroll);
+  3. **discard:** 4 documents, 5 folders removed; the test document `404`;
+  4. **production:** `awaiting_approval` (console screenshot); self-approval `403`; the second person
+     approved → `completed`, 4 documents, rights granted 3, unmapped 2. The 2001 Antrag's retention
+     was at import + 90 days (2027-03-01), as it had run out in the legacy system;
+  5. **search:** `source_system=bauamt-laufwerk` → the 4 records; with `original_before=2010` → only the
+     2001 Antrag; `source_system=anderes` → none;
+  6. the CSV report downloaded.
+- **Cleaned up:** probe accounts and roles, group, type, mapping, runs (SQL), the target tree (trashed,
+  purged with a temporary deletion role, removed afterwards), the approval config. `users-admin` back
+  to [3, 722, 723].
+
+**Not done (candidate 1's open points, in import-service's doc):**
+- Helm volumes; untyped folders; empty folders; the one-call duplicate window;
+- version 1's comment;
+- xdomea negotiation messages; CMIS query, secondary types, renditions;
+- the manual `service-user-lookup` grant;
+- a folder picker and a mapping form in the console;
+- admin-ui references the non-existent `--dms-warn` token;
+- `graphify update .` (end of the plan).
+
+**Next:** Phase 105 candidate 2, identity completion (SAML 2.0 to AD/ADFS via Keycloak brokering,
+LDAP/AD user and group sync, a live Kerberos check): its scoping session. Plan approval of the session
+numbering for candidate 2 is open.
+
+---
+
 **Last completed:** P105-S5, migration from third-party systems: CMIS pull
 ([ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md), "Built in P105-S5").
 

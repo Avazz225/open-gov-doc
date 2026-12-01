@@ -417,6 +417,7 @@ KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 
 
 def _connection(client, **extra):
+    main.settings.cmis_allowed_networks = ["cmis.example"]
     body = {
         "name": "Altes DMS",
         "url": "https://cmis.example/browser",
@@ -511,3 +512,15 @@ def test_a_cmis_run_is_set_up_and_loads(client, monkeypatch):
         assert done["notes"]["cmis"]["repository"] == "fake"
     finally:
         del app.state.cmis_factory
+
+
+def test_a_connection_may_not_point_anywhere(client, monkeypatch):
+    monkeypatch.setattr(main.settings, "import_credentials_key", KEY)
+    monkeypatch.setattr(main.settings, "cmis_allowed_networks", [])
+    body = {"name": "Intern", "url": "http://127.0.0.1:8080/cmis/browser", "binding": "browser"}
+    refused = client.post("/connections", json=body, headers=ADMIN)
+    assert refused.status_code == 422 and "DMS_CMIS_ALLOWED_NETWORKS" in refused.text
+    metadata = {**body, "url": "http://169.254.169.254/latest"}
+    monkeypatch.setattr(main.settings, "cmis_allowed_networks", ["0.0.0.0/0", "127.0.0.0/8"])
+    assert client.post("/connections", json=metadata, headers=ADMIN).status_code == 422
+    assert client.post("/connections", json=body, headers=ADMIN).status_code == 201

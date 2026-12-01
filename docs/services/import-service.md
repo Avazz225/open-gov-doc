@@ -24,6 +24,10 @@ Akte and Vorgang as folders, documents with their whole version history.
 Since P105-S5: a **CMIS repository** (Browser Binding or AtomPub) as a source, through saved connections
 with an encrypted password, with versions, ACLs and change-log deltas.
 
+Since P105-S6: the operator view „Importläufe" in [migration-console](migration-console.md), „Herkunft" in
+user-ui's metadata pane, search filters by provenance (search-service), and an outbound guard for CMIS
+addresses.
+
 Not migration-service: that one moves trees between two paired OG Doc installations (ADR 0034).
 
 **Concept reference:** 7.2 (migration), 8 (migration console)
@@ -246,6 +250,12 @@ come as epoch milliseconds (Browser) or ISO text (AtomPub) and become ISO 8601.
 
 **Connections** (`/connections`): name, URL, binding, repository id (default: the first), user name,
 password, TLS check.
+- **Where it may point** (P105-S6, `outbound.py`, the SSRF guard of ADR 0182/0229): a public address is
+  allowed. A private or loopback address only when it lies in `DMS_CMIS_ALLOWED_NETWORKS` (CIDRs, or host
+  names matched exactly), because a legacy repository usually lives in the internal network. Link-local
+  (cloud metadata), multicast, reserved and unspecified addresses are never allowed. The host is resolved
+  when the connection is saved (`422`) and again right before every test and scan (DNS rebinding). The
+  client follows no redirects.
 - The password is **write-only**. It is encrypted with AES-256-GCM using `DMS_IMPORT_CREDENTIALS_KEY`
   (base64 of 32 bytes); without the key, saving a password gives `400`. Responses say only
   `has_password`.
@@ -461,6 +471,7 @@ fails at the first item.
 | `DMS_AUTH_SERVICE_BASE_URL` | | The user directory, for mapped users (needs `service-user-lookup`). |
 | `DMS_IMPORT_CREDENTIALS_KEY` | – | Base64 of 32 bytes: encrypts the CMIS connections' passwords (AES-256-GCM). Compose and Helm carry a dev value; set your own. |
 | `DMS_CMIS_TIMEOUT_SECONDS` | 120 | Calls to a CMIS repository. |
+| `DMS_CMIS_ALLOWED_NETWORKS` | `[]` | Internal networks (CIDRs) or host names CMIS connections may reach; compose (dev) lists the private ranges. |
 
 Host port 8035 (compose); gateway route `/api/import-service/`.
 
@@ -474,7 +485,7 @@ The HTTP sensors only (`http_sensor_declarations`). A run's progress is in its c
 
 ## Tests
 
-97 tests (and 8 in `libs/dms-xdomea`):
+99 tests (and 8 in `libs/dms-xdomea`):
 - `test_sources.py`: directory, CSV/JSON manifests, path checks, ZIP safety;
 - `test_mapping.py` (P105-S3): rights from `rights.csv` and manifests; type rules by value and path;
   attribute conversions and their problems; the resolver (users, groups, roles, pass-through, an
@@ -497,10 +508,12 @@ The HTTP sensors only (`http_sensor_declarations`). A run's progress is in its c
   in-memory repository; a run loading from the stage; a change-log delta (new version, new document,
   deleted, outside the path); without a change log; `cmis_delta: compare` against a log that saw
   nothing; a missing connection;
+- `test_outbound.py` (P105-S6): public, internal, listed, link-local, unresolvable, a listed host name;
 - `test_api.py`: path, ZIP and CLI runs; access; report; delete; maintenance mode; saved mappings;
   the mapping copied at the start; discarding a test run (refused, then done); four-eyes for
   production but not for a test run; delta checks; an xdomea package uploaded as a ZIP; CMIS
-  connections (write-only password, key missing, the test endpoint) and a CMIS run.
+  connections (write-only password, key missing, the test endpoint) and a CMIS run; a connection to an
+  unlisted internal or a link-local address refused.
 
 Run with `scripts/run-tests.sh import-service`.
 
@@ -538,5 +551,5 @@ ledger makes a run resumable. Several items at once would be the next step if a 
 - **A foreign document added during a discard,** between the check and the last batch, makes the
   folder step refuse; the run's documents are gone by then, its folders stay, and the run names the
   folder. Discarding again finishes it once the foreign document is moved.
-- **Planned (ADR 0283):**
-  - P105-S6: the console, „Herkunft" in the user-ui.
+- **Done with P105-S6:** candidate 1 of Phase 105 is closed. What stays open is listed above and in
+  ADR 0283.

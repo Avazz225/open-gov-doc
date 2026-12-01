@@ -63,6 +63,7 @@ Below 768px:
 | `/login/` | Login (identical to user-ui/admin-ui/process-designer/reviewer-ui) |
 | `/` | `TransferConsole` — transfer overview/start, only reachable with a valid session |
 | `/paired-installations/` | `PairedInstallationList` — installation pairing |
+| `/import-runs/` | `ImportConsole` — „Importläufe": migration from legacy systems through import-service (P105-S6) |
 
 `RequireAuth` renders a shared `Shell` (header with tab navigation, theme switcher, logout) as well as, before that, a `MaintenanceBanner` (emergency shutdown, 4.8).
 
@@ -80,6 +81,48 @@ The start form (source folder ID, target installation from the pairing list, dry
 The transfer list shows a status badge (green for `released`/`deleted`/`dry_run_completed`, red for `failed`, otherwise neutral "in progress"), document progress (`documents_copied`/`documents_total`/`documents_verified`), and an expandable detail row with the error message (if `failed`) as well as the complete phase timeline (`locked_at`/`copied_at`/`verified_at`/`released_at`/`deletion_scheduled_at`/`deleted_at`). **Lightweight polling every 5 seconds** (`setInterval`, same pattern as `MaintenanceBanner`'s 30s poll) — a transfer continues to run in the background as an asynchronous `workflow-service` instance; without a re-fetch the console would remain stuck at the state of the last call.
 
 **Deliberately not represented in the console**: the `.../steps/{lock|copy|verify|release|delete-source|dry-run-check}` endpoints (internal targets of automatic `connector_call` service tasks, 7.1/P12-S2) and the entire `/inbound/*` API (called by the paired counterpart, never by local operating staff) — both are pure workflow/protocol mechanics without an operator interface.
+
+## Import runs (P105-S6, [ADR 0283](../adr/0283-third-party-migration-import-service-scoping.md))
+
+„Importläufe" is the operator view of [import-service](import-service.md). Three views behind one heading:
+- **Läufe** (`ImportRuns.tsx`):
+  - the run list: name (delta runs marked), source kind and path, mode, state badge, a progress bar
+    of documents done/total, created. It polls every 3 s while a run is busy (queued, running,
+    awaiting approval, discarding);
+  - **a new run:**
+    - source: server path, ZIP upload or CMIS connection with a repository path;
+    - legacy system's name, target folder, saved mapping;
+    - an optional delta base (finished production runs; then no target and no test mode, and for
+      CMIS the „compare" switch);
+    - the mode with a one-line explanation each.
+
+    It creates, uploads the ZIP, and starts;
+  - **a run's detail:**
+    - **actions:** a validated run loads as a test run or for real, the latter after a confirmation;
+      start, resume, discard a test run (after a confirmation naming „ohne Papierkorb und
+      Löschregister"), delete (only what wrote nothing or was discarded), the CSV report;
+    - **notes:** the four-eyes wait with the request id; the discard blockers by record; the
+      discard result;
+    - **figures:** documents, folders, versions, rights, expired retention, each with its breakdown;
+      duration, documents per minute, checksum mismatches; delta counts; the CMIS repository and
+      mode;
+    - **lists:** xdomea packages, unmapped principals/rights/types/attributes, removed in the source,
+      files not taken;
+    - **findings:** invalid, failed and skipped records with their reasons, 50 per page.
+- **Zuordnungen** (`ImportSettings.tsx`): saved mappings as JSON, with a template and a one-line field
+  reference; invalid JSON is caught before saving, the service's `422` shown as is.
+- **CMIS-Verbindungen:** name, binding, URL, repository, user, password (write-only: „gespeichert –
+  leer lassen, um es zu behalten", or remove it), TLS check; a test button shows the repository, CMIS
+  version, change log and ACL capability, or the reason it failed.
+
+**Access:** the area needs `admin.import_management` (role `domain-admin-import`). Without it, it says
+so instead of failing on every call; the backend enforces it anyway.
+
+**Approving** a production run is not done here, the same as for transfers: the request is in the
+approval inbox, and the starter can't approve their own.
+
+**Narrow widths:** the run table scrolls inside its strip; the detail's figures are a two-column grid.
+Checked at 1400 and 390 px without sideways page scrolling.
 
 ## Authorization
 
@@ -128,9 +171,15 @@ Two-stage Docker image (`apps/migration-console/Dockerfile`, `node:22-alpine` bu
 - `npm test` (Vitest + Testing Library, **17 tests since Phase 47 Session 2**, previously 14 — adds `locale-context.test.tsx`, default/cache-after-mount/persistence, same hydration-safety design as `process-designer`'s, 3 tests): `AuthProvider` (4 tests, identical to the pattern of the other apps), `PairedInstallationList` (empty list, listing, creation incl. one-time API key display, deletion after confirmation, 4 tests), `TransferConsole` (empty list, listing with resolved target installation name + progress, expanding the detail timeline, starting a transfer incl. reload, four-eyes notice on `pending_approval`, polling interval triggers a re-fetch, 6 tests).
 - Live verified against the built container in a real (headless) browser (login, transfer list incl. expanding the detail timeline, installation pairing incl. the full create→show-one-time-key→delete cycle, theme switch to dark — each without console errors; the lists showed real installations/transfers left over from earlier test runs, including the self-loopback test from P12-S2).
 
+- **Since P105-S6:** `import-console.test.tsx` (5): the role gate; the list with progress and a run's
+  findings, blockers, unmapped list, expired retention, throughput and discard; loading a validated run
+  for real; creating and starting a run; a mapping with invalid then valid JSON; a connection test.
+
 ## Open Points
 
 - **No server push** — pure polling every 5s instead of WebSocket/SSE (see ADR 0041 "Consequences").
 - **No own license status banner** — unlike the Admin UI, this console does not proactively display the `migration-service` license status, only reactively as an error message on a blocked write attempt.
 - **Approval of `pending_approval` transfers runs exclusively via `reviewer-ui`** — deliberately no own, second approval UI in this console (see "Transfers" above).
+- **Import runs:** the target folder is entered by id (no folder picker yet); a mapping is edited as
+  JSON, not in a form.
 - Inherits the same already documented limitations of `migration-service` itself (see `docs/services/migration-service.md` "Deliberate limitations"): no target folder selection dialog (target folder always lands at the root of the target installation), no historical timestamps on copied document versions.

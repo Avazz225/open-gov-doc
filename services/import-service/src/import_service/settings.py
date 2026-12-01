@@ -44,5 +44,9 @@ class Settings(BaseServiceSettings):
     import_credentials_key: str | None = None
     # Calls to a CMIS repository.
     cmis_timeout_seconds: float = 120.0
+    # P105-S6: internal networks (CIDRs) or host names a CMIS connection may
+    # point to; public addresses are always allowed, link-local never (see
+    # `outbound.py`).
+    cmis_allowed_networks: list[str] = []
     # Calls to the other services per item.
     upstream_timeout_seconds: float = 120.0

@@ -46,6 +46,12 @@ class SearchDocument(Base):
     # (already gated by `admin.records_quarantine`, already installation-
     # wide with no `document_id` filter - no new endpoint needed for it).
     records_quarantine_active: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Provenance of an imported record (P105-S6, ADR 0283 Decision 3): the
+    # legacy system and the original date, searchable as filters.
+    source_system: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    original_date: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
     indexed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # Maintained in Python/SQL (repository.upsert_document), not a generated
     # column - keeps the weighting logic (title > full text) visible/testable

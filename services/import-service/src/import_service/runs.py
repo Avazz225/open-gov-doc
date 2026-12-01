@@ -34,7 +34,7 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from import_service import cmis_source, crypto, sources, xdomea_source
+from import_service import cmis_source, crypto, outbound, sources, xdomea_source
 from import_service import mapping as mapping_rules
 from import_service.clients import Upstream, UpstreamError
 from import_service.cmis_client import make_client
@@ -76,7 +76,12 @@ class Runtime:
 
 
 def connect(connection: ImportConnection, settings: Settings):
-    """A CMIS client for a saved connection, its password decrypted."""
+    """A CMIS client for a saved connection, its password decrypted. The
+    address is checked again right before (DNS rebinding)."""
+    try:
+        outbound.check(connection.url, settings.cmis_allowed_networks)
+    except outbound.OutboundRefused as exc:
+        raise sources.SourceError(str(exc)) from exc
     password = None
     if connection.password_encrypted is not None:
         password = crypto.decrypt(connection.password_encrypted, settings.import_credentials_key)
@@ -915,6 +920,7 @@ async def execute(rt: Runtime, run_id: str) -> None:
             sources.SourceError,
             UpstreamError,
             cmis_source.CmisError,
+            crypto.CredentialsKeyError,
             OSError,
             ValueError,
         ) as exc:

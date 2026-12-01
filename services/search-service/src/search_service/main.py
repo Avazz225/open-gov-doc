@@ -70,6 +70,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 "DEFAULT FALSE NOT NULL"
             )
         )
+        # Provenance filters (P105-S6, ADR 0283) - same ad-hoc migration.
+        for column in ("source_system VARCHAR(128)", "original_date TIMESTAMPTZ"):
+            await conn.execute(
+                text(f"ALTER TABLE search.search_document ADD COLUMN IF NOT EXISTS {column}")
+            )
         # Fuzzy search (concept 3.7a, P14-S7, see ADR 0044) - pg_trgm is a
         # standard contrib module, available in the postgres:16-alpine image
         # without any further build step (already verified in ADR 0012).
@@ -239,6 +244,10 @@ async def search(
     created_after: datetime | None = None,
     created_before: datetime | None = None,
     registered: bool | None = None,
+    # P105-S6: imported records by legacy system and original date.
+    source_system: str | None = None,
+    original_after: datetime | None = None,
+    original_before: datetime | None = None,
     limit: int = 20,
     offset: int = 0,
     sort: Literal["relevance", "created_at", "updated_at"] = "relevance",
@@ -270,6 +279,9 @@ async def search(
                 offset=0,
                 sort=sort,
                 registered=registered,
+                source_system=source_system,
+                original_after=original_after,
+                original_before=original_before,
             )
         )
     except QuerySyntaxError as exc:
@@ -308,6 +320,8 @@ async def search(
                 "current_version_number": doc.current_version_number,
                 "deleted_at": None,
                 "registered_at": doc.registered_at,
+                "source_system": doc.source_system,
+                "original_date": doc.original_date,
                 "created_by": doc.created_by,
                 "created_at": doc.created_at,
                 "updated_at": doc.updated_at,

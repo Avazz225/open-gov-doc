@@ -5,7 +5,7 @@ from typing import Literal
 from search_service.models import FolderReference, SearchDocument
 from search_service.query_compiler import compile_query
 from search_service.query_language import parse_query
-from sqlalchemy import Date, Numeric, cast, delete, null, select, text
+from sqlalchemy import Date, Numeric, cast, delete, func, null, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -41,6 +41,8 @@ async def upsert_document(
     updated_at: datetime,
     registered_at: datetime | None = None,
     records_quarantine_active: bool = False,
+    source_system: str | None = None,
+    original_date: datetime | None = None,
 ) -> SearchDocument:
     """Creates or updates an index entry (natural primary key
     `document_id`, makes re-indexing idempotent). `search_vector` is
@@ -64,6 +66,8 @@ async def upsert_document(
     doc.updated_at = updated_at
     doc.registered_at = registered_at
     doc.records_quarantine_active = records_quarantine_active
+    doc.source_system = source_system
+    doc.original_date = original_date
     doc.indexed_at = datetime.now(UTC)
     await session.flush()
 
@@ -99,6 +103,9 @@ def _apply_common_filters(
     created_before: datetime | None,
     attr_filters: list[AttrFilter],
     registered: bool | None = None,
+    source_system: str | None = None,
+    original_after: datetime | None = None,
+    original_before: datetime | None = None,
 ):
     # Records quarantine (ADR 0116, Post-Roadmap Phase 36 Session 2) -
     # unconditional, no opt-in query param: a quarantined document is never
@@ -126,6 +133,14 @@ def _apply_common_filters(
             if not registered
             else SearchDocument.registered_at.is_not(None)
         )
+    # Provenance (P105-S6): the legacy system (case-insensitive) and the
+    # original date of imported records.
+    if source_system is not None:
+        stmt = stmt.where(func.lower(SearchDocument.source_system) == source_system.lower())
+    if original_after is not None:
+        stmt = stmt.where(SearchDocument.original_date >= original_after)
+    if original_before is not None:
+        stmt = stmt.where(SearchDocument.original_date <= original_before)
     for attr_filter in attr_filters:
         field = SearchDocument.attributes[attr_filter.name].astext
         if attr_filter.attr_type in ("decimal", "integer"):
@@ -160,6 +175,9 @@ async def search(
     offset: int,
     sort: Literal["relevance", "created_at", "updated_at"],
     registered: bool | None = None,
+    source_system: str | None = None,
+    original_after: datetime | None = None,
+    original_before: datetime | None = None,
 ) -> list[tuple[SearchDocument, float | None]]:
     """Returns `(SearchDocument, rank)` pairs, `rank` only set when `query`
     is given. Results are returned BEFORE any permission check - filtering
@@ -190,6 +208,9 @@ async def search(
         created_before=created_before,
         attr_filters=attr_filters,
         registered=registered,
+        source_system=source_system,
+        original_after=original_after,
+        original_before=original_before,
     )
 
     if query and sort in ("relevance", None):
