@@ -32,6 +32,13 @@ async def _clean_tables():
         await conn.execute(text("TRUNCATE archival.preservation_record"))
         await conn.execute(text("TRUNCATE archival.preservation_config"))
         await conn.execute(text("TRUNCATE archival.preservation_evidence"))
+        # P105-S14 (ADR 0285): the Aussonderung to the competent archive.
+        await conn.execute(
+            text(
+                "TRUNCATE archival.aussonderung, archival.aussonderung_item, "
+                "archival.aussonderung_message, archival.aussonderung_config"
+            )
+        )
     await eng.dispose()
     yield
 

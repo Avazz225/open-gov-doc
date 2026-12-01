@@ -506,6 +506,8 @@ async def create_object_type(session: AsyncSession, payload: ObjectTypeCreate) -
         metadata_mappings=payload.metadata_mappings,
         einvoice_default=payload.einvoice_default,
         preservation=payload.preservation,
+        aussonderung_exempt=payload.aussonderung_exempt,
+        aussonderung_proposal=payload.aussonderung_proposal,
         **structure,
         created_at=now,
         updated_at=now,
@@ -604,6 +606,10 @@ async def update_object_type(
     if payload.preservation is not None:
         _validate_preservation(object_type.applies_to, payload.preservation)
         object_type.preservation = payload.preservation
+    if payload.aussonderung_exempt is not None:
+        object_type.aussonderung_exempt = payload.aussonderung_exempt
+    if "aussonderung_proposal" in payload.model_fields_set:
+        object_type.aussonderung_proposal = payload.aussonderung_proposal
     object_type.attributes = payload.attributes
     object_type.naming_constraints = payload.naming_constraints
     object_type.conditions = payload.conditions

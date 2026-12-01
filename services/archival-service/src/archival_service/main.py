@@ -33,9 +33,12 @@ from archival_service import (
     pipeline,
     repository,
 )
+from archival_service.aussonderung import service as aussonderung_service
+from archival_service.aussonderung.api import router as aussonderung_router
 from archival_service.clients import (
     CaseClient,
     DocumentClient,
+    FolderClient,
     ObjectTypeClient,
     RenderingClient,
     SignatureClient,
@@ -60,6 +63,10 @@ from archival_service.settings import Settings
 settings = Settings()
 configure_logging(settings)
 logger = logging.getLogger(__name__)
+
+
+class _SkipCaseDestruction(Exception):
+    """Cases go to the Aussonderung while an archive is configured."""
 
 
 async def _archival_poll_loop(session_factory) -> None:
@@ -135,13 +142,30 @@ async def _archival_poll_loop(session_factory) -> None:
                 "wird beim naechsten Tick erneut versucht."
             )
 
-        # P89-S2 (ADR 0235): destruction of cases whose retention ran out.
+        # P105-S14 (ADR 0285): the Aussonderung to the competent archive -
+        # tells folder-/document-service whether to hand due objects over,
+        # reads the exchange folder, offers on schedule, deletes after the
+        # archive's answers.
+        aussonderung_active = False
         try:
+            async with session_factory() as session:
+                aussonderung_active = await aussonderung_service.is_active(session)
+            await aussonderung_service.run_tick(aussonderung_service.runtime_from_state(app.state))
+        except Exception:
+            logger.exception("Aussonderungs-Tick fehlgeschlagen - nächster Versuch folgt.")
+
+        # P89-S2 (ADR 0235): destruction of cases whose retention ran out -
+        # not while an archive is configured: then due cases are offered.
+        try:
+            if aussonderung_active:
+                raise _SkipCaseDestruction
             await case_pipeline.run_case_destructions_tick(
                 session_factory,
                 case_client=app.state.case_client,
                 max_attempts=settings.max_archival_attempts,
             )
+        except _SkipCaseDestruction:
+            pass
         except Exception:
             logger.exception(
                 "Umlaufmappen-Vernichtungs-Tick fehlgeschlagen - "
@@ -168,15 +192,17 @@ async def _preservation_loop() -> None:
         await asyncio.sleep(settings.preservation_poll_interval_seconds)
 
 
-async def publish_event(event_type: str, subject: str, payload: dict) -> None:
+async def publish_event(
+    event_type: str, subject: str, payload: dict, actor: str | None = None
+) -> None:
     """Events of this service (since P104-S2): `archival.preservation.*`
-    for the audit trail."""
+    and, since P105-S14, `archival.aussonderung.*` for the audit trail."""
     event = Event(
         event_type=event_type,
         service_name=settings.service_name,
         subject=subject,
         payload=payload,
-        actor="system:archival-service",
+        actor=actor or "system:archival-service",
     )
     await app.state.event_bus.publish(event_type, event.to_bytes())
 
@@ -234,6 +260,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.preservation_max_attempts = settings.preservation_max_attempts
     app.state.preservation_overdue_hours = settings.preservation_overdue_hours
     app.state.archive_retrieval_role = settings.archive_retrieval_role
+    # Aussonderung to the competent archive (P105-S14, ADR 0285).
+    app.state.folder_client = FolderClient(settings.folder_service_base_url)
+    app.state.aussonderung_work_dir = settings.aussonderung_work_dir
+    app.state.xdomea_exchange_dir = settings.xdomea_exchange_dir
+    app.state.product_version = component_version("archival-service")
 
     # Events (P104-S2): a producer stream "archival" for the audit trail and
     # a consumer for the preservation triggers. Off in the unit tests.
@@ -243,6 +274,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await event_bus.connect()
         app.state.event_bus = event_bus
         app.state.publish_event = publish_event
+        app.state.publish_aussonderung = lambda event_type, payload, actor=None: publish_event(
+            event_type, payload.get("run_id") or "", payload, actor
+        )
         consumer_bus = NatsEventBusClient(settings.nats_url, ensure_stream=False)
         await consumer_bus.connect()
         await preservation_consumer.start_consuming(
@@ -291,6 +325,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step(
         "app.state.document_client.close", app.state.document_client.close()
     )
+    await bounded_shutdown_step("app.state.folder_client.close", app.state.folder_client.close())
     await bounded_shutdown_step(
         "app.state.rendering_client.close", app.state.rendering_client.close()
     )
@@ -318,6 +353,7 @@ sensor_config_proxy, sensor_registry, _http_requests_sensor, _http_duration_sens
 metrics.build_sensors(sensor_registry, app)
 # Evidence-preserving storage via a TR-ESOR middleware (P104-S1, ADR 0279).
 app.include_router(preservation_router)
+app.include_router(aussonderung_router)
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:

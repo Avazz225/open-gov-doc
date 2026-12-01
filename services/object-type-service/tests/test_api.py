@@ -993,3 +993,41 @@ def test_preservation_mode_per_document_type(client):
         f"/object-types/{object_type['id']}", json={"attributes": [], "preservation": "sometimes"}
     )
     assert unknown.status_code == 422
+
+
+def test_aussonderung_exemption_and_proposal(client):
+    """P105-S14 (ADR 0285): „nicht anbietungspflichtig" and the evaluation
+    proposal; an update without the fields keeps them, an explicit null
+    clears the proposal."""
+    import uuid
+
+    created = client.post(
+        "/object-types",
+        json={
+            "name": f"Akte-AS-{uuid.uuid4().hex[:8]}",
+            "applies_to": "folder",
+            "aussonderung_proposal": "A",
+        },
+    )
+    assert created.status_code == 201, created.text
+    object_type = created.json()
+    assert object_type["aussonderung_exempt"] is False
+    assert object_type["aussonderung_proposal"] == "A"
+
+    kept = client.put(f"/object-types/{object_type['id']}", json={"attributes": []}).json()
+    assert kept["aussonderung_proposal"] == "A"
+    changed = client.put(
+        f"/object-types/{object_type['id']}",
+        json={"attributes": [], "aussonderung_exempt": True, "aussonderung_proposal": None},
+    ).json()
+    assert changed["aussonderung_exempt"] is True and changed["aussonderung_proposal"] is None
+
+    refused = client.post(
+        "/object-types",
+        json={
+            "name": f"x-{uuid.uuid4().hex[:6]}",
+            "applies_to": "folder",
+            "aussonderung_proposal": "B",
+        },
+    )
+    assert refused.status_code == 422

@@ -32,6 +32,7 @@ async def execute_forced_deletion(
     reason: str | None,
     triggered_by: str | None,
     governance_bypass_role: str,
+    trigger: str = "forced_deletion",
 ) -> None:
     """Physical forced deletion (5.2a) - an active governance-mode lock
     is deliberately bypassed here (`bypass_governance=True`): according to
@@ -48,7 +49,7 @@ async def execute_forced_deletion(
         x_dms_roles=governance_bypass_role,
     )
     await repository.create_deletion_register_entry(
-        session, document_id, trigger="forced_deletion", reason=reason, triggered_by=triggered_by
+        session, document_id, trigger=trigger, reason=reason, triggered_by=triggered_by
     )
     await repository.hard_delete_document(session, document_id)
 

@@ -63,8 +63,11 @@ def resolve_pattern(category: str, ignore_regex: dict[str, str] | None) -> str |
 
 # Fields where `None` means "leave as it is" on import, so a side that
 # doesn't name them (an older export or package) isn't a difference
-# (P103-S2: `einvoice_default`; P104-S2: `preservation`).
-_KEEP_WHEN_ABSENT = frozenset({"einvoice_default", "preservation"})
+# (P103-S2: `einvoice_default`; P104-S2: `preservation`; P105-S14: the
+# Aussonderung fields).
+_KEEP_WHEN_ABSENT = frozenset(
+    {"einvoice_default", "preservation", "aussonderung_exempt", "aussonderung_proposal"}
+)
 
 
 def _diff_fields(

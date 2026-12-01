@@ -169,6 +169,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 "ADD COLUMN IF NOT EXISTS preservation VARCHAR(16) DEFAULT 'off' NOT NULL"
             )
         )
+        # Aussonderung (P105-S14, ADR 0285), same pattern.
+        await conn.execute(
+            text(
+                "ALTER TABLE object_type.object_type "
+                "ADD COLUMN IF NOT EXISTS aussonderung_exempt BOOLEAN DEFAULT false NOT NULL"
+            )
+        )
+        await conn.execute(
+            text(
+                "ALTER TABLE object_type.object_type "
+                "ADD COLUMN IF NOT EXISTS aussonderung_proposal VARCHAR(1)"
+            )
+        )
         # Enforced filing structure, parent side (P91-S2a, ADR 0255).
         for column in (
             "allowed_child_folder_types JSON",

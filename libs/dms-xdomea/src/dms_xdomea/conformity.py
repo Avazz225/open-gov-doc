@@ -3,7 +3,7 @@ self-declaration, not a certification: per message, whether OG Doc sends or
 receives it, in which versions, and how far the support goes.
 
 `status`:
-- `produkt`: used by OG Doc's own flows;
+- `produkt`: used by OG Doc's own flows (the Aussonderung since P105-S14);
 - `bibliothek`: built and read by `dms_xdomea` and tested against the
   schemas, wired into OG Doc's flows in the session named in `planned`;
 - `nicht_unterstuetzt`: not supported, with the reason in `note`.
@@ -76,8 +76,7 @@ MATRIX: tuple[Entry, ...] = (
         "sendet",
         BUILD_VERSIONS,
         READ_VERSIONS,
-        "bibliothek",
-        planned="P105-S14",
+        "produkt",
     ),
     Entry(
         "0502",
@@ -86,8 +85,7 @@ MATRIX: tuple[Entry, ...] = (
         "empfängt",
         BUILD_VERSIONS,
         READ_VERSIONS,
-        "bibliothek",
-        planned="P105-S14",
+        "produkt",
         note="B gilt als nicht entschieden: das Objekt bleibt gesperrt und wird angezeigt.",
     ),
     Entry(
@@ -98,10 +96,9 @@ MATRIX: tuple[Entry, ...] = (
         BUILD_VERSIONS,
         READ_VERSIONS,
         "produkt",
-        planned="P105-S14",
         note=(
-            "Im Produkt bisher nur für Umlaufmappen in den eigenen Archivspeicher (4.0.0); "
-            "Übergabe an das zuständige Archiv, auch im vereinfachten Verfahren, ab P105-S14."
+            "Übergabe an das zuständige Archiv im vollen und im vereinfachten Verfahren "
+            "(seit P105-S14); dazu wie bisher Umlaufmappen in den eigenen Archivspeicher."
         ),
     ),
     Entry(
@@ -111,8 +108,7 @@ MATRIX: tuple[Entry, ...] = (
         "empfängt",
         BUILD_VERSIONS,
         READ_VERSIONS,
-        "bibliothek",
-        planned="P105-S14",
+        "produkt",
     ),
     Entry(
         "0505",
@@ -121,8 +117,7 @@ MATRIX: tuple[Entry, ...] = (
         "sendet",
         BUILD_VERSIONS,
         READ_VERSIONS,
-        "bibliothek",
-        planned="P105-S14",
+        "produkt",
     ),
     Entry(
         "0506",
@@ -131,8 +126,7 @@ MATRIX: tuple[Entry, ...] = (
         "empfängt",
         BUILD_VERSIONS,
         READ_VERSIONS,
-        "bibliothek",
-        planned="P105-S14",
+        "produkt",
         note="Erst danach löscht OG Doc die übernommenen Objekte.",
     ),
     Entry(
@@ -142,8 +136,7 @@ MATRIX: tuple[Entry, ...] = (
         "empfängt",
         BUILD_VERSIONS,
         READ_VERSIONS,
-        "bibliothek",
-        planned="P105-S14",
+        "produkt",
     ),
     Entry(
         "0511-0515",

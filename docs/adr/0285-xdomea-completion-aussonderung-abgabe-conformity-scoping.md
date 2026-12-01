@@ -260,3 +260,52 @@ User decisions this session:
     and the matrix;
   - archival-service 216 and import-service 100 after the move;
   - inside the rebuilt archival-service image, every builder and reader in both versions.
+
+## Built in P105-S14 — the Aussonderung run
+
+- **archival-service** (`aussonderung/`):
+  - **Tables:** `aussonderung_config`, `aussonderung` (run = xdomea `ProzessID`), `aussonderung_item` and
+    `aussonderung_message` (every message with its file in `DMS_AUSSONDERUNG_WORK_DIR`).
+  - **API** under `/aussonderung` (`admin.deletion`): config, due, runs (create, list, detail, advance,
+    cancel, release an item), messages (list, download), inbox upload, poll the exchange folder now.
+  - **Loop:** the existing archival loop pushes the hand-over switch, reads the exchange folder, offers on
+    schedule and advances evaluated/imported runs. While an archive is configured, the case destruction
+    tick doesn't run: due cases are offered.
+- **The hand-over without a run-time dependency** (refining Decision 2's „retention loops hand due
+  objects over"):
+  - archival-service writes a switch into folder- and document-service's retention configuration
+    (`PUT /aussonderung/mode`, on save and every tick);
+  - their loops then skip offerable due objects;
+  - if archival-service is down, they keep the last setting and delete nothing that must be offered.
+- **The system hold: dedicated endpoints instead of the admin legal-hold API.** folder-/document-service
+  `/aussonderung/hold|release` write ordinary legal-hold rows (`set_by="archival-service"`, reason
+  „Aussonderung <run>") under the service capability `document.disposal_callback`, so archival-service
+  needs no `admin.legal_hold`. Every existing deletion path already refuses held objects.
+- **Deletion:** folder-/document-service `/aussonderung/delete` with the triggers
+  `aussonderung_destroyed` (V, after 0502) and `aussonderung_archived` (A, after 0506).
+  - **Reason in the register:** the archive and, for A, the Archivkennung and the confirming message.
+  - **Order:** documents first, then the folders, deepest first, including trashed subfolders.
+  - **Documents added after the offer** make the folder deletion refuse (409, shown on the item) rather
+    than deleting anything that wasn't offered.
+  - **Cases:** destroyed through case-service (its own register entry).
+- **object-type-service:** `aussonderung_exempt` and `aussonderung_proposal`; config-service exports and
+  imports them.
+- **Not built in this session** (S15 as planned): admin-ui, CLI, the simulator, 0402/0403; also four-eyes
+  on the configuration.
+- **Checks:**
+  - **New tests:** archival-service 7 (full run 4.0.0, simplified 3.1.0 with a failed import, unmatched
+    answers, exchange folder, cancel, no archive, API); folder-service 5; document-service 5;
+    object-type-service 1.
+  - **Suites:** archival 223, folder 212, document 521, object-type 149, config 77.
+  - **Live, through the gateway:**
+    - **Full run in 4.0.0:** an Akte with a Vorgang and two documents plus a single document. The 0501
+      held the Akte and a context Vorgang; holds were set on 2 folders and 3 documents.
+    - **After 0504 and 0502** (A, V): the V document was deleted, register „nicht archivwürdig". The 0503
+      went out with both files, plus 0505.
+    - **After 0507 and 0506:** Akte, Vorgang and both documents were deleted, register „An Archiv … übergeben,
+      Archivkennung StA 63/2019-12", and the run closed.
+    - **Simplified run in 3.1.0 through the exchange folder:** the 0503 appeared in `ausgang/`. A 0506
+      dropped into `eingang/` was read (`verarbeitet/`), a broken file went to `fehler/` with its
+      reason, and the Akte was deleted.
+    - **Retention loop:** a due folder stayed while the archive was on and went to the trash after it
+      was switched off. The events reached the audit trail.

@@ -1,6 +1,6 @@
 # xdomea-Konformität von OG Doc
 
-> **Entwurf, Stand P105-S13.** Die endgültige Fassung erscheint mit P105-S16, wenn alle Nachrichten
+> **Entwurf, Stand P105-S14.** Die endgültige Fassung erscheint mit P105-S16, wenn alle Nachrichten
 > in den Abläufen von OG Doc verwendet werden
 > ([ADR 0285](adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md)). Die Daten dieser
 > Seite stehen maschinenlesbar in `libs/dms-xdomea/src/dms_xdomea/conformity.py`; ab P105-S16 liefert
@@ -29,13 +29,13 @@ Stand der Spalte „Umsetzung":
 | 0401 | Abgabe.Abgabe.0401 | Abgabe von Schriftgut an eine andere Behörde | sendet, empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (Export bisher 4.0.0; 3.1.0 ab P105-S15) |
 | 0402 | Abgabe.ImportBestaetigen.0402 | Importbestätigung einer Abgabe, je Objekt | sendet, empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Bibliothek (P105-S15) |
 | 0403 | Abgabe.EmpfangBestaetigen.0403 | Empfangsbestätigung einer Abgabe | sendet, empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Bibliothek (P105-S15) |
-| 0501 | Aussonderung.Anbieteverzeichnis.0501 | Anbieten fälliger Akten, Vorgänge und Dokumente | sendet | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Bibliothek (P105-S14) |
-| 0502 | Aussonderung.Bewertungsverzeichnis.0502 | Bewertung des Archivs je Objekt | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Bibliothek (P105-S14) |
-| 0503 | Aussonderung.Aussonderung.0503 | Übergabe der archivwürdigen Objekte mit Inhalt | sendet | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt für Umlaufmappen in den eigenen Archivspeicher; Übergabe an das Archiv ab P105-S14 |
-| 0504 | Aussonderung.AnbietungEmpfangBestaetigen.0504 | Empfangsbestätigung zum Anbieteverzeichnis | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Bibliothek (P105-S14) |
-| 0505 | Aussonderung.BewertungEmpfangBestaetigen.0505 | Empfangsbestätigung zum Bewertungsverzeichnis | sendet | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Bibliothek (P105-S14) |
-| 0506 | Aussonderung.AussonderungImportBestaetigen.0506 | Importbestätigung des Archivs je Objekt, mit Archivkennung | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Bibliothek (P105-S14) |
-| 0507 | Aussonderung.AussonderungEmpfangBestaetigen.0507 | Empfangsbestätigung zur Aussonderung | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Bibliothek (P105-S14) |
+| 0501 | Aussonderung.Anbieteverzeichnis.0501 | Anbieten fälliger Akten, Vorgänge und Dokumente | sendet | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
+| 0502 | Aussonderung.Bewertungsverzeichnis.0502 | Bewertung des Archivs je Objekt | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
+| 0503 | Aussonderung.Aussonderung.0503 | Übergabe der archivwürdigen Objekte mit Inhalt | sendet | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt: Übergabe an das zuständige Archiv, voll und vereinfacht (seit P105-S14); Umlaufmappen auch in den eigenen Archivspeicher |
+| 0504 | Aussonderung.AnbietungEmpfangBestaetigen.0504 | Empfangsbestätigung zum Anbieteverzeichnis | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
+| 0505 | Aussonderung.BewertungEmpfangBestaetigen.0505 | Empfangsbestätigung zum Bewertungsverzeichnis | sendet | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
+| 0506 | Aussonderung.AussonderungImportBestaetigen.0506 | Importbestätigung des Archivs je Objekt, mit Archivkennung | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
+| 0507 | Aussonderung.AussonderungEmpfangBestaetigen.0507 | Empfangsbestätigung zur Aussonderung | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
 | 0511-0515 | Aktenplan zur Bewertung, Bewertungskatalog | Austausch von Aktenplan und Bewertungskatalog | – | – | – | nicht unterstützt (folgt mit Kandidat 9) |
 
 ## Festlegungen
@@ -72,5 +72,8 @@ Stand der Spalte „Umsetzung":
   - Antworten je Objekt (Bewertung, Erfolg/Misserfolg, Archivkennung);
   - die Regeln (kein Dokument auf oberster Ebene in 4.0.0, nur gültige Codes, Pflicht-Bezug in
     4.0.0-Antworten).
+- **archival-service** `tests/test_aussonderung.py` (P105-S14): Läufe im vollen Verfahren (4.0.0) und im
+  vereinfachten Verfahren (3.1.0) mit Antworten des Archivs. Geprüft werden auch das Löschen erst nach
+  der Antwort, nicht zuordenbare Antworten, der Austauschordner und der Abbruch.
 - **Ab P105-S15** spielt ein Archiv-Simulator die Gegenstelle. **Ab P105-S16** gehören vollständige
-  Durchläufe im vollen und im vereinfachten Verfahren in beiden Versionen zur Prüfung.
+  Durchläufe gegen ihn in beiden Versionen zur Prüfung.

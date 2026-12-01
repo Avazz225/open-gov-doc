@@ -3,6 +3,7 @@ from datetime import datetime
 
 from dms_db_base import make_declarative_base
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     DateTime,
@@ -255,3 +256,108 @@ class PreservationEvidence(Base):
     verify_message: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     # The middleware's `dss:OptionalOutputs` (verification report), if any.
     verify_report: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+
+
+# --- Aussonderung to the competent archive (P105-S14, ADR 0285) -------------
+
+
+class AussonderungConfig(Base):
+    """The competent archive and the procedure (one row, `id=1`). Without an
+    enabled row nothing changes: retention expiry deletes as before."""
+
+    __tablename__ = "aussonderung_config"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    archive_name: Mapped[str] = mapped_column(String(256), default="")
+    archive_short_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sender_name: Mapped[str] = mapped_column(String(256), default="")
+    sender_short_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # "4.0.0" | "3.1.0"
+    version: Mapped[str] = mapped_column(String(8), default="4.0.0")
+    # "full" (0501 → 0502 → 0503 → 0506) | "simplified" (0503 → 0506)
+    procedure: Mapped[str] = mapped_column(String(16), default="full")
+    # "manual" | "exchange" (the watched folder, DMS_XDOMEA_EXCHANGE_DIR)
+    transport: Mapped[str] = mapped_column(String(16), default="manual")
+    # Offer everything due every N days; None = on demand only.
+    schedule_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_collected_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
+
+class Aussonderung(Base):
+    """One run: an offer batch and what follows. `id` is the xdomea
+    `ProzessID` every message of the run carries.
+
+    `state`: created → offered → offer_received → evaluated → transferred →
+    transfer_received → imported → closed (full procedure; the simplified
+    one starts at transferred), or cancelled."""
+
+    __tablename__ = "aussonderung"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    state: Mapped[str] = mapped_column(String(24), default="created")
+    procedure: Mapped[str] = mapped_column(String(16))
+    version: Mapped[str] = mapped_column(String(8))
+    archive_name: Mapped[str] = mapped_column(String(256))
+    offer_message_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    evaluation_message_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    transfer_message_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    import_message_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class AussonderungItem(Base):
+    """One offered object: an Akte (folder with its subtree), a single
+    document, or a circulation folder (case).
+
+    `state`: offered → to_transfer (A) | to_destroy (V) | undecided (B or not
+    evaluated) → transferred → imported | import_failed → deleted; or
+    released (hold lifted, back to the retention loop)."""
+
+    __tablename__ = "aussonderung_item"
+    __table_args__ = (UniqueConstraint("run_id", "kind", "object_id", name="uq_aussonderung_item"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(36), index=True)
+    kind: Mapped[str] = mapped_column(String(16))  # folder | document | case
+    object_id: Mapped[str] = mapped_column(String(128), index=True)
+    xdomea_uuid: Mapped[str] = mapped_column(String(36), index=True)
+    title: Mapped[str] = mapped_column(String(512), default="")
+    kennzeichen: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    state: Mapped[str] = mapped_column(String(16), default="offered")
+    evaluation: Mapped[str | None] = mapped_column(String(1), nullable=True)
+    archivkennung: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    # Everything the item holds (an Akte's folders and documents).
+    folder_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    document_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AussonderungMessage(Base):
+    """Every xdomea message of the Aussonderung, sent or received, with its
+    file in the work directory. An incoming message no run fits is kept with
+    `run_id` None and `status` "unmatched"."""
+
+    __tablename__ = "aussonderung_message"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    run_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    code: Mapped[str] = mapped_column(String(4))
+    direction: Mapped[str] = mapped_column(String(3))  # out | in
+    version: Mapped[str] = mapped_column(String(8))
+    # The xdomea message id (4.0.0's nachrichtenUUID; ours for 3.1.0).
+    message_uuid: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    filename: Mapped[str] = mapped_column(String(256))
+    path: Mapped[str] = mapped_column(String(1024))
+    status: Mapped[str] = mapped_column(String(16), default="ok")  # ok | unmatched | refused
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

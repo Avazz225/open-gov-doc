@@ -156,6 +156,10 @@ class RetentionConfig(Base):
     # `PUT .../retention` (post-roadmap phase 31 session 1, ADR 0112) - same
     # UX-only mechanism as document-service's own copy of this field.
     deletion_reason_catalog: Mapped[list] = mapped_column(JSON, default=list)
+    # Aussonderung (P105-S14, ADR 0285): set by archival-service while an
+    # archive is configured - the retention loop then hands offerable due
+    # folders over instead of deleting them.
+    aussonderung_active: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

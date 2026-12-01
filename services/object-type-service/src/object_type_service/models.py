@@ -48,6 +48,12 @@ class ObjectType(Base):
     # "off" | "on_registration" | "on_close" (the case referencing it closes)
     # | "manual".
     preservation: Mapped[str] = mapped_column(String(16), default="off")
+    # Aussonderung (P105-S14, ADR 0285): objects of this type are deleted at
+    # retention expiry without being offered to the archive („nicht
+    # anbietungspflichtig"), and the evaluation proposal the offer (0501)
+    # carries for them: "A" archivwürdig, "V" vernichten, or none.
+    aussonderung_exempt: Mapped[bool] = mapped_column(Boolean, default=False)
+    aussonderung_proposal: Mapped[str | None] = mapped_column(String(1), nullable=True)
     # Only set for folder classes (applies_to == "folder") (2.2a) - display in
     # the user UI explorer before the name only follows with P5b-S4.
     icon: Mapped[str | None] = mapped_column(String(64), nullable=True)

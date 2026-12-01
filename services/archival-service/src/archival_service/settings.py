@@ -11,6 +11,14 @@ class Settings(BaseServiceSettings):
     storage_service_base_url: str = "http://localhost:8005"
     object_type_service_base_url: str = "http://localhost:8007"
     case_service_base_url: str = "http://localhost:8016"
+    # Aussonderung to the competent archive (P105-S14, ADR 0285).
+    folder_service_base_url: str = "http://localhost:8008"
+    # Where the run's messages (0501, 0503 packages, the archive's answers)
+    # are kept; a volume in compose.
+    aussonderung_work_dir: str = "/tmp/archival-aussonderung"
+    # The watched exchange folder (`ausgang/`, `eingang/`), when the
+    # configuration's transport is "exchange"; None = manual only.
+    xdomea_exchange_dir: str | None = None
     # RBAC (Post-Roadmap Phase 19 Session 7, ADR 0072) - archival-service
     # previously had no general permission check at all (only
     # `archive_retrieval_role` below, a separate, narrower gate for

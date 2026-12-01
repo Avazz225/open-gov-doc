@@ -22,6 +22,16 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Aussonderung to the competent archive** (P105-S14, ADR 0285) — archival-service, folder-service,
+  document-service, object-type-service, config-service:
+  - with an archive configured, Akten, single documents and circulation folders past their retention are
+    offered to the archive (xdomea 0501, or straight away 0503 in the simplified procedure) instead of
+    being deleted;
+  - they are held while the archive decides; „vernichten" is deleted after the evaluation (0502),
+    „archivwürdig" only after the archive confirms the import (0506), each with the archive's decision
+    and reference in the deletion register;
+  - messages are downloaded and uploaded, or exchanged through a watched folder; xdomea 4.0.0 or 3.1.0;
+  - object types can be marked „nicht anbietungspflichtig" and carry an evaluation proposal.
 - **xdomea messages for the full Aussonderung and the Abgabe confirmations** (P105-S13,
   [ADR 0285](docs/adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md)) — dms-xdomea 1.1.0:
   0501–0507 and 0402/0403 (beside 0401) built in xdomea 4.0.0 and 3.1.0, each checked against the official

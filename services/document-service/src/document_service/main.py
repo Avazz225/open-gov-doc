@@ -51,6 +51,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from document_service import (
     annotations,
+    aussonderung,
     crypto,
     einvoices,
     form_letters,
@@ -391,7 +392,17 @@ async def _retention_poll_loop(session_factory) -> None:
                         )
 
             async with session_factory() as session:
+                # Aussonderung (P105-S14, ADR 0285): with an archive
+                # configured, an offerable due document waits for archival-
+                # service instead of being deleted here.
+                config = await repository.get_retention_config(session)
+                handing_over = bool(config.aussonderung_active)
+                exempt_cache: dict[int, bool] = {}
                 for document in await repository.list_due_for_retention_action(session):
+                    if handing_over and await aussonderung.offerable(
+                        document, app.state.object_type_client, exempt_cache
+                    ):
+                        continue
                     if document.retention_pseudonymize:
                         pseudonymized_names = await _pseudonymize_eligible_attributes(
                             session,
@@ -853,6 +864,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 "ADD COLUMN IF NOT EXISTS deletion_reason_catalog JSON DEFAULT '[]'::json NOT NULL"
             )
         )
+        # Aussonderung (P105-S14, ADR 0285) - same pattern.
+        await conn.execute(
+            text(
+                "ALTER TABLE document.retention_config "
+                "ADD COLUMN IF NOT EXISTS aussonderung_active BOOLEAN DEFAULT false NOT NULL"
+            )
+        )
         # Draft / pre-registration lifecycle (post-roadmap phase 31 session
         # 2, ADR 0113): backfill only runs the very first time the column is
         # added - on every later startup `registered_at IS NULL` for a real
@@ -1175,6 +1193,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title=settings.service_name, lifespan=lifespan)
+# Aussonderung hooks for archival-service (P105-S14, ADR 0285).
+app.include_router(aussonderung.router)
 setup_observability(app, settings)
 
 

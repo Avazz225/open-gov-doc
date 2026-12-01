@@ -798,6 +798,8 @@ services:
       - permission-service
       # P104-S2 (ADR 0279): signatures and validation reports for TR-ESOR packages.
       - signature-service
+      # P105-S14 (ADR 0285): the Aussonderung hooks for folders.
+      - folder-service
     env:
       # settings.py default for archive_encryption_key is None (AES-256-GCM
       # doesn't work without a key) - infra/docker-compose.yml sets

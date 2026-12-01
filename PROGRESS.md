@@ -72,6 +72,63 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S14, the Aussonderung run
+([ADR 0285](docs/adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md), „Built in P105-S14").
+**Next: P105-S15**, archive simulator, Abgabe confirmations 0402/0403, admin-ui page and CLI.
+
+**What changed:**
+- **archival-service** (`aussonderung/`, API `/aussonderung`, `admin.deletion`):
+  - **Configuration:** archive, version 4.0.0/3.1.0, procedure full/simplified, transport manual/exchange,
+    schedule.
+  - **Runs:** due list (topmost due folders with their subtree, single documents, cases at their
+    destruction date), runs with items, the run's system hold, 0501 or 0503.
+  - **Answers** by upload or exchange folder: validated, matched by ProzessID and, in 4.0.0,
+    UUIDUrsprungsnachricht; unmatched ones kept aside.
+  - **0502:** A/V/B per item, then 0505.
+  - **Deletion:** V deleted, A into 0503 with every file; after 0506, imported items deleted, failures
+    kept on hold.
+  - **Run control:** cancel before the transfer, release an item, „advance now", „read the exchange
+    folder now".
+  - **Loop:** pushes the hand-over switch every tick; no case destruction while an archive is configured.
+- **folder-/document-service, `/aussonderung/*`** (capability `document.disposal_callback`):
+  - mode switch (retention loops skip offerable due objects);
+  - due lists and tree / documents;
+  - hold and release as legal-hold rows of `archival-service`;
+  - deletion with triggers `aussonderung_archived`/`_destroyed` and the archive's decision in the register;
+  - document-service publishes `document.force_deleted` (with `trigger`) and `document.resource.deleted`.
+- **object-type-service:** `aussonderung_exempt`, `aussonderung_proposal`; config-service exports and
+  imports them.
+- **Compose:**
+  - archival-service gets `DMS_FOLDER_SERVICE_BASE_URL`, `DMS_AUSSONDERUNG_WORK_DIR` (volume
+    `archival-aussonderung`) and `DMS_XDOMEA_EXCHANGE_DIR` (volume `xdomea-exchange`);
+  - Helm: folder-service in archival-service's dependencies.
+- **Conformity matrix:** 0501–0507 now „Produkt"; the page is a draft as of S14.
+- **Docs:** ADR 0285 addendum, archival-, folder-, document-, object-type-service.
+
+**Checks:**
+- **New tests:** archival 7 (full 4.0.0, simplified 3.1.0 with a failed import, unmatched, exchange
+  folder, cancel, no archive, API), folder 5, document 5, object-type 1.
+- **Suites:** archival 223, folder 212, document 521, object-type 149, config 77; dms-xdomea 37; ruff
+  green.
+- **Live, through the gateway** (the archive's answers built with dms_xdomea):
+  - **Full 4.0.0:**
+    - Akte (Vorgang, 2 documents) and a single document (in a context Vorgang); holds on 2 folders and 3
+      documents.
+    - After 0504/0502 the V document was deleted (register „nicht archivwürdig"); the 0503 went out with
+      2 files, plus 0505.
+    - After 0507/0506 Akte, Vorgang and documents were deleted (register „An Archiv … übergeben,
+      Archivkennung StA 63/2019-12"); the run closed.
+  - **Simplified 3.1.0 through the exchange folder:** 0503 in `ausgang/`; a 0506 in `eingang/` → processed,
+    a broken file → `fehler/` with its reason; the Akte deleted.
+  - **Retention loop:** a due folder stays while the archive is on, and is trashed when it's off.
+  - The events are in the audit trail.
+- **Cleaned up:**
+  - test folders and documents (trash and purge);
+  - the archival tables' Aussonderung rows and message files;
+  - the temporary roles (users-admin back at [3, 722, 723]);
+  - modes off, no holds left.
+- No full regression (phase end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S13, the xdomea messages
 ([ADR 0285](docs/adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md), „Built in P105-S13").
 **Next: P105-S14**, the Aussonderung run in archival-service.

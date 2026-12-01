@@ -93,6 +93,21 @@ class DocumentClient:
         response.raise_for_status()
         return response.content
 
+    # Aussonderung (P105-S14, ADR 0285) ----------------------------------------
+
+    async def aussonderung(self, method: str, path: str, **kwargs):
+        """document-service's `/aussonderung/*` endpoints, as archival-service
+        (capability `document.disposal_callback`)."""
+        response = await self._client.request(
+            method,
+            f"/aussonderung/{path}",
+            headers={"X-DMS-Principal": "archival-service"},
+            timeout=120.0,
+            **kwargs,
+        )
+        response.raise_for_status()
+        return response.json()
+
     async def has_active_hold(self, document_id: str) -> bool:
         response = await self._client.get(f"/documents/{document_id}/has-active-hold")
         response.raise_for_status()
@@ -384,6 +399,29 @@ class SignatureClient:
         response = await self._client.get(f"/incoming-signatures/reports/{run_id}")
         response.raise_for_status()
         return response.content
+
+    async def close(self) -> None:
+        await self._client.aclose()
+
+
+class FolderClient:
+    """folder-service's `/aussonderung/*` endpoints (P105-S14, ADR 0285), as
+    archival-service (capability `document.disposal_callback`). folder-service
+    stays the authority for folders; this service only offers and, after the
+    archive's answer, asks it to delete."""
+
+    def __init__(self, base_url: str) -> None:
+        self._client = httpx.AsyncClient(base_url=base_url, timeout=60.0)
+
+    async def aussonderung(self, method: str, path: str, **kwargs):
+        response = await self._client.request(
+            method,
+            f"/aussonderung/{path}",
+            headers={"X-DMS-Principal": "archival-service"},
+            **kwargs,
+        )
+        response.raise_for_status()
+        return response.json()
 
     async def close(self) -> None:
         await self._client.aclose()

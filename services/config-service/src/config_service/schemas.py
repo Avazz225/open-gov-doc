@@ -68,6 +68,10 @@ class ObjectTypeExport(BaseModel):
     # When documents of the type go to the TR-ESOR middleware (P104-S2,
     # ADR 0279). `None` (an older export) leaves the setting as it is.
     preservation: str | None = None
+    # Aussonderung (P105-S14, ADR 0285): „nicht anbietungspflichtig" and the
+    # evaluation proposal. `None` (an older export) leaves them as they are.
+    aussonderung_exempt: bool | None = None
+    aussonderung_proposal: str | None = None
     # Enforced filing structure, parent side (P91-S2a, ADR 0255). Names of
     # other types, so the import applies them in a second pass.
     allowed_child_folder_types: list[str] | None = None

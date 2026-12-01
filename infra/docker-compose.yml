@@ -32,6 +32,8 @@ volumes:
   samba-dc-data:
   samba-dc-config:
   directory-keytab:
+  archival-aussonderung:
+  xdomea-exchange:
   minio-data:
   # Azure Blob emulator (Azurite) for storage-service (post-roadmap phase 24
   # session 1) - analogous to minio-data, its own volume per emulated provider.
@@ -1326,8 +1328,19 @@ services:
       # from document/case events, audit events, signatures for the packages.
       DMS_NATS_URL: nats://nats:4222
       DMS_SIGNATURE_SERVICE_BASE_URL: http://signature-service:8000
+      # Aussonderung to the competent archive (P105-S14, ADR 0285): folder-
+      # service's hooks, the run's message files, and the watched exchange
+      # folder (`ausgang/`, `eingang/`) - used when the configuration's
+      # transport is "exchange"; the archive simulator (profile `archive`,
+      # P105-S15) shares it.
+      DMS_FOLDER_SERVICE_BASE_URL: http://folder-service:8000
+      DMS_AUSSONDERUNG_WORK_DIR: /var/lib/archival/aussonderung
+      DMS_XDOMEA_EXCHANGE_DIR: /srv/xdomea-austausch
     ports:
       - "127.0.0.1:${ARCHIVAL_SERVICE_PORT:-8021}:8000"
+    volumes:
+      - archival-aussonderung:/var/lib/archival/aussonderung
+      - xdomea-exchange:/srv/xdomea-austausch
     depends_on:
       postgres:
         condition: service_healthy

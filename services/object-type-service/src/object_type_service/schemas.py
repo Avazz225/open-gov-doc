@@ -49,6 +49,10 @@ class ObjectTypeCreate(BaseModel):
     einvoice_default: bool = False
     # P104-S2 (ADR 0279), document types only.
     preservation: Preservation = "off"
+    # P105-S14 (ADR 0285): „nicht anbietungspflichtig", and the evaluation
+    # proposal for the archive (A/V).
+    aussonderung_exempt: bool = False
+    aussonderung_proposal: Literal["A", "V"] | None = None
     # Enforced filing structure, parent side (P91-S2a, ADR 0255) - folder
     # classes only.
     allowed_child_folder_types: list[str] | None = None
@@ -82,6 +86,10 @@ class ObjectTypeUpdate(BaseModel):
     einvoice_default: bool | None = None
     # P104-S2 (ADR 0279). `None` = leave unchanged, like `einvoice_default`.
     preservation: Preservation | None = None
+    # P105-S14 (ADR 0285). `None` = leave unchanged; the proposal is cleared
+    # with an explicit `null` (checked via `model_fields_set`).
+    aussonderung_exempt: bool | None = None
+    aussonderung_proposal: Literal["A", "V"] | None = None
     # P91-S2a (ADR 0255). Like `metadata_mappings`, a field left out keeps
     # its stored value (checked via `model_fields_set`, so an explicit `null`
     # still opens a list again) - clients that predate these fields must not
@@ -114,6 +122,8 @@ class ObjectTypeOut(BaseModel):
     metadata_mappings: list[dict] = []
     einvoice_default: bool = False
     preservation: str = "off"
+    aussonderung_exempt: bool = False
+    aussonderung_proposal: str | None = None
     allowed_child_folder_types: list[str] | None = None
     allowed_document_types: list[str] | None = None
     default_child_folder_type: str | None = None

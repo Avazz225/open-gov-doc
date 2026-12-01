@@ -35,6 +35,8 @@ _OBJECT_TYPE_MUTABLE_FIELDS = (
     "metadata_mappings",
     "einvoice_default",
     "preservation",
+    "aussonderung_exempt",
+    "aussonderung_proposal",
     "allowed_child_folder_types",
     "allowed_document_types",
     "default_child_folder_type",
@@ -71,6 +73,8 @@ async def apply_object_types(client: ObjectTypeServiceClient, entries: list) -> 
                 payload.pop("einvoice_default", None)  # create takes a plain bool
             if payload.get("preservation") is None:
                 payload.pop("preservation", None)  # create defaults to "off"
+            if payload.get("aussonderung_exempt") is None:
+                payload.pop("aussonderung_exempt", None)  # create defaults to False
             created = await client.create_object_type(payload)
             existing[entry.name] = created["id"]
             created_names.add(entry.name)
@@ -86,6 +90,10 @@ async def apply_object_types(client: ObjectTypeServiceClient, entries: list) -> 
             payload = entry.model_dump()
             layouts = payload.pop("layouts")
             update_payload = {k: payload[k] for k in _OBJECT_TYPE_MUTABLE_FIELDS}
+            # P105-S14: an older export doesn't name the proposal; an explicit
+            # `null` in object-type-service would clear it.
+            if "aussonderung_proposal" not in entry.model_fields_set:
+                update_payload.pop("aussonderung_proposal", None)
             await client.update_object_type(object_type_id, update_payload)
             if entry.name not in created_names:
                 result.updated += 1

@@ -6428,6 +6428,14 @@ reward integration, migration, identity and evidence more than single features.
     folder.
   - „nicht anbietungspflichtig" on object types; the system hold; the retention loops handing over;
     deletion after 0502 (V) / 0506 (A) with register notes.
+  - ✅ **Result** (ADR 0285, "Built in P105-S14"):
+    - archival-service `/aussonderung`: config, due, runs, answers by upload or exchange folder, the next
+      step, cancel, release; Akten, single documents and cases; 4.0.0 and 3.1.0; full and simplified;
+    - folder-/document-service `/aussonderung/*`: hand-over switch in the retention loops, due lists,
+      system hold, deletion with the archive's decision in the register; `aussonderung_exempt`/
+      `_proposal` on object types;
+    - live: a full 4.0.0 run with deletion only after 0502/0506, a 3.1.0 simplified run through the
+      exchange folder, the retention loop handing over.
 - **P105-S15 — Simulator, Abgabe confirmations, UI.**
   - The archive simulator (profile `archive`); the `abgabe` record with 0402/0403 both ways;
     admin-ui „Aussonderung"; CLI `dms aussonderung`.

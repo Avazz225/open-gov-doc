@@ -269,3 +269,13 @@ None yet — follows in Phase 11.
 - ~~User UI consumption of the layouts (switching the metadata panel/search form/upload dialog to layout-driven rendering) follows only with P5b-S4.~~ — **closed at P5b-S4**: `user-ui`'s `LayoutFormFields.tsx` is a shared layout-driven renderer used by `MetadataPanel`, `SearchPane.tsx`, and `UploadForm.tsx`. Stale forward-reference, found and struck during Phase 65+'s gap-analysis round.
 - No retroactive check if `kennzeichen_format` is changed afterward — already assigned reference numbers keep their old format.
 - **No server-side "resolved display" endpoint** for `kennzeichen_config`/`kennzeichen_display_override` — every frontend resolves override-vs-default itself (see "Reference Number Generator" above). **Investigated and declined at P42-S3**: the premise that ≥3 frontends duplicate this logic did not hold — only `user-ui` (`lib/kennzeichen.ts`) actually implements it, and `object-type-service` never sees an assigned Kennzeichen value again after generation, so a server-side endpoint would trade `user-ui`'s current zero-latency local resolution for either N+1 calls or a new batch design, solving a problem that doesn't exist. Stays as-is unless a genuine second consumer appears.
+
+## Aussonderung fields (P105-S14, [ADR 0285](../adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md))
+
+- **`aussonderung_exempt`** (bool, default false): objects of this type are „nicht anbietungspflichtig".
+  They are deleted at retention expiry as before, even while an archive is configured.
+- **`aussonderung_proposal`** (`"A"` | `"V"` | null): the evaluation proposal the offer (0501) carries
+  for an Akte of this type.
+- **Updates:** an update without the fields keeps them; an explicit `null` clears the proposal.
+  config-service exports and imports both (an older package without them leaves them as they are).
+

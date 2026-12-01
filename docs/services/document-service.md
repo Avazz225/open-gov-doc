@@ -956,3 +956,22 @@ service name: the gateway strips client `X-DMS-*` headers and sets the principal
 connectors pass the user's own principal. A service listing as itself now gets `X-DMS-Hidden-Count: 0`.
 Tests: `test_per_document_rbac.py` (`test_a_service_reading_as_itself_is_trusted_but_not_for_writes_or_on_behalf`,
 the listing test updated).
+
+## Aussonderung hooks (P105-S14, [ADR 0285](../adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md))
+
+archival-service offers documents past their retention to the competent archive (`aussonderung.py`,
+router `/aussonderung`, capability `document.disposal_callback`, i.e. archival-service only).
+
+- **`PUT /aussonderung/mode`** (`GET` ungated): the hand-over switch, stored as
+  `retention_config.aussonderung_active`.
+  - **While on:** the retention loop skips an offerable due object instead of trashing or force-deleting it.
+  - **Offerable means** not pseudonymised at expiry and the object type not `aussonderung_exempt`; for
+    folders also not a teamspace root.
+- **`GET /aussonderung/due`**, plus the due documents and `GET /aussonderung/documents?folder_id=&document_id=` with versions; deletion through `retention_actions.execute_forced_deletion` (new `trigger` parameter), publishing `document.force_deleted` (with `trigger`) and `document.resource.deleted` as a forced deletion does.
+- **`POST /aussonderung/hold` / `release`** (`{ids, run_id}`): legal-hold rows `set_by="archival-service"`,
+  reason „Aussonderung <run>"; idempotent. Every deletion path already refuses an object under an active
+  hold.
+- **`POST /aussonderung/delete`** (`{ids, trigger, reason}`, trigger `aussonderung_archived` |
+  `aussonderung_destroyed`): final deletion with a deletion-register entry per object carrying the
+  archive's decision as the reason. An object already gone counts as deleted.
+

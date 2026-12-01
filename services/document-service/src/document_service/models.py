@@ -370,6 +370,10 @@ class RetentionConfig(Base):
     # an always-available "Sonstiges" choice that opens free text, never
     # stored in this list itself).
     deletion_reason_catalog: Mapped[list] = mapped_column(JSON, default=list)
+    # Aussonderung (P105-S14, ADR 0285): set by archival-service while an
+    # archive is configured - the retention loop then hands offerable due
+    # documents over instead of deleting them.
+    aussonderung_active: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

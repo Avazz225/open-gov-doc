@@ -145,6 +145,79 @@ Before P105-S4:
 
 `case_archival_transfer`: `id` (UUID PK), `case_id`, `status`, `encrypted` (boolean), `storage_object_key` (nullable until `packaged`), `checksum_sha256` (nullable until `packaged`), `error_message` (nullable), `attempts` (integer, default 0, since P20-S2), `next_retry_at` (nullable, since P20-S2), `locked_at`/`packaged_at`/`verified_at`/`released_at` (each nullable), `created_at`/`updated_at`.
 
+## Aussonderung to the Competent Archive (P105-S14, [ADR 0285](../adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md))
+
+**Archive law:** records past their retention are offered to the competent archive before they are deleted.
+Package `aussonderung/` (`service.py`, `api.py`); the messages come from `dms_xdomea.messages` (4.0.0 or 3.1.0).
+
+- **Configuration** (`aussonderung_config`, one row; `GET/PUT /aussonderung/config`, `admin.deletion`):
+  - the archive and the own authority (names for the message header);
+  - version 4.0.0 or 3.1.0;
+  - procedure `full` or `simplified`;
+  - transport `manual` or `exchange`;
+  - an optional schedule (every N days, offer everything due).
+  - **Without an enabled configuration nothing changes:** retention expiry deletes as before. Saving tells
+    folder- and document-service at once whether to hand due objects over (`PUT /aussonderung/mode` there,
+    repeated every tick). Neither service depends on this one at run time; while unreachable they keep the
+    last setting.
+- **What is due** (`GET /aussonderung/due`):
+  - the topmost folders past their retention from folder-service (`/aussonderung/due`), each with its
+    whole subtree;
+  - documents past their retention outside those folders (document-service);
+  - circulation folders at their destruction date (case-service `due-for-destruction`). While an archive
+    is configured, the case destruction tick (ADR 0235) doesn't run, so those cases are offered instead;
+  - exempt: teamspace roots, folders/documents pseudonymised at expiry, object types marked
+    `aussonderung_exempt` („nicht anbietungspflichtig").
+- **A run** (`POST /aussonderung/runs`, a selection or everything; table `aussonderung`, `id` = the xdomea
+  `ProzessID`):
+  - **Items:** one `aussonderung_item` per object (folder, document, case) with its deterministic xdomea
+    UUID, evaluation, Archivkennung and what it holds (all folder and document ids of an Akte).
+  - **System hold first:** folder- and document-service legal holds set by `archival-service` with
+    „Aussonderung <run>" as the reason (`/aussonderung/hold`). Cases are this service's own to destroy,
+    so it simply doesn't.
+  - **Records:** an Akte becomes `Akte` → subfolders `Vorgang` → deeper `Teilvorgang`, with documents and
+    every version. A single document in 4.0.0 goes into a context `Vorgang` of its folder; in 3.1.0 it
+    stands on top. A case becomes a `Vorgang` with its referenced documents in their closing version.
+  - **The offer:** the run's first message is the 0501 (`full`) or the 0503 with every file
+    (`simplified`). The Akte's object type gives the evaluation proposal (`aussonderung_proposal`).
+- **Answers** (`POST /aussonderung/inbox`, XML or ZIP; or the exchange folder):
+  - **Checks:** schema-validated in their own version, then matched by `ProzessID` and, in 4.0.0, by
+    `UUIDUrsprungsnachricht` against the run's 0501 (for 0504/0502) or 0503 (for 0507/0506). An answer no
+    open run fits is kept with `status=unmatched` (`GET /aussonderung/messages?status=unmatched`) and
+    refused with 409.
+  - **0504 / 0507:** receipts.
+  - **0502:** A → `to_transfer`, V → `to_destroy`, B or no evaluation → `undecided`; OG Doc answers 0505
+    at once.
+  - **0506:** per object, imported (with Archivkennung) or `import_failed` with the archive's error.
+- **The next step** (every tick, or `POST /aussonderung/runs/{id}/advance` now):
+  - **V items:** deleted, with the register reason „Vom Archiv X als nicht archivwürdig bewertet
+    (Bewertungsverzeichnis …)";
+  - **A items:** go out in one 0503 with their files;
+  - **after 0506:** imported items are deleted, with the reason „An Archiv X übergeben, Archivkennung …
+    (Importbestätigung …)".
+  - **How deleting works:**
+    - the run's holds are released, then document-service and folder-service delete for good with the
+      triggers `aussonderung_destroyed` / `aussonderung_archived` (`/aussonderung/delete`); case-service
+      destroys cases;
+    - a failed deletion sets the hold again and is shown on the item.
+  - **Closing:** the run closes when nothing is left to do. `undecided`/`import_failed` items keep it open
+    until an admin releases them (`.../items/{id}/release`: hold lifted, back to the retention loop).
+- **Cancel** (`POST /aussonderung/runs/{id}/cancel`): only before the 0503 has gone out; the holds go.
+- **Messages:**
+  - every message, in and out, is a row in `aussonderung_message` with its file in
+    `DMS_AUSSONDERUNG_WORK_DIR` (compose: volume `archival-aussonderung`), downloadable through
+    `GET /aussonderung/messages/{id}`;
+  - outgoing names follow the specification: `<uuid>_<message>.xml`, a 0503 as `.zip` with the files
+    beside the XML.
+- **Exchange folder** (`DMS_XDOMEA_EXCHANGE_DIR`, compose: volume `xdomea-exchange` at
+  `/srv/xdomea-austausch`):
+  - outgoing messages are written atomically to `ausgang/`;
+  - `eingang/` is read every tick or with `POST /aussonderung/exchange/poll`: processed files go to
+    `eingang/verarbeitet/`, refused ones to `eingang/fehler/` with a `.fehler.txt` reason.
+- **Events:** `archival.aussonderung.offered|transferred|received_<code>|item_deleted|item_released|closed|cancelled|config_changed`.
+- **Not yet:** the admin-ui page and the CLI (P105-S15), the archive simulator (P105-S15), four-eyes on
+  the configuration.
+
 ## Case Destruction (P89-S2, [ADR 0235](../adr/0235-case-service-destruction-scheduling-scoping.md))
 
 The end of a case's lifecycle, after its XDOMEA disposal above. case-service does the destruction and

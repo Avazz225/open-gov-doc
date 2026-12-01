@@ -33,7 +33,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from folder_service import crypto, repository, retention_actions, structure_report
+from folder_service import aussonderung, crypto, repository, retention_actions, structure_report
 from folder_service.approval_client import ApprovalClient
 from folder_service.consumer import start_consuming
 from folder_service.document_client import DocumentClient
@@ -212,7 +212,18 @@ async def _retention_poll_loop(session_factory) -> None:
                         )
 
             async with session_factory() as session:
+                # Aussonderung (P105-S14, ADR 0285): with an archive
+                # configured, an offerable due folder waits for archival-
+                # service instead of being deleted here.
+                handing_over = bool(
+                    (await repository.get_retention_config(session)).aussonderung_active
+                )
+                exempt_cache: dict[int, bool] = {}
                 for folder in await repository.list_due_for_retention_action(session):
+                    if handing_over and await aussonderung.offerable(
+                        folder, app.state.object_type_client, exempt_cache
+                    ):
+                        continue
                     if folder.retention_pseudonymize:
                         pseudonymized_names = await _pseudonymize_eligible_attributes(
                             session,
@@ -359,6 +370,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 "ADD COLUMN IF NOT EXISTS deletion_reason_catalog JSON DEFAULT '[]'::json NOT NULL"
             )
         )
+        # Aussonderung (P105-S14, ADR 0285) - same ad-hoc pattern.
+        await conn.execute(
+            text(
+                "ALTER TABLE folder.retention_config "
+                "ADD COLUMN IF NOT EXISTS aussonderung_active BOOLEAN DEFAULT false NOT NULL"
+            )
+        )
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -463,6 +481,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title=settings.service_name, lifespan=lifespan)
+# Aussonderung hooks for archival-service (P105-S14, ADR 0285).
+app.include_router(aussonderung.router)
 setup_observability(app, settings)
 
 # Sensor concept (10.1, full rollout): must run at module level, right
