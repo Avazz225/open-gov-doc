@@ -5164,3 +5164,108 @@ export async function refreshStorageQuotas(token: string): Promise<StorageQuota[
   );
   return response.json();
 }
+
+// The AD/LDAP directory (P105-S8, ADR 0284): Keycloak's LDAP federation as
+// auth-service configures it. The bind password is write-only (`null`
+// keeps the stored one); a save may be four-eyes like the AD group mapping.
+export interface DirectoryConfig {
+  enabled: boolean;
+  connection_url: string | null;
+  vendor: "ad" | "other";
+  start_tls: boolean;
+  allow_insecure: boolean;
+  bind_dn: string | null;
+  has_bind_password: boolean;
+  users_dn: string | null;
+  user_filter: string | null;
+  username_attribute: string;
+  groups_enabled: boolean;
+  groups_dn: string | null;
+  group_filter: string | null;
+  full_sync_seconds: number;
+  changed_sync_seconds: number;
+  configured: boolean;
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+export type DirectoryConfigInput = Omit<
+  DirectoryConfig,
+  "has_bind_password" | "configured" | "updated_at" | "updated_by"
+> & { bind_password: string | null };
+
+export interface DirectoryConfigActionResult {
+  status: "applied" | "pending_approval";
+  config: DirectoryConfig | null;
+  approval_request_id: string | null;
+}
+
+export interface DirectorySyncCounts {
+  added?: number;
+  updated?: number;
+  removed?: number;
+  failed?: number;
+  status?: string;
+}
+
+export interface DirectoryLockedUser {
+  id: string;
+  username: string;
+  reason: "disabled" | "removed" | null;
+  since: string;
+}
+
+export interface DirectoryStatus {
+  enabled: boolean;
+  configured: boolean;
+  last_sync: { mode: string; at: string; users: DirectorySyncCounts; groups?: DirectorySyncCounts } | null;
+  last_reconcile: { at: string; seen: number; locked: unknown[]; unlocked: unknown[] } | null;
+  last_error: string | null;
+  users: number;
+  locked: number;
+  locked_users: DirectoryLockedUser[];
+}
+
+export async function getDirectoryConfig(token: string): Promise<DirectoryConfig> {
+  const response = await request("auth-service", "directory-config", {}, token);
+  return response.json();
+}
+
+export async function putDirectoryConfig(
+  token: string,
+  config: DirectoryConfigInput
+): Promise<DirectoryConfigActionResult> {
+  const response = await request(
+    "auth-service",
+    "directory-config",
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(config),
+    },
+    token
+  );
+  return response.json();
+}
+
+export async function testDirectoryConfig(token: string, config: DirectoryConfigInput): Promise<void> {
+  await request(
+    "auth-service",
+    "directory-config/test",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ config }),
+    },
+    token
+  );
+}
+
+export async function syncDirectory(token: string, mode: "full" | "changed"): Promise<void> {
+  await request("auth-service", `directory-config/sync?mode=${mode}`, { method: "POST" }, token);
+}
+
+export async function getDirectoryStatus(token: string): Promise<DirectoryStatus> {
+  const response = await request("auth-service", "directory-config/status", {}, token);
+  return response.json();
+}

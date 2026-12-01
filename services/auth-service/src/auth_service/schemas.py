@@ -330,3 +330,85 @@ class SuperuserStatus(BaseModel):
     # Since P6-S6 (4.8): permission-service must be able to check whether a
     # `POST /maintenance-mode/lift` caller is actually the active superuser.
     principal_id: str | None = None
+
+
+# --- The AD/LDAP directory (P105-S8, ADR 0284) ------------------------------
+
+
+class DirectoryConfigIn(BaseModel):
+    """`bind_password` is write-only: `None` keeps the stored one. Sync
+    intervals in seconds; 0 switches Keycloak's periodic sync off."""
+
+    enabled: bool = False
+    connection_url: str | None = Field(default=None, max_length=1024)
+    vendor: Literal["ad", "other"] = "ad"
+    start_tls: bool = False
+    allow_insecure: bool = False
+    bind_dn: str | None = Field(default=None, max_length=1024)
+    bind_password: str | None = Field(default=None, max_length=1024)
+    users_dn: str | None = Field(default=None, max_length=1024)
+    user_filter: str | None = Field(default=None, max_length=1024)
+    username_attribute: str = Field(default="sAMAccountName", min_length=1, max_length=64)
+    groups_enabled: bool = True
+    groups_dn: str | None = Field(default=None, max_length=1024)
+    group_filter: str | None = Field(default=None, max_length=1024)
+    full_sync_seconds: int = Field(default=86400, ge=0)
+    changed_sync_seconds: int = Field(default=300, ge=0)
+
+
+class DirectoryConfigOut(BaseModel):
+    model_config = {"from_attributes": True}
+
+    enabled: bool
+    connection_url: str | None
+    vendor: str
+    start_tls: bool
+    allow_insecure: bool
+    bind_dn: str | None
+    has_bind_password: bool
+    users_dn: str | None
+    user_filter: str | None
+    username_attribute: str
+    groups_enabled: bool
+    groups_dn: str | None
+    group_filter: str | None
+    full_sync_seconds: int
+    changed_sync_seconds: int
+    configured: bool
+    updated_at: datetime | None
+    updated_by: str | None
+
+
+class DirectoryConfigActionResult(BaseModel):
+    status: Literal["applied", "pending_approval"]
+    config: DirectoryConfigOut | None = None
+    approval_request_id: str | None = None
+
+
+class DirectoryTestIn(BaseModel):
+    """Optional: the form's unsaved values to test before saving."""
+
+    config: DirectoryConfigIn | None = None
+
+
+class DirectoryLockedUser(BaseModel):
+    id: str
+    username: str
+    reason: str | None
+    since: str
+
+
+class DirectoryStatusOut(BaseModel):
+    enabled: bool
+    configured: bool
+    last_sync: dict | None
+    last_reconcile: dict | None
+    last_error: str | None
+    users: int
+    locked: int
+    locked_users: list[DirectoryLockedUser]
+
+
+class DirectorySyncOut(BaseModel):
+    sync: dict
+    reconcile: dict | None

@@ -18,6 +18,13 @@ class Settings(BaseServiceSettings):
     # Docker, where both are identical).
     keycloak_public_base_url: str | None = None
     keycloak_realm: str = "dms"
+    # P105-S8 (ADR 0284): the AD/LDAP directory. The key the bind password
+    # is encrypted with (base64 of 32 bytes); the networks/hosts an LDAP URL
+    # may point to besides public addresses; how often the reconciliation
+    # (locking after Keycloak's syncs) runs.
+    directory_credentials_key: str | None = None
+    directory_allowed_networks: list[str] = []
+    directory_reconcile_seconds: float = 300.0
     keycloak_client_id: str = "dms-api"
     keycloak_client_secret: str = "dms-api-dev-secret"
     keycloak_admin_username: str = "admin"

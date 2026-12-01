@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import logging
 import time
 import uuid
@@ -25,13 +26,15 @@ from dms_metrics_client import (
     refreshed_metrics_payload,
 )
 from dms_registry_client import maybe_start_registration
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
+from keycloak.exceptions import KeycloakError
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth_service import (
     ad_group_mapping,
     admin_users,
+    directory,
     directory_federation,
     domain_admins,
     federation_crypto,
@@ -69,9 +72,15 @@ from auth_service.schemas import (
     AdGroupRoleMappingActionResult,
     AdGroupRoleMappingIn,
     AdGroupRoleMappingOut,
+    DirectoryConfigActionResult,
+    DirectoryConfigIn,
+    DirectoryConfigOut,
     DirectoryEntryOut,
     DirectoryFederationStatusOut,
     DirectorySearchRequest,
+    DirectoryStatusOut,
+    DirectorySyncOut,
+    DirectoryTestIn,
     FederatedDirectoryEntryOut,
     LoginRequest,
     LogoutRequest,
@@ -153,6 +162,68 @@ async def _tracking_retention_poll_loop() -> None:
                 "erneut versucht."
             )
         await asyncio.sleep(settings.tracking_retention_poll_interval_seconds)
+
+
+async def _end_directory_sessions(user_id: str) -> None:
+    """Ends a directory user's Keycloak sessions (ADR 0284 Decision 2), so
+    no refresh token works afterwards. A user Keycloak no longer has (gone
+    from the directory) has none left to end."""
+    try:
+        await asyncio.to_thread(app.state.keycloak_admin.user_logout, user_id)
+    except KeycloakError as exc:
+        if exc.response_code != 404:
+            logger.warning("Sitzungen von %s nicht beendet: %s", user_id, exc)
+
+
+async def _publish_directory_reconcile(result, actor: str) -> None:
+    if result is None:
+        return
+    for entry in result.locked:
+        await publish_event("auth.directory.user_locked", entry, actor=actor)
+    for entry in result.unlocked:
+        await publish_event("auth.directory.user_unlocked", entry, actor=actor)
+
+
+async def _directory_reconcile_loop() -> None:
+    """Locks what the directory locked between Keycloak's own periodic
+    syncs (P105-S8, ADR 0284 Decision 2) - same poll idiom as the loops
+    above. Does nothing while the directory is off."""
+    while True:
+        await asyncio.sleep(settings.directory_reconcile_seconds)
+        try:
+            async with app.state.session_factory() as session:
+                config = await directory.get_config(session)
+                if not (config.enabled and config.component_id):
+                    await session.commit()
+                    continue
+                try:
+                    result = await directory.reconcile_now(
+                        session, app.state.keycloak_admin, config, _end_directory_sessions
+                    )
+                except KeycloakError as exc:
+                    config.last_error = f"Sperrabgleich fehlgeschlagen: {exc}"[:500]
+                    result = None
+                await session.commit()
+            await _publish_directory_reconcile(result, "system:directory-sync")
+        except Exception:
+            logger.exception("Verzeichnis-Abgleich fehlgeschlagen - nächster Versuch folgt.")
+
+
+async def _apply_approved_directory_config(payload: dict, initiated_by, actor) -> None:
+    """The four-eyes path of `PUT /directory-config` (consumer.py)."""
+    encrypted = payload.get("bind_password_encrypted")
+    async with app.state.session_factory() as session:
+        config = await directory.save_and_apply(
+            session,
+            app.state.keycloak_admin,
+            settings,
+            payload["values"],
+            base64.b64decode(encrypted) if encrypted else None,
+            updated_by=initiated_by,
+        )
+        await session.commit()
+        event = _directory_event_payload(config, password_changed=encrypted is not None)
+    await publish_event("auth.directory_config.updated", event, actor=actor)
 
 
 async def _ensure_federation_identity(
@@ -345,6 +416,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         activation_minutes=settings.superuser_activation_minutes,
         publish_event=publish_event,
         keycloak_admin=app.state.keycloak_admin,
+        apply_directory_config=_apply_approved_directory_config,
     )
 
     # Sensor concept (10.1, full rollout): a fresh `SensorConfigClient` per
@@ -367,6 +439,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     superuser_poll_task = asyncio.create_task(_superuser_poll_loop())
     tracking_retention_poll_task = asyncio.create_task(_tracking_retention_poll_loop())
+    directory_reconcile_task = asyncio.create_task(_directory_reconcile_loop())
 
     startup_end = time.time()
     millis = round((startup_end - startup_start) * 1000, 3)
@@ -382,6 +455,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("task superuser_poll_task", superuser_poll_task)
     tracking_retention_poll_task.cancel()
     await bounded_shutdown_step("task tracking_retention_poll_task", tracking_retention_poll_task)
+    directory_reconcile_task.cancel()
+    await bounded_shutdown_step("task directory_reconcile_task", directory_reconcile_task)
     if registration:
         await bounded_shutdown_step("registration.stop", registration.stop())
     await bounded_shutdown_step("consumer_bus.close", consumer_bus.close())
@@ -1809,6 +1884,153 @@ async def put_sso_config(
     config.updated_at = datetime.now(UTC)
     await session.commit()
     return config
+
+
+# --- The AD/LDAP directory (P105-S8, ADR 0284) -----------------------------
+
+
+def _directory_out(config) -> DirectoryConfigOut:
+    return DirectoryConfigOut(
+        **{field: getattr(config, field) for field in directory.FIELDS},
+        has_bind_password=config.bind_password_encrypted is not None,
+        configured=config.component_id is not None,
+        updated_at=config.updated_at,
+        updated_by=config.updated_by,
+    )
+
+
+def _directory_event_payload(config, *, password_changed: bool) -> dict:
+    """What the audit trail records of a change: never the password."""
+    return {
+        "enabled": config.enabled,
+        "connection_url": config.connection_url,
+        "bind_dn": config.bind_dn,
+        "users_dn": config.users_dn,
+        "groups_enabled": config.groups_enabled,
+        "groups_dn": config.groups_dn,
+        "password_changed": password_changed,
+    }
+
+
+def _directory_http_error(exc: directory.DirectoryError) -> HTTPException:
+    return HTTPException(status_code=exc.status, detail=exc.message)
+
+
+@app.get("/directory-config", response_model=DirectoryConfigOut)
+async def get_directory_config(
+    user: dict = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+) -> DirectoryConfigOut:
+    await _require_user_management(user)
+    config = await directory.get_config(session)
+    await session.commit()
+    return _directory_out(config)
+
+
+@app.put("/directory-config", response_model=DirectoryConfigActionResult)
+async def put_directory_config(
+    payload: DirectoryConfigIn,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> DirectoryConfigActionResult:
+    """Stores the configuration and applies it to Keycloak. Optionally
+    four-eyes (`auth.directory_config.update`); the approval request then
+    carries the new bind password only in encrypted form."""
+    await _require_user_management(user)
+    values = payload.model_dump(exclude={"bind_password"})
+    try:
+        encrypted = (
+            directory.encrypt_password(payload.bind_password, settings.directory_credentials_key)
+            if payload.bind_password
+            else None
+        )
+    except directory.DirectoryError as exc:
+        raise _directory_http_error(exc) from exc
+    request_id = await _maybe_defer_to_approval(
+        action_type="auth.directory_config.update",
+        initiated_by=user.get("sub"),
+        payload={
+            "values": values,
+            "bind_password_encrypted": base64.b64encode(encrypted).decode() if encrypted else None,
+        },
+    )
+    if request_id is not None:
+        return DirectoryConfigActionResult(
+            status="pending_approval", approval_request_id=request_id
+        )
+    updated_by = user.get("preferred_username") or user.get("sub")
+    try:
+        config = await directory.save_and_apply(
+            session, app.state.keycloak_admin, settings, values, encrypted, updated_by
+        )
+    except directory.DirectoryError as exc:
+        await session.rollback()
+        raise _directory_http_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "auth.directory_config.updated",
+        _directory_event_payload(config, password_changed=encrypted is not None),
+        actor=user.get("sub"),
+    )
+    return DirectoryConfigActionResult(status="applied", config=_directory_out(config))
+
+
+@app.post("/directory-config/test", status_code=status.HTTP_204_NO_CONTENT)
+async def test_directory_config(
+    payload: DirectoryTestIn | None = None,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Connection and bind, tested by Keycloak itself - with the stored
+    configuration, or the form's unsaved values."""
+    await _require_user_management(user)
+    form = payload.config if payload is not None else None
+    try:
+        await directory.test_connection(
+            session,
+            app.state.keycloak_admin,
+            settings,
+            form.model_dump(exclude={"bind_password"}) if form is not None else None,
+            form.bind_password if form is not None and form.bind_password else None,
+        )
+    except directory.DirectoryError as exc:
+        raise _directory_http_error(exc) from exc
+    finally:
+        await session.rollback()
+
+
+@app.post("/directory-config/sync", response_model=DirectorySyncOut)
+async def sync_directory(
+    mode: str = Query(default="changed", pattern="^(full|changed)$"),
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> DirectorySyncOut:
+    """A sync now (full or changed users), then the locking reconciliation."""
+    await _require_user_management(user)
+    try:
+        result, reconciled = await directory.sync_and_reconcile(
+            session, app.state.keycloak_admin, settings, mode, _end_directory_sessions
+        )
+    except directory.DirectoryError as exc:
+        await session.rollback()
+        raise _directory_http_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "auth.directory.synced",
+        {"mode": mode, "users": result.get("users"), "groups": result.get("groups")},
+        actor=user.get("sub"),
+    )
+    await _publish_directory_reconcile(reconciled, user.get("sub") or "system:directory-sync")
+    return DirectorySyncOut(sync=result, reconcile=reconciled.to_json() if reconciled else None)
+
+
+@app.get("/directory-config/status", response_model=DirectoryStatusOut)
+async def directory_status(
+    user: dict = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+) -> DirectoryStatusOut:
+    await _require_user_management(user)
+    result = await directory.status(session)
+    await session.commit()
+    return DirectoryStatusOut(**result)
 
 
 # --- Fine-grained user tracking (5.5, Post-Roadmap Phase 41 Session 3, ADR

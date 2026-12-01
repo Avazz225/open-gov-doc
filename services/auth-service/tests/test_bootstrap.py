@@ -90,7 +90,7 @@ def test_kerberos_enabled_creates_flow_execution_and_component(keycloak_admin):
 
         components = keycloak_admin.get_components(
             query={
-                "parent": settings.keycloak_realm,
+                "parent": keycloak_admin.get_realm(settings.keycloak_realm)["id"],
                 "type": "org.keycloak.storage.UserStorageProvider",
             }
         )
@@ -102,7 +102,7 @@ def test_kerberos_enabled_creates_flow_execution_and_component(keycloak_admin):
         keycloak_admin.update_realm(settings.keycloak_realm, payload={"browserFlow": "browser"})
         for component in keycloak_admin.get_components(
             query={
-                "parent": settings.keycloak_realm,
+                "parent": keycloak_admin.get_realm(settings.keycloak_realm)["id"],
                 "type": "org.keycloak.storage.UserStorageProvider",
             }
         ):

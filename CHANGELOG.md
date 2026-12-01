@@ -9,6 +9,21 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **AD/LDAP directory through Keycloak's LDAP federation** (P105-S8,
+  [ADR 0284](docs/adr/0284-identity-completion-directory-saml-kerberos-scoping.md)) — auth-service 1.1.0:
+  - `/directory-config` with a connection test, „sync now" (full or changed users) and a status; the
+    bind password is encrypted (`DMS_DIRECTORY_CREDENTIALS_KEY`) and never shown again; four-eyes
+    optional;
+  - users sign in with their directory password; AD groups reach the token and the AD group → role
+    mapping;
+  - an account disabled or deleted in the directory is locked at the next sync (sessions ended,
+    `auth.directory.user_locked`) and unlocked when enabled again; nothing is deleted in OG Doc;
+  - LDAP addresses: `ldaps://` or StartTLS, internal hosts only when listed
+    (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
+  - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
+  - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **dms-common 1.2.0:** `dms_common.outbound` (the outbound address guard, from import-service) and
+  `dms_common.secret_box` (AES-GCM for stored secrets).
 - **Import from legacy systems** (P105-S2,
   [ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md)) — new **import-service 1.0.0**:
   - sources: a mounted file share (allow-listed), a ZIP upload, or files of a local directory;
@@ -119,6 +134,8 @@ versions per [SemVer](https://semver.org/).
 
 ### Fixed
 
+- **The Kerberos user federation was attached to no realm** — auth-service: its component was parented by
+  the realm's name instead of its id.
 - **`POST /resources` answered 500** when a structure event registered the same node at the same
   moment; it now answers with the existing node — permission-service.
 

@@ -124,6 +124,8 @@ async def _clean_tables():
             )
         )
         await conn.execute(text("TRUNCATE auth.ad_group_mapping_default_role"))
+        # P105-S8 (ADR 0284): the AD/LDAP directory.
+        await conn.execute(text("TRUNCATE auth.directory_config, auth.directory_user"))
         await conn.execute(
             text(
                 "TRUNCATE auth.user_tracking_config, auth.user_tracking_session, "

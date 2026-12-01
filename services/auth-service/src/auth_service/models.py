@@ -2,7 +2,17 @@ import uuid
 from datetime import datetime
 
 from dms_db_base import make_declarative_base
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 Base = make_declarative_base("auth")
@@ -251,3 +261,54 @@ class AdGroupMappingDefaultRole(Base):
     default_role_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
+
+class DirectoryConfig(Base):
+    """The AD/LDAP directory (P105-S8, ADR 0284 Decision 1): Keycloak's LDAP
+    federation as OG Doc configures it. Singleton row (`id=1`). The bind
+    password is AES-GCM-encrypted with `DMS_DIRECTORY_CREDENTIALS_KEY` and
+    never returned; Keycloak holds its own copy in its component."""
+
+    __tablename__ = "directory_config"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    connection_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    vendor: Mapped[str] = mapped_column(String(16), default="ad")  # ad | other
+    start_tls: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Plain `ldap://` without StartTLS only with this flag (test directories).
+    allow_insecure: Mapped[bool] = mapped_column(Boolean, default=False)
+    bind_dn: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    bind_password_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    users_dn: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    user_filter: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    username_attribute: Mapped[str] = mapped_column(String(64), default="sAMAccountName")
+    groups_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    groups_dn: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    group_filter: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    full_sync_seconds: Mapped[int] = mapped_column(Integer, default=86400)
+    changed_sync_seconds: Mapped[int] = mapped_column(Integer, default=300)
+    # Keycloak's components, once created.
+    component_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    group_mapper_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The last sync and the last reconciliation (Decision 2), for the status.
+    last_sync: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    last_reconcile: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
+
+class DirectoryUser(Base):
+    """What the reconciliation last saw of a directory user (P105-S8, ADR
+    0284 Decision 2): locking happens on the change from enabled to disabled
+    or present to gone, and unlocking on the way back - once each."""
+
+    __tablename__ = "directory_user"
+
+    keycloak_user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    username: Mapped[str] = mapped_column(String(256))
+    locked: Mapped[bool] = mapped_column(Boolean, default=False)
+    lock_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)  # disabled | removed
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

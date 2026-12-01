@@ -5,7 +5,7 @@ from dms_eventbus_client import Event, NatsEventBusClient, SubjectNotFoundError
 from keycloak import KeycloakAdmin
 from keycloak.exceptions import KeycloakGetError
 
-from auth_service import ad_group_mapping, admin_users, superuser, tracking
+from auth_service import ad_group_mapping, admin_users, directory, superuser, tracking
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +17,7 @@ _KNOWN_ACTION_TYPES = (
     "auth.ad_group_role_composite_rule.delete",
     "auth.ad_group_mapping.default_role_set",
     "auth.user_tracking_config.update",
+    "auth.directory_config.update",
 )
 
 
@@ -50,6 +51,7 @@ def make_handler(
     activation_minutes: int,
     publish_event: Callable[[str, dict], Awaitable[None]],
     keycloak_admin: KeycloakAdmin,
+    apply_directory_config: Callable[..., Awaitable[None]] | None = None,
 ) -> Callable[[bytes], Awaitable[None]]:
     """First consumer of this service ever (P6-S5, 4.6): executes the
     break-glass activation only after approval, exactly the same
@@ -100,6 +102,25 @@ def make_handler(
                 {"request_id": request_id, "expires_at": expires_at.isoformat()},
                 actor=event.actor,
             )
+            return
+
+        if action_type == "auth.directory_config.update":
+            # P105-S8 (ADR 0284): main.py stores and applies the approved
+            # configuration (it holds the settings and the Keycloak client).
+            if apply_directory_config is None:
+                return
+            try:
+                await apply_directory_config(
+                    action_payload,
+                    _resolve_display_name(keycloak_admin, event.payload.get("initiated_by")),
+                    event.actor,
+                )
+            except (directory.DirectoryError, KeyError) as exc:
+                logger.warning(
+                    "Genehmigte Verzeichnis-Konfiguration nicht angewandt - request_id=%s: %s",
+                    request_id,
+                    getattr(exc, "message", exc),
+                )
             return
 
         async with session_factory() as session:
@@ -223,12 +244,14 @@ async def start_consuming(
     activation_minutes: int,
     publish_event: Callable[[str, dict], Awaitable[None]],
     keycloak_admin: KeycloakAdmin,
+    apply_directory_config: Callable[..., Awaitable[None]] | None = None,
 ) -> None:
     handler = make_handler(
         session_factory,
         activation_minutes=activation_minutes,
         publish_event=publish_event,
         keycloak_admin=keycloak_admin,
+        apply_directory_config=apply_directory_config,
     )
     for subject in subjects:
         try:

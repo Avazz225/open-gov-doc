@@ -160,3 +160,64 @@ named in the docs. A re-enabled AD account is unlocked by the next sync. Nothing
   - **nested AD groups:** Keycloak's group mapper handles them per its settings; the mirror takes what
     Keycloak shows;
   - **SCIM provisioning.**
+
+## Built in P105-S8 — the directory
+
+- **auth-service 1.1.0** (`directory.py`):
+  - `/directory-config` (GET/PUT; four-eyes optional as `auth.directory_config.update`), `…/test`,
+    `…/sync?mode=full|changed`, `…/status`, gated by `admin.user_management`;
+  - tables `directory_config` (singleton) and `directory_user` (what the reconciliation last saw);
+  - the bind password is encrypted with `DMS_DIRECTORY_CREDENTIALS_KEY`, never returned, and sent to
+    Keycloak with every apply, so a rebuilt Keycloak gets the whole configuration back;
+  - the LDAP URL follows the shared outbound rule (`DMS_DIRECTORY_ALLOWED_NETWORKS`). Plain `ldap://`
+    without StartTLS needs an explicit `allow_insecure`.
+- **dms-common 1.2.0:**
+  - import-service's SSRF guard moved to `dms_common.outbound`, with the allowed schemes and the
+    setting's name as parameters;
+  - its AES-GCM helper moved to `dms_common.secret_box`;
+  - import-service uses both unchanged.
+- **Keycloak components:**
+  - `og-doc-directory` (provider `ldap`, `READ_ONLY`, import on); for AD, Keycloak adds the „MSAD
+    account controls" mapper itself;
+  - with groups on, the read-only `group-ldap-mapper` `og-doc-directory-groups`;
+  - switching off disables the component; it is never deleted.
+- **A component's `parentId` is the realm's id, not its name.** For a realm created through the Admin
+  API that is a UUID. A component parented by name hangs on no realm, and Keycloak answers „realm is
+  null" when it is used. The Kerberos bootstrap (`_ensure_kerberos`, ADR 0062) had the same assumption
+  and is fixed.
+- **Locking (Decision 2) as built:**
+  - **When it runs:** after every manual sync, and every `DMS_DIRECTORY_RECONCILE_SECONDS` (300 s), which
+    picks up Keycloak's own periodic syncs.
+  - **A user disabled in AD:** Keycloak has already disabled them through the MSAD mapper. OG Doc ends
+    their sessions and records the lock once (`auth.directory.user_locked`, reason `disabled`).
+  - **A user deleted in AD:** Keycloak 25.0.6 removes them from its own database on the next sync. Its
+    switch to keep them (`removeInvalidUsersEnabled`) isn't in this version; the probe showed it has no
+    effect. OG Doc records them as locked with reason `removed`, and `directory_user` keeps their name
+    and id.
+  - **A re-enabled user** is unlocked (`auth.directory.user_unlocked`).
+  - **An empty user list while users are known** is treated as a fault and changes nothing.
+  - **Deviation from the decision text:** „the Keycloak account disabled" happens through the MSAD mapper
+    and isn't a separate OG Doc step. Removing directory group memberships follows with the mirror in
+    P105-S9.
+- **Test directory:**
+  - Compose profile `directory`: a Samba AD DC (`nowsci/samba-domain`, pinned by digest, realm
+    `OGDOC.TEST`) and `samba-dc-seed` (`infra/directory/seed.sh`, idempotent; rerunning it restores the
+    seeded state).
+  - The bind account sits outside `OU=Users`, so it isn't imported as a person.
+- **admin-ui** page „Verzeichnis (AD/LDAP)"; **CLI** `dms directory show|set|test|sync|status` (`set`
+  merges a file into the current configuration).
+- **Live check** through the gateway against the Samba DC:
+  - the address rule refuses plain LDAP and link-local;
+  - the bind test passes with the right password, and gives 502 `AuthenticationFailure` with a wrong one
+    and `SocketReset` on a wrong port;
+  - a full sync imports 5 users and 3 groups, and the disabled emil.ehemalig is locked;
+  - anna.amt logs in through OG Doc's `/login`, and an AD group → role mapping for Bauamt shows up in
+    `/me`;
+  - for emil, `/login` answers 401 „Account disabled“;
+  - when dora.dienst is disabled in AD, a changed sync locks her and her refresh token gets 401; once
+    re-enabled she is unlocked and logs in again;
+  - bernd.bau, deleted in AD, is locked as `removed`;
+  - without any manual sync, the background loop locked a user disabled through Keycloak's own sync
+    after 201 s;
+  - the events reach the audit trail;
+  - the page passes at 1400 and 390 px with no sideways scroll.

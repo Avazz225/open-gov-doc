@@ -72,6 +72,83 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S8, the AD/LDAP directory
+([ADR 0284](docs/adr/0284-identity-completion-directory-saml-kerberos-scoping.md), „Built in P105-S8").
+**Next: P105-S9**, directory groups in permission-service.
+
+**What changed:**
+- **auth-service 1.1.0** (`directory.py`):
+  - **Endpoints:** `/directory-config` (GET/PUT) plus `…/test`, `…/sync?mode=full|changed` and
+    `…/status`, gated by `admin.user_management`. The bind password is encrypted
+    (`DMS_DIRECTORY_CREDENTIALS_KEY`) and write-only. Four-eyes is optional
+    (`auth.directory_config.update`); its request carries the password only encrypted.
+  - **Keycloak configuration:**
+    - a read-only LDAP federation `og-doc-directory`, where Keycloak adds the MSAD account-control
+      mapper itself;
+    - the group mapper `og-doc-directory-groups`;
+    - the periodic syncs.
+  - Switching off disables the component and never deletes it.
+  - **Locking:** after every sync and every 300 s, Keycloak sessions end and the lock is recorded once.
+    A user enabled again is unlocked. Events: `auth.directory.user_locked`/`user_unlocked`/`synced`,
+    `auth.directory_config.updated`.
+  - **Address rule:** `ldaps://` or StartTLS; plain LDAP only with `allow_insecure`; internal hosts only
+    from `DMS_DIRECTORY_ALLOWED_NETWORKS`.
+- **Fixed (Keycloak):** a component's `parentId` is the realm's id, a UUID, not its name. `_ensure_kerberos`
+  parented the Kerberos component by name. Found while probing: Keycloak answered „realm is null".
+- **dms-common 1.2.0:** `dms_common.outbound` (the SSRF guard, moved from import-service) and
+  `dms_common.secret_box` (AES-GCM). import-service uses both unchanged.
+- **Compose:**
+  - profile `directory` with a Samba AD DC (realm `OGDOC.TEST`) and the idempotent seed
+    `infra/directory/seed.sh`;
+  - auth-service env `DMS_DIRECTORY_CREDENTIALS_KEY` (dev value) and `DMS_DIRECTORY_ALLOWED_NETWORKS`
+    (private ranges); Helm values likewise.
+- **admin-ui:** page „Verzeichnis (AD/LDAP)" under Sicherheit, with status, locked accounts, „sync now",
+  the form and „Verbindung testen".
+- **CLI:** `dms directory show|set|test|sync|status`; `set` merges a file into the current
+  configuration.
+- **Docs:** ADR 0284 addendum, auth-service, import-service.
+
+**Findings:**
+- Keycloak 25.0.6 deletes a user removed from AD on the next sync. `removeInvalidUsersEnabled` doesn't
+  exist in this version; the probe showed it has no effect. `directory_user` therefore keeps the name
+  and id, with lock reason `removed`.
+- The bind account must sit outside the users DN, or it is imported as a person. The seed now puts
+  `svc-ogdoc` directly in `OU=OGDoc`.
+
+**Checks:**
+- **auth-service:** 187 green, including `test_ad_directory.py` with 15 new tests. These cover:
+  - the component configuration;
+  - parenting by realm id;
+  - disable instead of delete;
+  - the address rule;
+  - lock once, unlock, removed;
+  - the empty-list guard;
+  - gating, write-only password, refusals, missing key;
+  - four-eyes including the consumer;
+  - test with form values;
+  - sync with lock and status.
+  The Kerberos bootstrap test was adjusted to the realm id.
+- **Other suites:** dms-common 48, import-service 99 (after the move), CLI 373, admin-ui vitest +5
+  (`directory-settings.test.tsx`); tsc, eslint and ruff green.
+- **Live, through the gateway against the Samba DC:**
+  - the address rule refuses plain LDAP and link-local;
+  - the bind test passes; a wrong password gives 502 `AuthenticationFailure`, a wrong port `SocketReset`;
+  - a full sync brings 5 users and 3 groups, and emil (disabled) is locked;
+  - anna.amt logs in through OG Doc; the mapping Bauamt → role appears in `/me`;
+  - emil gets 401 „Account disabled";
+  - dora disabled in AD → locked, her refresh token 401; re-enabled → unlocked, login 200;
+  - bernd deleted in AD → locked as `removed`;
+  - the background loop alone locked dora after a sync by Keycloak itself, after 201 s;
+  - the events are in the audit trail;
+  - the admin page passes at 1400/390 px with no horizontal scroll, and its connection test succeeds.
+- **Cleaned up:**
+  - the probe mapping Bauamt → role;
+  - Keycloak's directory component, its imported users and the three groups;
+  - the dev DB's `directory_config`/`directory_user`;
+  - the AD returned to the seed state, and the probe component from the investigation deleted.
+  The Samba DC keeps running for S9; `docker compose --profile directory stop samba-dc` stops it.
+- No full regression (phase end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S7, identity completion: scoping. **Scoping, kein Feature**
 ([ADR 0284](docs/adr/0284-identity-completion-directory-saml-kerberos-scoping.md)).
 

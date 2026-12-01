@@ -6353,6 +6353,16 @@ reward integration, migration, identity and evidence more than single features.
   - Keycloak LDAP federation with the MSAD mappers, group mapper and periodic sync; locking after sync.
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory`.
   - Live: AD login, AD groups into the role mapping, a disabled AD user locked.
+  - ✅ **Result** (ADR 0284, "Built in P105-S8"):
+    - auth-service 1.1.0: `/directory-config` with test, sync and status; the bind password encrypted
+      and write-only; four-eyes optional;
+    - Keycloak LDAP federation (read-only, MSAD account controls) and group mapper, parented by the
+      realm's id; the same fix for the Kerberos bootstrap;
+    - locking after every sync and every 300 s: sessions ended, recorded once, unlocked again; users
+      Keycloak deletes stay on record;
+    - dms-common 1.2.0 (`outbound`, `secret_box`, shared with import-service);
+    - Samba AD DC in the compose profile `directory`; admin-ui page; CLI `dms directory`;
+    - live: AD login, Bauamt → role in `/me`, disabled and deleted users locked, the loop on its own.
 - **P105-S9 — Directory groups.**
   - permission-service `Group.source`/`external_id`, read-only rules.
   - The mirror loop with an allow-list; admin-ui; import mapping and teamspaces.

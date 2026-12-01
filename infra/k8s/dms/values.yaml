@@ -365,6 +365,13 @@ services:
       # on dev-typically for the self-loopback smoke test, likewise here for
       # parity.
       DMS_FEDERATED_DIRECTORY_ENABLED: "true"
+      # P105-S8 (ADR 0284): the AD/LDAP directory. The key the bind password
+      # is encrypted with (base64 of 32 bytes; a demo value like
+      # DMS_IMPORT_CREDENTIALS_KEY - set your own), and the internal
+      # networks/host names a directory may sit in (public addresses always,
+      # link-local never), e.g. '["10.20.0.0/16"]'.
+      DMS_DIRECTORY_CREDENTIALS_KEY: "IKfxMablxI/swu4i9I8XyM8K6fpndz6qKzpKTTZ4h8I="
+      DMS_DIRECTORY_ALLOWED_NETWORKS: "[]"
 
   permission-service:
     enabled: true

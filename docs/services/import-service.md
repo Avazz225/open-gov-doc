@@ -255,9 +255,10 @@ password, TLS check.
   names matched exactly), because a legacy repository usually lives in the internal network. Link-local
   (cloud metadata), multicast, reserved and unspecified addresses are never allowed. The host is resolved
   when the connection is saved (`422`) and again right before every test and scan (DNS rebinding). The
-  client follows no redirects.
+  client follows no redirects. Since P105-S8 the guard lives in `dms_common.outbound` (auth-service's
+  LDAP directory uses it too); `outbound.py` re-exports it.
 - The password is **write-only**. It is encrypted with AES-256-GCM using `DMS_IMPORT_CREDENTIALS_KEY`
-  (base64 of 32 bytes); without the key, saving a password gives `400`. Responses say only
+  (base64 of 32 bytes; `crypto.py` over `dms_common.secret_box` since P105-S8); without the key, saving a password gives `400`. Responses say only
   `has_password`.
 - On an update, a missing password stays; `clear_password` removes it.
 - `POST /connections/{id}/test` reads the repository's info with the stored credentials (name, CMIS

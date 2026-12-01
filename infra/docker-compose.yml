@@ -28,6 +28,9 @@ volumes:
   postgres-wal-archive:
   nats-data:
   keycloak-data:
+  # P105-S8: the test directory (profile `directory`).
+  samba-dc-data:
+  samba-dc-config:
   minio-data:
   # Azure Blob emulator (Azurite) for storage-service (post-roadmap phase 24
   # session 1) - analogous to minio-data, its own volume per emulated provider.
@@ -159,6 +162,50 @@ services:
       - dms-net
 
   # Keycloak uses the same Postgres instance (concept 10.4) — its own schema, no separate DB server.
+  # Test directory (P105-S8, ADR 0284): a Samba Active Directory domain
+  # controller (realm OGDOC.TEST, LDAP with the AD schema, a KDC) for building
+  # and checking the AD/LDAP federation and Kerberos. Only with
+  # `--profile directory`; never part of a real installation, which connects
+  # its own AD. Plain LDAP is allowed here (INSECURELDAP) for the test only.
+  samba-dc:
+    image: nowsci/samba-domain@sha256:dc147d93baa6395bf84b6905c0638f27e05783b538bbafa786b37ce965729e2a
+    profiles: ["directory"]
+    restart: "no"
+    hostname: dc1
+    domainname: ogdoc.test
+    # Samba's AD DC needs extended attributes and ACLs on its data directory.
+    privileged: true
+    environment:
+      DOMAIN: OGDOC.TEST
+      DOMAINPASS: ${DIRECTORY_ADMIN_PASSWORD:-Admin-Pass-2026!}
+      NOCOMPLEXITY: "true"
+      INSECURELDAP: "true"
+      DNSFORWARDER: 127.0.0.11
+    volumes:
+      - samba-dc-data:/var/lib/samba
+      - samba-dc-config:/etc/samba/external
+    networks:
+      dms-net:
+        aliases: [dc1.ogdoc.test]
+
+  # Seeds the test directory once (users, groups, a disabled user, the bind
+  # account svc-ogdoc); idempotent. See infra/directory/seed.sh.
+  samba-dc-seed:
+    image: nowsci/samba-domain@sha256:dc147d93baa6395bf84b6905c0638f27e05783b538bbafa786b37ce965729e2a
+    profiles: ["directory"]
+    restart: "no"
+    entrypoint: ["/bin/sh", "/seed.sh"]
+    environment:
+      DOMAINPASS: ${DIRECTORY_ADMIN_PASSWORD:-Admin-Pass-2026!}
+      DC_URL: ldap://samba-dc
+      SEED_PASSWORD: ${DIRECTORY_SEED_PASSWORD:-Probe-1234!}
+    volumes:
+      - ./directory/seed.sh:/seed.sh:ro
+    depends_on:
+      - samba-dc
+    networks:
+      - dms-net
+
   keycloak:
     image: quay.io/keycloak/keycloak:25.0
     restart: "no"
@@ -449,6 +496,12 @@ services:
       DMS_FEDERATION_HUB_BASE_URL: ${AUTH_SERVICE_FEDERATION_HUB_BASE_URL:-http://federation-hub-service:8000}
       DMS_FEDERATED_DIRECTORY_ENABLED: ${AUTH_SERVICE_FEDERATED_DIRECTORY_ENABLED:-true}
       DMS_INSTALLATION_GATEWAY_BASE_URL: ${INSTALLATION_GATEWAY_BASE_URL:-http://gateway-service:8000}
+      # P105-S8 (ADR 0284): the AD/LDAP directory - the key the bind password
+      # is encrypted with (dev default; set your own in production) and the
+      # private networks a directory may sit in (the Samba DC of the
+      # `directory` profile is one).
+      DMS_DIRECTORY_CREDENTIALS_KEY: ${DIRECTORY_CREDENTIALS_KEY:-IKfxMablxI/swu4i9I8XyM8K6fpndz6qKzpKTTZ4h8I=}
+      DMS_DIRECTORY_ALLOWED_NETWORKS: '["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]'
     ports:
       - "127.0.0.1:${AUTH_SERVICE_PORT:-8003}:8000"
     depends_on:

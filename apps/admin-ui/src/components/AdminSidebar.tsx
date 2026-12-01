@@ -194,6 +194,11 @@ export const GROUPS: NavGroup[] = [
         requiresCapability: "admin.user_management",
       },
       {
+        href: "/directory/",
+        labelKey: "nav.directory",
+        requiresCapability: "admin.user_management",
+      },
+      {
         href: "/ad-group-mappings/",
         labelKey: "nav.adGroupMappings",
         requiresCapability: "admin.user_management",

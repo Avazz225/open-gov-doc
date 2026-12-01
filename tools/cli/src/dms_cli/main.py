@@ -18,6 +18,7 @@ from dms_cli.commands import (
     components,
     config,
     deletion_register,
+    directory,
     events,
     failures,
     form_letters,
@@ -87,6 +88,7 @@ audit.register(app)
 vulnerabilities.register(app)
 approvals.register(app)
 mailbox.register(app)
+directory.register(app)
 retention.register(app)
 failures.register(app)
 annotations.register(app)

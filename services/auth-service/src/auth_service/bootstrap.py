@@ -170,15 +170,13 @@ def _ensure_kerberos(admin: KeycloakAdmin, settings: Settings) -> None:
 
     admin.update_realm(settings.keycloak_realm, payload={"browserFlow": _KERBEROS_FLOW_ALIAS})
 
-    # Keycloak's `RealmRepresentation.id` is (unlike for clients, which have
-    # a separate internal UUID) identical to the realm name for the realm
-    # itself - `parentId` of a realm-wide component is therefore directly
-    # `settings.keycloak_realm`, no additional resolution needed.
+    # A realm-wide component's `parentId` is the realm's id. For a realm
+    # created through the Admin API that is a generated UUID, not its name;
+    # a component parented by name hangs on no realm (Keycloak answers
+    # „realm is null" when it is used). Found and fixed in P105-S8.
+    realm_id = admin.get_realm(settings.keycloak_realm)["id"]
     existing_components = admin.get_components(
-        query={
-            "parent": settings.keycloak_realm,
-            "type": "org.keycloak.storage.UserStorageProvider",
-        }
+        query={"parent": realm_id, "type": "org.keycloak.storage.UserStorageProvider"}
     )
     if not any(c.get("name") == _KERBEROS_COMPONENT_NAME for c in existing_components):
         admin.create_component(
@@ -186,7 +184,7 @@ def _ensure_kerberos(admin: KeycloakAdmin, settings: Settings) -> None:
                 "name": _KERBEROS_COMPONENT_NAME,
                 "providerId": "kerberos",
                 "providerType": "org.keycloak.storage.UserStorageProvider",
-                "parentId": settings.keycloak_realm,
+                "parentId": realm_id,
                 # Keycloak's component config is `Map<String, List<String>>` -
                 # every value MUST be a single-element list, not a bare
                 # string.
