@@ -248,7 +248,7 @@ Optional, enabled installation-wide via `GET/PUT /sso-config` (singleton row, sa
 
 **`POST /logout`** is new — previously there was no server-side session teardown, "log out" only cleared local tokens. Calls Keycloak's `.../protocol/openid-connect/logout` with the refresh token, without which a SPNEGO-capable browser would immediately log itself back in automatically on the next visit.
 
-**Fixed in P105-S8:** the Kerberos component was parented by the realm's name instead of its id (see „AD/LDAP Directory" below). **Not live-verifiable in this sandbox** (until P105-S11): the actual automatic login via a real Kerberos ticket (no domain controller/KDC available) — a documented limitation agreed with the user. Fully verifiable and tested: bootstrap idempotency, clean skipping without Kerberos configuration, the complete redirect+callback flow via Keycloak's own form, and `/logout`.
+**Fixed in P105-S8:** the Kerberos component was parented by the realm's name instead of its id (see „AD/LDAP Directory" below). **Since P105-S11** the flow part is `ensure_spnego_browser_flow`, shared with the directory's Kerberos, which is what directory users use and which was checked live with a real ticket. This standalone federation stays for installations without a directory. **Originally not live-verifiable in this sandbox**: the actual automatic login via a real Kerberos ticket (no domain controller/KDC available) — a documented limitation agreed with the user. Fully verifiable and tested: bootstrap idempotency, clean skipping without Kerberos configuration, the complete redirect+callback flow via Keycloak's own form, and `/logout`.
 
 ## AD/LDAP Directory (P105-S8, [ADR 0284](../adr/0284-identity-completion-directory-saml-kerberos-scoping.md))
 
@@ -292,7 +292,23 @@ OG Doc doesn't read the directory itself: auth-service configures **Keycloak's L
   - **Teamspaces:** `GET /groups/{name}/members` (the teamspace binding) leaves disabled accounts out
     since P105-S9, so a locked directory account loses a teamspace membership it held through an AD
     group.
-- **Not yet:** a live Kerberos ticket (P105-S11). SAML: see „SAML 2.0 Sign-in" below.
+- **Kerberos/SPNEGO through the directory** (P105-S11, Decision 5):
+  - **Settings:** `kerberos_enabled`, `kerberos_realm`, `kerberos_server_principal` (Keycloak's
+    `HTTP/<host>@REALM`) and `kerberos_keytab` (a path on Keycloak's filesystem) on `/directory-config`.
+  - **How Keycloak uses them:** the LDAP component's `allowKerberosAuthentication`, with `keyTab`,
+    `serverPrincipal` and `kerberosRealm`. The ticket's principal is looked up by `krbPrincipalAttribute`
+    (AD: `userPrincipalName`). Passwords stay an LDAP bind (`useKerberosForPasswordAuthentication`
+    false).
+  - **Why not ADR 0062's standalone `kerberos` federation:** it refuses a user another provider already
+    holds, so a directory user would never get in through it.
+  - **Browser flow:** while Kerberos is on, `bootstrap.ensure_spnego_browser_flow` (shared with ADR
+    0062's path) sets the realm's browser flow to `dms-browser-kerberos`, with SPNEGO as an alternative
+    to the form. Switched off, and without the standalone federation, `reset_browser_flow` sets it back
+    to `browser`.
+  - **Missing realm, principal or keytab** answers `422`.
+  - Checked live with a real ticket from the Samba KDC: `curl --negotiate`, and Chromium through
+    user-ui. The operator steps are in `docs/operations/ad-adfs.md`.
+- SAML: see „SAML 2.0 Sign-in" below.
 - **Test directory:** the compose profile `directory` (`docker compose --profile directory up -d samba-dc samba-dc-seed`): a Samba AD DC, realm `OGDOC.TEST`, seeded by `infra/directory/seed.sh` (OU `OGDoc` with users anna.amt, bernd.bau, carla.chef, dora.dienst, the disabled emil.ehemalig, groups Bauamt/Amtsleitung/Kaemmerei, the bind account `svc-ogdoc@ogdoc.test` outside `OU=Users`; password `Probe-1234!`). Rerunning the seed restores that state.
 - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`.
 

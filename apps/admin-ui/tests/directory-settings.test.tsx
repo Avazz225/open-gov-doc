@@ -55,6 +55,10 @@ const CONFIG = {
   group_filter: null,
   groups_mirror: false,
   groups_allow: [],
+  kerberos_enabled: false,
+  kerberos_realm: null,
+  kerberos_server_principal: null,
+  kerberos_keytab: null,
   full_sync_seconds: 86400,
   changed_sync_seconds: 300,
   configured: true,
@@ -185,5 +189,28 @@ describe("DirectorySettings", () => {
     const sent = putDirectoryConfigMock.mock.calls[0][1];
     expect(sent.groups_mirror).toBe(true);
     expect(sent.groups_allow).toEqual(["Bauamt", "Amt-*"]);
+  });
+
+  it("switches Kerberos on with realm, principal and keytab (P105-S11)", async () => {
+    putDirectoryConfigMock.mockResolvedValue({
+      status: "applied",
+      config: CONFIG,
+      approval_request_id: null,
+    });
+    renderIt();
+    fireEvent.click(await screen.findByLabelText(/ohne Passwort anmelden/));
+    fireEvent.change(screen.getByLabelText("Kerberos-Realm"), { target: { value: "OGDOC.TEST" } });
+    fireEvent.change(screen.getByLabelText("Dienst-Principal von Keycloak"), {
+      target: { value: "HTTP/localhost@OGDOC.TEST" },
+    });
+    fireEvent.change(screen.getByLabelText(/Keytab-Datei/), {
+      target: { value: "/opt/keycloak/kerberos/keycloak.keytab" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(putDirectoryConfigMock).toHaveBeenCalled());
+    const sent = putDirectoryConfigMock.mock.calls[0][1];
+    expect(sent.kerberos_enabled).toBe(true);
+    expect(sent.kerberos_server_principal).toBe("HTTP/localhost@OGDOC.TEST");
+    expect(sent.kerberos_keytab).toBe("/opt/keycloak/kerberos/keycloak.keytab");
   });
 });

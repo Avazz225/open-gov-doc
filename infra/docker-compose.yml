@@ -31,6 +31,7 @@ volumes:
   # P105-S8: the test directory (profile `directory`).
   samba-dc-data:
   samba-dc-config:
+  directory-keytab:
   minio-data:
   # Azure Blob emulator (Azurite) for storage-service (post-roadmap phase 24
   # session 1) - analogous to minio-data, its own volume per emulated provider.
@@ -201,6 +202,11 @@ services:
       SEED_PASSWORD: ${DIRECTORY_SEED_PASSWORD:-Probe-1234!}
     volumes:
       - ./directory/seed.sh:/seed.sh:ro
+      # P105-S11: the DC's database for the keytab export, and the keytab's
+      # volume, shared with Keycloak.
+      - samba-dc-data:/var/lib/samba
+      - samba-dc-config:/etc/samba/external
+      - directory-keytab:/keytab
     depends_on:
       - samba-dc
     networks:
@@ -240,10 +246,16 @@ services:
       KC_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-dms}?currentSchema=keycloak
       KC_DB_USERNAME: ${POSTGRES_USER:-dms}
       KC_DB_PASSWORD: ${POSTGRES_PASSWORD:-dms_dev_only}
+    # P105-S11 (ADR 0284 Decision 5): the last two volumes are Kerberos
+    # against the test directory - the realm's krb5.conf and the keytab the
+    # directory seed exports (an empty volume without the `directory`
+    # profile; nothing uses it then).
     ports:
       - "${INFRA_UI_BIND_ADDRESS:-127.0.0.1}:${KEYCLOAK_PORT:-8080}:8080"
     volumes:
       - keycloak-data:/opt/keycloak/data
+      - ./directory/krb5.conf:/etc/krb5.conf:ro
+      - directory-keytab:/opt/keycloak/kerberos:ro
     depends_on:
       postgres:
         condition: service_healthy

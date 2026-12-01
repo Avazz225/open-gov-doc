@@ -5191,6 +5191,11 @@ export interface DirectoryConfig {
   // P105-S9: mirror the directory groups into permission-service.
   groups_mirror: boolean;
   groups_allow: string[];
+  // P105-S11: Kerberos/SPNEGO through the directory.
+  kerberos_enabled: boolean;
+  kerberos_realm: string | null;
+  kerberos_server_principal: string | null;
+  kerberos_keytab: string | null;
   full_sync_seconds: number;
   changed_sync_seconds: number;
   configured: boolean;

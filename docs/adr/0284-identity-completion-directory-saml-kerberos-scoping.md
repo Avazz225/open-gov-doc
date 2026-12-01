@@ -335,3 +335,48 @@ named in the docs. A re-enabled AD account is unlocked by the next sync. Nothing
   - **SSO on, one IdP:** `/login` went straight to the IdP.
   - **IdP off:** no button, `idp=` 404, disabled in Keycloak.
   - Both pages pass at 1400 and 390 px with no sideways scroll.
+
+## Built in P105-S11 — Kerberos live, candidate 2 closed
+
+- **Kerberos for directory users goes through the LDAP federation, not ADR 0062's standalone `kerberos`
+  component** (deviation from Decision 5's „prove the existing wiring"):
+  - **Why:** the standalone provider refuses a ticket whose user another provider (the directory)
+    already holds („already exists, but is not linked"), so a directory user can't sign in through it.
+  - **Built instead:** `/directory-config` gained `kerberos_enabled`, realm, service principal and
+    keytab path. They become the LDAP component's `allowKerberosAuthentication`, `kerberosRealm`,
+    `serverPrincipal` and `keyTab`; the ticket's principal is found by `userPrincipalName`.
+  - **The browser flow with SPNEGO as an alternative:** `bootstrap.ensure_spnego_browser_flow`, now
+    shared, is set while Kerberos is on and reset when it is off and the standalone federation isn't
+    configured.
+  - ADR 0062's path stays for installations without a directory.
+- **Test KDC** (compose profile `directory`):
+  - **Accounts:** the seed adds `svc-keycloak` with the SPNs `HTTP/localhost` (browsers on the host)
+    and `HTTP/keycloak.ogdoc.test` (inside the network).
+  - **AES keys:** it sets `msDS-SupportedEncryptionTypes` = 24 and the password again, so AES keys
+    exist. Without that the keytab held only RC4 keys, which current Java refuses.
+  - **Keytab:** exported with `samba-tool domain exportkeytab`, which reads the DC's database, so the
+    seed mounts the DC's volumes. It goes into the volume `directory-keytab`, which Keycloak mounts at
+    `/opt/keycloak/kerberos`.
+  - **krb5.conf:** Keycloak gets `infra/directory/krb5.conf`.
+- **Live check** with a real ticket:
+  - **curl:** a client on the host network (`kinit anna.amt` against the Samba KDC, then
+    `curl --negotiate`) through OG Doc's `/oidc/authorize`:
+    - without a ticket, 401 Negotiate (the form);
+    - with one, a service ticket `HTTP/localhost` and a 302 to the callback with a code;
+    - `/oidc/callback` gave the OG Doc token, and `/me` showed anna.amt with her directory id;
+    - the disabled emil got no ticket at all („credentials have been revoked").
+    - A client finding: krb5 ≥ 1.18 qualifies single-label names (`qualify_shortname`), so the client
+      asked for `HTTP/localhost.<search domain>` until that was switched off.
+  - **Chromium** (Playwright on the host, using the container's ticket cache, `--auth-server-allowlist`):
+    `/login` with SSO on went through Keycloak and the callback to user-ui, signed in as anna, and
+    Keycloak's form never appeared. Without a ticket, Keycloak's form appeared as the fallback.
+  - The admin page's Kerberos section passes at 1400 and 390 px with no sideways scroll.
+- **Operator guide** `docs/operations/ad-adfs.md` („Anbindung an AD/ADFS"): directory, groups, ADFS
+  relying party trust and claim rules, SPN/keytab/browser policies, troubleshooting, the test
+  environment.
+- **Admin skill:** recipe 20 (directory, locks, AD groups, SAML, Kerberos) and scenario T18.
+- **Candidate 2 is closed:**
+  - **AD/LDAP:** sync with prompt locking, never deleting;
+  - **AD groups:** role mapping and, switchable, rights on records;
+  - **SAML 2.0:** brokering with account linking and groups;
+  - **Kerberos:** shown with a real ticket.

@@ -41,6 +41,32 @@ user svc-ogdoc Dienst OGDoc svc-ogdoc@ogdoc.test "OU=OGDoc"
 group Bauamt anna.amt bernd.bau emil.ehemalig
 group Amtsleitung carla.chef
 group Kaemmerei dora.dienst
+# Kerberos (P105-S11): the account behind Keycloak's HTTP service
+# principals - `localhost` for browsers and clients on the host,
+# `keycloak.ogdoc.test` inside the compose network - and its keytab, written
+# into the volume Keycloak mounts. Exporting reads the DC's own database,
+# hence the DC's volumes in this container.
+user svc-keycloak Dienst Keycloak svc-keycloak@ogdoc.test "OU=OGDoc"
+for spn in HTTP/localhost HTTP/keycloak.ogdoc.test; do
+  samba-tool spn add "$spn" svc-keycloak $AUTH >/dev/null 2>&1 && echo "spn $spn" || true
+done
+if [ -d /keytab ] && [ -f /etc/samba/external/smb.conf ]; then
+  cp /etc/samba/external/smb.conf /etc/samba/smb.conf
+  # AES only: without msDS-SupportedEncryptionTypes the KDC issues RC4
+  # tickets, which current Java (Keycloak) refuses. The password is set
+  # again so the account gets AES keys; the keytab follows right after.
+  DN=$(ldbsearch -H /var/lib/samba/private/sam.ldb "(sAMAccountName=svc-keycloak)" dn | sed -n "s/^dn: //p")
+  printf "dn: %s\nchangetype: modify\nreplace: msDS-SupportedEncryptionTypes\nmsDS-SupportedEncryptionTypes: 24\n" "$DN" \
+    | ldbmodify -H /var/lib/samba/private/sam.ldb >/dev/null
+  samba-tool user setpassword svc-keycloak --newpassword="$PW" $AUTH >/dev/null
+  rm -f /keytab/keycloak.keytab
+  for spn in HTTP/localhost HTTP/keycloak.ogdoc.test; do
+    samba-tool domain exportkeytab /keytab/keycloak.keytab --principal="$spn@OGDOC.TEST" >/dev/null
+  done
+  chmod 0644 /keytab/keycloak.keytab
+  echo "keytab /keytab/keycloak.keytab"
+fi
+
 # Back to the seeded state when rerun after a test (a re-enabled user).
 samba-tool user enable dora.dienst $AUTH >/dev/null 2>&1 || true
 # A former employee: disabled in AD.

@@ -72,6 +72,63 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S11, Kerberos live and the close of candidate 2
+([ADR 0284](docs/adr/0284-identity-completion-directory-saml-kerberos-scoping.md), „Built in P105-S11").
+**Candidate 2 (identity completion) is closed.** Next: the next Phase 105 candidate from the product
+work list (xdomea completion, accessibility, …), to be scoped with the user.
+
+**What changed:**
+- **auth-service:**
+  - **Configuration:** Kerberos/SPNEGO for directory users through the LDAP federation, with
+    `kerberos_enabled`, realm, service principal and keytab path on `/directory-config`. These map to
+    `allowKerberosAuthentication`/`keyTab`/`serverPrincipal`, and users are found by
+    `userPrincipalName`.
+  - **Browser flow:** the SPNEGO browser flow is set and reset by `bootstrap.ensure_spnego_browser_flow`
+    and `reset_browser_flow`, shared with ADR 0062's standalone path.
+  - **Why not the standalone path:** it refuses directory users (the user is „not linked" to it). It
+    stays for installations without a directory.
+- **Test KDC:**
+  - the seed adds `svc-keycloak` with SPNs `HTTP/localhost` and `HTTP/keycloak.ogdoc.test`;
+  - it sets AES only (`msDS-SupportedEncryptionTypes` 24) and the password again; the keytab had held
+    only RC4 keys, which Java refuses;
+  - the keytab is exported into the volume `directory-keytab` (the seed mounts the DC's volumes);
+    Keycloak mounts it plus `infra/directory/krb5.conf`.
+- **admin-ui:** „Windows-Anmeldung (Kerberos)" on „Verzeichnis (AD/LDAP)".
+- **Operator guide** `docs/operations/ad-adfs.md` („Anbindung an AD/ADFS"): directory, AD groups, ADFS
+  (relying party trust, claim rules), Kerberos (SPN, `ktpass`, AES, keytab/krb5.conf, browser
+  policies), troubleshooting, test environment.
+- **Skill:** recipe 20 „Verzeichnis, SAML und Windows-Anmeldung", SKILL.md row, scenario T18.
+- **Docs:** ADR 0284 addendum (candidate 2 closed), auth-service, admin-ui, cli, plan, CHANGELOG.
+
+**Checks:**
+- **Full regression (phase close of candidate 2):** 33 services, 3,777 tests green, ruff green. The
+  debris cleanup removed the usual test leftovers.
+  - **Libraries and tools:** dms-common 48, dms-auth-client 14, dms-xdomea 8, CLI 388 (with the skill
+    checks), license-tool 10.
+  - **admin-ui:** `directory-settings.test.tsx` 7 (+1 Kerberos); tsc and eslint green.
+  - **auth-service:** 211, with 4 new Kerberos tests: component config, the required fields, the
+    browser flow on/off including the standalone case, saving.
+- **Live with a real ticket from the Samba KDC:**
+  - **curl:** a client on the host network ran `kinit anna.amt` and then `curl --negotiate` through
+    OG Doc's `/oidc/authorize`:
+    - without a ticket: 401 Negotiate;
+    - with one: the service ticket `HTTP/localhost@OGDOC.TEST`, then a 302 with a code;
+    - `/oidc/callback` gave the token, and `/me` showed anna.amt with her directory id;
+    - the disabled emil: no ticket („credentials have been revoked").
+  - **Chromium** (Playwright with the container's ticket cache, `--auth-server-allowlist=localhost`):
+    `/login` with SSO on went to user-ui signed in as anna, and Keycloak's form never appeared. Without
+    a ticket, Keycloak's form appeared.
+  - **Client finding:** krb5 ≥ 1.18 qualifies `localhost` with the search domain (`qualify_shortname`).
+    It is switched off in the client's krb5.conf; the guide names it.
+  - **Admin page:** the Kerberos section at 1400/390 px, no horizontal scroll.
+- **Cleaned up:**
+  - SSO off;
+  - Kerberos off, so the browser flow is back to `browser` (`dms-browser-kerberos` deleted);
+  - the Keycloak directory component, users and groups, and the dev DB's directory rows;
+  - the AD seed rerun, the client's ticket cache removed.
+  The Samba DC and the keytab volume stay as test infrastructure (profile `directory`).
+- No `graphify update` (end of the whole plan only).
+
 **Last completed:** P105-S10, SAML 2.0
 ([ADR 0284](docs/adr/0284-identity-completion-directory-saml-kerberos-scoping.md), „Built in P105-S10").
 **Next: P105-S11**, Kerberos live and the close of candidate 2 (full regression).

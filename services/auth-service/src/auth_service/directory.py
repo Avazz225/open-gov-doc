@@ -33,6 +33,7 @@ from keycloak.exceptions import KeycloakError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from auth_service import bootstrap
 from auth_service.models import DirectoryConfig, DirectoryUser
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,10 @@ FIELDS = (
     "group_filter",
     "groups_mirror",
     "groups_allow",
+    "kerberos_enabled",
+    "kerberos_realm",
+    "kerberos_server_principal",
+    "kerberos_keytab",
     "full_sync_seconds",
     "changed_sync_seconds",
 )
@@ -142,7 +147,15 @@ def component_config(config: DirectoryConfig, password: str) -> dict:
         "changedSyncPeriod": str(config.changed_sync_seconds or -1),
         "trustEmail": "true",
         "cachePolicy": "DEFAULT",
-        "allowKerberosAuthentication": "false",
+        # P105-S11 (Decision 5): SPNEGO for directory users through this
+        # provider - the ticket's principal is looked up by
+        # `krbPrincipalAttribute` (AD: userPrincipalName). Passwords are
+        # still checked by LDAP bind, never through Kerberos.
+        "allowKerberosAuthentication": "true" if config.kerberos_enabled else "false",
+        "kerberosRealm": config.kerberos_realm or "",
+        "serverPrincipal": config.kerberos_server_principal or "",
+        "keyTab": config.kerberos_keytab or "",
+        "debug": "false",
         "useKerberosForPasswordAuthentication": "false",
         "validatePasswordPolicy": "false",
         "usePasswordModifyExtendedOp": "false",
@@ -189,7 +202,13 @@ def decrypt_password(config: DirectoryConfig, key: str | None) -> str | None:
         raise DirectoryError(str(exc), 400) from exc
 
 
-def apply(admin: KeycloakAdmin, realm: str, config: DirectoryConfig, password: str) -> None:
+def apply(
+    admin: KeycloakAdmin,
+    realm: str,
+    config: DirectoryConfig,
+    password: str,
+    standalone_kerberos: bool = False,
+) -> None:
     """Creates or updates Keycloak's components to match `config` (blocking;
     run in a thread). OG Doc always sends its own copy of the bind password,
     so a Keycloak rebuilt from scratch gets the full configuration back on
@@ -227,6 +246,12 @@ def apply(admin: KeycloakAdmin, realm: str, config: DirectoryConfig, password: s
     elif mapper is not None:
         admin.delete_component(mapper["id"])
         config.group_mapper_id = None
+    # Kerberos (P105-S11): the browser flow offers SPNEGO while the
+    # directory (or ADR 0062's standalone federation) does Kerberos.
+    if config.enabled and config.kerberos_enabled:
+        bootstrap.ensure_spnego_browser_flow(admin, realm)
+    elif not standalone_kerberos:
+        bootstrap.reset_browser_flow(admin, realm)
 
 
 def _find(admin: KeycloakAdmin, parent: str, kind: str, name: str) -> dict | None:
@@ -379,6 +404,13 @@ def require_complete(config: DirectoryConfig) -> None:
     missing = [label for attr, label in required if not getattr(config, attr)]
     if config.groups_enabled and not config.groups_dn:
         missing.append("Gruppen-DN")
+    if config.kerberos_enabled:
+        kerberos = (
+            ("kerberos_realm", "Kerberos-Realm"),
+            ("kerberos_server_principal", "Dienst-Principal"),
+            ("kerberos_keytab", "Keytab"),
+        )
+        missing += [label for attr, label in kerberos if not getattr(config, attr)]
     if missing:
         raise DirectoryError("Es fehlt: " + ", ".join(missing))
 
@@ -427,7 +459,14 @@ async def save_and_apply(
         if password is None:
             raise DirectoryError("Das Bind-Passwort fehlt")
         try:
-            await asyncio.to_thread(apply, admin, settings.keycloak_realm, config, password)
+            await asyncio.to_thread(
+                apply,
+                admin,
+                settings.keycloak_realm,
+                config,
+                password,
+                bootstrap.standalone_kerberos_configured(settings),
+            )
         except KeycloakError as exc:
             raise DirectoryError(_keycloak_message(exc), 502) from exc
     config.last_error = None

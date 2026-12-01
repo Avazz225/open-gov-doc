@@ -104,6 +104,7 @@ only if the admin wants one, then follow the workflow above.
 | Storage quota for an area/teamspace; "keiner kann mehr hochladen" | `recipes/17-storage-quota.md` |
 | TR-ESOR middleware, which types are preserved, "ist X beweiswerterhaltend archiviert?" | `recipes/18-preservation.md` |
 | Migration from a legacy system: file share, xdomea, CMIS; test run, delta ("Altbestand übernehmen") | `recipes/19-import.md` |
+| AD/LDAP directory, locked accounts, AD groups with rights, SAML/ADFS sign-in, Windows sign-in (Kerberos) | `recipes/20-directory-sso.md` |
 | "Warum sieht X den Ordner Y (nicht)?" | `recipes/d1-permission.md` |
 | "Was ist fehlgeschlagen?" | `recipes/d2-failures.md` |
 | "Welche Alarme sind aktiv?" | `recipes/d3-alerts.md` |

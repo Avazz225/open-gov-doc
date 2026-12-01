@@ -364,6 +364,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "groups_mirror BOOLEAN NOT NULL DEFAULT false",
             "groups_allow JSON",
             "last_mirror JSON",
+            # P105-S11: Kerberos through the directory.
+            "kerberos_enabled BOOLEAN NOT NULL DEFAULT false",
+            "kerberos_realm VARCHAR(256)",
+            "kerberos_server_principal VARCHAR(512)",
+            "kerberos_keytab VARCHAR(1024)",
         ):
             await conn.execute(
                 text(f"ALTER TABLE auth.directory_config ADD COLUMN IF NOT EXISTS {column}")

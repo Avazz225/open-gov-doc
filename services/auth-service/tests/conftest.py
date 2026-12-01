@@ -130,6 +130,10 @@ async def _clean_tables():
             "groups_mirror BOOLEAN NOT NULL DEFAULT false",
             "groups_allow JSON",
             "last_mirror JSON",
+            "kerberos_enabled BOOLEAN NOT NULL DEFAULT false",
+            "kerberos_realm VARCHAR(256)",
+            "kerberos_server_principal VARCHAR(512)",
+            "kerberos_keytab VARCHAR(1024)",
         ):
             await conn.execute(
                 text(f"ALTER TABLE auth.directory_config ADD COLUMN IF NOT EXISTS {column}")

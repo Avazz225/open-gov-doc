@@ -942,13 +942,14 @@ least 40px tall. Before, wide layouts showed all of these inline next to the nam
   warning threshold; set, change, remove; recount now.
 - **Tests:** `storage-quotas.test.tsx` (3).
 
-## Directory and SAML sign-in (P105-S8 to P105-S10, [ADR 0284](../adr/0284-identity-completion-directory-saml-kerberos-scoping.md))
+## Directory and SAML sign-in (P105-S8 to P105-S11, [ADR 0284](../adr/0284-identity-completion-directory-saml-kerberos-scoping.md))
 
 Under „Sicherheit", gated by `admin.user_management`:
 - **„Verzeichnis (AD/LDAP)"** (`/directory/`, `DirectorySettings.tsx`):
   - the sync status with the locked directory accounts and „sync now";
   - the form: connection, bind account with a write-only password, users, groups; since P105-S9 the
-    group mirror with its allow-list; intervals;
+    group mirror with its allow-list; since P105-S11 „Windows-Anmeldung (Kerberos)" (realm, Keycloak's
+    service principal, keytab path); intervals;
   - „Verbindung testen" with the form's unsaved values.
 - **User management** (P105-S9): directory groups are marked „Verzeichnis" (and „nicht mehr im
   Verzeichnis"). They show no delete, add or remove, and members appear by name.

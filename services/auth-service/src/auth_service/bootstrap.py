@@ -136,26 +136,21 @@ def _ensure_groups_mapper(admin: KeycloakAdmin, settings: Settings) -> None:
     )
 
 
-def _ensure_kerberos(admin: KeycloakAdmin, settings: Settings) -> None:
-    """Kerberos/SPNEGO realm configuration (post-roadmap feature, SSO) - runs
-    ONLY if all three Kerberos settings are set (if one is missing, SSO
-    stays limited to the plain OIDC redirect-to-Keycloak's-form fallback,
-    see `_ensure_client_updated` - no KDC/keytab requirement for a
-    fresh/sandbox-like installation). Keycloak's built-in `browser` flow
-    already ships with an `auth-spnego` execution (just disabled by
-    default) - `copy_authentication_flow` duplicates the entire flow
-    including this disabled execution (identical to the Keycloak Admin
-    Console's "Duplicate"), here it is merely enabled instead of newly
-    created (`create_authentication_flow_execution` would otherwise have
-    produced a second, duplicate Kerberos stage)."""
-    if not (
+def standalone_kerberos_configured(settings: Settings) -> bool:
+    """The Kerberos user federation of ADR 0062 (no directory) is set up."""
+    return bool(
         settings.kerberos_enabled
         and settings.kerberos_realm
         and settings.kerberos_server_principal
         and settings.kerberos_keytab_path
-    ):
-        return
+    )
 
+
+def ensure_spnego_browser_flow(admin: KeycloakAdmin, realm: str) -> None:
+    """The realm's browser flow with SPNEGO as an alternative to the form -
+    shared by the Kerberos federation of ADR 0062 and, since P105-S11, the
+    directory's Kerberos (ADR 0284 Decision 5). Without a valid ticket the
+    browser simply gets the form."""
     existing_flows = admin.get_authentication_flows()
     if not any(flow.get("alias") == _KERBEROS_FLOW_ALIAS for flow in existing_flows):
         admin.copy_authentication_flow(
@@ -168,7 +163,32 @@ def _ensure_kerberos(admin: KeycloakAdmin, settings: Settings) -> None:
         kerberos_execution["requirement"] = "ALTERNATIVE"
         admin.update_authentication_flow_executions(kerberos_execution, _KERBEROS_FLOW_ALIAS)
 
-    admin.update_realm(settings.keycloak_realm, payload={"browserFlow": _KERBEROS_FLOW_ALIAS})
+    admin.update_realm(realm, payload={"browserFlow": _KERBEROS_FLOW_ALIAS})
+
+
+def reset_browser_flow(admin: KeycloakAdmin, realm: str) -> None:
+    """Back to Keycloak's plain browser flow when no Kerberos is configured
+    any more (P105-S11)."""
+    if admin.get_realm(realm).get("browserFlow") == _KERBEROS_FLOW_ALIAS:
+        admin.update_realm(realm, payload={"browserFlow": "browser"})
+
+
+def _ensure_kerberos(admin: KeycloakAdmin, settings: Settings) -> None:
+    """Kerberos/SPNEGO realm configuration (post-roadmap feature, SSO) - runs
+    ONLY if all three Kerberos settings are set (if one is missing, SSO
+    stays limited to the plain OIDC redirect-to-Keycloak's-form fallback,
+    see `_ensure_client_updated` - no KDC/keytab requirement for a
+    fresh/sandbox-like installation). Keycloak's built-in `browser` flow
+    already ships with an `auth-spnego` execution (just disabled by
+    default) - `copy_authentication_flow` duplicates the entire flow
+    including this disabled execution (identical to the Keycloak Admin
+    Console's "Duplicate"), here it is merely enabled instead of newly
+    created (`create_authentication_flow_execution` would otherwise have
+    produced a second, duplicate Kerberos stage)."""
+    if not standalone_kerberos_configured(settings):
+        return
+
+    ensure_spnego_browser_flow(admin, settings.keycloak_realm)
 
     # A realm-wide component's `parentId` is the realm's id. For a realm
     # created through the Admin API that is a generated UUID, not its name;

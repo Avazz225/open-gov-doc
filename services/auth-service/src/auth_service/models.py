@@ -286,6 +286,14 @@ class DirectoryConfig(Base):
     groups_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     groups_dn: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     group_filter: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    # P105-S11 (Decision 5): Kerberos/SPNEGO through this federation - the
+    # browser's Windows ticket logs a directory user in without a password.
+    # The keytab path is on Keycloak's filesystem; the principal is
+    # Keycloak's HTTP service principal (e.g. HTTP/dms.example.org@REALM).
+    kerberos_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    kerberos_realm: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    kerberos_server_principal: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    kerberos_keytab: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     # P105-S9 (Decision 3): mirror the directory groups into permission-
     # service (off by default), limited to `groups_allow` - exact names, or
     # prefixes ending in "*"; empty = every directory group.

@@ -6393,6 +6393,16 @@ reward integration, migration, identity and evidence more than single features.
 - **P105-S11 — Kerberos live and close.**
   - A keytab from the Samba KDC; SPNEGO through OG Doc's login, checked with a real ticket.
   - Operator guide „Anbindung an AD/ADFS", skill recipe, full regression; candidate 2 closed.
+  - ✅ **Result** (ADR 0284, "Built in P105-S11 — Kerberos live, candidate 2 closed"):
+    - Kerberos for directory users through the LDAP federation (`kerberos_*` on `/directory-config`,
+      the shared SPNEGO browser flow); ADR 0062's standalone path stays for installations without a
+      directory;
+    - test KDC: `svc-keycloak` with SPNs and an AES keytab exported into a volume Keycloak mounts;
+      `krb5.conf` for Keycloak;
+    - live with a real ticket: `curl --negotiate` through `/oidc/authorize` to an OG Doc token for
+      anna; Chromium through user-ui without any form; no ticket for the disabled emil;
+    - operator guide `docs/operations/ad-adfs.md`, skill recipe 20 and scenario T18, full regression.
+      **Candidate 2 closed.**
 
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk

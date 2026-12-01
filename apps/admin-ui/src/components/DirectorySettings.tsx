@@ -37,6 +37,10 @@ type Draft = {
   groupFilter: string;
   groupsMirror: boolean;
   groupsAllow: string;
+  kerberosEnabled: boolean;
+  kerberosRealm: string;
+  kerberosPrincipal: string;
+  kerberosKeytab: string;
   fullSyncHours: string;
   changedSyncMinutes: string;
 };
@@ -58,6 +62,10 @@ function toDraft(config: DirectoryConfig): Draft {
     groupFilter: config.group_filter ?? "",
     groupsMirror: config.groups_mirror,
     groupsAllow: (config.groups_allow ?? []).join("\n"),
+    kerberosEnabled: config.kerberos_enabled,
+    kerberosRealm: config.kerberos_realm ?? "",
+    kerberosPrincipal: config.kerberos_server_principal ?? "",
+    kerberosKeytab: config.kerberos_keytab ?? "",
     fullSyncHours: String(config.full_sync_seconds / 3600),
     changedSyncMinutes: String(config.changed_sync_seconds / 60),
   };
@@ -84,6 +92,10 @@ function toInput(draft: Draft): DirectoryConfigInput {
       .split("\n")
       .map((line) => line.trim())
       .filter((line) => line.length > 0),
+    kerberos_enabled: draft.kerberosEnabled,
+    kerberos_realm: text(draft.kerberosRealm),
+    kerberos_server_principal: text(draft.kerberosPrincipal),
+    kerberos_keytab: text(draft.kerberosKeytab),
     full_sync_seconds: Math.round(Number(draft.fullSyncHours || 0) * 3600),
     changed_sync_seconds: Math.round(Number(draft.changedSyncMinutes || 0) * 60),
   };
@@ -439,6 +451,51 @@ export function DirectorySettings() {
             </label>
           </div>
           <p className="mb-0 mt-2 text-sm opacity-80">{t("directory.mirrorHint")}</p>
+        </fieldset>
+
+        <fieldset className="rounded-md border border-border p-3">
+          <legend className="px-1 text-sm font-semibold">{t("directory.kerberosHeading")}</legend>
+          <div className="form-grid">
+            <label className="!flex-row items-center gap-1 col-span-full">
+              <input
+                type="checkbox"
+                checked={draft.kerberosEnabled}
+                onChange={(e) => patch({ kerberosEnabled: e.target.checked })}
+              />
+              {t("directory.kerberosEnabled")}
+            </label>
+            <label>
+              {t("directory.kerberosRealm")}
+              <input
+                value={draft.kerberosRealm}
+                onChange={(e) => patch({ kerberosRealm: e.target.value })}
+                disabled={!draft.kerberosEnabled}
+                placeholder="EXAMPLE.ORG"
+                className={`${fieldInput} font-mono`}
+              />
+            </label>
+            <label className={wide}>
+              {t("directory.kerberosPrincipal")}
+              <input
+                value={draft.kerberosPrincipal}
+                onChange={(e) => patch({ kerberosPrincipal: e.target.value })}
+                disabled={!draft.kerberosEnabled}
+                placeholder="HTTP/sso.example.org@EXAMPLE.ORG"
+                className={`${fieldInput} font-mono`}
+              />
+            </label>
+            <label className={wide}>
+              {t("directory.kerberosKeytab")}
+              <input
+                value={draft.kerberosKeytab}
+                onChange={(e) => patch({ kerberosKeytab: e.target.value })}
+                disabled={!draft.kerberosEnabled}
+                placeholder="/opt/keycloak/kerberos/keycloak.keytab"
+                className={`${fieldInput} font-mono`}
+              />
+            </label>
+          </div>
+          <p className="mb-0 mt-2 text-sm opacity-80">{t("directory.kerberosHint")}</p>
         </fieldset>
 
         <fieldset className="rounded-md border border-border p-3">

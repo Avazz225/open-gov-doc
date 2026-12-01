@@ -355,6 +355,11 @@ class DirectoryConfigIn(BaseModel):
     # P105-S9: mirror the directory groups into permission-service.
     groups_mirror: bool = False
     groups_allow: list[str] = Field(default_factory=list, max_length=500)
+    # P105-S11: Kerberos/SPNEGO through the directory.
+    kerberos_enabled: bool = False
+    kerberos_realm: str | None = Field(default=None, max_length=256)
+    kerberos_server_principal: str | None = Field(default=None, max_length=512)
+    kerberos_keytab: str | None = Field(default=None, max_length=1024)
     full_sync_seconds: int = Field(default=86400, ge=0)
     changed_sync_seconds: int = Field(default=300, ge=0)
 
@@ -377,6 +382,10 @@ class DirectoryConfigOut(BaseModel):
     group_filter: str | None
     groups_mirror: bool
     groups_allow: list[str]
+    kerberos_enabled: bool
+    kerberos_realm: str | None
+    kerberos_server_principal: str | None
+    kerberos_keytab: str | None
     full_sync_seconds: int
     changed_sync_seconds: int
     configured: bool

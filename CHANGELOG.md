@@ -22,6 +22,13 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Windows sign-in without a password (Kerberos) for directory users** (P105-S11, ADR 0284) —
+  auth-service, admin-ui:
+  - realm, Keycloak's service principal and keytab on „Verzeichnis (AD/LDAP)";
+  - a browser with a valid ticket is signed in without a form; without one, the form appears;
+  - shown with a real ticket from the test domain controller.
+- **Operator guide „Anbindung an AD/ADFS"** (`docs/operations/ad-adfs.md`); admin skill recipe
+  „Verzeichnis, SAML und Windows-Anmeldung".
 - **Sign-in through SAML 2.0 identity providers such as ADFS** (P105-S10, ADR 0284) — auth-service,
   user-ui, admin-ui, CLI:
   - identity providers configured from their metadata (URL or XML) on the admin page

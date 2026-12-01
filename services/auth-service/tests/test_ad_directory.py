@@ -43,7 +43,7 @@ def fake_keycloak(monkeypatch):
     calls: dict[str, list] = {"apply": [], "test": [], "sync": [], "logout": []}
     accounts: list[directory.DirectoryAccount] = []
 
-    def fake_apply(admin, realm, config, password):
+    def fake_apply(admin, realm, config, password, standalone_kerberos=False):
         calls["apply"].append((config.enabled, password))
         config.component_id = config.component_id or "comp-1"
         config.group_mapper_id = "map-1" if config.groups_enabled else None
@@ -113,9 +113,26 @@ class FakeAdmin:
     def __init__(self):
         self.components: dict[str, dict] = {}
         self.deleted: list[str] = []
+        self.browser_flow = "browser"
+        self.flows: dict[str, list[dict]] = {}
 
     def get_realm(self, realm):
-        return {"id": "realm-uuid", "realm": realm}
+        return {"id": "realm-uuid", "realm": realm, "browserFlow": self.browser_flow}
+
+    def update_realm(self, realm, payload):
+        self.browser_flow = payload["browserFlow"]
+
+    def get_authentication_flows(self):
+        return [{"alias": a} for a in self.flows]
+
+    def copy_authentication_flow(self, payload, flow_alias):
+        self.flows[payload["newName"]] = [{"providerId": "auth-spnego", "requirement": "DISABLED"}]
+
+    def get_authentication_flow_executions(self, alias):
+        return self.flows[alias]
+
+    def update_authentication_flow_executions(self, execution, alias):
+        pass
 
     def get_components(self, query):
         return [
@@ -585,3 +602,63 @@ def test_saving_with_the_mirror_on_mirrors_and_sync_mirrors_again(
     )
     assert off.status_code == 200
     assert pc.sent[-1] == []
+
+
+# --- Kerberos through the directory (P105-S11) --------------------------------
+
+KERBEROS = {
+    "kerberos_enabled": True,
+    "kerberos_realm": "OGDOC.TEST",
+    "kerberos_server_principal": "HTTP/localhost@OGDOC.TEST",
+    "kerberos_keytab": "/opt/keycloak/kerberos/keycloak.keytab",
+}
+
+
+def test_kerberos_goes_through_the_ldap_provider():
+    off = directory.component_config(_config(), "pw")
+    assert off["allowKerberosAuthentication"] == ["false"]
+    on = directory.component_config(_config(**KERBEROS), "pw")
+    assert on["allowKerberosAuthentication"] == ["true"]
+    assert on["kerberosRealm"] == ["OGDOC.TEST"]
+    assert on["serverPrincipal"] == ["HTTP/localhost@OGDOC.TEST"]
+    assert on["keyTab"] == ["/opt/keycloak/kerberos/keycloak.keytab"]
+    assert on["krbPrincipalAttribute"] == ["userPrincipalName"]
+    # Passwords stay an LDAP bind.
+    assert on["useKerberosForPasswordAuthentication"] == ["false"]
+
+
+def test_kerberos_needs_realm_principal_and_keytab():
+    with pytest.raises(directory.DirectoryError, match="Kerberos-Realm.*Dienst-Principal.*Keytab"):
+        directory.require_complete(_config(kerberos_enabled=True))
+    directory.require_complete(_config(**KERBEROS))
+
+
+def test_the_browser_flow_offers_spnego_while_the_directory_does_kerberos():
+    admin = FakeAdmin()
+    config = _config(**KERBEROS)
+    directory.apply(admin, "dms", config, "pw")
+    assert admin.browser_flow == "dms-browser-kerberos"
+    assert admin.flows["dms-browser-kerberos"][0]["requirement"] == "ALTERNATIVE"
+
+    config.kerberos_enabled = False
+    directory.apply(admin, "dms", config, "pw", standalone_kerberos=True)
+    # ADR 0062's standalone federation still needs it.
+    assert admin.browser_flow == "dms-browser-kerberos"
+    directory.apply(admin, "dms", config, "pw")
+    assert admin.browser_flow == "browser"
+
+
+def test_saving_kerberos_settings_stores_them(
+    client, domain_admin_auth_headers, directory_settings, fake_keycloak
+):
+    response = client.put(
+        "/directory-config", json={**FORM, **KERBEROS}, headers=domain_admin_auth_headers
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["config"]["kerberos_server_principal"] == "HTTP/localhost@OGDOC.TEST"
+    missing = client.put(
+        "/directory-config",
+        json={**FORM, "kerberos_enabled": True, "kerberos_keytab": None},
+        headers=domain_admin_auth_headers,
+    )
+    assert missing.status_code == 422 and "Keytab" in missing.json()["detail"]

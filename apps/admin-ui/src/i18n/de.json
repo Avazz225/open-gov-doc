@@ -924,7 +924,13 @@
     "mirrorHint": "Gespiegelte Gruppen sind in OG Doc schreibgeschützt; ihre Mitglieder folgen dem Verzeichnis, gesperrte Konten zählen nicht. Eine Gruppe, die das Verzeichnis oder die Liste verlässt, verliert ihre Mitglieder.",
     "lastMirror": "Letzter Gruppenspiegel",
     "mirrorSummary": "Gruppen: {groups}, Mitgliedschaften: {members} · +{added} / −{removed}",
-    "mirrorOff": "aus"
+    "mirrorOff": "aus",
+    "kerberosHeading": "Windows-Anmeldung (Kerberos)",
+    "kerberosEnabled": "angemeldete Windows-Rechner ohne Passwort anmelden (SPNEGO)",
+    "kerberosRealm": "Kerberos-Realm",
+    "kerberosPrincipal": "Dienst-Principal von Keycloak",
+    "kerberosKeytab": "Keytab-Datei (Pfad bei Keycloak)",
+    "kerberosHint": "Der Browser legt sein Windows-Ticket vor; Keycloak prüft es mit dem Keytab und findet die Person über ihren userPrincipalName im Verzeichnis. Ohne gültiges Ticket erscheint das Anmeldeformular. Die Browser müssen die Adresse für Negotiate freigeben, siehe Betriebsanleitung „Anbindung an AD/ADFS“."
   },
   "saml": {
     "pageTitle": "Anmeldung über SAML",
