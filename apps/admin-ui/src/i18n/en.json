@@ -211,7 +211,11 @@
     "addMember": "Add",
     "addMemberError": "Failed to add member",
     "removeMember": "Remove",
-    "removeMemberError": "Failed to remove member"
+    "removeMemberError": "Failed to remove member",
+    "directory": "Directory",
+    "directoryHint": "Mirrored from the AD/LDAP directory – members and name follow the directory.",
+    "notInDirectory": "no longer in the directory",
+    "directoryMembersHint": "The directory maintains this group's members; changes appear after the next sync."
   },
   "orgHierarchy": {
     "sectionTitle": "Org hierarchy",
@@ -913,7 +917,13 @@
     "saved": "Saved and handed to Keycloak.",
     "pending": "The change awaits approval (four-eyes principle).",
     "synced": "Sync done.",
-    "updated": "Last changed {at} by {by}"
+    "updated": "Last changed {at} by {by}",
+    "groupsMirror": "Take directory groups over as OG Doc groups (rights on records and folders)",
+    "groupsAllow": "Only these groups (one name per line, “prefix*” allowed; empty = all)",
+    "mirrorHint": "Mirrored groups are read-only in OG Doc; their members follow the directory, locked accounts don't count. A group leaving the directory or the list loses its members.",
+    "lastMirror": "Last group mirror",
+    "mirrorSummary": "Groups: {groups}, memberships: {members} · +{added} / −{removed}",
+    "mirrorOff": "off"
   },
   "adGroupMappings": {
     "pageTitle": "AD Group Mapping",

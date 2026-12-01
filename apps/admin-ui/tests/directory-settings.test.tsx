@@ -53,6 +53,8 @@ const CONFIG = {
   groups_enabled: true,
   groups_dn: "OU=Groups,OU=OGDoc,DC=ogdoc,DC=test",
   group_filter: null,
+  groups_mirror: false,
+  groups_allow: [],
   full_sync_seconds: 86400,
   changed_sync_seconds: 300,
   configured: true,
@@ -165,5 +167,23 @@ describe("DirectorySettings", () => {
     await waitFor(() => expect(syncDirectoryMock).toHaveBeenCalledWith("token-123", "full"));
     expect(await screen.findByText("Abgleich ausgeführt.")).toBeInTheDocument();
     expect(getDirectoryStatusMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("switches the group mirror on with an allow-list", async () => {
+    putDirectoryConfigMock.mockResolvedValue({
+      status: "applied",
+      config: CONFIG,
+      approval_request_id: null,
+    });
+    renderIt();
+    fireEvent.click(await screen.findByLabelText(/Verzeichnisgruppen als OG-Doc-Gruppen/));
+    fireEvent.change(screen.getByLabelText(/Nur diese Gruppen/), {
+      target: { value: "Bauamt\n Amt-* \n\n" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(putDirectoryConfigMock).toHaveBeenCalled());
+    const sent = putDirectoryConfigMock.mock.calls[0][1];
+    expect(sent.groups_mirror).toBe(true);
+    expect(sent.groups_allow).toEqual(["Bauamt", "Amt-*"]);
   });
 });

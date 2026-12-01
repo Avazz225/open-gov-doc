@@ -274,3 +274,21 @@ def test_legacy_fields_become_attributes_only_through_a_rule():
     untyped = _document(source_type="Vermerk")
     apply(untyped, body)
     assert untyped.object_type is None
+
+
+def test_a_directory_group_is_a_mapping_target_like_any_group():
+    """P105-S9 (ADR 0284 Decision 3): a group mirrored from the AD/LDAP
+    directory comes from `GET /groups` like a local one."""
+    directory_group = {
+        "id": "g-dir",
+        "name": "Bauamt",
+        "source": "directory",
+        "external_id": "J/x1zmHq8k27NRWpiG0lng==",
+        "in_directory": True,
+    }
+    body = MappingBody(
+        rights={"read": "Lesen"}, principals={"BA-alt": {"type": "group", "id": "Bauamt"}}
+    )
+    resolver = Resolver(body, roles=ROLES, groups=[directory_group], users=None)
+    planned = resolver.plan([{"principal": "BA-alt", "right": "read"}])[0]
+    assert (planned["principal_type"], planned["principal_id"]) == ("group", "g-dir")

@@ -53,6 +53,16 @@ async def _clean_tables():
                 "ADD COLUMN IF NOT EXISTS principal_generation BIGINT NOT NULL DEFAULT 0"
             )
         )
+        # P105-S9 (ADR 0284): directory groups, the same way.
+        for column in (
+            "is_org_unit BOOLEAN NOT NULL DEFAULT false",
+            "source VARCHAR(16) NOT NULL DEFAULT 'local'",
+            "external_id VARCHAR(128)",
+            "in_directory BOOLEAN NOT NULL DEFAULT true",
+        ):
+            await conn.execute(
+                text(f"ALTER TABLE permission.group ADD COLUMN IF NOT EXISTS {column}")
+            )
         await conn.execute(
             text(
                 "TRUNCATE permission.role_assignment, permission.effective_permission_cache, "

@@ -57,6 +57,8 @@ FIELDS = (
     "groups_enabled",
     "groups_dn",
     "group_filter",
+    "groups_mirror",
+    "groups_allow",
     "full_sync_seconds",
     "changed_sync_seconds",
 )
@@ -166,8 +168,16 @@ def group_mapper_config(config: DirectoryConfig) -> dict:
         "memberof.ldap.attribute": "memberOf",
         "drop.non.existing.groups.during.sync": "false",
         "groups.path": "/",
+        # P105-S9: the directory's object id lands on the Keycloak group as
+        # an attribute - it marks the group as a directory group and is the
+        # mirror's stable external id (a rename in AD keeps it).
+        "mapped.group.attributes": guid_attribute(config),
     }
     return {key: _list(value) for key, value in values.items() if value is not None}
+
+
+def guid_attribute(config: DirectoryConfig) -> str:
+    return "objectGUID" if config.vendor == "ad" else "entryUUID"
 
 
 def decrypt_password(config: DirectoryConfig, key: str | None) -> str | None:
@@ -501,6 +511,7 @@ async def status(session: AsyncSession) -> dict:
         "configured": config.component_id is not None,
         "last_sync": config.last_sync,
         "last_reconcile": config.last_reconcile,
+        "last_mirror": config.last_mirror,
         "last_error": config.last_error,
         "users": len(rows),
         "locked": len(locked),
@@ -514,3 +525,86 @@ async def status(session: AsyncSession) -> dict:
             for r in locked[:50]
         ],
     }
+
+
+# --- Directory groups into permission-service (P105-S9, Decision 3) --------
+
+
+def allowed_group(name: str, allow: list[str] | None) -> bool:
+    """Empty allow-list: every directory group. Otherwise exact names, or
+    prefixes written as „Amt-*"; case-insensitive like AD itself."""
+    if not allow:
+        return True
+    lowered = name.casefold()
+    for entry in allow:
+        entry = entry.strip().casefold()
+        if not entry:
+            continue
+        if entry.endswith("*") and lowered.startswith(entry[:-1]):
+            return True
+        if lowered == entry:
+            return True
+    return False
+
+
+def mirror_active(config: DirectoryConfig) -> bool:
+    return bool(
+        config.enabled and config.component_id and config.groups_enabled and config.groups_mirror
+    )
+
+
+def directory_groups(admin: KeycloakAdmin, config: DirectoryConfig) -> tuple[int, list[dict]]:
+    """The Keycloak groups the group mapper brought from the directory (they
+    carry the directory's object id), with their active directory members
+    (blocking). A locked account - disabled, so `enabled=false` - is no
+    member; one gone from the directory is gone from Keycloak. Returns the
+    number of directory groups found and the allowed ones."""
+    attribute = guid_attribute(config)
+    found = 0
+    result: list[dict] = []
+    for group in admin.get_groups(query={"briefRepresentation": "false"}):
+        attributes = group.get("attributes")
+        if attributes is None:
+            attributes = admin.get_group(group["id"]).get("attributes") or {}
+        guid = (attributes.get(attribute) or [None])[0]
+        if not guid:
+            continue
+        found += 1
+        if not allowed_group(group["name"], config.groups_allow):
+            continue
+        members = [
+            member["id"]
+            for member in admin.get_group_members(group["id"])
+            if member.get("enabled") and member.get("federationLink") == config.component_id
+        ]
+        result.append({"external_id": guid, "name": group["name"], "members": sorted(members)})
+    return found, result
+
+
+async def mirror_now(
+    session: AsyncSession, admin: KeycloakAdmin, permission_client, config: DirectoryConfig
+) -> dict | None:
+    """Mirrors the directory groups, or - mirror off, groups off or the
+    directory off - empties the mirror once (the groups lose their members
+    and leave). Keycloak answering no directory groups at all while groups were
+    mirrored before is taken as a fault and changes nothing."""
+    groups: list[dict] = []
+    if not mirror_active(config) and not (config.last_mirror or {}).get("active"):
+        # Nothing mirrored before: nothing to empty.
+        return None
+    if mirror_active(config):
+        found, groups = await asyncio.to_thread(directory_groups, admin, config)
+        if found == 0 and (config.last_mirror or {}).get("groups"):
+            config.last_error = (
+                "Keycloak meldet keine Verzeichnisgruppen mehr - Gruppenspiegel ausgesetzt"
+            )
+            return None
+    result = await permission_client.mirror_directory_groups(groups)
+    config.last_mirror = {
+        "at": utcnow().isoformat(),
+        "active": mirror_active(config),
+        "groups": len(groups),
+        "members": sum(len(g["members"]) for g in groups),
+        **result,
+    }
+    return result

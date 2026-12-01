@@ -94,14 +94,22 @@ def find_group_members_by_name(admin: KeycloakAdmin, name: str) -> list[dict] | 
     concept anywhere else either. Reuses `_to_user_dict`'s shape (same as
     `find_user_by_username`/`find_user_by_id`) - the endpoint's own
     response model trims it down to `id`/`username`, matching ADR 0160's
-    "deliberately minimal, not a general directory function" framing."""
+    "deliberately minimal, not a general directory function" framing.
+
+    Since P105-S9 (ADR 0284 Decision 2) disabled accounts are left out: an
+    AD account locked in the directory is disabled in Keycloak but stays in
+    its groups, and must not keep a teamspace membership through them."""
     try:
         group = admin.get_group_by_path(f"/{name}")
     except KeycloakGetError as exc:
         if exc.response_code == 404:
             return None
         raise
-    return [_to_user_dict(member) for member in admin.get_group_members(group["id"])]
+    return [
+        _to_user_dict(member)
+        for member in admin.get_group_members(group["id"])
+        if member.get("enabled", True)
+    ]
 
 
 def find_realm_role(admin: KeycloakAdmin, role_name: str) -> dict | None:

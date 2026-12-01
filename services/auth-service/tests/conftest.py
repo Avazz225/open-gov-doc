@@ -124,7 +124,16 @@ async def _clean_tables():
             )
         )
         await conn.execute(text("TRUNCATE auth.ad_group_mapping_default_role"))
-        # P105-S8 (ADR 0284): the AD/LDAP directory.
+        # P105-S8 (ADR 0284): the AD/LDAP directory; P105-S9's columns the
+        # same ad-hoc way as main.py's lifespan.
+        for column in (
+            "groups_mirror BOOLEAN NOT NULL DEFAULT false",
+            "groups_allow JSON",
+            "last_mirror JSON",
+        ):
+            await conn.execute(
+                text(f"ALTER TABLE auth.directory_config ADD COLUMN IF NOT EXISTS {column}")
+            )
         await conn.execute(text("TRUNCATE auth.directory_config, auth.directory_user"))
         await conn.execute(
             text(

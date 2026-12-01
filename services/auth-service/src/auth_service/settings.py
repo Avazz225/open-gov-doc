@@ -25,6 +25,9 @@ class Settings(BaseServiceSettings):
     directory_credentials_key: str | None = None
     directory_allowed_networks: list[str] = []
     directory_reconcile_seconds: float = 300.0
+    # P105-S9: how often the directory groups are mirrored into
+    # permission-service (also right after every manual sync).
+    directory_group_sync_seconds: float = 300.0
     keycloak_client_id: str = "dms-api"
     keycloak_client_secret: str = "dms-api-dev-secret"
     keycloak_admin_username: str = "admin"

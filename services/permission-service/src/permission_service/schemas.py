@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class RoleCreate(BaseModel):
@@ -84,8 +84,37 @@ class GroupOut(BaseModel):
     description: str
     created_at: datetime
     is_org_unit: bool
+    # P105-S9 (ADR 0284): "local" or "directory" (read-only, mirrored).
+    source: str = "local"
+    external_id: str | None = None
+    in_directory: bool = True
 
     model_config = {"from_attributes": True}
+
+
+class DirectoryGroupIn(BaseModel):
+    """One directory group as auth-service sees it in Keycloak (P105-S9)."""
+
+    external_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=128)
+    members: list[str] = []
+
+
+class DirectoryGroupsMirror(BaseModel):
+    """`PUT /directory-groups`: the complete set of mirrored groups. A
+    directory group missing here leaves the directory."""
+
+    groups: list[DirectoryGroupIn]
+
+
+class DirectoryGroupsResult(BaseModel):
+    created: list[str]
+    renamed: list[str]
+    left_directory: list[str]
+    deleted: list[str]
+    members_added: int
+    members_removed: int
+    conflicts: list[str]
 
 
 class GroupOrgUnitUpdate(BaseModel):

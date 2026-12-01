@@ -221,3 +221,60 @@ named in the docs. A re-enabled AD account is unlocked by the next sync. Nothing
     after 201 s;
   - the events reach the audit trail;
   - the page passes at 1400 and 390 px with no sideways scroll.
+
+## Built in P105-S9 — directory groups
+
+- **permission-service 1.1.0:**
+  - **Group columns:** `Group.source` (`local`/`directory`), `external_id` and `in_directory`.
+  - **`PUT /directory-groups`**, callable only by auth-service itself: the complete set, in one
+    transaction. It creates groups, follows renames by external id and sets members exactly,
+    invalidating only the changed principals.
+  - **A group leaving the directory or the allow-list** loses its members. It is deleted, or kept as
+    „nicht mehr im Verzeichnis" while role assignments point at it.
+  - **Name conflicts:** a local group with the same name keeps it; the directory group becomes
+    „<Name> (Verzeichnis)".
+  - **Read-only:** member changes and deleting a directory group answer `409`; the org-unit flag stays
+    settable.
+  - **Events:** `permission.group.member_added`/`_removed` for the mirror (`system:directory-sync`) and,
+    new, for manual changes too; `permission.group.created`/`deleted`/`left_directory` for the mirror.
+- **auth-service:**
+  - `groups_mirror` and `groups_allow` (names or `Prefix*`) on `/directory-config`;
+  - the mirror runs after every save, after every manual sync and every
+    `DMS_DIRECTORY_GROUP_SYNC_SECONDS` (300 s); its result is `last_mirror` in the status;
+  - only enabled directory users count as members, which completes Decision 2's „directory memberships
+    removed" for a locked account.
+- **The external id:**
+  - The group mapper maps the directory's object id onto the Keycloak group
+    (`mapped.group.attributes`: `objectGUID` for AD, `entryUUID` otherwise). A probe showed Keycloak
+    stores AD's `objectGUID` base64-encoded.
+  - That attribute is also what marks a Keycloak group as a directory group.
+  - **Deviation considered and dropped:** importing under a parent group (`groups.path`) would also have
+    marked them, but it would have broken the teamspace lookup by `/<name>`. The groups stay top-level.
+- **Usable like any group:**
+  - **role assignments;**
+  - **import-service's principal mapping** resolves groups by name or id from `GET /groups`, so it needs
+    no change; a unit test pins it;
+  - **the teamspace binding** already works on the Keycloak group of the same name (live:
+    `/groups/Bauamt/members`). The live check showed that lookup still listed the disabled emil: a
+    locked account would have kept a teamspace membership through an AD group. `GET
+    /groups/{name}/members` now leaves disabled accounts out (also for Keycloak's own groups), and a
+    test against the real Keycloak pins it.
+- **admin-ui:**
+  - **user management:** directory groups are marked („Verzeichnis", „nicht mehr im Verzeichnis") and
+    show no delete, add or remove; members are shown by name;
+  - **page „Verzeichnis (AD/LDAP)":** the mirror switch, the allow-list and the last mirror.
+- **CLI:** `dms group list` shows `source` and `in_directory`; `dms directory set` carries the two new
+  fields.
+- **Live check** through the gateway against the Samba DC:
+  - Mirroring on created Bauamt, Kaemmerei and „Amtsleitung (Verzeichnis)". The dev stack already had a
+    local „Amtsleitung", so the conflict rule applied.
+  - Bauamt's members were anna and bernd; the disabled emil was left out.
+  - A folder got „Lesen" for Bauamt, with inheritance broken: the dev stack's `everyone` role grants
+    `folder.read` at the root. anna and bernd may read it; carla and emil may not (403).
+  - With anna removed from Bauamt in AD, a changed sync took one member out (`members_removed` 1); her
+    read was refused and `GET` on the folder gave 403. Added back, she could read again.
+  - A manual member add on the directory group, and deleting it, answered 409.
+  - The allow-list `Bau*` deleted the two other groups, which had no assignments.
+  - The teamspace lookup of Bauamt answered.
+  - The events are in the audit trail.
+  - Both pages pass at 1400 and 390 px with no sideways scroll.

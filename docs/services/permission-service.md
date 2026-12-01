@@ -19,6 +19,7 @@
 | `GET` | `/groups/{id}/members` | List a group's members — ungated |
 | `POST` | `/groups/{id}/members` | Add a member (`principal_id`) — idempotent, `404` on unknown group, gated |
 | `DELETE` | `/groups/{id}/members/{principal_id}` | Remove a member — `404` if no membership exists, gated |
+| `PUT` | `/directory-groups` | **P105-S9** ([ADR 0284](../adr/0284-identity-completion-directory-saml-kerberos-scoping.md)): the complete set of directory groups `{groups: [{external_id, name, members}]}`, applied in one transaction — only `X-DMS-Principal: auth-service`, never on anyone's behalf (`403`). Returns `{created, renamed, left_directory, deleted, members_added, members_removed, conflicts}`. See „Directory Groups" |
 | `POST` | `/supervisor-assignments` | Create a direct-supervisor edge (Post-Roadmap Phase 31 Session 9, [ADR 0120](../adr/0120-org-hierarchy-supervisor-dag-groups-as-org-units.md)) — gated like `POST /groups`; idempotent on an exact duplicate, `422` on self-supervision, `409` if the edge would close a cycle in the DAG |
 | `GET` | `/supervisor-assignments?principal_id=&supervisor_principal_id=` | `principal_id` filter → that principal's direct supervisors; `supervisor_principal_id` filter → direct reports; neither → every assignment. Ungated |
 | `DELETE` | `/supervisor-assignments/{id}` | Remove an edge — `404` on unknown ID, gated |
@@ -308,6 +309,37 @@ principal, no own data row), every group created via `POST /groups` needs explic
   below for what this changes. `PATCH /groups/{id}` (new, same self-gating) is the first update endpoint
   `Group` has ever had; `name`/`description` remain immutable after creation.
 
+## Directory Groups (P105-S9, [ADR 0284](../adr/0284-identity-completion-directory-saml-kerberos-scoping.md) Decision 3)
+
+auth-service mirrors the AD/LDAP groups Keycloak's group mapper imports (when the directory's
+„groups mirror" is on) as ordinary `Group` rows, so they can hold role assignments on folders and
+documents like any group.
+
+- **Columns:**
+  - `source` — `local` (default) or `directory`;
+  - `external_id` — the directory's object GUID, so a rename in AD keeps the group and its
+    assignments;
+  - `in_directory`.
+  All three are returned by `GET /groups`. `ALTER TABLE … ADD COLUMN IF NOT EXISTS` runs at startup.
+- **`PUT /directory-groups`** (`repository.mirror_directory_groups`) makes the directory groups equal to
+  the given set:
+  - **new id:** a new group;
+  - **known id:** follows a rename and gets exactly the given members. Only the members that change
+    are invalidated (P95-S1d), and each change is the event `permission.group.member_added`/`_removed`
+    with `actor="system:directory-sync"`;
+  - **no longer given:** loses its members. It is deleted unless role assignments point at it; then it
+    stays as `in_directory=false` („nicht mehr im Verzeichnis") until it returns or the assignments go;
+  - **name conflict:** a name a local group already holds gets the suffix „(Verzeichnis)"; the local
+    group keeps its name (`conflicts`).
+- **Read-only:**
+  - adding or removing members of a directory group, or deleting it, answers `409`;
+  - the `is_org_unit` flag stays an admin's choice.
+- **Manual membership changes** of local groups are audited too since this session
+  (`permission.group.member_added`/`_removed`, `source: "local"`, the admin as actor).
+- **Usable like any group:**
+  - role assignments, import-service's principal mapping (by name or id);
+  - the teamspace binding, which reads the Keycloak group of the same name through auth-service.
+
 ## Org-Hierarchy Foundation (14.2, Post-Roadmap Phase 31 Session 9, [ADR 0120](../adr/0120-org-hierarchy-supervisor-dag-groups-as-org-units.md))
 
 `SupervisorAssignment` (`principal_id`, `supervisor_principal_id`) records a principal's direct
@@ -441,6 +473,8 @@ the existing `create_delegation` — no parallel creation path, no new table.
 | `permission.role.updated` | `{role_id, name, description, permissions}` (direct-path, since **P71-S2**; already published on the approved path since Post-Roadmap Phase 39 Session 2) |
 | `permission.role_assignment.created` | `{role_assignment_id, principal_type, principal_id, role_id, resource_id}` (direct-path, since **P71-S2**; already published on the approved path since P17-S3) |
 | `permission.role_assignment.deleted` | `{role_assignment_id, principal_type, principal_id, role_id, resource_id}` (since **P71-S2** — no four-eyes precedent exists for this action type at all, `DELETE /role-assignments/{id}` stays ungated as before, `actor` is attribution-only from an optional `X-DMS-Principal` header) |
+| `permission.group.member_added` / `permission.group.member_removed` | `{group_id, group_name?, principal_id, source}` (since **P105-S9**: manual changes with the admin as actor, the directory mirror's with `actor="system:directory-sync"`) |
+| `permission.group.created` / `permission.group.deleted` / `permission.group.left_directory` | `{group_id, name, source?}` (since **P105-S9**, directory mirror only, `actor="system:directory-sync"`) |
 
 ## Self-Registration (Concept 3.2a, since P4-S1)
 

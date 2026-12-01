@@ -465,3 +465,123 @@ async def test_rows_survive_as_the_record_of_who_was_locked(session_factory):
 
 async def _noop(user_id):
     return None
+
+
+# --- Directory groups into permission-service (P105-S9) ----------------------
+
+
+def test_the_group_mapper_writes_the_directory_object_id_onto_the_group():
+    assert directory.group_mapper_config(_config())["mapped.group.attributes"] == ["objectGUID"]
+    other = directory.group_mapper_config(_config(vendor="other"))
+    assert other["mapped.group.attributes"] == ["entryUUID"]
+
+
+def test_the_allow_list_takes_names_and_prefixes():
+    assert directory.allowed_group("Bauamt", None)
+    assert directory.allowed_group("Bauamt", [])
+    assert directory.allowed_group("bauamt", ["Bauamt"])
+    assert directory.allowed_group("Amt-Nord", ["Amt-*"])
+    assert not directory.allowed_group("Kaemmerei", ["Bauamt", "Amt-*"])
+
+
+class GroupAdmin:
+    def get_groups(self, query):
+        return [
+            {"id": "k1", "name": "Bauamt", "attributes": {"objectGUID": ["G1"]}},
+            {"id": "k2", "name": "Kaemmerei", "attributes": {"objectGUID": ["G2"]}},
+            {"id": "k3", "name": "Lokal", "attributes": {}},
+            {"id": "k4", "name": "Amtsleitung"},
+        ]
+
+    def get_group(self, group_id):
+        return {"id": group_id, "attributes": {"objectGUID": ["G4"]}}
+
+    def get_group_members(self, group_id):
+        return {
+            "k1": [
+                {"id": "anna", "enabled": True, "federationLink": "comp"},
+                {"id": "emil", "enabled": False, "federationLink": "comp"},
+                {"id": "local-user", "enabled": True},
+            ],
+            "k4": [{"id": "carla", "enabled": True, "federationLink": "comp"}],
+        }.get(group_id, [])
+
+
+def test_directory_groups_are_those_with_an_object_id_and_only_active_directory_members():
+    config = _config(component_id="comp", groups_allow=["Bauamt", "Amts*"])
+    found, groups = directory.directory_groups(GroupAdmin(), config)
+    assert found == 3  # Lokal is a Keycloak group of its own
+    assert groups == [
+        {"external_id": "G1", "name": "Bauamt", "members": ["anna"]},
+        {"external_id": "G4", "name": "Amtsleitung", "members": ["carla"]},
+    ]
+
+
+class FakePermissionClient:
+    def __init__(self):
+        self.sent: list[list[dict]] = []
+
+    async def mirror_directory_groups(self, groups):
+        self.sent.append(groups)
+        return {"created": [g["name"] for g in groups], "members_removed": 0}
+
+
+async def test_mirror_now_mirrors_empties_once_and_guards(session_factory, monkeypatch):
+    pc = FakePermissionClient()
+    groups = [{"external_id": "G1", "name": "Bauamt", "members": ["anna"]}]
+    monkeypatch.setattr(directory, "directory_groups", lambda admin, config: (1, groups))
+    async with session_factory() as session:
+        config = await directory.get_config(session)
+        # Never mirrored: nothing to send (keeps test runs off permission-service).
+        assert await directory.mirror_now(session, None, pc, config) is None
+        assert pc.sent == []
+
+        config.enabled, config.component_id = True, "comp"
+        config.groups_enabled, config.groups_mirror = True, True
+        await directory.mirror_now(session, None, pc, config)
+        assert pc.sent == [groups]
+        assert config.last_mirror["active"] is True and config.last_mirror["members"] == 1
+
+        # Keycloak suddenly shows no directory group at all: a fault.
+        monkeypatch.setattr(directory, "directory_groups", lambda admin, config: (0, []))
+        assert await directory.mirror_now(session, None, pc, config) is None
+        assert "ausgesetzt" in config.last_error and len(pc.sent) == 1
+
+        # Switched off: emptied once, then nothing more.
+        config.groups_mirror = False
+        await directory.mirror_now(session, None, pc, config)
+        assert pc.sent[-1] == [] and config.last_mirror["active"] is False
+        assert await directory.mirror_now(session, None, pc, config) is None
+        assert len(pc.sent) == 2
+        await session.commit()
+
+
+def test_saving_with_the_mirror_on_mirrors_and_sync_mirrors_again(
+    client, domain_admin_auth_headers, directory_settings, fake_keycloak, monkeypatch
+):
+    _patch_logout(client, monkeypatch, fake_keycloak)
+    pc = FakePermissionClient()
+    monkeypatch.setattr(
+        client.app.state.permission_client, "mirror_directory_groups", pc.mirror_directory_groups
+    )
+    groups = [{"external_id": "G1", "name": "Bauamt", "members": ["anna"]}]
+    monkeypatch.setattr(directory, "directory_groups", lambda admin, config: (1, groups))
+
+    body = {**FORM, "groups_mirror": True, "groups_allow": ["Bauamt"]}
+    saved = client.put("/directory-config", json=body, headers=domain_admin_auth_headers)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["config"]["groups_allow"] == ["Bauamt"]
+    assert pc.sent == [groups]
+
+    synced = client.post("/directory-config/sync", headers=domain_admin_auth_headers).json()
+    assert synced["mirror"]["created"] == ["Bauamt"] and len(pc.sent) == 2
+    status = client.get("/directory-config/status", headers=domain_admin_auth_headers).json()
+    assert status["last_mirror"]["groups"] == 1
+
+    off = client.put(
+        "/directory-config",
+        json={**body, "groups_mirror": False},
+        headers=domain_admin_auth_headers,
+    )
+    assert off.status_code == 200
+    assert pc.sent[-1] == []

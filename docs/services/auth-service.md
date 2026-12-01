@@ -264,7 +264,31 @@ OG Doc doesn't read the directory itself: auth-service configures **Keycloak's L
   - an empty answer while users are known changes nothing and is reported in `last_error` (a directory doesn't lose every user at once).
   - „Promptly" = the sync interval plus the access token's lifetime (5 minutes).
 - **Four-eyes** (optional, `auth.directory_config.update`): the approval request carries the values and the new password only encrypted (base64); `consumer.py` hands the approved request to `main._apply_approved_directory_config`.
-- **Not yet:** mirroring directory groups into permission-service (P105-S9), SAML (P105-S10), a live Kerberos ticket (P105-S11).
+- **Directory groups into permission-service** (P105-S9, Decision 3; off by default):
+  - **Switches:** `groups_mirror` on/off, with `groups_allow` — exact names or prefixes like `Amt-*`,
+    case-insensitive; empty means every group.
+  - **The group mapper** writes the directory's object id onto each Keycloak group it imports
+    (`mapped.group.attributes`: `objectGUID` for AD, `entryUUID` otherwise).
+  - **Which groups count:** only groups carrying that attribute. Keycloak's own groups are never
+    mirrored, and the groups stay at the top level, so the token's `groups` claim and the teamspace
+    lookup `/groups/{name}/members` are unchanged.
+  - **Who is a member:** only enabled users linked to the component. A locked (disabled) account loses
+    its directory memberships with the next mirror (Decision 2); one deleted from AD is already gone
+    from Keycloak.
+  - **When:** `directory.mirror_now` sends the complete set to permission-service's
+    `PUT /directory-groups` every `DMS_DIRECTORY_GROUP_SYNC_SECONDS` (300 s) and right after every
+    `…/sync` (`{sync, reconcile, mirror}`). It also runs after every save, so switching on, off or
+    narrowing takes effect at once.
+  - **Switching off:** mirror, groups or the directory off empties the mirror once; the groups lose
+    their members and leave. It runs only if something was mirrored before, so test suites never touch
+    permission-service's groups.
+  - **Fault guard:** no directory group at all in Keycloak, while groups were mirrored before, is
+    treated as a fault (`last_error`).
+  - **State:** `last_mirror` in the status.
+  - **Teamspaces:** `GET /groups/{name}/members` (the teamspace binding) leaves disabled accounts out
+    since P105-S9, so a locked directory account loses a teamspace membership it held through an AD
+    group.
+- **Not yet:** SAML (P105-S10), a live Kerberos ticket (P105-S11).
 - **Test directory:** the compose profile `directory` (`docker compose --profile directory up -d samba-dc samba-dc-seed`): a Samba AD DC, realm `OGDOC.TEST`, seeded by `infra/directory/seed.sh` (OU `OGDoc` with users anna.amt, bernd.bau, carla.chef, dora.dienst, the disabled emil.ehemalig, groups Bauamt/Amtsleitung/Kaemmerei, the bind account `svc-ogdoc@ogdoc.test` outside `OU=Users`; password `Probe-1234!`). Rerunning the seed restores that state.
 - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`.
 

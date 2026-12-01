@@ -209,6 +209,37 @@ async def _directory_reconcile_loop() -> None:
             logger.exception("Verzeichnis-Abgleich fehlgeschlagen - nächster Versuch folgt.")
 
 
+async def _mirror_directory_groups(*, only_if_active: bool) -> dict | None:
+    """Mirrors the directory groups into permission-service (P105-S9, ADR
+    0284 Decision 3) in a session of its own; a failure lands in
+    `last_error`, the next tick tries again."""
+    async with app.state.session_factory() as session:
+        config = await directory.get_config(session)
+        if only_if_active and not directory.mirror_active(config):
+            await session.commit()
+            return None
+        try:
+            result = await directory.mirror_now(
+                session, app.state.keycloak_admin, app.state.permission_client, config
+            )
+        except Exception as exc:
+            logger.warning("Gruppenspiegel fehlgeschlagen: %s", exc, exc_info=True)
+            config.last_error = f"Gruppenspiegel fehlgeschlagen: {exc}"[:500]
+            result = None
+        await session.commit()
+        return result
+
+
+async def _directory_group_mirror_loop() -> None:
+    """Keeps the mirrored directory groups equal to Keycloak's (P105-S9)."""
+    while True:
+        await asyncio.sleep(settings.directory_group_sync_seconds)
+        try:
+            await _mirror_directory_groups(only_if_active=True)
+        except Exception:
+            logger.exception("Gruppenspiegel-Tick fehlgeschlagen - nächster Versuch folgt.")
+
+
 async def _apply_approved_directory_config(payload: dict, initiated_by, actor) -> None:
     """The four-eyes path of `PUT /directory-config` (consumer.py)."""
     encrypted = payload.get("bind_password_encrypted")
@@ -224,6 +255,8 @@ async def _apply_approved_directory_config(payload: dict, initiated_by, actor) -
         await session.commit()
         event = _directory_event_payload(config, password_changed=encrypted is not None)
     await publish_event("auth.directory_config.updated", event, actor=actor)
+    # Mirror on, off or narrowed: the groups follow right away.
+    await _mirror_directory_groups(only_if_active=False)
 
 
 async def _ensure_federation_identity(
@@ -317,6 +350,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with engine.begin() as conn:
         await conn.execute(text("CREATE SCHEMA IF NOT EXISTS auth"))
         await conn.run_sync(Base.metadata.create_all)
+        # P105-S9 (ADR 0284): columns added to an existing `directory_config`
+        # (ad-hoc migration, like the other services).
+        for column in (
+            "groups_mirror BOOLEAN NOT NULL DEFAULT false",
+            "groups_allow JSON",
+            "last_mirror JSON",
+        ):
+            await conn.execute(
+                text(f"ALTER TABLE auth.directory_config ADD COLUMN IF NOT EXISTS {column}")
+            )
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
     app.state.federation_hub_client = await _ensure_federation_identity(app.state.session_factory)
@@ -440,6 +483,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     superuser_poll_task = asyncio.create_task(_superuser_poll_loop())
     tracking_retention_poll_task = asyncio.create_task(_tracking_retention_poll_loop())
     directory_reconcile_task = asyncio.create_task(_directory_reconcile_loop())
+    directory_group_mirror_task = asyncio.create_task(_directory_group_mirror_loop())
 
     startup_end = time.time()
     millis = round((startup_end - startup_start) * 1000, 3)
@@ -457,6 +501,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("task tracking_retention_poll_task", tracking_retention_poll_task)
     directory_reconcile_task.cancel()
     await bounded_shutdown_step("task directory_reconcile_task", directory_reconcile_task)
+    directory_group_mirror_task.cancel()
+    await bounded_shutdown_step("task directory_group_mirror_task", directory_group_mirror_task)
     if registration:
         await bounded_shutdown_step("registration.stop", registration.stop())
     await bounded_shutdown_step("consumer_bus.close", consumer_bus.close())
@@ -1891,7 +1937,8 @@ async def put_sso_config(
 
 def _directory_out(config) -> DirectoryConfigOut:
     return DirectoryConfigOut(
-        **{field: getattr(config, field) for field in directory.FIELDS},
+        **{field: getattr(config, field) for field in directory.FIELDS if field != "groups_allow"},
+        groups_allow=config.groups_allow or [],
         has_bind_password=config.bind_password_encrypted is not None,
         configured=config.component_id is not None,
         updated_at=config.updated_at,
@@ -1908,6 +1955,8 @@ def _directory_event_payload(config, *, password_changed: bool) -> dict:
         "users_dn": config.users_dn,
         "groups_enabled": config.groups_enabled,
         "groups_dn": config.groups_dn,
+        "groups_mirror": config.groups_mirror,
+        "groups_allow": config.groups_allow or [],
         "password_changed": password_changed,
     }
 
@@ -1971,6 +2020,8 @@ async def put_directory_config(
         _directory_event_payload(config, password_changed=encrypted is not None),
         actor=user.get("sub"),
     )
+    # Mirror on, off or narrowed: the groups follow right away (P105-S9).
+    await _mirror_directory_groups(only_if_active=False)
     return DirectoryConfigActionResult(status="applied", config=_directory_out(config))
 
 
@@ -2020,7 +2071,10 @@ async def sync_directory(
         actor=user.get("sub"),
     )
     await _publish_directory_reconcile(reconciled, user.get("sub") or "system:directory-sync")
-    return DirectorySyncOut(sync=result, reconcile=reconciled.to_json() if reconciled else None)
+    mirrored = await _mirror_directory_groups(only_if_active=True)
+    return DirectorySyncOut(
+        sync=result, reconcile=reconciled.to_json() if reconciled else None, mirror=mirrored
+    )
 
 
 @app.get("/directory-config/status", response_model=DirectoryStatusOut)

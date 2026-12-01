@@ -29,7 +29,8 @@ def list_cmd(ctx: typer.Context) -> None:
     emit(
         client.get("permission-service", "groups"),
         output_format=output_format(ctx),
-        columns=["id", "name", "is_org_unit", "description"],
+        # P105-S9: `source` "directory" marks a group mirrored from AD/LDAP.
+        columns=["id", "name", "source", "in_directory", "is_org_unit", "description"],
     )
 
 

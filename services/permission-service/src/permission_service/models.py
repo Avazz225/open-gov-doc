@@ -279,6 +279,15 @@ class Group(Base):
     # general-purpose until an admin deliberately flags one, not implicitly
     # promoted.
     is_org_unit: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Directory groups (P105-S9, ADR 0284 Decision 3): `source="directory"`
+    # for a group auth-service mirrors from the AD/LDAP directory, with the
+    # directory's object GUID as `external_id`. Such a group is read-only
+    # here (no manual members, no delete); its members follow the directory.
+    # `in_directory=False`: gone from the directory (or the allow-list),
+    # members removed, kept only because role assignments still point at it.
+    source: Mapped[str] = mapped_column(String(16), default="local")
+    external_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    in_directory: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
 class GroupMembership(Base):

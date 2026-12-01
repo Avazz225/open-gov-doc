@@ -35,6 +35,8 @@ type Draft = {
   groupsEnabled: boolean;
   groupsDn: string;
   groupFilter: string;
+  groupsMirror: boolean;
+  groupsAllow: string;
   fullSyncHours: string;
   changedSyncMinutes: string;
 };
@@ -54,6 +56,8 @@ function toDraft(config: DirectoryConfig): Draft {
     groupsEnabled: config.groups_enabled,
     groupsDn: config.groups_dn ?? "",
     groupFilter: config.group_filter ?? "",
+    groupsMirror: config.groups_mirror,
+    groupsAllow: (config.groups_allow ?? []).join("\n"),
     fullSyncHours: String(config.full_sync_seconds / 3600),
     changedSyncMinutes: String(config.changed_sync_seconds / 60),
   };
@@ -75,6 +79,11 @@ function toInput(draft: Draft): DirectoryConfigInput {
     groups_enabled: draft.groupsEnabled,
     groups_dn: text(draft.groupsDn),
     group_filter: text(draft.groupFilter),
+    groups_mirror: draft.groupsMirror,
+    groups_allow: draft.groupsAllow
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0),
     full_sync_seconds: Math.round(Number(draft.fullSyncHours || 0) * 3600),
     changed_sync_seconds: Math.round(Number(draft.changedSyncMinutes || 0) * 60),
   };
@@ -209,6 +218,20 @@ export function DirectorySettings() {
               <dd className="m-0">{counts(status.last_sync.groups)}</dd>
             </>
           )}
+          <dt className="opacity-70">{t("directory.lastMirror")}</dt>
+          <dd className="m-0">
+            {status?.last_mirror?.active
+              ? `${new Date(status.last_mirror.at).toLocaleString()} · ${t(
+                  "directory.mirrorSummary",
+                  {
+                    groups: status.last_mirror.groups,
+                    members: status.last_mirror.members,
+                    added: status.last_mirror.members_added ?? 0,
+                    removed: status.last_mirror.members_removed ?? 0,
+                  }
+                )}`
+              : t("directory.mirrorOff")}
+          </dd>
           <dt className="opacity-70">{t("directory.lastReconcile")}</dt>
           <dd className="m-0">
             {status?.last_reconcile
@@ -393,6 +416,29 @@ export function DirectorySettings() {
             </label>
           </div>
           <p className="mb-0 mt-2 text-sm opacity-80">{t("directory.groupsHint")}</p>
+          <div className="form-grid mt-4">
+            <label className="!flex-row items-center gap-1 col-span-full">
+              <input
+                type="checkbox"
+                checked={draft.groupsMirror}
+                disabled={!draft.groupsEnabled}
+                onChange={(e) => patch({ groupsMirror: e.target.checked })}
+              />
+              {t("directory.groupsMirror")}
+            </label>
+            <label className={wide}>
+              {t("directory.groupsAllow")}
+              <textarea
+                rows={3}
+                value={draft.groupsAllow}
+                onChange={(e) => patch({ groupsAllow: e.target.value })}
+                disabled={!draft.groupsEnabled || !draft.groupsMirror}
+                placeholder={"Bauamt\nAmt-*"}
+                className={`${fieldInput} font-mono`}
+              />
+            </label>
+          </div>
+          <p className="mb-0 mt-2 text-sm opacity-80">{t("directory.mirrorHint")}</p>
         </fieldset>
 
         <fieldset className="rounded-md border border-border p-3">

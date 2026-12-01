@@ -51,6 +51,11 @@ class MissingRequiredPermissionError(Exception):
     the approver is exempt from this."""
 
 
+class DirectoryGroupReadOnlyError(Exception):
+    """A mirrored directory group's members and existence follow the
+    directory (P105-S9, ADR 0284 Decision 3)."""
+
+
 class SelfSupervisionError(Exception):
     """A principal cannot be its own supervisor (P31-S9)."""
 
@@ -1086,6 +1091,13 @@ async def set_group_org_unit_flag(session: AsyncSession, group_id: str, is_org_u
     return group
 
 
+def _refuse_directory_group(group: Group | None, action: str) -> None:
+    if group is not None and group.source == "directory":
+        raise DirectoryGroupReadOnlyError(
+            f"Gruppe {group.name!r} kommt aus dem Verzeichnis - {action} nur dort"
+        )
+
+
 async def delete_group(session: AsyncSession, group_id: str) -> None:
     """Deletes the group along with its memberships. Deliberately NO check
     for still-existing `RoleAssignment` rows pointing at this group
@@ -1097,6 +1109,7 @@ async def delete_group(session: AsyncSession, group_id: str) -> None:
     if members is None:
         raise NotFoundError(f"group_id {group_id!r} unbekannt")
     group = await session.get(Group, group_id)
+    _refuse_directory_group(group, "Löschen")
     await session.execute(delete(GroupMembership).where(GroupMembership.group_id == group_id))
     await session.delete(group)
     # Only its members lose what the group gave them (P95-S1d).
@@ -1108,6 +1121,7 @@ async def add_group_member(
 ) -> GroupMembership:
     if await _lock_group_members(session, group_id) is None:
         raise NotFoundError(f"group_id {group_id!r} unbekannt")
+    _refuse_directory_group(await session.get(Group, group_id), "Mitglieder ändern")
     existing = await session.execute(
         select(GroupMembership).where(
             GroupMembership.group_id == group_id, GroupMembership.principal_id == principal_id
@@ -1134,6 +1148,7 @@ async def list_group_members(session: AsyncSession, group_id: str) -> list[Group
 async def remove_group_member(session: AsyncSession, group_id: str, principal_id: str) -> None:
     # The group lock first, as for every membership change (P95-S1d).
     await _lock_group_members(session, group_id)
+    _refuse_directory_group(await session.get(Group, group_id), "Mitglieder ändern")
     result = await session.execute(
         select(GroupMembership).where(
             GroupMembership.group_id == group_id, GroupMembership.principal_id == principal_id
@@ -1144,6 +1159,153 @@ async def remove_group_member(session: AsyncSession, group_id: str, principal_id
         raise NotFoundError(f"{principal_id!r} ist kein Mitglied von Gruppe {group_id!r}")
     await session.delete(membership)
     await invalidate_principals(session, {principal_id})
+
+
+@dataclass
+class DirectoryMirrorResult:
+    created: list[str]
+    renamed: list[str]
+    left_directory: list[str]
+    deleted: list[str]
+    members_added: int
+    members_removed: int
+    conflicts: list[str]
+    # (event type, payload) for main.py to publish after the commit.
+    events: list[tuple[str, dict]]
+
+
+async def _set_members(
+    session: AsyncSession, group: Group, wanted: set[str], events: list[tuple[str, dict]]
+) -> tuple[int, int]:
+    current = await _lock_group_members(session, group.id) or set()
+    added, removed = wanted - current, current - wanted
+    for principal_id in sorted(added):
+        session.add(GroupMembership(group_id=group.id, principal_id=principal_id))
+        events.append(_member_event("permission.group.member_added", group, principal_id))
+    if removed:
+        await session.execute(
+            delete(GroupMembership).where(
+                GroupMembership.group_id == group.id, GroupMembership.principal_id.in_(removed)
+            )
+        )
+        for principal_id in sorted(removed):
+            events.append(_member_event("permission.group.member_removed", group, principal_id))
+    if added or removed:
+        await session.flush()
+        await invalidate_principals(session, added | removed)
+    return len(added), len(removed)
+
+
+def _member_event(event_type: str, group: Group, principal_id: str) -> tuple[str, dict]:
+    return (
+        event_type,
+        {
+            "group_id": group.id,
+            "group_name": group.name,
+            "principal_id": principal_id,
+            "source": group.source,
+        },
+    )
+
+
+async def mirror_directory_groups(
+    session: AsyncSession, groups: list[dict]
+) -> DirectoryMirrorResult:
+    """Makes the directory groups equal to `groups` (P105-S9, ADR 0284
+    Decision 3), the complete set auth-service mirrors:
+    - a new external id creates a group (`source="directory"`); a name a
+      local group already holds gets the suffix „(Verzeichnis)";
+    - a known one follows a rename and gets exactly the given members;
+    - a directory group no longer given loses its members; it is deleted
+      unless role assignments point at it, then kept as „not in the
+      directory" so the assignments stay visible.
+    Only memberships that change invalidate rights."""
+    result = DirectoryMirrorResult([], [], [], [], 0, 0, [], [])
+    existing = {
+        g.external_id: g
+        for g in (await session.execute(select(Group).where(Group.source == "directory")))
+        .scalars()
+        .all()
+    }
+    names = {name: gid for gid, name in (await session.execute(select(Group.id, Group.name))).all()}
+    seen: set[str] = set()
+    for item in groups:
+        external_id = item["external_id"]
+        if external_id in seen:
+            continue
+        seen.add(external_id)
+        group = existing.get(external_id)
+        name = item["name"]
+        holder = names.get(name)
+        if holder is not None and (group is None or holder != group.id):
+            name = f"{item['name']} (Verzeichnis)"
+            result.conflicts.append(item["name"])
+            if names.get(name) not in (None, group.id if group else None):
+                continue
+        if group is None:
+            group = Group(
+                id=str(uuid.uuid4()),
+                name=name,
+                description="Aus dem Verzeichnis",
+                created_at=datetime.now(UTC),
+                is_org_unit=False,
+                source="directory",
+                external_id=external_id,
+                in_directory=True,
+            )
+            session.add(group)
+            await session.flush()
+            result.created.append(name)
+            result.events.append(
+                (
+                    "permission.group.created",
+                    {"group_id": group.id, "name": name, "source": "directory"},
+                )
+            )
+        else:
+            if group.name != name:
+                names.pop(group.name, None)
+                group.name = name
+                result.renamed.append(name)
+            group.in_directory = True
+        names[name] = group.id
+        added, removed = await _set_members(
+            session, group, set(item.get("members") or []), result.events
+        )
+        result.members_added += added
+        result.members_removed += removed
+
+    for external_id, group in existing.items():
+        if external_id in seen:
+            continue
+        added, removed = await _set_members(session, group, set(), result.events)
+        result.members_removed += removed
+        assigned = await session.scalar(
+            select(func.count())
+            .select_from(RoleAssignment)
+            .where(
+                RoleAssignment.principal_type == "group", RoleAssignment.principal_id == group.id
+            )
+        )
+        if assigned:
+            if group.in_directory:
+                group.in_directory = False
+                result.left_directory.append(group.name)
+                result.events.append(
+                    ("permission.group.left_directory", {"group_id": group.id, "name": group.name})
+                )
+        else:
+            await session.delete(group)
+            await invalidate_principals(session, {group.id})
+            result.deleted.append(group.name)
+            result.events.append(
+                (
+                    "permission.group.deleted",
+                    {"group_id": group.id, "name": group.name, "source": "directory"},
+                )
+            )
+    await session.flush()
+    return result
 
 
 async def create_supervisor_assignment(

@@ -45,6 +45,18 @@ class PermissionServiceClient(_BasePermissionServiceClient):
         response.raise_for_status()
         return set(response.json()["permissions"])
 
+    async def mirror_directory_groups(self, groups: list[dict]) -> dict:
+        """The complete set of mirrored directory groups (P105-S9, ADR 0284
+        Decision 3) - this service itself, never on anyone's behalf."""
+        response = await self._client.put(
+            "/directory-groups",
+            json={"groups": groups},
+            headers=acting_headers(_SERVICE_PRINCIPAL),
+            timeout=120.0,
+        )
+        response.raise_for_status()
+        return response.json()
+
     async def requires_approval(self, action_type: str) -> bool:
         """Post-Roadmap Phase 39 Session 3 (ADR 0153) - `auth-service`'s
         first REMOTE check of `permission-service`'s approval-config, as

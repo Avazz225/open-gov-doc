@@ -58,6 +58,10 @@ vi.mock("@/lib/api", () => ({
   createSupervisorAssignment: (...args: unknown[]) => createSupervisorAssignmentMock(...args),
   deleteSupervisorAssignment: (...args: unknown[]) => deleteSupervisorAssignmentMock(...args),
   getSupervisorChain: (...args: unknown[]) => getSupervisorChainMock(...args),
+  lookupUserById: async (_token: string, id: string) => ({ id, username: `name-of-${id}` }),
+  lookupUserByUsername: async () => {
+    throw new Error("not found");
+  },
   ApiError: class ApiError extends Error {
     status: number;
     constructor(status: number, message: string) {
@@ -141,6 +145,32 @@ describe("UserManagement", () => {
     const matches = await screen.findAllByText("Poststelle");
     const row = matches.map((el) => el.closest("tr")).find((tr) => tr && within(tr).queryByText("Gruppe"));
     expect(row).toBeTruthy();
+  });
+
+  it("shows a directory group read-only (P105-S9)", async () => {
+    listGroupsMock.mockResolvedValue([
+      {
+        id: "g-dir",
+        name: "Bauamt",
+        description: "Aus dem Verzeichnis",
+        created_at: "",
+        is_org_unit: false,
+        source: "directory",
+        external_id: "J/x1",
+        in_directory: false,
+      },
+    ]);
+    listGroupMembersMock.mockResolvedValue([]);
+    renderUserManagement();
+
+    const name = await screen.findByText("Bauamt");
+    const row = name.closest("tr")!;
+    expect(within(row).getByText("Verzeichnis")).toBeInTheDocument();
+    expect(within(row).getByText("nicht mehr im Verzeichnis")).toBeInTheDocument();
+    expect(within(row).queryByText("Löschen")).toBeNull();
+    fireEvent.click(within(row).getByText("Mitglieder anzeigen"));
+    expect(await screen.findByText(/pflegt das Verzeichnis/)).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Mitglied hinzufügen" })).toBeNull();
   });
 
   it("creates a user and reloads the list", async () => {

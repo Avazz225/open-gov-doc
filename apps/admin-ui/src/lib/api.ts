@@ -867,6 +867,12 @@ export interface Group {
   // pragmatic "every group the principal belongs to counts as their org
   // unit" stand-in (ADR 0120/0121) with a real, admin-settable marker.
   is_org_unit: boolean;
+  // P105-S9 (ADR 0284): "directory" groups are mirrored from AD/LDAP and
+  // read-only (members follow the directory; no delete). `in_directory`
+  // false: gone from the directory, kept for its role assignments.
+  source?: "local" | "directory";
+  external_id?: string | null;
+  in_directory?: boolean;
 }
 
 export interface GroupMember {
@@ -5182,6 +5188,9 @@ export interface DirectoryConfig {
   groups_enabled: boolean;
   groups_dn: string | null;
   group_filter: string | null;
+  // P105-S9: mirror the directory groups into permission-service.
+  groups_mirror: boolean;
+  groups_allow: string[];
   full_sync_seconds: number;
   changed_sync_seconds: number;
   configured: boolean;
@@ -5220,6 +5229,14 @@ export interface DirectoryStatus {
   configured: boolean;
   last_sync: { mode: string; at: string; users: DirectorySyncCounts; groups?: DirectorySyncCounts } | null;
   last_reconcile: { at: string; seen: number; locked: unknown[]; unlocked: unknown[] } | null;
+  last_mirror?: {
+    at: string;
+    active: boolean;
+    groups: number;
+    members: number;
+    members_added?: number;
+    members_removed?: number;
+  } | null;
   last_error: string | null;
   users: number;
   locked: number;

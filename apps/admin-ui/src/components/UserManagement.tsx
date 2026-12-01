@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
+import { PrincipalName } from "@/components/PrincipalName";
 import {
   ApiError,
   type Group,
@@ -629,7 +630,23 @@ export function UserManagement() {
               {groupFilter.filtered.map((g) => (
                 <Fragment key={g.id}>
                   <tr>
-                    <td>{g.name}</td>
+                    <td>
+                      {g.name}
+                      {g.source === "directory" && (
+                        <>
+                          {" "}
+                          <span className="badge" title={t("groups.directoryHint")}>
+                            {t("groups.directory")}
+                          </span>
+                          {g.in_directory === false && (
+                            <>
+                              {" "}
+                              <span className="badge down">{t("groups.notInDirectory")}</span>
+                            </>
+                          )}
+                        </>
+                      )}
+                    </td>
                     <td>{g.description || "—"}</td>
                     <td>
                       <button
@@ -653,15 +670,23 @@ export function UserManagement() {
                         {expandedGroupId === g.id
                           ? t("groups.membersToggleHide")
                           : t("groups.membersToggleShow")}
-                      </button>{" "}
-                      <button type="button" onClick={() => handleDeleteGroup(g.id)} className={secondaryBtn}>
-                        {t("common.delete")}
                       </button>
+                      {g.source !== "directory" && (
+                        <>
+                          {" "}
+                          <button type="button" onClick={() => handleDeleteGroup(g.id)} className={secondaryBtn}>
+                            {t("common.delete")}
+                          </button>
+                        </>
+                      )}
                     </td>
                   </tr>
                   {expandedGroupId === g.id && (
                     <tr>
                       <td colSpan={4}>
+                        {g.source === "directory" ? (
+                          <p className="text-sm opacity-80">{t("groups.directoryMembersHint")}</p>
+                        ) : (
                         <form
                           aria-label={t("groups.addMemberFormLabel")}
                           className="form-grid"
@@ -680,20 +705,26 @@ export function UserManagement() {
                             {t("groups.addMember")}
                           </button>
                         </form>
+                        )}
                         {(membersByGroup[g.id]?.length ?? 0) === 0 ? (
                           <p className="italic opacity-70">{t("groups.membersEmpty")}</p>
                         ) : (
                           <ul>
                             {membersByGroup[g.id]!.map((m) => (
                               <li key={m.id}>
-                                {m.principal_id}{" "}
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveMember(g.id, m.principal_id)}
-                                  className={secondaryBtn}
-                                >
-                                  {t("groups.removeMember")}
-                                </button>
+                                <PrincipalName value={m.principal_id} />
+                                {g.source !== "directory" && (
+                                  <>
+                                    {" "}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveMember(g.id, m.principal_id)}
+                                      className={secondaryBtn}
+                                    >
+                                      {t("groups.removeMember")}
+                                    </button>
+                                  </>
+                                )}
                               </li>
                             ))}
                           </ul>

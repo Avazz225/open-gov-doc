@@ -286,6 +286,12 @@ class DirectoryConfig(Base):
     groups_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     groups_dn: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     group_filter: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    # P105-S9 (Decision 3): mirror the directory groups into permission-
+    # service (off by default), limited to `groups_allow` - exact names, or
+    # prefixes ending in "*"; empty = every directory group.
+    groups_mirror: Mapped[bool] = mapped_column(Boolean, default=False)
+    groups_allow: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    last_mirror: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     full_sync_seconds: Mapped[int] = mapped_column(Integer, default=86400)
     changed_sync_seconds: Mapped[int] = mapped_column(Integer, default=300)
     # Keycloak's components, once created.

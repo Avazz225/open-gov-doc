@@ -6367,6 +6367,15 @@ reward integration, migration, identity and evidence more than single features.
   - permission-service `Group.source`/`external_id`, read-only rules.
   - The mirror loop with an allow-list; admin-ui; import mapping and teamspaces.
   - Live: a folder right for an AD group, revoked when the member leaves the group in AD.
+  - ✅ **Result** (ADR 0284, "Built in P105-S9"):
+    - permission-service 1.1.0: directory groups (`source`, `external_id`, `in_directory`), read-only
+      (`409`), `PUT /directory-groups` for auth-service, audited membership changes;
+    - auth-service: mirror switch and allow-list, the mirror after save, sync and every 300 s; the AD
+      object GUID as external id via the group mapper; disabled accounts out of group lookups
+      (teamspaces);
+    - admin-ui: directory groups marked and read-only, mirror settings; CLI `dms group list` with source;
+    - live: Bauamt's folder right for anna and bernd, not carla or the locked emil; anna out of the AD
+      group → 403, back in → readable.
 - **P105-S10 — SAML 2.0.**
   - `/saml-idps` (Keycloak identity brokering); a second Keycloak realm as the test IdP.
   - IdP buttons on the login pages; first-login linking; groups from the assertion.

@@ -99,6 +99,28 @@ def test_group_members_returns_the_real_membership_list(
     assert set(members[0].keys()) == {"id", "username"}
 
 
+def test_a_disabled_member_is_left_out(
+    client, keycloak_admin, keycloak_group, test_user, authorized_service_principal
+):
+    """P105-S9 (ADR 0284 Decision 2): a locked directory account is disabled
+    in Keycloak but stays in its groups - it must not keep a teamspace
+    membership through them."""
+    name, group_id = keycloak_group
+    _add_user_to_group(keycloak_admin, test_user["username"], group_id)
+    user_id = keycloak_admin.get_user_id(test_user["username"])
+    keycloak_admin.update_user(user_id, {"enabled": False})
+    try:
+        response = client.get(
+            f"/groups/{name}/members",
+            headers={"X-DMS-Principal": authorized_service_principal},
+        )
+    finally:
+        keycloak_admin.update_user(user_id, {"enabled": True})
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
 def test_empty_group_returns_empty_list(client, keycloak_group, authorized_service_principal):
     name, _group_id = keycloak_group
 

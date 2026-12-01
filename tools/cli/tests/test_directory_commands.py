@@ -85,3 +85,22 @@ def test_set_reports_a_pending_approval(
     result = runner.invoke(app, ["directory", "set", str(file)])
     assert result.exit_code == 0, result.output
     assert "r-7" in result.output
+
+
+def test_group_list_marks_directory_groups(cli_home, runner, logged_in, mock_transport_factory):
+    groups = [
+        {
+            "id": "g1",
+            "name": "Bauamt",
+            "description": "Aus dem Verzeichnis",
+            "is_org_unit": False,
+            "source": "directory",
+            "external_id": "J/x1",
+            "in_directory": True,
+            "created_at": "2026-12-01T00:00:00Z",
+        }
+    ]
+    mock_transport_factory(lambda request: httpx.Response(200, json=groups))
+    result = runner.invoke(app, ["group", "list"])
+    assert result.exit_code == 0, result.output
+    assert "directory" in result.output and "Bauamt" in result.output

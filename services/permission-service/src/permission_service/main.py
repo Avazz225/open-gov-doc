@@ -42,6 +42,8 @@ from permission_service.schemas import (
     DelegationCheckResult,
     DelegationCreate,
     DelegationOut,
+    DirectoryGroupsMirror,
+    DirectoryGroupsResult,
     EffectivePermissionsOut,
     GroupCreate,
     GroupMemberCreate,
@@ -125,6 +127,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             text(
                 "ALTER TABLE permission.group "
                 "ADD COLUMN IF NOT EXISTS is_org_unit BOOLEAN NOT NULL DEFAULT false"
+            )
+        )
+        # P105-S9 (ADR 0284): directory groups - same ad-hoc pattern.
+        for column in (
+            "source VARCHAR(16) NOT NULL DEFAULT 'local'",
+            "external_id VARCHAR(128)",
+            "in_directory BOOLEAN NOT NULL DEFAULT true",
+        ):
+            await conn.execute(
+                text(f"ALTER TABLE permission.group ADD COLUMN IF NOT EXISTS {column}")
+            )
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_permission_group_external_id "
+                "ON permission.group (external_id)"
             )
         )
         await conn.execute(
@@ -579,6 +596,8 @@ async def delete_group(
         await repository.delete_group(session, group_id)
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except repository.DirectoryGroupReadOnlyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     await session.commit()
 
 
@@ -601,7 +620,16 @@ async def add_group_member(
         membership = await repository.add_group_member(session, group_id, payload.principal_id)
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except repository.DirectoryGroupReadOnlyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     await session.commit()
+    # Since P105-S9 (ADR 0284) membership changes are audited, manual ones
+    # like the directory mirror's.
+    await publish_event(
+        "permission.group.member_added",
+        {"group_id": group_id, "principal_id": payload.principal_id, "source": "local"},
+        actor=x_dms_principal,
+    )
     return membership
 
 
@@ -617,7 +645,43 @@ async def remove_group_member(
         await repository.remove_group_member(session, group_id, principal_id)
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except repository.DirectoryGroupReadOnlyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     await session.commit()
+    await publish_event(
+        "permission.group.member_removed",
+        {"group_id": group_id, "principal_id": principal_id, "source": "local"},
+        actor=x_dms_principal,
+    )
+
+
+@app.put("/directory-groups", response_model=DirectoryGroupsResult)
+async def mirror_directory_groups(
+    payload: DirectoryGroupsMirror,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> DirectoryGroupsResult:
+    """The directory groups auth-service mirrors (P105-S9, ADR 0284 Decision
+    3): the complete set, applied in one transaction. Only auth-service
+    itself may call it, never on anyone's behalf. Every membership change is
+    audited, attributed to `system:directory-sync`."""
+    if identity.principal != "auth-service" or identity.on_behalf_of:
+        raise HTTPException(status_code=403, detail="Nur auth-service spiegelt Verzeichnisgruppen")
+    result = await repository.mirror_directory_groups(
+        session, [group.model_dump() for group in payload.groups]
+    )
+    await session.commit()
+    for event_type, event_payload in result.events:
+        await publish_event(event_type, event_payload, actor="system:directory-sync")
+    return DirectoryGroupsResult(
+        created=result.created,
+        renamed=result.renamed,
+        left_directory=result.left_directory,
+        deleted=result.deleted,
+        members_added=result.members_added,
+        members_removed=result.members_removed,
+        conflicts=result.conflicts,
+    )
 
 
 @app.post("/supervisor-assignments", response_model=SupervisorAssignmentOut, status_code=201)

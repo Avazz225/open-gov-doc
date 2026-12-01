@@ -211,7 +211,11 @@
     "addMember": "Hinzufügen",
     "addMemberError": "Mitglied hinzufügen fehlgeschlagen",
     "removeMember": "Entfernen",
-    "removeMemberError": "Mitglied entfernen fehlgeschlagen"
+    "removeMemberError": "Mitglied entfernen fehlgeschlagen",
+    "directory": "Verzeichnis",
+    "directoryHint": "Aus dem AD/LDAP-Verzeichnis gespiegelt – Mitglieder und Name folgen dem Verzeichnis.",
+    "notInDirectory": "nicht mehr im Verzeichnis",
+    "directoryMembersHint": "Mitglieder dieser Gruppe pflegt das Verzeichnis; Änderungen erscheinen nach dem nächsten Abgleich."
   },
   "orgHierarchy": {
     "sectionTitle": "Organisations-Hierarchie",
@@ -913,7 +917,13 @@
     "saved": "Gespeichert und an Keycloak übergeben.",
     "pending": "Die Änderung wartet auf die Freigabe (Vier-Augen-Prinzip).",
     "synced": "Abgleich ausgeführt.",
-    "updated": "Zuletzt geändert {at} von {by}"
+    "updated": "Zuletzt geändert {at} von {by}",
+    "groupsMirror": "Verzeichnisgruppen als OG-Doc-Gruppen übernehmen (Rechte auf Akten und Ordner)",
+    "groupsAllow": "Nur diese Gruppen (je Zeile ein Name, „Präfix*“ erlaubt; leer = alle)",
+    "mirrorHint": "Gespiegelte Gruppen sind in OG Doc schreibgeschützt; ihre Mitglieder folgen dem Verzeichnis, gesperrte Konten zählen nicht. Eine Gruppe, die das Verzeichnis oder die Liste verlässt, verliert ihre Mitglieder.",
+    "lastMirror": "Letzter Gruppenspiegel",
+    "mirrorSummary": "Gruppen: {groups}, Mitgliedschaften: {members} · +{added} / −{removed}",
+    "mirrorOff": "aus"
   },
   "adGroupMappings": {
     "pageTitle": "AD-Gruppen-Zuordnung",

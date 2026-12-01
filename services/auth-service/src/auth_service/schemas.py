@@ -352,6 +352,9 @@ class DirectoryConfigIn(BaseModel):
     groups_enabled: bool = True
     groups_dn: str | None = Field(default=None, max_length=1024)
     group_filter: str | None = Field(default=None, max_length=1024)
+    # P105-S9: mirror the directory groups into permission-service.
+    groups_mirror: bool = False
+    groups_allow: list[str] = Field(default_factory=list, max_length=500)
     full_sync_seconds: int = Field(default=86400, ge=0)
     changed_sync_seconds: int = Field(default=300, ge=0)
 
@@ -372,6 +375,8 @@ class DirectoryConfigOut(BaseModel):
     groups_enabled: bool
     groups_dn: str | None
     group_filter: str | None
+    groups_mirror: bool
+    groups_allow: list[str]
     full_sync_seconds: int
     changed_sync_seconds: int
     configured: bool
@@ -403,6 +408,7 @@ class DirectoryStatusOut(BaseModel):
     configured: bool
     last_sync: dict | None
     last_reconcile: dict | None
+    last_mirror: dict | None = None
     last_error: str | None
     users: int
     locked: int
@@ -412,3 +418,4 @@ class DirectoryStatusOut(BaseModel):
 class DirectorySyncOut(BaseModel):
     sync: dict
     reconcile: dict | None
+    mirror: dict | None = None

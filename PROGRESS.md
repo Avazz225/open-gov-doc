@@ -72,6 +72,69 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S9, directory groups
+([ADR 0284](docs/adr/0284-identity-completion-directory-saml-kerberos-scoping.md), „Built in P105-S9").
+**Next: P105-S10**, SAML 2.0 through Keycloak brokering.
+
+**What changed:**
+- **permission-service 1.1.0:**
+  - **Group columns:** `Group.source` (`local`/`directory`), `external_id` (the AD object GUID) and
+    `in_directory`; ad-hoc `ADD COLUMN`.
+  - **`PUT /directory-groups`** (only `auth-service` itself): the complete set in one transaction.
+    - It creates groups, follows renames by GUID and sets members exactly.
+    - A group gone from AD or the allow-list loses its members. It is deleted, or kept as „nicht mehr im
+      Verzeichnis" while role assignments point at it.
+    - A local group keeps its name; the directory group becomes „<Name> (Verzeichnis)".
+  - **Read-only:** directory groups answer `409` to member changes and delete.
+  - **Events:** membership changes are audited (`permission.group.member_added`/`_removed`), for the
+    mirror and, new, for manual changes.
+- **auth-service:**
+  - **Configuration:** `groups_mirror` and `groups_allow` (names, `Prefix*`) on `/directory-config`.
+  - **The group mapper** writes `objectGUID` onto the imported Keycloak groups. That marks them as
+    directory groups and is the external id.
+  - **When the mirror runs:** after every save, after every manual sync and every 300 s
+    (`DMS_DIRECTORY_GROUP_SYNC_SECONDS`).
+  - **Members:** only enabled directory users.
+  - **Switching off** empties the mirror once, and only if something was mirrored, so test suites
+    leave permission-service alone.
+  - **Fix:** `GET /groups/{name}/members` (the teamspace binding) leaves disabled accounts out. A locked
+    AD account would otherwise have kept its teamspace membership through an AD group.
+- **admin-ui:**
+  - **user management:** directory groups are marked („Verzeichnis", „nicht mehr im Verzeichnis"), with
+    no delete, add or remove, and members by name;
+  - **directory page:** the mirror switch, the allow-list and the last mirror.
+- **CLI:** `dms group list` shows `source`/`in_directory`.
+- **import-service:** no change. The principal mapping resolves groups from `GET /groups`; a unit test
+  pins that for directory groups.
+- **Docs:** ADR 0284 addendum, permission-service, auth-service.
+
+**Checks:**
+- **Suites:**
+  - permission-service 247, including 5 new tests: only auth-service, create/rename/members/rights,
+    read-only, leaving with and without assignments, name conflict;
+  - auth-service 193, including 5 new mirror tests and 1 for disabled group members;
+  - import-service +1, CLI 374, admin-ui +2 (directory group read-only, mirror switch); tsc, eslint and
+    ruff green.
+- **Live, through the gateway against the Samba DC:**
+  - the mirror created Bauamt (anna, bernd; the disabled emil left out), Kaemmerei and „Amtsleitung
+    (Verzeichnis)" — the dev stack already had a local „Amtsleitung";
+  - a folder got „Lesen" for Bauamt, with inheritance broken, since the dev stack's `everyone` grants
+    `folder.read` at the root. anna and bernd may read it, carla and emil may not (folder GET 200 / 403);
+  - anna removed from Bauamt in AD → changed sync → mirror −1 → anna 403; added back → readable again;
+  - manual member and delete on the directory group → 409;
+  - allow-list `Bau*` → the two other groups deleted;
+  - the teamspace lookup of Bauamt answers;
+  - events in the audit trail;
+  - both pages at 1400/390 px with no horizontal scroll.
+- **Cleaned up:**
+  - the folder (inheritance restored first, then trash and purge) and its assignment;
+  - the mirror switched off, so the directory group was deleted;
+  - Keycloak component, users and groups;
+  - the dev DB's directory tables;
+  - the AD seed rerun.
+  users-admin is back at [3, 722, 723].
+- No full regression (phase end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S8, the AD/LDAP directory
 ([ADR 0284](docs/adr/0284-identity-completion-directory-saml-kerberos-scoping.md), „Built in P105-S8").
 **Next: P105-S9**, directory groups in permission-service.

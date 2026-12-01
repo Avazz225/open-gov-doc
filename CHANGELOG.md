@@ -22,6 +22,15 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Directory groups with rights on records** (P105-S9, ADR 0284) — permission-service 1.1.0,
+  auth-service:
+  - AD/LDAP groups can be mirrored into OG Doc as groups (switch and allow-list on
+    „Verzeichnis (AD/LDAP)"), to be granted rights on folders and documents;
+  - their members follow the directory: a member who leaves the group in AD, or whose account is
+    locked, loses the rights at the next sync; a renamed group keeps its assignments;
+  - mirrored groups are read-only in OG Doc and marked in user management;
+  - group membership changes are audited (`permission.group.member_added`/`_removed`);
+  - CLI `dms group list` shows where a group comes from.
 - **dms-common 1.2.0:** `dms_common.outbound` (the outbound address guard, from import-service) and
   `dms_common.secret_box` (AES-GCM for stored secrets).
 - **Import from legacy systems** (P105-S2,
@@ -134,6 +143,8 @@ versions per [SemVer](https://semver.org/).
 
 ### Fixed
 
+- **A disabled account stayed in a teamspace bound to its Keycloak group** — auth-service:
+  `GET /groups/{name}/members` leaves disabled accounts out.
 - **The Kerberos user federation was attached to no realm** — auth-service: its component was parented by
   the realm's name instead of its id.
 - **`POST /resources` answered 500** when a structure event registered the same node at the same
