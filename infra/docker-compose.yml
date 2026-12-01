@@ -206,6 +206,29 @@ services:
     networks:
       - dms-net
 
+  # P105-S10 (ADR 0284): a test SAML 2.0 identity provider - a second
+  # Keycloak realm `ogdoc-idp` in the same Keycloak, the stand-in for ADFS.
+  # One-shot and idempotent: `docker compose --profile saml run --rm
+  # saml-idp-seed`. Test data only.
+  saml-idp-seed:
+    image: python:3.12-slim
+    profiles: ["saml"]
+    restart: "no"
+    command: ["python", "-I", "/seed.py"]
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin_dev_only}
+      KEYCLOAK_PUBLIC_URL: http://localhost:${KEYCLOAK_PORT:-8080}
+      SEED_PASSWORD: ${SAML_IDP_SEED_PASSWORD:-Probe-1234!}
+    volumes:
+      - ./saml-idp/seed.py:/seed.py:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    networks:
+      - dms-net
+
   keycloak:
     image: quay.io/keycloak/keycloak:25.0
     restart: "no"
@@ -502,6 +525,10 @@ services:
       # `directory` profile is one).
       DMS_DIRECTORY_CREDENTIALS_KEY: ${DIRECTORY_CREDENTIALS_KEY:-IKfxMablxI/swu4i9I8XyM8K6fpndz6qKzpKTTZ4h8I=}
       DMS_DIRECTORY_ALLOWED_NETWORKS: '["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]'
+      # P105-S10: where a SAML metadata URL may point (Keycloak fetches it);
+      # `localhost` for the test IdP realm in the same Keycloak (profile
+      # `saml`), whose metadata Keycloak reads from itself.
+      DMS_SAML_ALLOWED_NETWORKS: '["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","localhost"]'
     ports:
       - "127.0.0.1:${AUTH_SERVICE_PORT:-8003}:8000"
     depends_on:
@@ -2052,6 +2079,9 @@ services:
       # registry-service above.
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_KEYCLOAK_BASE_URL: http://keycloak:8080
+      # P105-S10: tokens from a browser redirect (SSO, SAML) carry the public
+      # issuer; accepted beside the internal one.
+      DMS_KEYCLOAK_PUBLIC_BASE_URL: http://localhost:${KEYCLOAK_PORT:-8080}
       DMS_KEYCLOAK_CLIENT_ID: dms-api
       # Auth decoupling from Keycloak (phase 18, ADR 0063) - JWKS of local
       # technical accounts (superusers/domain admins), see

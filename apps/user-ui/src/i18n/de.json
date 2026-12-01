@@ -32,7 +32,9 @@
       "file": "Rechnung_Mai.pdf",
       "previousFile": "Rechnung_April.pdf",
       "olderFile": "Rechnung_März.pdf"
-    }
+    },
+    "or": "oder",
+    "viaIdp": "Anmelden über {name}"
   },
   "share": {
     "heading": "Freigegebenes Dokument",

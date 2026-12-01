@@ -6380,6 +6380,16 @@ reward integration, migration, identity and evidence more than single features.
   - `/saml-idps` (Keycloak identity brokering); a second Keycloak realm as the test IdP.
   - IdP buttons on the login pages; first-login linking; groups from the assertion.
   - Live login through SAML.
+  - ✅ **Result** (ADR 0284, "Built in P105-S10"):
+    - auth-service `/saml-idps` (metadata by URL or XML through Keycloak's import, four-eyes optional),
+      first-login flows (link or create), one group mapper per group taken over (directory groups
+      refused), `/oidc/authorize?idp=`;
+    - fixed in the existing SSO path: tokens with Keycloak's public issuer accepted (dms-auth-client
+      1.1.0 `keycloak_validators`, gateway and auth-service); `GET /sso-config` public at the gateway;
+    - user-ui IdP buttons; admin-ui page „Anmeldung über SAML"; CLI `dms saml`; test IdP realm in the
+      compose profile `saml`;
+    - live through user-ui: anna linked to her directory account with AD and SAML groups and both roles;
+      sven created, his group taken away again at the IdP; SSO with one IdP goes straight to it.
 - **P105-S11 — Kerberos live and close.**
   - A keytab from the Samba KDC; SPNEGO through OG Doc's login, checked with a real ticket.
   - Operator guide „Anbindung an AD/ADFS", skill recipe, full regression; candidate 2 closed.

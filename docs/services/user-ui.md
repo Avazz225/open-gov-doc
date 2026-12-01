@@ -159,6 +159,16 @@ New `app/login/callback/page.tsx`: reads `code`/`state` from the URL, compares `
 
 **Not verifiable in this sandbox**: the actual automatic login via a real Kerberos ticket (no domain controller available here). The existing password form remains fully available as a fallback — no user is locked out by the configuration.
 
+**Since P105-S10** ([ADR 0284](../adr/0284-identity-completion-directory-saml-kerberos-scoping.md)):
+- **Buttons:** the login page also loads `GET saml-idps/public` and offers one button „Anmelden über
+  <name>" per SAML identity provider under the form, after an „oder" divider. A button runs the same
+  SSO round trip with `oidc/authorize?…&idp=<alias>` (Keycloak's `kc_idp_hint`), straight to that IdP.
+- **SSO on with exactly one IdP:** the automatic redirect goes straight to it; with several, Keycloak's
+  own page offers the choice.
+- **The SSO redirect never started in the compose stack before this session:** `GET sso-config` needed
+  a token at the gateway and the error was swallowed. It is a public `GET` route now, and the gateway
+  accepts the tokens the round trip yields (issuer `http://localhost:8080/...`).
+
 ## Login illustration (Phase 83 Session 2, [ADR 0237](../adr/0237-stageshow-adoption-illustrations-and-craft-lens.md))
 
 At viewport widths of 1200px and above, `/login/` shows a 720×400 faux-UI illustration to the left of

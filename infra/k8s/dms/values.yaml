@@ -190,6 +190,10 @@ services:
       annotations: {}
     env:
       DMS_KEYCLOAK_CLIENT_ID: "dms-api"
+      # P105-S10: Keycloak's address as browsers see it - tokens from a
+      # browser redirect (SSO, SAML) carry it as issuer; same placeholder as
+      # auth-service's DMS_KEYCLOAK_PUBLIC_BASE_URL, keep the two equal.
+      DMS_KEYCLOAK_PUBLIC_BASE_URL: "http://localhost:8080"
       # Must contain every hostname under which one of the 6 frontend apps
       # is publicly reachable (see their ingress.host below) — otherwise
       # the browser blocks the cross-origin fetches against the gateway
@@ -372,6 +376,9 @@ services:
       # link-local never), e.g. '["10.20.0.0/16"]'.
       DMS_DIRECTORY_CREDENTIALS_KEY: "IKfxMablxI/swu4i9I8XyM8K6fpndz6qKzpKTTZ4h8I="
       DMS_DIRECTORY_ALLOWED_NETWORKS: "[]"
+      # P105-S10: internal networks/host names a SAML metadata URL may point
+      # to (e.g. an internal ADFS); public addresses always, link-local never.
+      DMS_SAML_ALLOWED_NETWORKS: "[]"
 
   permission-service:
     enabled: true

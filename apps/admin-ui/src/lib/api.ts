@@ -5286,3 +5286,67 @@ export async function getDirectoryStatus(token: string): Promise<DirectoryStatus
   const response = await request("auth-service", "directory-config/status", {}, token);
   return response.json();
 }
+
+// SAML 2.0 identity providers (P105-S10, ADR 0284): Keycloak's identity
+// brokering as auth-service configures it. A save may be four-eyes
+// (`auth.saml_idp.update`).
+export interface SamlIdpInput {
+  display_name: string;
+  enabled: boolean;
+  hide_on_login: boolean;
+  metadata_url: string | null;
+  metadata_xml: string | null;
+  name_id_format: "unspecified" | "email" | "persistent" | "transient";
+  principal_attribute: string | null;
+  email_attribute: string;
+  first_name_attribute: string;
+  last_name_attribute: string;
+  groups_attribute: string;
+  groups: string[];
+  want_assertions_signed: boolean;
+  link_existing: boolean;
+}
+
+export interface SamlIdp extends Omit<SamlIdpInput, "metadata_xml"> {
+  alias: string;
+  has_metadata_xml: boolean;
+  idp_entity_id: string | null;
+  sso_url: string | null;
+  imported_at: string | null;
+  updated_at: string | null;
+  updated_by: string | null;
+  sp: { entity_id: string; acs_url: string; metadata_url: string };
+}
+
+export interface SamlIdpActionResult {
+  status: "applied" | "pending_approval";
+  idp: SamlIdp | null;
+  approval_request_id: string | null;
+}
+
+export async function listSamlIdps(token: string): Promise<SamlIdp[]> {
+  const response = await request("auth-service", "saml-idps", {}, token);
+  return response.json();
+}
+
+export async function putSamlIdp(
+  token: string,
+  alias: string,
+  idp: SamlIdpInput
+): Promise<SamlIdpActionResult> {
+  const response = await request(
+    "auth-service",
+    `saml-idps/${encodeURIComponent(alias)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(idp),
+    },
+    token
+  );
+  return response.json();
+}
+
+export async function deleteSamlIdp(token: string, alias: string): Promise<void> {
+  await request("auth-service", `saml-idps/${encodeURIComponent(alias)}`, { method: "DELETE" }, token);
+}

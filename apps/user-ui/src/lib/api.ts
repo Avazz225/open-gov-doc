@@ -81,10 +81,28 @@ export async function getSsoConfig(): Promise<SsoConfig> {
   return response.json();
 }
 
-export async function oidcAuthorize(redirectUri: string, state: string): Promise<string> {
+// SAML identity providers the login page offers (P105-S10, ADR 0284) -
+// public, like `getSsoConfig`.
+export interface SamlIdpPublic {
+  alias: string;
+  display_name: string;
+}
+
+export async function getSamlIdps(): Promise<SamlIdpPublic[]> {
+  const response = await request("auth-service", "saml-idps/public");
+  return response.json();
+}
+
+// `idp` (P105-S10): straight to that SAML identity provider.
+export async function oidcAuthorize(
+  redirectUri: string,
+  state: string,
+  idp?: string
+): Promise<string> {
+  const hint = idp ? `&idp=${encodeURIComponent(idp)}` : "";
   const response = await request(
     "auth-service",
-    `oidc/authorize?redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}`
+    `oidc/authorize?redirect_uri=${encodeURIComponent(redirectUri)}&state=${encodeURIComponent(state)}${hint}`
   );
   const body = (await response.json()) as { authorization_url: string };
   return body.authorization_url;

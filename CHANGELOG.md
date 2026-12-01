@@ -22,6 +22,17 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Sign-in through SAML 2.0 identity providers such as ADFS** (P105-S10, ADR 0284) — auth-service,
+  user-ui, admin-ui, CLI:
+  - identity providers configured from their metadata (URL or XML) on the admin page
+    „Anmeldung über SAML" or with `dms saml`; four-eyes optional;
+  - „Anmelden über <name>" on the login page; with SSO on and one provider, straight to it;
+  - first sign-in links an existing account with the same username or email (switchable), else
+    creates one;
+  - groups named in the assertion can be taken over as groups and so receive roles through the AD group
+    mapping; directory groups stay with the directory;
+  - a test identity provider (second Keycloak realm) in the compose profile `saml`.
+- **dms-auth-client 1.1.0:** `keycloak_validators` — a realm's internal and public issuer.
 - **Directory groups with rights on records** (P105-S9, ADR 0284) — permission-service 1.1.0,
   auth-service:
   - AD/LDAP groups can be mirrored into OG Doc as groups (switch and allow-list on
@@ -143,6 +154,10 @@ versions per [SemVer](https://semver.org/).
 
 ### Fixed
 
+- **SSO sign-in failed in the compose stack** — gateway-service, auth-service: tokens from the browser
+  redirect carry Keycloak's public address as issuer and were refused („Unbekannter Issuer"); and the
+  login page couldn't read `GET /sso-config` without a token, so it never started SSO. Both are
+  accepted and public now.
 - **A disabled account stayed in a teamspace bound to its Keycloak group** — auth-service:
   `GET /groups/{name}/members` leaves disabled accounts out.
 - **The Kerberos user federation was attached to no realm** — auth-service: its component was parented by

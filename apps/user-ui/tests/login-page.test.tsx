@@ -25,6 +25,7 @@ vi.mock("@/lib/auth-context", async () => {
 
 const getSsoConfigMock = vi.fn();
 const oidcAuthorizeMock = vi.fn();
+const getSamlIdpsMock = vi.fn();
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
@@ -32,6 +33,7 @@ vi.mock("@/lib/api", async () => {
     ...actual,
     getSsoConfig: (...args: unknown[]) => getSsoConfigMock(...args),
     oidcAuthorize: (...args: unknown[]) => oidcAuthorizeMock(...args),
+    getSamlIdps: (...args: unknown[]) => getSamlIdpsMock(...args),
   };
 });
 
@@ -54,6 +56,8 @@ describe("LoginPage returnTo (Phase 27)", () => {
     getSsoConfigMock.mockReset();
     oidcAuthorizeMock.mockReset();
     getSsoConfigMock.mockResolvedValue({ enabled: false });
+    getSamlIdpsMock.mockReset();
+    getSamlIdpsMock.mockResolvedValue([]);
     mockUser = null;
     window.sessionStorage.clear();
   });
@@ -111,5 +115,41 @@ describe("LoginPage returnTo (Phase 27)", () => {
       expect(window.sessionStorage.getItem("dms.sso.returnTo")).toBe("/workspace/foo")
     );
     expect(window.sessionStorage.getItem("dms.sso.state")).not.toBeNull();
+  });
+
+  it("offers a button per SAML identity provider and starts it with its hint (P105-S10)", async () => {
+    window.history.pushState({}, "", "/login/");
+    getSamlIdpsMock.mockResolvedValue([
+      { alias: "adfs", display_name: "ADFS Stadtverwaltung" },
+      { alias: "land", display_name: "Landesportal" },
+    ]);
+    oidcAuthorizeMock.mockResolvedValue("https://keycloak.example.com/authorize?kc_idp_hint=adfs");
+
+    renderLoginPage();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Anmelden über ADFS Stadtverwaltung" })
+    );
+    expect(screen.queryByRole("button", { name: "Anmelden über Landesportal" })).toBeNull(); // redirecting
+    await waitFor(() =>
+      expect(oidcAuthorizeMock).toHaveBeenCalledWith(
+        "http://localhost:3000/login/callback/",
+        expect.any(String),
+        "adfs"
+      )
+    );
+  });
+
+  it("with SSO on and exactly one identity provider goes straight to it (P105-S10)", async () => {
+    window.history.pushState({}, "", "/login/");
+    getSsoConfigMock.mockResolvedValue({ enabled: true });
+    getSamlIdpsMock.mockResolvedValue([{ alias: "adfs", display_name: "ADFS" }]);
+    oidcAuthorizeMock.mockResolvedValue("https://keycloak.example.com/authorize?kc_idp_hint=adfs");
+
+    renderLoginPage();
+
+    await waitFor(() =>
+      expect(oidcAuthorizeMock).toHaveBeenCalledWith(expect.any(String), expect.any(String), "adfs")
+    );
   });
 });

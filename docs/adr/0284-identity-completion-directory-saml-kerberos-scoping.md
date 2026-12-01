@@ -278,3 +278,60 @@ named in the docs. A re-enabled AD account is unlocked by the next sync. Nothing
   - The teamspace lookup of Bauamt answered.
   - The events are in the audit trail.
   - Both pages pass at 1400 and 390 px with no sideways scroll.
+
+## Built in P105-S10 — SAML 2.0
+
+- **auth-service** (`saml.py`):
+  - `/saml-idps` (GET, PUT per alias with optional four-eyes `auth.saml_idp.update`, DELETE), plus
+    `GET /saml-idps/public` for the login page;
+  - Keycloak's `import-config` reads the IdP's metadata (URL or XML). The metadata URL follows the
+    outbound rule (`DMS_SAML_ALLOWED_NETWORKS`);
+  - OG Doc sets its SP entity id, POST binding, signature checks and the first-login flow;
+  - `/oidc/authorize?idp=` adds `kc_idp_hint`;
+  - events `auth.saml_idp.updated`/`deleted`.
+- **Groups from the assertion — deviation from the obvious build:**
+  - **Rejected: a user attribute.** Writing the assertion's groups into a user attribute plus a token
+    claim failed on a directory user linked to the IdP: Keycloak refuses every write to a read-only
+    LDAP user („Federated storage is not writable"). The probe showed it.
+  - **Built:** one `saml-advanced-group-idp-mapper` per group the admin takes over, putting the user
+    into the Keycloak group of that name (`FORCE`, leaving included). That is what Decision 4 asked
+    for („groups attribute → Keycloak groups").
+  - **Directory groups are refused:** a group the directory brings can't be a SAML group, since the
+    directory decides those, and joining them would hit the same read-only wall.
+  - **Email and names:** imported on first login only (`IMPORT`).
+- **First login (Decision 4, „link by username or email, else create"):**
+  - OG Doc's flow `og-doc-first-login-link` (create if unique, else automatic link). Linking a directory
+    user worked live: same Keycloak id, directory groups and mirrored rights intact;
+  - with `link_existing` off, `og-doc-first-login-create`: create only.
+- **Two fixes in the compose stack's existing SSO path, found on the way:**
+  - **Issuer:** tokens from a browser redirect carry Keycloak's public address as issuer
+    (`http://localhost:8080/realms/dms`), but auth-service and the gateway knew only the internal one,
+    so `/me` and every proxied call answered „Unbekannter Issuer". New
+    `dms_auth_client.keycloak_validators` (dms-auth-client 1.1.0) accepts both, with the keys always
+    from the internal address. The gateway has a new setting `DMS_KEYCLOAK_PUBLIC_BASE_URL`.
+  - **`GET /sso-config` needed a token at the gateway,** so the login page never started the SSO
+    redirect (the error was swallowed). `GET auth-service:sso-config` and
+    `GET auth-service:saml-idps/public` are public routes now, also during maintenance.
+- **user-ui:**
+  - „Anmelden über <name>" per identity provider under the form;
+  - with SSO on and exactly one IdP, straight to it.
+- **admin-ui** page „Anmeldung über SAML": cards with the SP data for the IdP's operator, and a form;
+  **CLI** `dms saml list|set|delete`.
+- **Test IdP** (Decision 4): compose profile `saml`, `saml-idp-seed` (`infra/saml-idp/seed.py`,
+  standard library only, idempotent). It adds a realm `ogdoc-idp` in the same Keycloak with anna.amt,
+  sven.saml, groups Bauamt/Extern and a SAML client for OG Doc.
+- **Only user-ui logs users in through the SSO redirect.** admin-ui and the other apps keep the password
+  form, mostly for technical accounts, so they got no IdP buttons. This narrows „the login pages of the
+  apps that log users in".
+- **Live check** through the real user-ui against the test IdP, with the Samba DC as the directory:
+  - **Saving the IdP:** with the directory group Bauamt, 422; with a link-local metadata URL, 422; with
+    Extern, applied, the IdP entity id and SSO endpoint read from the metadata.
+  - **anna.amt** („Anmelden über Test-IdP" → IdP form → back in user-ui) was linked to her directory
+    account (same id). Groups: Bauamt from AD, Extern from the assertion. Roles from both mappings:
+    quiet-role for Bauamt, dms-poststelle for Extern. The token carries the public issuer and is
+    accepted. With the mirror on, she is a member of the directory group Bauamt in permission-service.
+  - **sven.saml** was created; Extern gave him dms-poststelle. Removed from Extern at the IdP, his next
+    login dropped group and role.
+  - **SSO on, one IdP:** `/login` went straight to the IdP.
+  - **IdP off:** no button, `idp=` 404, disabled in Keycloak.
+  - Both pages pass at 1400 and 390 px with no sideways scroll.

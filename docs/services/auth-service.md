@@ -39,7 +39,7 @@
 | `GET` | `/realm-roles/{role_name}/assignments` | **New in Phase 78 Session 3**: current holders of a realm role (`UserLookupOut[]`, same deliberately minimal `{id, username}` shape as `GET /groups/{name}/members`) — `404` for an unknown role name. Same gate as the two endpoints above |
 | `GET` | `/healthz` | Own health check |
 | `GET` | `/.well-known/jwks.json` | **Since Phase 18** (ADR 0063): public key for tokens of local technical accounts, same format as Keycloak's JWKS. Ungated |
-| `GET` | `/oidc/authorize?redirect_uri=&state=` | **Ad-hoc post-roadmap** (SSO, see ADR 0062): checks `redirect_uri` against `sso_redirect_uri_allowed_origins` (400 otherwise, open-redirect protection), returns `{authorization_url}` — the client navigates there itself. Public (login entry point) |
+| `GET` | `/oidc/authorize?redirect_uri=&state=[&idp=]` | **Ad-hoc post-roadmap** (SSO, see ADR 0062): checks `redirect_uri` against `sso_redirect_uri_allowed_origins` (400 otherwise, open-redirect protection), returns `{authorization_url}` — the client navigates there itself. Public (login entry point) |
 | `POST` | `/oidc/callback` | `{code, redirect_uri}` → exchanges the code server-side for tokens, returns the same `TokenResponse` shape as `/login`. Checks not-shutdown ONLY AFTER the exchange (username unknown beforehand) — see ADR 0062. Public |
 | `GET` | `/sso-config` | `{enabled, updated_at}` — whether SSO is active installation-wide. Ungated, `login/page.tsx` queries this before showing the form |
 | `PUT` | `/sso-config` | Set `{enabled}` — gated on `admin.user_management`, same domain as user management |
@@ -55,6 +55,10 @@
 | `POST` | `/directory-config/test` | **Since P105-S8**: connection and bind, tested by Keycloak (`testLDAPConnection`) — with the stored configuration or a body `{config}` of unsaved values (the stored password when none is given). `204`, or `502` with Keycloak's reason. Stores nothing |
 | `POST` | `/directory-config/sync?mode=full\|changed` | **Since P105-S8**: a sync now, then the locking reconciliation — `{sync, reconcile}`; `409` while the directory is off |
 | `GET` | `/directory-config/status` | **Since P105-S8**: `{enabled, configured, last_sync, last_reconcile, last_error, users, locked, locked_users}` |
+| `GET` | `/saml-idps/public` | **Since P105-S10** ([ADR 0284](../adr/0284-identity-completion-directory-saml-kerberos-scoping.md)): `[{alias, display_name}]` of the enabled identity providers not hidden — what the login page offers. Public (a public `GET` route at the gateway) |
+| `GET` | `/saml-idps` | **Since P105-S10**: all SAML identity providers with what their operator needs from OG Doc (`sp: {entity_id, acs_url, metadata_url}`). Gated on `admin.user_management` |
+| `PUT` | `/saml-idps/{alias}` | **Since P105-S10**: create or update, applied to Keycloak; `{status: "applied"\|"pending_approval", idp, approval_request_id}`, four-eyes optional (`auth.saml_idp.update`). See „SAML 2.0 Sign-in" |
+| `DELETE` | `/saml-idps/{alias}` | **Since P105-S10**: removes the identity provider; accounts it created or linked stay |
 | `GET` | `/user-tracking-sessions?principal_id=` | **Since Post-Roadmap Phase 41 Session 3**: tracked login/refresh events (`{id, principal_id, username, event_type, auth_method, client_ip, user_agent, occurred_at}`) — gated on a SEPARATE, higher-risk capability, `admin.user_tracking_view` (role `domain-admin-user-tracking-view`), since viewing already-collected data exposes behavioral information the toggle above does not |
 | `GET`/`PUT` | `/user-tracking-retention-config` | **Since Post-Roadmap Phase 41 Session 3**: configurable retention period for tracked sessions (`{retention_days, updated_at}`, concept default 7 days, `422` if `< 1`) — gated on `admin.user_tracking`, same as the toggle above (a config knob, not exposed data) |
 
@@ -288,13 +292,68 @@ OG Doc doesn't read the directory itself: auth-service configures **Keycloak's L
   - **Teamspaces:** `GET /groups/{name}/members` (the teamspace binding) leaves disabled accounts out
     since P105-S9, so a locked directory account loses a teamspace membership it held through an AD
     group.
-- **Not yet:** SAML (P105-S10), a live Kerberos ticket (P105-S11).
+- **Not yet:** a live Kerberos ticket (P105-S11). SAML: see „SAML 2.0 Sign-in" below.
 - **Test directory:** the compose profile `directory` (`docker compose --profile directory up -d samba-dc samba-dc-seed`): a Samba AD DC, realm `OGDOC.TEST`, seeded by `infra/directory/seed.sh` (OU `OGDoc` with users anna.amt, bernd.bau, carla.chef, dora.dienst, the disabled emil.ehemalig, groups Bauamt/Amtsleitung/Kaemmerei, the bind account `svc-ogdoc@ogdoc.test` outside `OU=Users`; password `Probe-1234!`). Rerunning the seed restores that state.
 - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`.
 
+## SAML 2.0 Sign-in (P105-S10, [ADR 0284](../adr/0284-identity-completion-directory-saml-kerberos-scoping.md) Decision 4)
+
+**Keycloak's identity brokering, configured by auth-service** (`saml.py`), e.g. for ADFS. The SAML
+exchange is Keycloak's, so OG Doc's own OIDC flow (`/oidc/authorize`, `/oidc/callback`) stays as it is.
+
+- **`saml_idp` (one row per Keycloak identity provider):**
+  - alias, display name, on/off, hidden on the login page;
+  - the IdP's metadata as a URL or XML;
+  - the NameID format, or an attribute for the username (e.g. ADFS's `upn`);
+  - the attribute names for email, names and groups;
+  - the groups taken over, signed assertions required, and first-login linking.
+- **Apply:**
+  - Keycloak's own `identity-provider/import-config` reads the metadata: the SSO endpoint and the
+    signing certificate, plus `metadataDescriptorUrl` for a URL.
+  - OG Doc sets its SP entity id (`{public Keycloak}/realms/dms`), POST binding and signature checks,
+    and the first-login flow.
+  - An update replaces OG Doc's mappers (`og-doc-*`) and keeps any others.
+  - Stored XML stays on an update that sends no metadata.
+- **Who may be pointed at:** the metadata URL follows the outbound rule (`DMS_SAML_ALLOWED_NETWORKS`;
+  compose lists `localhost` for the test IdP in the same Keycloak), and link-local is never allowed.
+- **Mappers:**
+  - **Email and names:** `IMPORT`, on first login only. A linked directory user is read-only, and
+    writing to it fails („Federated storage is not writable").
+  - **Groups:** one `saml-advanced-group-idp-mapper` per group taken over. When the assertion's groups
+    attribute names that group, the user joins the Keycloak group of the same name (`FORCE`, so
+    leaving works too). The token's `groups` claim carries it, so the AD group → role mapping applies.
+  - **Directory groups are refused (`422`):** those carry the directory's object id, and the directory
+    decides them.
+  - **SAML groups aren't mirrored into permission-service.** The mirror takes only directory groups;
+    SAML groups act through the role mapping.
+- **First login:** OG Doc's own flows.
+  - `og-doc-first-login-link`: create if unique, else link the existing account with the same username
+    or email automatically (`link_existing`, default on).
+  - `og-doc-first-login-create`: create only, so a duplicate is refused.
+  - Linking trusts the IdP about who someone is. It's the admin's decision per IdP, and the reason a
+    change may be four-eyes. Local technical accounts aren't Keycloak users and can't be linked.
+- **Login:**
+  - `/oidc/authorize?idp=<alias>` adds `kc_idp_hint`; an unknown or disabled alias gives `404`;
+  - user-ui offers a button per IdP; with SSO on and exactly one IdP, the automatic redirect goes
+    straight to it.
+- **Two issuers:**
+  - tokens from a browser redirect carry Keycloak's public address as issuer
+    (`DMS_KEYCLOAK_PUBLIC_BASE_URL`);
+  - auth-service and the gateway accept it beside the internal one (`dms_auth_client.keycloak_validators`,
+    keys always from the internal address);
+  - before, `/me` and the gateway refused every SSO token in the compose stack.
+- **Test IdP:** the compose profile `saml` (`docker compose --profile saml run --rm saml-idp-seed`,
+  `infra/saml-idp/seed.py`, idempotent) creates a second realm `ogdoc-idp` in the same Keycloak as an
+  ADFS stand-in:
+  - users anna.amt (links to the directory's anna) and sven.saml (created);
+  - groups Bauamt/Extern sent as `groups`;
+  - a SAML client for OG Doc's entity id with signed responses and NameID = username;
+  - metadata at `http://localhost:8080/realms/ogdoc-idp/protocol/saml/descriptor`.
+- admin-ui page „Anmeldung über SAML"; CLI `dms saml list|set|delete`.
+
 ## Events
 
-**Publishes** (`stream="auth"`, since P6-S5): `auth.superuser.activated` (`{request_id, expires_at}`), `auth.superuser.deactivated` (`{reason}`, `"expired"`|`"manual"`). **Since P24-S2**: `auth.ad_group_role_mapping.created`/`.deleted` (`{id, ad_group_name, role_name}`, `actor=`calling principal) — audit trail for changes to the AD group→role mapping, see above. **Since Post-Roadmap Phase 39 Session 3** (ADR 0153): `auth.ad_group_role_composite_rule.created`/`.deleted` (`{id, role_name, ad_group_names, created_at, created_by}`) and `auth.ad_group_mapping.default_role_set` (`{default_role_name}`) — same subject/consumption mechanism, no new audit path needed. **Since P105-S8** (ADR 0284): `auth.directory_config.updated` (the settings without the password, `password_changed`), `auth.directory.synced` (`{mode, users, groups}`), `auth.directory.user_locked` (`{id, username, reason}`, `disabled`\|`removed`) and `auth.directory.user_unlocked` (`{id, username}`); the loop's events carry `actor="system:directory-sync"`.
+**Publishes** (`stream="auth"`, since P6-S5): `auth.superuser.activated` (`{request_id, expires_at}`), `auth.superuser.deactivated` (`{reason}`, `"expired"`|`"manual"`). **Since P24-S2**: `auth.ad_group_role_mapping.created`/`.deleted` (`{id, ad_group_name, role_name}`, `actor=`calling principal) — audit trail for changes to the AD group→role mapping, see above. **Since Post-Roadmap Phase 39 Session 3** (ADR 0153): `auth.ad_group_role_composite_rule.created`/`.deleted` (`{id, role_name, ad_group_names, created_at, created_by}`) and `auth.ad_group_mapping.default_role_set` (`{default_role_name}`) — same subject/consumption mechanism, no new audit path needed. **Since P105-S8** (ADR 0284): `auth.directory_config.updated` (the settings without the password, `password_changed`), `auth.directory.synced` (`{mode, users, groups}`), `auth.directory.user_locked` (`{id, username, reason}`, `disabled`\|`removed`) and `auth.directory.user_unlocked` (`{id, username}`); the loop's events carry `actor="system:directory-sync"`. **Since P105-S10:** `auth.saml_idp.updated` (`{alias, display_name, enabled, metadata_url, idp_entity_id, groups, link_existing}`) and `auth.saml_idp.deleted` (`{alias, display_name}`).
 
 **Consumes** (`durable="auth-service"`, since P6-S5, first consumer of this service): `permission.approval.approved`, filtered to `action_type="auth.superuser.activate"` — every other action type is ignored (belongs to another service, same principle as described in ADR 0022).
 

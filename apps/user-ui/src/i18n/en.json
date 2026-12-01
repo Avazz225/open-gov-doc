@@ -32,7 +32,9 @@
       "file": "Invoice_May.pdf",
       "previousFile": "Invoice_April.pdf",
       "olderFile": "Invoice_March.pdf"
-    }
+    },
+    "or": "or",
+    "viaIdp": "Sign in with {name}"
   },
   "share": {
     "heading": "Shared document",

@@ -942,6 +942,23 @@ least 40px tall. Before, wide layouts showed all of these inline next to the nam
   warning threshold; set, change, remove; recount now.
 - **Tests:** `storage-quotas.test.tsx` (3).
 
+## Directory and SAML sign-in (P105-S8 to P105-S10, [ADR 0284](../adr/0284-identity-completion-directory-saml-kerberos-scoping.md))
+
+Under „Sicherheit", gated by `admin.user_management`:
+- **„Verzeichnis (AD/LDAP)"** (`/directory/`, `DirectorySettings.tsx`):
+  - the sync status with the locked directory accounts and „sync now";
+  - the form: connection, bind account with a write-only password, users, groups; since P105-S9 the
+    group mirror with its allow-list; intervals;
+  - „Verbindung testen" with the form's unsaved values.
+- **User management** (P105-S9): directory groups are marked „Verzeichnis" (and „nicht mehr im
+  Verzeichnis"). They show no delete, add or remove, and members appear by name.
+- **„Anmeldung über SAML"** (`/saml-idps/`, `SamlIdps.tsx`):
+  - one card per identity provider, with what its operator needs from OG Doc (entity id, ACS URL,
+    metadata URL);
+  - one form to add or edit: metadata by URL or pasted XML, NameID format or a username attribute,
+    attribute names, first-login linking (with a warning), groups taken over;
+  - a four-eyes wait is shown.
+
 ## Tests
 
 - `npm run typecheck` / `npm run lint` / `npm run build`.

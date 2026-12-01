@@ -419,3 +419,66 @@ class DirectorySyncOut(BaseModel):
     sync: dict
     reconcile: dict | None
     mirror: dict | None = None
+
+
+# --- SAML 2.0 identity providers (P105-S10, ADR 0284 Decision 4) -----------
+
+
+class SamlIdpIn(BaseModel):
+    """The IdP's metadata as a URL Keycloak reads, or the XML itself."""
+
+    display_name: str = Field(min_length=1, max_length=128)
+    enabled: bool = True
+    hide_on_login: bool = False
+    metadata_url: str | None = Field(default=None, max_length=1024)
+    metadata_xml: str | None = Field(default=None, max_length=1_000_000)
+    name_id_format: Literal["unspecified", "email", "persistent", "transient"] = "unspecified"
+    principal_attribute: str | None = Field(default=None, max_length=256)
+    email_attribute: str = Field(default="email", max_length=256)
+    first_name_attribute: str = Field(default="givenName", max_length=256)
+    last_name_attribute: str = Field(default="surname", max_length=256)
+    groups_attribute: str = Field(default="groups", min_length=1, max_length=256)
+    groups: list[str] = Field(default_factory=list, max_length=500)
+    want_assertions_signed: bool = True
+    link_existing: bool = True
+
+
+class SamlSpInfo(BaseModel):
+    entity_id: str
+    acs_url: str
+    metadata_url: str
+
+
+class SamlIdpOut(BaseModel):
+    alias: str
+    display_name: str
+    enabled: bool
+    hide_on_login: bool
+    metadata_url: str | None
+    has_metadata_xml: bool
+    name_id_format: str
+    principal_attribute: str | None
+    email_attribute: str
+    first_name_attribute: str
+    last_name_attribute: str
+    groups_attribute: str
+    groups: list[str]
+    want_assertions_signed: bool
+    link_existing: bool
+    idp_entity_id: str | None
+    sso_url: str | None
+    imported_at: datetime | None
+    updated_at: datetime | None
+    updated_by: str | None
+    sp: SamlSpInfo
+
+
+class SamlIdpActionResult(BaseModel):
+    status: Literal["applied", "pending_approval"]
+    idp: SamlIdpOut | None = None
+    approval_request_id: str | None = None
+
+
+class SamlIdpPublic(BaseModel):
+    alias: str
+    display_name: str

@@ -36,6 +36,7 @@ from dms_cli.commands import (
     registry,
     retention,
     role,
+    saml,
     storage_quotas,
     user,
     vulnerabilities,
@@ -89,6 +90,7 @@ vulnerabilities.register(app)
 approvals.register(app)
 mailbox.register(app)
 directory.register(app)
+saml.register(app)
 retention.register(app)
 failures.register(app)
 annotations.register(app)

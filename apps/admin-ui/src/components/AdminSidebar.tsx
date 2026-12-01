@@ -199,6 +199,11 @@ export const GROUPS: NavGroup[] = [
         requiresCapability: "admin.user_management",
       },
       {
+        href: "/saml-idps/",
+        labelKey: "nav.saml",
+        requiresCapability: "admin.user_management",
+      },
+      {
         href: "/ad-group-mappings/",
         labelKey: "nav.adGroupMappings",
         requiresCapability: "admin.user_management",

@@ -5,7 +5,7 @@ from dms_eventbus_client import Event, NatsEventBusClient, SubjectNotFoundError
 from keycloak import KeycloakAdmin
 from keycloak.exceptions import KeycloakGetError
 
-from auth_service import ad_group_mapping, admin_users, directory, superuser, tracking
+from auth_service import ad_group_mapping, admin_users, directory, saml, superuser, tracking
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +18,7 @@ _KNOWN_ACTION_TYPES = (
     "auth.ad_group_mapping.default_role_set",
     "auth.user_tracking_config.update",
     "auth.directory_config.update",
+    "auth.saml_idp.update",
 )
 
 
@@ -52,6 +53,7 @@ def make_handler(
     publish_event: Callable[[str, dict], Awaitable[None]],
     keycloak_admin: KeycloakAdmin,
     apply_directory_config: Callable[..., Awaitable[None]] | None = None,
+    apply_saml_idp: Callable[..., Awaitable[None]] | None = None,
 ) -> Callable[[bytes], Awaitable[None]]:
     """First consumer of this service ever (P6-S5, 4.6): executes the
     break-glass activation only after approval, exactly the same
@@ -102,6 +104,25 @@ def make_handler(
                 {"request_id": request_id, "expires_at": expires_at.isoformat()},
                 actor=event.actor,
             )
+            return
+
+        if action_type == "auth.saml_idp.update":
+            # P105-S10 (ADR 0284): main.py applies the approved identity
+            # provider, like the directory configuration below.
+            if apply_saml_idp is None:
+                return
+            try:
+                await apply_saml_idp(
+                    action_payload,
+                    _resolve_display_name(keycloak_admin, event.payload.get("initiated_by")),
+                    event.actor,
+                )
+            except (saml.SamlError, KeyError) as exc:
+                logger.warning(
+                    "Genehmigter SAML-Anmeldedienst nicht angewandt - request_id=%s: %s",
+                    request_id,
+                    getattr(exc, "message", exc),
+                )
             return
 
         if action_type == "auth.directory_config.update":
@@ -245,6 +266,7 @@ async def start_consuming(
     publish_event: Callable[[str, dict], Awaitable[None]],
     keycloak_admin: KeycloakAdmin,
     apply_directory_config: Callable[..., Awaitable[None]] | None = None,
+    apply_saml_idp: Callable[..., Awaitable[None]] | None = None,
 ) -> None:
     handler = make_handler(
         session_factory,
@@ -252,6 +274,7 @@ async def start_consuming(
         publish_event=publish_event,
         keycloak_admin=keycloak_admin,
         apply_directory_config=apply_directory_config,
+        apply_saml_idp=apply_saml_idp,
     )
     for subject in subjects:
         try:

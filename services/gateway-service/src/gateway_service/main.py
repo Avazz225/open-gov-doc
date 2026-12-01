@@ -4,7 +4,12 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx
-from dms_auth_client import InvalidTokenError, MultiIssuerTokenValidator, TokenValidator
+from dms_auth_client import (
+    InvalidTokenError,
+    MultiIssuerTokenValidator,
+    TokenValidator,
+    keycloak_validators,
+)
 from dms_common import configure_logging
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
@@ -47,18 +52,20 @@ _LOCAL_TOKEN_ISSUER = "dms-auth-service-local"
 
 
 def _build_token_validator(settings: Settings) -> MultiIssuerTokenValidator:
-    issuer = f"{settings.keycloak_base_url}/realms/{settings.keycloak_realm}"
-    keycloak_validator = TokenValidator(
-        issuer=issuer,
-        audience=settings.keycloak_client_id,
-        jwks_url=f"{issuer}/protocol/openid-connect/certs",
+    # Since P105-S10 also the realm's public issuer: tokens from a browser
+    # redirect (SSO, SAML brokering) carry the address the browser used.
+    keycloak = keycloak_validators(
+        settings.keycloak_base_url,
+        settings.keycloak_realm,
+        settings.keycloak_client_id,
+        settings.keycloak_public_base_url,
     )
     local_validator = TokenValidator(
         issuer=_LOCAL_TOKEN_ISSUER,
         audience=settings.keycloak_client_id,
         jwks_url=f"{settings.auth_service_base_url}/.well-known/jwks.json",
     )
-    return MultiIssuerTokenValidator([keycloak_validator, local_validator])
+    return MultiIssuerTokenValidator([*keycloak, local_validator])
 
 
 @asynccontextmanager

@@ -1,6 +1,6 @@
 [project]
 name = "dms-auth-client"
-version = "1.0.1"
+version = "1.1.0"
 description = "Zustandslose OIDC/JWT-Validierung gegen Keycloak (Konzept 4.4)"
 requires-python = ">=3.12"
 dependencies = [

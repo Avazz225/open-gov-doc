@@ -12,6 +12,7 @@ from dms_auth_client import (
     InvalidTokenError,
     MultiIssuerTokenValidator,
     TokenValidator,
+    keycloak_validators,
     make_current_user_dependency,
 )
 from dms_common import configure_logging
@@ -41,6 +42,7 @@ from auth_service import (
     keycloak_client,
     local_token_issuer,
     metrics,
+    saml,
     superuser,
     tracking,
 )
@@ -55,6 +57,7 @@ from auth_service.models import (
     AdGroupRoleMapping,
     Base,
     FederationIdentity,
+    SamlIdp,
     SsoConfig,
     TechnicalAccount,
     UserTrackingConfig,
@@ -92,6 +95,11 @@ from auth_service.schemas import (
     RealmRoleOut,
     RealmRolesRequest,
     RefreshRequest,
+    SamlIdpActionResult,
+    SamlIdpIn,
+    SamlIdpOut,
+    SamlIdpPublic,
+    SamlSpInfo,
     SsoConfigIn,
     SsoConfigOut,
     SuperuserStatus,
@@ -374,7 +382,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.local_signing_key = signing_key
     app.state.combined_validator = MultiIssuerTokenValidator(
         [
-            _keycloak_validator,
+            *keycloak_validators(
+                settings.keycloak_base_url,
+                settings.keycloak_realm,
+                settings.keycloak_client_id,
+                settings.keycloak_public_base_url,
+            ),
             TokenValidator(
                 issuer=local_token_issuer.LOCAL_ISSUER,
                 audience=settings.keycloak_client_id,
@@ -460,6 +473,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         publish_event=publish_event,
         keycloak_admin=app.state.keycloak_admin,
         apply_directory_config=_apply_approved_directory_config,
+        apply_saml_idp=_apply_approved_saml_idp,
     )
 
     # Sensor concept (10.1, full rollout): a fresh `SensorConfigClient` per
@@ -536,11 +550,16 @@ sensor_config_proxy, sensor_registry, _http_requests_sensor, _http_duration_sens
 # The sampler is defined further down; resolved at scrape time.
 metrics.build_sensors(sensor_registry, lambda: _sample_active_sessions())
 
-_issuer = f"{settings.keycloak_base_url}/realms/{settings.keycloak_realm}"
-_keycloak_validator = TokenValidator(
-    issuer=_issuer,
-    audience=settings.keycloak_client_id,
-    jwks_url=f"{_issuer}/protocol/openid-connect/certs",
+# The realm under its internal and, since P105-S10, its public address: a
+# token from a browser redirect (SSO, SAML) carries the issuer the browser
+# used (`dms_auth_client.keycloak_validators`).
+_keycloak_validator = MultiIssuerTokenValidator(
+    keycloak_validators(
+        settings.keycloak_base_url,
+        settings.keycloak_realm,
+        settings.keycloak_client_id,
+        settings.keycloak_public_base_url,
+    )
 )
 
 
@@ -1840,17 +1859,28 @@ def _redirect_uri_origin_allowed(redirect_uri: str) -> bool:
 
 
 @app.get("/oidc/authorize", response_model=OidcAuthorizeOut)
-async def oidc_authorize(redirect_uri: str, state: str) -> OidcAuthorizeOut:
+async def oidc_authorize(
+    redirect_uri: str,
+    state: str,
+    idp: str | None = None,
+    session: AsyncSession = Depends(get_session),
+) -> OidcAuthorizeOut:
     """SSO/automatic login - the login entry point itself, therefore public
     (no DMS token exists at this point yet). Returns only the URL, the
     client navigates there itself (no server-side redirect, consistent with
-    the rest of this project's service style)."""
+    the rest of this project's service style). Since P105-S10 `idp` names
+    a configured SAML identity provider: Keycloak then goes straight to it
+    (`kc_idp_hint`)."""
     if not _redirect_uri_origin_allowed(redirect_uri):
         raise HTTPException(status_code=400, detail="redirect_uri nicht erlaubt")
+    if idp is not None:
+        row = await session.get(SamlIdp, idp)
+        if row is None or not row.enabled:
+            raise HTTPException(status_code=404, detail=f"Anmeldedienst {idp!r} unbekannt")
     state_param = state or str(uuid.uuid4())
     return OidcAuthorizeOut(
         authorization_url=keycloak_client.authorization_url(
-            settings, redirect_uri=redirect_uri, state=state_param
+            settings, redirect_uri=redirect_uri, state=state_param, idp_hint=idp
         )
     )
 
@@ -2085,6 +2115,132 @@ async def directory_status(
     result = await directory.status(session)
     await session.commit()
     return DirectoryStatusOut(**result)
+
+
+# --- SAML 2.0 identity providers (P105-S10, ADR 0284 Decision 4) -----------
+
+
+def _saml_out(idp: SamlIdp) -> SamlIdpOut:
+    return SamlIdpOut(
+        **{f: getattr(idp, f) for f in saml.FIELDS if f not in ("metadata_xml", "groups")},
+        alias=idp.alias,
+        has_metadata_xml=bool(idp.metadata_xml),
+        groups=idp.groups or [],
+        idp_entity_id=idp.idp_entity_id,
+        sso_url=idp.sso_url,
+        imported_at=idp.imported_at,
+        updated_at=idp.updated_at,
+        updated_by=idp.updated_by,
+        sp=SamlSpInfo(**saml.sp_info(settings, idp.alias)),
+    )
+
+
+def _saml_event(idp: SamlIdp) -> dict:
+    return {
+        "alias": idp.alias,
+        "display_name": idp.display_name,
+        "enabled": idp.enabled,
+        "metadata_url": idp.metadata_url,
+        "idp_entity_id": idp.idp_entity_id,
+        "groups": idp.groups or [],
+        "link_existing": idp.link_existing,
+    }
+
+
+@app.get("/saml-idps/public", response_model=list[SamlIdpPublic])
+async def list_public_saml_idps(session: AsyncSession = Depends(get_session)) -> list:
+    """What the login page offers as „Anmelden über …" - public, like
+    `GET /sso-config` (no token exists yet)."""
+    rows = (await session.execute(select(SamlIdp).order_by(SamlIdp.display_name))).scalars()
+    return [
+        SamlIdpPublic(alias=r.alias, display_name=r.display_name)
+        for r in rows
+        if r.enabled and not r.hide_on_login
+    ]
+
+
+@app.get("/saml-idps", response_model=list[SamlIdpOut])
+async def list_saml_idps(
+    user: dict = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+) -> list[SamlIdpOut]:
+    await _require_user_management(user)
+    rows = (await session.execute(select(SamlIdp).order_by(SamlIdp.alias))).scalars()
+    return [_saml_out(r) for r in rows]
+
+
+@app.put("/saml-idps/{alias}", response_model=SamlIdpActionResult)
+async def put_saml_idp(
+    alias: str,
+    payload: SamlIdpIn,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> SamlIdpActionResult:
+    """Creates or updates an identity provider and applies it to Keycloak.
+    An IdP decides who a user is (and, with `link_existing`, may log into an
+    existing account), so a change may be four-eyes
+    (`auth.saml_idp.update`)."""
+    await _require_user_management(user)
+    values = payload.model_dump()
+    request_id = await _maybe_defer_to_approval(
+        action_type="auth.saml_idp.update",
+        initiated_by=user.get("sub"),
+        payload={"alias": alias, "values": values},
+    )
+    if request_id is not None:
+        return SamlIdpActionResult(status="pending_approval", approval_request_id=request_id)
+    try:
+        idp = await saml.save_and_apply(
+            session,
+            app.state.keycloak_admin,
+            settings,
+            alias,
+            values,
+            user.get("preferred_username") or user.get("sub"),
+        )
+    except saml.SamlError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+    await session.commit()
+    await publish_event("auth.saml_idp.updated", _saml_event(idp), actor=user.get("sub"))
+    return SamlIdpActionResult(status="applied", idp=_saml_out(idp))
+
+
+@app.delete("/saml-idps/{alias}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_saml_idp(
+    alias: str,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Removes the identity provider. Accounts it created or linked stay;
+    they log in by other means (directory password, another IdP)."""
+    await _require_user_management(user)
+    try:
+        idp = await saml.delete(session, app.state.keycloak_admin, alias)
+    except saml.SamlError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+    await session.commit()
+    await publish_event(
+        "auth.saml_idp.deleted",
+        {"alias": alias, "display_name": idp.display_name},
+        actor=user.get("sub"),
+    )
+
+
+async def _apply_approved_saml_idp(payload: dict, initiated_by, actor) -> None:
+    """The four-eyes path of `PUT /saml-idps/{alias}` (consumer.py)."""
+    async with app.state.session_factory() as session:
+        idp = await saml.save_and_apply(
+            session,
+            app.state.keycloak_admin,
+            settings,
+            payload["alias"],
+            payload["values"],
+            initiated_by,
+        )
+        await session.commit()
+        event = _saml_event(idp)
+    await publish_event("auth.saml_idp.updated", event, actor=actor)
 
 
 # --- Fine-grained user tracking (5.5, Post-Roadmap Phase 41 Session 3, ADR

@@ -151,6 +151,14 @@ for it before then). Fix: a dedicated, still-public path
 Test `test_config_import_route_now_requires_gateway_auth_check` explicitly
 confirms that this path has since required a bearer token.
 
+**Since P105-S10** ([ADR 0284](../adr/0284-identity-completion-directory-saml-kerberos-scoping.md)):
+- **Two issuers per realm:** `dms_auth_client.keycloak_validators` builds the Keycloak part for the
+  internal issuer (`DMS_KEYCLOAK_BASE_URL`, e.g. `http://keycloak:8080`) and, with
+  `DMS_KEYCLOAK_PUBLIC_BASE_URL` set, for the public one (`http://localhost:8080`). Both take their keys
+  from the internal JWKS address.
+- **Why:** a token from a browser redirect (SSO, SAML brokering) carries the issuer the browser used.
+  Before, the gateway answered `401 Unbekannter Issuer` to every SSO login in the compose stack.
+
 ## Method-Scoped Public Routes (P69-S2, [ADR 0202](../adr/0202-p69s2-branding-config-and-role-dependent-dashboard.md))
 
 Every `public_routes`/`maintenance_mode_allowed_routes` entry before this session was either strictly
@@ -171,6 +179,10 @@ matching every method on that path, unchanged from before this session. A `"<MET
 on the same path falls through to the ordinary bearer-token check. Tests
 `test_branding_get_bypasses_gateway_auth_check`/`test_branding_put_still_requires_gateway_auth_check`
 cover both halves.
+
+**Public since P105-S10:** `GET auth-service:sso-config` and `GET auth-service:saml-idps/public`.
+The login page asks both before any token exists. `GET /sso-config` had needed a token, so the SSO
+redirect never started; `PUT /sso-config` stays gated. Both are also allowed during maintenance mode.
 
 ## Emergency Shutdown / Maintenance Mode (4.8, since P6-S6)
 

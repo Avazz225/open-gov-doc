@@ -135,6 +135,8 @@ async def _clean_tables():
                 text(f"ALTER TABLE auth.directory_config ADD COLUMN IF NOT EXISTS {column}")
             )
         await conn.execute(text("TRUNCATE auth.directory_config, auth.directory_user"))
+        # P105-S10: SAML identity providers.
+        await conn.execute(text("TRUNCATE auth.saml_idp"))
         await conn.execute(
             text(
                 "TRUNCATE auth.user_tracking_config, auth.user_tracking_session, "

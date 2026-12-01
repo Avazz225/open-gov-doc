@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
 import { ApiError, useAuth } from "@/lib/auth-context";
-import { getSsoConfig, oidcAuthorize } from "@/lib/api";
+import { getSamlIdps, getSsoConfig, oidcAuthorize, type SamlIdpPublic } from "@/lib/api";
 import { useBranding } from "@/lib/branding-context";
 import { LoginIllustration } from "@/components/LoginIllustration";
 
@@ -42,6 +42,8 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [ssoRedirecting, setSsoRedirecting] = useState(false);
+  // SAML identity providers offered as „Anmelden über …" (P105-S10).
+  const [idps, setIdps] = useState<SamlIdpPublic[]>([]);
 
   useEffect(() => {
     if (!isLoading && user) {
@@ -70,19 +72,14 @@ export default function LoginPage() {
     if (params.get("ssoError")) return;
 
     let cancelled = false;
-    getSsoConfig()
-      .then(async (config) => {
-        if (cancelled || !config.enabled) return;
-        setSsoRedirecting(true);
-        const state = crypto.randomUUID();
-        window.sessionStorage.setItem(SSO_STATE_KEY, state);
-        window.sessionStorage.setItem(
-          SSO_RETURN_TO_KEY,
-          sanitizeReturnTo(new URLSearchParams(window.location.search).get("returnTo"))
-        );
-        const redirectUri = `${window.location.origin}/login/callback/`;
-        const authorizationUrl = await oidcAuthorize(redirectUri, state);
-        window.location.href = authorizationUrl;
+    Promise.all([getSsoConfig(), getSamlIdps().catch(() => [] as SamlIdpPublic[])])
+      .then(async ([config, offered]) => {
+        if (cancelled) return;
+        setIdps(offered);
+        if (!config.enabled) return;
+        // With SSO on and exactly one identity provider, straight to it;
+        // otherwise Keycloak's own page offers the choice (P105-S10).
+        await startSso(offered.length === 1 ? offered[0].alias : undefined);
       })
       .catch(() => {
         // SSO configuration not retrievable - stays on the password form,
@@ -92,7 +89,27 @@ export default function LoginPage() {
     return () => {
       cancelled = true;
     };
+    // `startSso` only reads `t` and the URL at call time; re-running this
+    // effect for a new function identity would restart the SSO check.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading, user]);
+
+  async function startSso(idp?: string) {
+    setSsoRedirecting(true);
+    try {
+      const state = crypto.randomUUID();
+      window.sessionStorage.setItem(SSO_STATE_KEY, state);
+      window.sessionStorage.setItem(
+        SSO_RETURN_TO_KEY,
+        sanitizeReturnTo(new URLSearchParams(window.location.search).get("returnTo"))
+      );
+      const redirectUri = `${window.location.origin}/login/callback/`;
+      window.location.href = await oidcAuthorize(redirectUri, state, idp);
+    } catch {
+      setSsoRedirecting(false);
+      setError(t("login.ssoError"));
+    }
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -169,6 +186,28 @@ export default function LoginPage() {
               {submitting ? t("login.submitting") : t("login.submit")}
             </button>
           </form>
+          {idps.length > 0 && (
+            <div className="mt-6 flex flex-col gap-3">
+              <div
+                className="flex items-center gap-3 text-xs text-surface-fg opacity-70"
+                aria-hidden="true"
+              >
+                <span className="h-px flex-1 bg-border" />
+                {t("login.or")}
+                <span className="h-px flex-1 bg-border" />
+              </div>
+              {idps.map((idp) => (
+                <button
+                  key={idp.alias}
+                  type="button"
+                  onClick={() => startSso(idp.alias)}
+                  className="box-border w-full rounded-md border border-border bg-bg px-4 py-2.5 font-medium text-fg transition-colors hover:bg-hover-bg"
+                >
+                  {t("login.viaIdp", { name: idp.display_name })}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </main>

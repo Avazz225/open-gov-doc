@@ -107,3 +107,22 @@ class MultiIssuerTokenValidator:
         if validator is None:
             raise InvalidTokenError(f"Unbekannter Issuer: {issuer!r}")
         return validator.validate(token)
+
+
+def keycloak_validators(
+    base_url: str, realm: str, audience: str, public_base_url: str | None = None
+) -> list[TokenValidator]:
+    """The validators for one Keycloak realm (P105-S10). A token from a
+    browser redirect (SSO, SAML brokering) carries the issuer the BROWSER
+    used (`public_base_url`, e.g. `http://localhost:8080`), a token fetched
+    service-side the internal one (`base_url`, e.g. `http://keycloak:8080`).
+    Both are the same realm with the same keys, so both are accepted, and
+    the keys always come from the internal address."""
+    internal = f"{base_url.rstrip('/')}/realms/{realm}"
+    jwks_url = f"{internal}/protocol/openid-connect/certs"
+    validators = [TokenValidator(issuer=internal, audience=audience, jwks_url=jwks_url)]
+    if public_base_url:
+        public = f"{public_base_url.rstrip('/')}/realms/{realm}"
+        if public != internal:
+            validators.append(TokenValidator(issuer=public, audience=audience, jwks_url=jwks_url))
+    return validators

@@ -318,3 +318,41 @@ class DirectoryUser(Base):
     lock_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)  # disabled | removed
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SamlIdp(Base):
+    """A SAML 2.0 identity provider (P105-S10, ADR 0284 Decision 4), e.g.
+    ADFS: Keycloak's identity brokering as OG Doc configures it. One row per
+    Keycloak identity provider (`alias`)."""
+
+    __tablename__ = "saml_idp"
+
+    alias: Mapped[str] = mapped_column(String(64), primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(128))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Not offered as a button on the login page (still usable by hint).
+    hide_on_login: Mapped[bool] = mapped_column(Boolean, default=False)
+    # The IdP's metadata: a URL Keycloak reads, or the XML itself.
+    metadata_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    metadata_xml: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # unspecified | email | persistent | transient
+    name_id_format: Mapped[str] = mapped_column(String(16), default="unspecified")
+    # The username from this attribute instead of the NameID (e.g. ADFS's upn).
+    principal_attribute: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    email_attribute: Mapped[str] = mapped_column(String(256), default="email")
+    first_name_attribute: Mapped[str] = mapped_column(String(256), default="givenName")
+    last_name_attribute: Mapped[str] = mapped_column(String(256), default="surname")
+    groups_attribute: Mapped[str] = mapped_column(String(256), default="groups")
+    # Group names taken from the assertion into Keycloak groups of the same
+    # name; directory groups are refused (the directory decides those).
+    groups: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    want_assertions_signed: Mapped[bool] = mapped_column(Boolean, default=True)
+    # First login: link an existing account with the same username or email
+    # automatically (else only create, and a duplicate is refused).
+    link_existing: Mapped[bool] = mapped_column(Boolean, default=True)
+    # From the metadata, for the admin to check.
+    idp_entity_id: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    sso_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    imported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)

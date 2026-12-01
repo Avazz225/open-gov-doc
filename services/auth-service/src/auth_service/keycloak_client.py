@@ -73,7 +73,9 @@ async def refresh(settings: Settings, refresh_token: str) -> dict:
     return response.json()
 
 
-def authorization_url(settings: Settings, *, redirect_uri: str, state: str) -> str:
+def authorization_url(
+    settings: Settings, *, redirect_uri: str, state: str, idp_hint: str | None = None
+) -> str:
     """SSO/automatic login (post-roadmap feature) - pure URL construction,
     no HTTP call: the browser navigates there itself. If the machine has a
     valid Kerberos ticket AND the Kerberos extension of the browser flow is
@@ -87,6 +89,9 @@ def authorization_url(settings: Settings, *, redirect_uri: str, state: str) -> s
         "scope": "openid",
         "state": state,
     }
+    if idp_hint:
+        # P105-S10: straight to this identity provider (SAML brokering).
+        params["kc_idp_hint"] = idp_hint
     return f"{_authorization_endpoint(settings)}?{urlencode(params)}"
 
 

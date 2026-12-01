@@ -11,6 +11,10 @@ class Settings(BaseServiceSettings):
     keycloak_base_url: str = "http://localhost:8080"
     keycloak_realm: str = "dms"
     keycloak_client_id: str = "dms-api"
+    # P105-S10: the realm's address as browsers see it - tokens from a
+    # browser redirect (SSO, SAML) carry it as their issuer. None: only the
+    # internal issuer.
+    keycloak_public_base_url: str | None = None
 
     # Auth decoupling from Keycloak (post-roadmap feature, Phase 18, ADR
     # 0063): since Phase 18, `auth-service` can issue tokens for local
@@ -87,6 +91,12 @@ class Settings(BaseServiceSettings):
         # token exists yet for the bearer check to verify.
         "auth-service:oidc/authorize",
         "auth-service:oidc/callback",
+        # P105-S10: the login page asks whether SSO is on and which SAML
+        # identity providers to offer - before any token exists. Until then
+        # `GET /sso-config` needed a token, so the SSO redirect never
+        # started from the login page. Its `PUT` stays gated.
+        "GET auth-service:sso-config",
+        "GET auth-service:saml-idps/public",
         # Branding config (7.3/8, P69-S2, ADR 0201) - `GET .../branding`
         # must be reachable from the LOGIN screen, before any token exists
         # (same reasoning as `registry-service:installation` above). Unlike
@@ -121,6 +131,8 @@ class Settings(BaseServiceSettings):
         # which of the two login paths is used.
         "auth-service:oidc/authorize",
         "auth-service:oidc/callback",
+        "GET auth-service:sso-config",
+        "GET auth-service:saml-idps/public",
         "permission-service:maintenance-mode",
         "permission-service:maintenance-mode/lift",
         # Branding config (P69-S2, ADR 0201) - the login screen (reachable

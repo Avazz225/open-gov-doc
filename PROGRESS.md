@@ -72,6 +72,69 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S10, SAML 2.0
+([ADR 0284](docs/adr/0284-identity-completion-directory-saml-kerberos-scoping.md), „Built in P105-S10").
+**Next: P105-S11**, Kerberos live and the close of candidate 2 (full regression).
+
+**What changed:**
+- **auth-service** (`saml.py`):
+  - **Endpoints:** `/saml-idps` (GET; PUT per alias, four-eyes optional `auth.saml_idp.update`; DELETE)
+    and `GET /saml-idps/public`.
+  - **Metadata:** given as a URL (outbound rule `DMS_SAML_ALLOWED_NETWORKS`) or as XML, read by
+    Keycloak's `import-config`.
+  - **First login:** OG Doc's flows, link-or-create or create-only.
+  - **Mappers:** names and email `IMPORT`; one group mapper per group taken over; directory groups
+    refused.
+  - **Login:** `/oidc/authorize?idp=` → `kc_idp_hint`.
+- **Fixed in the existing SSO path (compose stack):**
+  - Keycloak's public issuer is accepted, via dms-auth-client 1.1.0 `keycloak_validators` in
+    auth-service and the gateway, plus the gateway setting `DMS_KEYCLOAK_PUBLIC_BASE_URL`.
+  - `GET /sso-config` and `GET /saml-idps/public` are public gateway routes.
+  - Before, every SSO token got „Unbekannter Issuer", and the login page never started SSO.
+- **user-ui:** „Anmelden über <name>" buttons; with SSO on and one IdP, straight to it.
+- **admin-ui:** page „Anmeldung über SAML" (cards with the SP data for the IdP operator, form).
+- **CLI:** `dms saml list|set|delete`.
+- **Compose and Helm:**
+  - profile `saml` with `saml-idp-seed` (test IdP realm `ogdoc-idp`);
+  - auth-service `DMS_SAML_ALLOWED_NETWORKS`;
+  - gateway `DMS_KEYCLOAK_PUBLIC_BASE_URL`.
+- **Docs:** ADR 0284 addendum, auth-service, gateway-service, user-ui, admin-ui, cli.
+
+**Findings (probe):**
+- **Group attribute:** writing the SAML groups into a user attribute fails for a directory user
+  („Federated storage is not writable"). Hence the Keycloak group mappers; directory groups can't be
+  SAML groups.
+- **Keycloak 25:** has no top-level `hideOnLogin` on identity providers (only
+  `config.hideOnLoginPage`).
+
+**Checks:**
+- **Suites:**
+  - auth-service 207, including `test_saml_idps.py` with 14 tests: payloads, mappers, flows, the
+    directory-group refusal, signing certificate, outbound rule, gating, public list, delete, alias and
+    metadata rules, keeping the XML, four-eyes and consumer, `idp=` hint;
+  - gateway 38, dms-auth-client 14 (+2), CLI 375 (+1), user-ui login tests +2, admin-ui +4
+    (`saml-idps.test.tsx`); tsc, eslint and ruff green.
+- **Live, through the real user-ui** („Anmelden über Test-IdP" → IdP form → back), with the Samba DC
+  as the directory:
+  - **anna:** linked to her directory account, same id; AD group Bauamt plus SAML group Extern; roles
+    quiet-role and dms-poststelle via the mappings; a directory group member in permission-service
+    with the mirror on;
+  - **sven:** created, Extern → dms-poststelle; removed from Extern at the IdP → group and role gone at
+    the next login;
+  - **SSO on with one IdP:** straight to the IdP;
+  - **IdP off:** button gone, `idp=` 404;
+  - **directory groups and link-local metadata:** refused (422);
+  - **seed:** idempotent;
+  - **pages:** 1400/390 px with no horizontal scroll.
+- **Cleaned up:**
+  - role mappings, IdP, sven, the Extern group, the first-login flows and the test realm `ogdoc-idp`
+    (the seed recreates it);
+  - the probe's `idp_groups` profile attribute and client mapper;
+  - mirror off, Keycloak directory component, users and groups, the dev DB's directory and SAML rows;
+  - the AD seed rerun;
+  - SSO is off.
+- No full regression (phase end, S11), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S9, directory groups
 ([ADR 0284](docs/adr/0284-identity-completion-directory-saml-kerberos-scoping.md), „Built in P105-S9").
 **Next: P105-S10**, SAML 2.0 through Keycloak brokering.
