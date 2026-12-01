@@ -72,6 +72,46 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S12, xdomea completion: scoping. **Scoping, kein Feature**
+([ADR 0285](docs/adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md)).
+**Next: P105-S13**, the messages (builders and readers in 4.0.0 and 3.1.0).
+
+Phase 105, candidate 3 („xdomea completion with a conformity statement").
+
+**What exists (surveyed):**
+- **archival-service:**
+  - `Aussonderung.0503` (4.0.0) only for closed circulation folders, into OG Doc's **own** archive
+    storage; the case is destroyed later. No 0501/0502/0504–0507.
+  - `Abgabe.0401` built and read, without 0402/0403.
+- **Documents:** a PDF/A copy into OG Doc's own archive storage, then dehydration (long-term storage
+  inside OG Doc, unchanged).
+- **Folders:** at retention expiry they are pseudonymised, force-deleted or trashed, **without being
+  offered to an archive**. This is the archive-law gap.
+- **dms-xdomea:** the 3.0.0/3.1.0/4.0.0 schemas, which define 0501–0507, 0511–0515 and 0401–0403;
+  validation and reading.
+- In the eGov package „Akte" is a document type (ADR 0059), while the import reads an xdomea `Akte` into a
+  folder. The user decided for folders.
+
+**User decisions:**
+- **Unit:** folders are Akten (subfolders Vorgänge, documents Dokumente), cases are Vorgänge;
+  „nicht anbietungspflichtig" per object type.
+- **Transport:** manual plus a watched exchange folder; XTA with candidate 12.
+- **Procedure:** full plus simplified per archive; V deleted after 0502, A only after 0506.
+- **Counterpart:** an archive simulator in a compose profile.
+
+**Decided in the scoping (ADR 0285):**
+- **The archive partner:** one per installation, version 4.0.0 or 3.1.0, procedure, transport and
+  schedule; without an archive nothing changes.
+- **During a run:** a system hold through the existing legal-hold mechanism, and the retention loops hand
+  over instead of deleting.
+- **Runs and items:** a state machine with deletion-register notes; incoming messages are matched by
+  message id and deterministic xdomea UUIDs.
+- **Abgabe:** 0402/0403 in both directions, with an export record.
+- **3.1.0 profile** for every builder; 3.0.0 is read only.
+- **The conformity matrix** as a self-declaration, with no certification claim.
+- **Not decided:** several archives per installation, 0511–0515 (candidate 9), XTA (candidate 12),
+  package signatures.
+
 **Last completed:** P105-S11, Kerberos live and the close of candidate 2
 ([ADR 0284](docs/adr/0284-identity-completion-directory-saml-kerberos-scoping.md), „Built in P105-S11").
 **Candidate 2 (identity completion) is closed.** Next: the next Phase 105 candidate from the product

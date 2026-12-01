@@ -6404,6 +6404,30 @@ reward integration, migration, identity and evidence more than single features.
     - operator guide `docs/operations/ad-adfs.md`, skill recipe 20 and scenario T18, full regression.
       **Candidate 2 closed.**
 
+**Candidate 3, xdomea completion with a conformity statement
+([ADR 0285](docs/adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md)):**
+- **P105-S12 — Scoping.** ✅ ADR 0285. User decisions:
+  - folders are Akten: a folder past its retention is offered as an `Akte` (subfolders `Vorgang`,
+    documents `Dokument`), cases as `Vorgang`s; an object type can be „nicht anbietungspflichtig";
+  - transport: manual download/upload plus a watched exchange folder; XTA stays with candidate 12;
+  - procedure: full (0501 → 0502 → 0503 → 0506) and, per archive, simplified (0503 straight away);
+    deletion of V items after 0502, of A items only after 0506;
+  - an archive simulator in a compose profile as the counterpart.
+- **P105-S13 — Messages.**
+  - `dms-xdomea` builders for 0501–0507 and 0401–0403 in 4.0.0 and 3.1.0, readers for the incoming
+    ones, schema and round-trip tests; codes checked against the codelist; the conformity matrix drafted.
+- **P105-S14 — The Aussonderung run.**
+  - archival-service `/aussonderung-config`, the run state machine, manual download/upload, the exchange
+    folder.
+  - „nicht anbietungspflichtig" on object types; the system hold; the retention loops handing over;
+    deletion after 0502 (V) / 0506 (A) with register notes.
+- **P105-S15 — Simulator, Abgabe confirmations, UI.**
+  - The archive simulator (profile `archive`); the `abgabe` record with 0402/0403 both ways;
+    admin-ui „Aussonderung"; CLI `dms aussonderung`.
+- **P105-S16 — Live rehearsal and close.**
+  - Full and simplified runs in 4.0.0 and 3.1.0 against the simulator, an Abgabe with confirmations.
+  - Conformity statement published, operator docs, skill recipe, full regression; candidate 3 closed.
+
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk
    xdomea 3.x/4.0 packages and CMIS pull from a legacy DMS, keeping history and rights; test migrations

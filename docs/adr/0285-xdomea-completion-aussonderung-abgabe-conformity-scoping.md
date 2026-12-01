@@ -1,0 +1,221 @@
+# 0285 — xdomea completion: the full Aussonderung, Abgabe confirmations, a 3.1.0 profile and a conformity statement — scoping
+
+**Status:** accepted (P105-S12, scoping only; the build is P105-S13 to P105-S16)
+
+## Context
+
+Phase 105, candidate 3. P103-S5's tender research named „xdomea completion with a conformity statement"
+as demanded by OK-EVA, archive law and NRW/Dataport. The candidate has four parts:
+- the Aussonderung 0501/0502/0504–0507, deleting only after the archive confirms;
+- the Abgabe confirmations 0402/0403;
+- a 3.1.0 profile beside 4.0.0;
+- a published matrix of the message groups OG Doc supports.
+
+User decisions this session:
+- **Unit: folders are Akten.**
+  - A folder whose retention has expired is offered as an `Akte`, its subfolders as `Vorgang`s, its
+    documents as `Dokument`s. Circulation folders (cases) are offered as `Vorgang`s.
+  - An object type can be marked „nicht anbietungspflichtig".
+  - This matches the import (ADR 0283), which reads an `Akte` into a folder.
+- **Transport: manual plus an exchange folder.**
+  - Packages are downloaded and the archive's answers uploaded in admin-ui or the CLI.
+  - Additionally, a watched pair of directories (a mounted share or an SFTP target) exchanges them
+    automatically.
+  - XTA 2 stays with candidate 12.
+- **Procedure: full and simplified, deleting only after 0506.**
+  - The full procedure: 0501 offer → 0502 evaluation → 0503 transfer of what the archive keeps → 0506
+    import confirmation, and only then deletion.
+  - Objects evaluated „vernichten" may be deleted after the evaluation.
+  - The simplified procedure (0503 straight away) can be switched on per archive, and still deletes only
+    after 0506.
+- **Counterpart: an archive simulator.**
+  - A small test archive service in a compose profile.
+  - It answers 0501 with 0504 and 0502 (configurable evaluation rules), and 0503 with 0507 and 0506.
+  - It confirms an Abgabe with 0403 and 0402. Every message is schema-validated.
+  - Same role as the TR-ESOR mock middleware (ADR 0279).
+
+## What exists
+
+- **archival-service (`xdomea.py`):**
+  - It builds `Aussonderung.Aussonderung.0503` (4.0.0) for closed circulation folders. The package goes
+    into OG Doc's **own archive storage target** (`case_archival_transfer`); the case is destroyed later
+    (ADR 0235).
+  - It builds and reads `Abgabe.Abgabe.0401` (ADR 0127/0128/0142), without 0402/0403.
+  - XJustiz 0005005 is not part of this candidate.
+- **Documents:** at `archive_after`, a PDF/A copy goes into OG Doc's own archive storage and the live copy
+  is dehydrated later. That is long-term storage inside OG Doc (Konzept 5.6), not a transfer to the
+  competent archive, and stays as it is.
+- **Folders:**
+  - `retention_until` exists. At expiry folder-service pseudonymises, force-deletes (possibly four-eyes)
+    or trashes and purges, with an entry in the deletion register.
+  - **Nothing is offered to an archive first.** That is the archive-law gap (Anbietungspflicht).
+- **libs/dms-xdomea (ADR 0283):**
+  - the official schemas 3.0.0, 3.1.0 and 4.0.0, validation, an untrusted-XML parser and a reader for
+    0401/0503 record trees;
+  - both 3.1.0 and 4.0.0 define 0501–0507, 0511–0515 and 0401–0403.
+- **The Aktenplan and Bewertungskatalog messages 0511–0515** belong to candidate 9 (Aktenplan import
+  and Bewertungsvermerke) and are not built here.
+
+## Decision 1 — The archive partner and its procedure
+
+- **Configuration in archival-service:** `/aussonderung-config`, one competent archive per installation
+  in this cut. Gated by `admin.deletion` (the deletion domain), four-eyes optional, audited.
+  - The archive's name and identifiers for the message header: the sender authority and the recipient
+    archive.
+  - xdomea version **4.0.0 (default) or 3.1.0**: every outgoing message is built and validated in that
+    version, and incoming messages are read in their own.
+  - Procedure: full or simplified.
+  - Transport: manual only, or the exchange folder (Decision 4).
+  - Collection: on demand, or a schedule (e.g. monthly) that offers everything due.
+- **Without an archive configured,** nothing changes: retention expiry deletes as today. Once an archive
+  is configured, every retention-expiry deletion of an Akte, a case or a document goes through the
+  Aussonderung, unless its type is „nicht anbietungspflichtig".
+
+## Decision 2 — What is offered, and the hold while it runs
+
+- **Akte:**
+  - **Which folder:** the topmost folder whose `retention_until` has passed and whose ancestors aren't
+    due themselves.
+  - **What it contains:** its subfolders become `Vorgang`/`Teilvorgang`, its documents (latest version,
+    with the version history the reader already knows) `Dokument`s, and folder references (ADR 0158
+    style) are left out.
+  - **Excluded:** teamspace roots (`structure_exempt`) and object types marked „nicht
+    anbietungspflichtig".
+- **Case:** a closed circulation folder becomes a `Vorgang` at its destruction date (`retention_until`)
+  instead of being destroyed. Its internal archive copy (ADR 0235) stays as it is.
+- **Document** due on its own, outside a due folder: a standalone `Dokument` in the same offer.
+- **The hold:**
+  - an object in a running Aussonderung gets a **system hold** („Aussonderung läuft"), using the existing
+    legal-hold mechanism of folder-service, document-service and case-service, so every deletion path
+    (retention loops, trash purge, forced deletion) refuses it;
+  - the hold goes when the object is deleted, or when the run is cancelled;
+  - the retention loops hand due objects to the Aussonderung instead of deleting them;
+  - existing legal holds still win: an object under a legal hold isn't offered.
+- **Metadata in 0501:** title, Kennzeichen, dates, retention, the type, and the Aussonderungsart proposal
+  from the object type when set. The full proposal per Aktenplan unit comes with candidate 9.
+
+## Decision 3 — The run as a state machine
+
+- **Tables:** `aussonderung` (one run per offer batch) and `aussonderung_item` (one per offered object,
+  with its evaluation, import result and deletion state). The same poll-loop idiom and retry/backoff as
+  the existing transfers (ADR 0078).
+- **Full procedure:**
+  - `created` → `offered`: 0501 built and handed out;
+  - → `offer_received`: 0504 from the archive;
+  - → `evaluated`: 0502 read, with A/V per item; OG Doc answers 0505;
+  - **V items:** go into the normal deletion path, with the deletion register noting „vom Archiv als
+    nicht archivwürdig bewertet" and the archive's message id;
+  - **A items:** packed into 0503 (content plus metadata, the existing package format) → `transferred`;
+  - → `transfer_received`: 0507;
+  - → `imported`: 0506 per item. Successful items are deleted with the register noting the archive and
+    its reference. An item the archive reports as failed keeps its hold and is shown for a retry;
+  - → `closed` when every item is deleted or released.
+- **Simplified procedure:** `created` → `transferred` (0503 with all items) → `transfer_received` →
+  `imported` → `closed`.
+- **Never deleted before the archive's answer:** V after 0502, A after 0506. An item the 0502 doesn't
+  mention stays on hold and is shown, never silently deleted.
+- **Cancel:** an admin may cancel a run before 0503 has gone out. The holds go and the objects return to
+  the retention loop's next tick, which hands them to the next run.
+- **Events:** `archival.aussonderung.*` (offered, evaluated, transferred, imported, item deleted,
+  cancelled) for the audit trail.
+- **Matching:** incoming messages are matched by the referenced message id and the objects' xdomea
+  UUIDs, which are deterministic per object. A message for an unknown run is refused and kept in a
+  „nicht zuordenbar" list.
+
+## Decision 4 — Transport
+
+- **Manual:**
+  - admin-ui and the CLI offer every outgoing message as a ZIP to download (0501, 0503 with content,
+    0505), and accept the archive's messages (0504, 0502, 0507, 0506) as an upload;
+  - every incoming message is validated against its version's schema; an invalid one is refused with the
+    schema error.
+- **Exchange folder:** `DMS_XDOMEA_EXCHANGE_DIR` with `ausgang/` and `eingang/` (a mounted share or an
+  SFTP-synced directory, the operator's choice).
+  - archival-service writes outgoing packages atomically, under a temp name and then renamed;
+  - it polls `eingang/`, moving processed files to `eingang/verarbeitet/` and refused ones to
+    `eingang/fehler/` with a reason file;
+  - it follows the import's allow-list rule for server paths.
+- **The same channel carries the Abgabe confirmations** (Decision 5).
+
+## Decision 5 — Abgabe confirmations 0402/0403
+
+- **OG Doc sending an Abgabe (0401):**
+  - each export is now recorded (`abgabe` table: object, recipient, message id);
+  - a 0403 (received) and 0402 (import result) from the recipient, by upload or the exchange folder,
+    are matched and shown on the record;
+  - nothing is deleted on a 0402. A handoff isn't a disposal; deleting after a confirmed Abgabe stays the
+    admin's decision.
+- **OG Doc receiving an Abgabe:**
+  - after `POST /xdomea/import`, OG Doc builds a 0403 right away and a 0402 with the import result per
+    object;
+  - both are offered for download and written to the exchange folder when configured;
+  - the DMS-to-DMS handoff (ADR 0159) returns them over its own channel.
+
+## Decision 6 — The 3.1.0 profile
+
+- **Builders:** every builder (0401–0403, 0501–0507) takes the version. 4.0.0 and 3.1.0 differ in places
+  (header fields, some element names and types); the builders branch where the schemas differ, and every
+  output is validated against its version's schema in the tests.
+- **Reading:** already version-aware (ADR 0283).
+- **3.0.0 isn't built:** it has expired at KoSIT. Reading it stays.
+
+## Decision 7 — The conformity statement
+
+- **A published matrix** (`docs/xdomea-conformity.md`, and `GET /xdomea/conformity` as JSON for buyers'
+  tooling): per message (0401–0403, 0501–0507, 0503 in both procedures; XJustiz listed separately), it
+  states:
+  - sent / received / not supported;
+  - the versions;
+  - which tests cover it: schema validation of every message OG Doc builds in both versions, reading
+    each message type it accepts, and the simulator round trip.
+- **A self-declaration, worded as such.** xdomea has no official certification, and OG Doc doesn't claim
+  one; same caution as TR-ESOR (ADR 0279). Not supported and stated so: 0511–0515 (candidate 9) and
+  XTA transport (candidate 12).
+
+## Decision 8 — The archive simulator
+
+- **Service:** `infra/xdomea-archive-sim` (Python, the `dms-xdomea` lib), compose profile `archive`,
+  sharing the exchange folder (as its mirror: OG Doc's `ausgang/` is its input). Test setup only.
+- **Rules (a YAML file):**
+  - per object, by type name, title pattern or Kennzeichen pattern: A or V;
+  - optional failures, e.g. an item reported as not imported.
+  - **Answers:** 0504 and 0502 to a 0501; 0507 and 0506 to a 0503; 0403 and 0402 to a 0401.
+  - Every answer is built in the version of the message it answers and validated.
+- **Archive storage:** it keeps what it received in a directory, so the live check can look inside.
+
+## Sessions
+
+- **P105-S13 — Messages.**
+  - `dms-xdomea` builders for 0501–0507 and 0401–0403 in 4.0.0 and 3.1.0, readers for the incoming ones,
+    round-trip and schema tests.
+  - The Aussonderungsart/Bewertung codes checked against the codelist.
+  - The conformity matrix drafted from the tests.
+- **P105-S14 — The Aussonderung run.**
+  - archival-service `/aussonderung-config`, the run state machine, manual download/upload and the
+    exchange folder.
+  - Hooks: the „nicht anbietungspflichtig" flag on object types; the system hold in folder-, document- and
+    case-service; the retention loops handing due objects over.
+  - Deletion after 0502 (V) and 0506 (A) with register notes.
+- **P105-S15 — Simulator, Abgabe confirmations, UI.**
+  - The archive simulator (profile `archive`).
+  - The `abgabe` record with 0402/0403 in both directions.
+  - admin-ui page „Aussonderung" (due objects, runs, items, downloads/uploads, the configuration); CLI
+    `dms aussonderung …`.
+- **P105-S16 — Live rehearsal and close.**
+  - A full and a simplified run against the simulator in 4.0.0 and 3.1.0, an Abgabe with confirmations.
+  - The conformity statement published; operator docs; skill recipe; full regression. Candidate 3 closed.
+
+## Consequences
+
+- **Archive-law conformity:** with an archive configured, nothing is deleted at retention expiry without
+  having been offered, and nothing kept by the archive is deleted before the archive confirms the import.
+  This changes the behaviour of the retention loops, but only for installations that configure an
+  archive.
+- **Deletion register:** it gains the archive's decision and reference as a reason.
+- **Builders:** archival-service's builders move into `dms-xdomea`, as validation and reading did in
+  P105-S4, so the simulator and the services build the same messages.
+- **Not decided here:**
+  - several archives per installation (e.g. state and municipal archive by area);
+  - the Bewertungskatalog/Aktenplan exchange (candidate 9);
+  - XTA (candidate 12);
+  - digital signatures on packages (with candidate 11).
