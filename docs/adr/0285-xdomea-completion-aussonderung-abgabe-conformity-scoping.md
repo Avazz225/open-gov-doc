@@ -219,3 +219,44 @@ User decisions this session:
   - the Bewertungskatalog/Aktenplan exchange (candidate 9);
   - XTA (candidate 12);
   - digital signatures on packages (with candidate 11).
+
+## Built in P105-S13 — the messages
+
+- **`dms_xdomea.messages`** (dms-xdomea 1.1.0): one data model for both versions.
+  - **The model:** `Envelope` (version, process id, sender, recipient, message id, product) and `Sgo`
+    records (Akte, Teilakte, Vorgang, Teilvorgang, Dokument), with metadata, run time, retention,
+    Aussonderungsart, evaluation proposal, context flag and file versions.
+  - **Builders:**
+    - `anbieteverzeichnis` (0501, without files) and `aussonderung` (0503, with files);
+    - `bewertungsverzeichnis` (0502), `empfangsbestaetigung` (0403/0504/0505/0507), `importbestaetigung`
+      (0402/0506, per object, with Archivkennung) and `abgabe` (0401);
+    - each in 4.0.0 or 3.1.0, validated against its version's schema before it is returned.
+  - **Shared helpers:** `context_vorgang`, deterministic ids, package file names and the dateiformat
+    codelist; the last three moved from archival-service with unchanged values.
+- **Reading** (`reader.py`):
+  - `read_message` also reads 0501 and every message's header (`Header`: code, process id, message id,
+    origin id, created, sender, recipient), and the archive metadata as `Aussonderung.*`;
+  - `read_reply` reads the answers 0402/0403/0502/0504–0507: evaluations per object, outcomes per
+    object with errors and Archivkennung, and the 4.0.0 overall result.
+- **Schema findings, now rules of the builders:**
+  - 4.0.0 has no top-level `Dokument` in 0501/0503, while 3.1.0 has one. A single due document goes into
+    a context `Vorgang` for its folder (`Kontextobjekt` 1).
+  - `Importbestaetigung` is fixed at 1 in 0401 and 0503 (both versions), so the import confirmation is
+    always requested. Booleans are written `1`/`0`.
+  - **Answers:** a 4.0.0 answer names the message it answers (`UUIDUrsprungsnachricht`, required); a 3.1.0
+    answer has only the `ProzessID`, so the run is the process.
+  - **Codes:** Aussonderungsart A/B/V is enumerated in both schemas (codelist 1.0). Bewertungsvorschlag
+    is enumerated A/V in 3.1.0 (1.0); 4.0.0 refers to the codelist externally and requires its version,
+    so 1.0 with A/V. 3.1.0's dateiformat code has no `name` element.
+  - **B in a 0502** counts as „not decided" (Decision 3 holds it).
+- **The conformity matrix, drafted:**
+  - `dms_xdomea.conformity` holds per message the role, versions built and read, the status
+    (`produkt`/`bibliothek`/`nicht_unterstuetzt`) and the session that wires it in; `as_dict()` is the
+    future JSON;
+  - `docs/xdomea-conformity.md` (German, a self-declaration, marked as a draft until P105-S16);
+  - `tests/test_conformity.py` keeps matrix, builders and page in step.
+- **Checks:**
+  - dms-xdomea 37 tests: every message in both versions built, validated and read back, plus the rules
+    and the matrix;
+  - archival-service 216 and import-service 100 after the move;
+  - inside the rebuilt archival-service image, every builder and reader in both versions.

@@ -1,6 +1,6 @@
 [project]
 name = "dms-xdomea"
-version = "1.0.0"
+version = "1.1.0"
 description = "xdomea 3.0.0/3.1.0/4.0.0 - vendored schemas, validation, a reader for the record tree, package helpers (ADR 0283)"
 requires-python = ">=3.12"
 dependencies = ["lxml>=5.0"]

@@ -22,6 +22,12 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **xdomea messages for the full Aussonderung and the Abgabe confirmations** (P105-S13,
+  [ADR 0285](docs/adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md)) — dms-xdomea 1.1.0:
+  0501–0507 and 0402/0403 (beside 0401) built in xdomea 4.0.0 and 3.1.0, each checked against the official
+  schema, and the archive's answers read. They are used by OG Doc's flows from P105-S14.
+- **xdomea conformity statement, draft** (`docs/xdomea-conformity.md`) — which messages OG Doc sends and
+  receives, in which versions; a self-declaration.
 - **Windows sign-in without a password (Kerberos) for directory users** (P105-S11, ADR 0284) —
   auth-service, admin-ui:
   - realm, Keycloak's service principal and keytab on „Verzeichnis (AD/LDAP)";

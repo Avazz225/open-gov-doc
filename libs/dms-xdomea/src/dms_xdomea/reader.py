@@ -1,7 +1,8 @@
 """Reading xdomea messages into a tree of records (P105-S4, ADR 0283).
 
-`read_message` turns an `Abgabe.Abgabe.0401` or `Aussonderung.Aussonderung.
-0503` message of xdomea 3.0.0, 3.1.0 or 4.0.0 into records:
+`read_message` turns an `Abgabe.Abgabe.0401`, `Aussonderung.Aussonderung.
+0503` or (since P105-S13) `Aussonderung.Anbieteverzeichnis.0501` message of
+xdomea 3.0.0, 3.1.0 or 4.0.0 into records, with the header (`Header`):
 
 - `akte` and `teilakte`, `vorgang` and `teilvorgang`: containers, with their
   metadata and their children in document order;
@@ -26,7 +27,7 @@ from dataclasses import dataclass, field
 
 from lxml import etree
 
-from dms_xdomea.schema import family_of, parse_untrusted, version_of
+from dms_xdomea.schema import UnsupportedMessageError, family_of, parse_untrusted, version_of
 
 CONTAINERS = {
     "Akte": "akte",
@@ -39,6 +40,9 @@ DOCUMENTS = {"Dokument": "dokument", "Schriftstueck": "schriftstueck", "Anlage":
 _TRANSPARENT = {"Akteninhalt", "DokumentOderDokumentMitSchriftstueck"}
 # Child elements whose own simple children are metadata too.
 _NESTED_METADATA = {"AllgemeineMetadaten", "Laufzeit"}
+# The archive metadata (4.0.0 / 3.x), read as `Aussonderung.<name>`
+# (P105-S13): `Aussonderung.Aussonderungsart`, `.AnzahlJahre`, ...
+_ARCHIVE_METADATA = {"Aussonderungsmetadaten", "ArchivspezifischeMetadaten"}
 
 
 @dataclass
@@ -111,11 +115,27 @@ class Record:
 
 
 @dataclass
+class Header:
+    """The header of any message, 3.x or 4.0.0 (P105-S13)."""
+
+    code: str | None = None  # 0401, 0502, ...
+    process_id: str | None = None
+    # 4.0.0 only: the message's own id and, in an answer, the id of the
+    # message it answers. A 3.x answer is matched by `process_id` alone.
+    message_id: str | None = None
+    origin_id: str | None = None
+    created: str | None = None
+    sender: str | None = None
+    recipient: str | None = None
+
+
+@dataclass
 class Message:
     version: str
     message_type: str  # Abgabe.Abgabe.0401, Aussonderung.Aussonderung.0503
     family: str  # abgabe | aussonderung
     records: list[Record] = field(default_factory=list)
+    header: Header = field(default_factory=Header)
 
     def walk(self) -> Iterator[Record]:
         for record in self.records:
@@ -177,6 +197,13 @@ def _metadata(el: etree._Element, record: Record) -> None:
             number = _text(_child(child, "NummerImUebergeordnetenContainer"))
             if number:
                 record.metadata["NummerImUebergeordnetenContainer"] = number
+        elif name in _ARCHIVE_METADATA:
+            for item in child.iter():
+                if item is not child and len(item) == 0 and _text(item):
+                    key = _local(item)
+                    if key == "code":
+                        key = _local(item.getparent())
+                    record.metadata[f"Aussonderung.{key}"] = _text(item)
         elif name in _NESTED_METADATA:
             prefix = "" if name == "AllgemeineMetadaten" else f"{name}."
             for item in child:
@@ -226,11 +253,132 @@ def _records(el: etree._Element, *, inside_document: bool = False) -> list[Recor
     return result
 
 
+def _party_name(el: etree._Element | None) -> str | None:
+    if el is None:
+        return None
+    for name in ("NameInstitution", "Institution"):
+        inst = _child(el, name)
+        if inst is not None:
+            return _text(_child(inst, "Name")) or _text(_child(inst, "Kurzbezeichnung"))
+    return None
+
+
+def read_header(root: etree._Element) -> Header:
+    kopf4 = _child(root, "nachrichtenkopf")
+    if kopf4 is not None:
+        ident = _child(kopf4, "identifikation.nachricht")
+        kind = _child(ident, "nachrichtentyp") if ident is not None else None
+        return Header(
+            code=_text(_child(kind, "code")) if kind is not None else None,
+            process_id=_text(_child(kopf4, "ProzessID")),
+            message_id=_text(_child(ident, "nachrichtenUUID")) if ident is not None else None,
+            origin_id=_text(_child(root, "UUIDUrsprungsnachricht")),
+            created=_text(_child(ident, "erstellungszeitpunkt")) if ident is not None else None,
+            sender=_party_name(_child(kopf4, "autor")),
+            recipient=_party_name(_child(kopf4, "leser")),
+        )
+    kopf = _child(root, "Kopf")
+    if kopf is None:
+        return Header()
+    kind = _child(kopf, "Nachrichtentyp")
+    return Header(
+        code=_text(_child(kind, "code")) if kind is not None else None,
+        process_id=_text(_child(kopf, "ProzessID")),
+        created=_text(_child(kopf, "Erstellungszeitpunkt")),
+        sender=_party_name(_child(kopf, "Absender")),
+        recipient=_party_name(_child(kopf, "Empfaenger")),
+    )
+
+
 def read_message(xml_bytes: bytes | etree._Element) -> Message:
     root = parse_untrusted(xml_bytes) if isinstance(xml_bytes, bytes) else xml_bytes
     version = version_of(root)
-    message = Message(version=version, message_type=_local(root), family=family_of(root))
+    message = Message(
+        version=version,
+        message_type=_local(root),
+        family=family_of(root),
+        header=read_header(root),
+    )
     for el in root.iter():
         if _local(el) == "Schriftgutobjekt":
             message.records += _records(el)
     return message
+
+
+# --- Answers (P105-S13, ADR 0285) -------------------------------------------
+
+
+@dataclass
+class ItemOutcome:
+    uuid: str
+    ok: bool
+    errors: list[str] = field(default_factory=list)
+    archivkennung: str | None = None
+
+
+@dataclass
+class Reply:
+    """An answer: a receipt (0403, 0504, 0505, 0507), an evaluation (0502:
+    `evaluations`, object id → A/B/V) or an import confirmation (0402,
+    0506: `outcomes`, and in 4.0.0 `overall_ok`)."""
+
+    version: str
+    message_type: str
+    header: Header
+    evaluations: dict[str, str] = field(default_factory=dict)
+    outcomes: list[ItemOutcome] = field(default_factory=list)
+    overall_ok: bool | None = None
+
+    @property
+    def code(self) -> str:
+        return self.message_type.rsplit(".", 1)[-1]
+
+
+ANSWER_CODES = ("0402", "0403", "0502", "0504", "0505", "0506", "0507")
+
+
+def _bool(el: etree._Element | None) -> bool | None:
+    text = _text(el)
+    return None if text is None else text.casefold() in ("true", "1")
+
+
+def _outcome(item: etree._Element) -> ItemOutcome:
+    object_id = _text(_child(item, "xdomeaUUID")) or _text(_child(item, "IDSGO")) or ""
+    detail = _child(item, "ErfolgOderMisserfolg")
+    source = detail if detail is not None else item
+    errors = [_text(e) for e in source if _local(e) == "Fehlermeldung" and _text(e)]
+    return ItemOutcome(
+        uuid=object_id,
+        ok=bool(_bool(_child(source, "Erfolgreich"))),
+        errors=errors,
+        archivkennung=_text(_child(item, "Archivkennung")),
+    )
+
+
+def read_reply(xml_bytes: bytes | etree._Element) -> Reply:
+    """Reads an answer of 3.x or 4.0.0. Doesn't validate; call
+    `schema.validate` first."""
+    root = parse_untrusted(xml_bytes) if isinstance(xml_bytes, bytes) else xml_bytes
+    version = version_of(root)
+    family_of(root)
+    message_type = _local(root)
+    code = message_type.rsplit(".", 1)[-1]
+    if code not in ANSWER_CODES:
+        raise UnsupportedMessageError(f"{message_type} ist keine Antwortnachricht")
+    reply = Reply(version=version, message_type=message_type, header=read_header(root))
+    for child in root:
+        name = _local(child)
+        if name in ("BewertetesSGO", "BewertetesObjekt"):
+            object_id = _text(_child(child, "xdomeaUUID")) or _text(_child(child, "ID"))
+            art = _child(child, "Aussonderungsart")
+            inner = _child(art, "Aussonderungsart") if art is not None else None
+            value = _text(_child(inner, "code")) if inner is not None else None
+            if value is None and art is not None:
+                value = _text(_child(art, "AussonderungsartKonfigurierbar"))
+            if object_id and value:
+                reply.evaluations[object_id] = value
+        elif name in ("AusgesondertesSGO", "AbgegebenesObjekt"):
+            reply.outcomes.append(_outcome(child))
+        elif name == "ErfolgOderMisserfolg":
+            reply.overall_ok = _bool(_child(child, "Erfolgreich"))
+    return reply

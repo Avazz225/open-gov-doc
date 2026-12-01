@@ -110,6 +110,11 @@ Deliberate simplifications (documented, not hidden):
 
 `validate_message(xml_bytes)` validates the generated message against the actual, locally vendored schema (since P105-S4 in the shared library `libs/dms-xdomea`, see below; before in `xdomea_schema/`, `lxml.etree.XMLSchema`) — raises `ValidationError` on any schema violation, no silent fallback. An `lxml.etree.Resolver` resolves the external `xoev.de` imports contained in the schema (`xoev-code.xsd`, the G2G base message module, DIN 91379 data types) to the local files — **no network access at runtime or in tests**.
 
+**Since P105-S13** ([ADR 0285](../adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md)):
+`_deterministic_uuid`, `package_filename` and the dateiformat table are aliases of `dms_xdomea.messages`, with
+unchanged values. That library also builds the full Aussonderung (0501–0507) and the Abgabe confirmations
+(0402/0403) in 4.0.0 and 3.1.0, which this service wires in from P105-S14.
+
 ### Vendored Schema Files (since P105-S4: `libs/dms-xdomea`)
 
 **Moved in P105-S4** ([ADR 0283](../adr/0283-third-party-migration-import-service-scoping.md)): the files below

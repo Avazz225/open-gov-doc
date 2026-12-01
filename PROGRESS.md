@@ -72,6 +72,42 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S13, the xdomea messages
+([ADR 0285](docs/adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md), „Built in P105-S13").
+**Next: P105-S14**, the Aussonderung run in archival-service.
+
+**What changed:**
+- **dms-xdomea 1.1.0, `messages`:**
+  - **Builders:** 0401, 0402/0403, 0501, 0502, 0503, 0504/0505/0507 and 0506, in 4.0.0 and 3.1.0, from
+    one model (`Envelope`, `Sgo`, `FileVersion`, `ItemResult`). Each output is validated against its
+    version's schema.
+  - **Moved from archival-service (values unchanged):** the dateiformat codes, deterministic ids and
+    package file names.
+- **dms-xdomea, `reader`:**
+  - headers for every message (process id, message id, origin id, sender, recipient);
+  - the archive metadata as `Aussonderung.*`;
+  - `read_reply` for 0402/0403/0502/0504–0507: evaluations, per-object outcomes with Archivkennung,
+    and the overall result.
+- **dms-xdomea, `conformity`:** the matrix as data. `docs/xdomea-conformity.md` (German, a
+  self-declaration, a draft until S16); a test keeps both in step with the builders.
+- **archival-service:** `xdomea.py` takes the shared helpers (no behaviour change).
+
+**Schema findings** (now rules of the builders, recorded in the ADR):
+- **Documents:** 4.0.0 allows no top-level Dokument in 0501/0503, so single documents go into a
+  context Vorgang. 3.1.0 allows them.
+- **Confirmations:** `Importbestaetigung` is fixed at 1 in 0401/0503. Booleans are written `1`/`0`.
+- **Matching answers:** 4.0.0 answers need `UUIDUrsprungsnachricht`; 3.1.0 answers only share the
+  ProzessID.
+- **Codes:** Aussonderungsart A/B/V (codelist 1.0) in both versions. Bewertungsvorschlag A/V; 4.0.0
+  requires the codelist version, so 1.0 is set. 3.1.0's dateiformat code has no `name`.
+
+**Checks:**
+- dms-xdomea 37 (+29: messages in both versions, rules, matrix);
+- archival-service 216 and import-service 100 via `scripts/run-tests.sh`;
+- the rebuilt archival-service image builds and reads every message in both versions;
+- ruff green; versions consistent.
+- No full regression (phase end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S12, xdomea completion: scoping. **Scoping, kein Feature**
 ([ADR 0285](docs/adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md)).
 **Next: P105-S13**, the messages (builders and readers in 4.0.0 and 3.1.0).

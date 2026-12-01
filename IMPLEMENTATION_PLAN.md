@@ -6416,6 +6416,13 @@ reward integration, migration, identity and evidence more than single features.
 - **P105-S13 — Messages.**
   - `dms-xdomea` builders for 0501–0507 and 0401–0403 in 4.0.0 and 3.1.0, readers for the incoming
     ones, schema and round-trip tests; codes checked against the codelist; the conformity matrix drafted.
+  - ✅ **Result** (ADR 0285, "Built in P105-S13"):
+    - `dms_xdomea.messages` (dms-xdomea 1.1.0): builders for 0401–0403 and 0501–0507 in 4.0.0 and 3.1.0,
+      each schema-validated; `read_reply` and headers for the answers;
+    - schema rules found: no top-level Dokument in 4.0.0 (a context Vorgang instead), import
+      confirmation fixed on, 3.1.0 answers matched by process id; codes A/B/V and A/V confirmed;
+    - conformity matrix as data, a German draft page, a test keeping them in step;
+    - archival-service uses the shared helpers; 37 library tests, archival 216, import 100.
 - **P105-S14 — The Aussonderung run.**
   - archival-service `/aussonderung-config`, the run state machine, manual download/upload, the exchange
     folder.
