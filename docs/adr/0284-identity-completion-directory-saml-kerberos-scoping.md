@@ -1,0 +1,162 @@
+# 0284 — Identity completion: AD/LDAP through Keycloak, directory groups, SAML 2.0, live Kerberos — scoping
+
+**Status:** accepted (P105-S7, scoping only; the build is P105-S8 to P105-S11)
+**Context:** Phase 105, candidate 2. P103-S5's tender research rated „SSO with AD/ADFS via SAML 2.0;
+directory sync" a **blocker that is cheap to close**: NRW literally asks for „AD/ADFS SSO with SAML 2.0
+and OAuth", Hessian agencies for directory and SSO, a Swiss tender for SSO proof. Concept 4.4 has asked
+for the same from the start:
+- LDAP/AD with user and group synchronization;
+- a configurable interval;
+- deactivation or deletion in AD that „must promptly affect access rights";
+- role assignment to local or AD groups;
+- SAML 2.0 „via Keycloak, without additional in-house development".
+
+User decisions this session:
+- **Test directory: a Samba Active Directory domain controller** in a container. It brings the AD schema
+  (`userAccountControl`, `memberOf`, `sAMAccountName`), groups, and a KDC, so Kerberos can finally be
+  checked live.
+- **AD groups: both ways, configurable per installation.** The role mapping from AD groups (ADR 0093,
+  0153) stays as it is. Mirroring directory groups into permission-service, so they can be granted
+  rights on folders and documents, can be switched on, and limited to chosen groups.
+- **Keycloak's LDAP federation reads the directory.** OG Doc configures it; Keycloak stays the one
+  source. No LDAP client of OG Doc's own.
+- **A disabled or deleted AD account is locked, never deleted.** The next sync locks the OG Doc
+  account, ends its sessions and removes its directory group memberships. Documents, audit trail and
+  assignments stay; an OG Doc account is deleted only by hand.
+
+## What exists
+
+- **OIDC through Keycloak 25** (auth-service as a thin adapter, Concept 4.4).
+  - **SSO redirect** (`/sso-config`, `/oidc/authorize`, `/oidc/callback`, `/logout`, ADR 0062).
+  - **Kerberos/SPNEGO, optional:** auth-service duplicates the browser flow, enables `auth-spnego` and
+    creates a Kerberos user-federation component. **Never checked with a real ticket**: there was no KDC.
+- **AD group → role mapping** (ADR 0093, 0153, 0171): simple and composite rules, a default role,
+  four-eyes, an admin-ui page. Groups come from the token's `groups` claim (a Keycloak group-membership
+  mapper). The roles are merged into `GET /me`'s `realm_roles`; there is no sync.
+- **Teamspace binding to a Keycloak group** (ADR 0217): `GET /groups/{name}/members` (service-only) and
+  a reconciliation loop every 300 s that grants and revokes teamspace membership.
+- **permission-service groups** (ADR 0088): created by admins, with their own membership table. Only
+  these count for rights on resources (`_collect_effective_roles`); a token's `groups` claim doesn't.
+- **Accounts:** Keycloak users, plus local technical accounts (superuser, domain admins, ADR 0063–0065),
+  which stay outside any directory.
+- **Absent:**
+  - LDAP federation configuration, sync, and account locking from AD;
+  - directory groups as principals of role assignments;
+  - SAML;
+  - any test directory or KDC.
+
+## Decision 1 — Keycloak's LDAP federation, configured by auth-service
+
+- **`/directory-config`** in auth-service (singleton, like `SsoConfig`), applied to Keycloak by the
+  bootstrap and on every change. Gated by `admin.user_management`, four-eyes optional, audited.
+  - **Connection:** URL (`ldaps://` preferred, `ldap://` with StartTLS, plain only with an explicit
+    flag), bind DN, bind password, users DN, user filter, vendor `ad`.
+  - **The bind password** is write-only and AES-GCM-encrypted, like import-service's CMIS passwords. It is
+    sent to Keycloak, never returned by OG Doc.
+  - **Groups:** groups DN and filter, membership through `member`/`memberOf`.
+  - **Sync:** the interval (full and changed-users) and an „import users" switch.
+- **Keycloak components** (`org.keycloak.storage.UserStorageProvider`, provider `ldap`):
+  - mappers for username (`sAMAccountName`), names, email;
+  - `msad-user-account-control-mapper`: a disabled AD account can't log in;
+  - `group-ldap-mapper` (read-only), so AD groups become Keycloak groups and reach the `groups` claim the
+    existing role mapping reads.
+- **Actions:**
+  - `POST /directory-config/test` (connection and bind, through Keycloak's `testLDAPConnection`);
+  - `POST /directory-config/sync` (full or changed, now);
+  - `GET /directory-config/status` (the last sync: added, updated, removed, failed).
+- **Local technical accounts** stay local; a directory user with the same name doesn't replace them.
+- **Outbound check:** the LDAP URL follows import-service's rule (ADR 0283, P105-S6). Internal addresses
+  must be listed (`DMS_DIRECTORY_ALLOWED_NETWORKS`); link-local is never allowed. Here the check is
+  configuration hygiene, since Keycloak makes the connection.
+
+## Decision 2 — Locking promptly, never deleting
+
+After every sync (Keycloak's periodic one, or `…/sync`), auth-service reconciles. Users the directory has
+disabled or no longer contains (Keycloak's `federationLink` gone, or `enabled=false` through the MSAD
+mapper) get:
+- the Keycloak account disabled;
+- the user's Keycloak sessions ended (`logout` for the user), so no refresh token works afterwards;
+- their directory group memberships removed in permission-service (Decision 3);
+- an event `auth.directory.user_locked` for the audit trail.
+
+„Promptly" is then the sync interval plus the access token's lifetime (5 minutes by default), both
+named in the docs. A re-enabled AD account is unlocked by the next sync. Nothing is deleted.
+
+## Decision 3 — Directory groups in permission-service, optional
+
+- **`/directory-config` → `groups.mirror`:** `off` (default; AD groups act only through the role
+  mapping, as today) or `on`, with an optional allow-list (group names or a prefix).
+- **Mirrored groups** are permission-service `Group`s with `source="directory"`, the AD name and the
+  LDAP object GUID as `external_id`. Their memberships are kept equal to Keycloak's group members by a
+  reconciliation loop in auth-service: `DMS_DIRECTORY_GROUP_SYNC_SECONDS`, 300 s by default, and right
+  after every sync.
+  - read-only in permission-service and admin-ui: no manual members, no rename, no delete while
+    mirrored;
+  - a group removed from AD or from the allow-list loses its members. The row stays as long as role
+    assignments point at it, marked „nicht mehr im Verzeichnis";
+  - usable anywhere a group is today: role assignments on folders and documents, import-service's
+    principal mapping (ADR 0283), teamspace membership.
+- **Rights changes are audited** the ordinary way (`permission.group.member_*` events, attributed to
+  `system:directory-sync`).
+
+## Decision 4 — SAML 2.0 through Keycloak's identity brokering
+
+- **`/saml-idps`** in auth-service, configuring Keycloak identity providers of type `saml`:
+  - alias, display name, the IdP's metadata (URL or XML), signing and NameID policy;
+  - mappers: groups attribute → Keycloak groups; email, names;
+  - first-login behaviour: link to an existing directory user by username or email, else create.
+- **Login:** the login pages offer „Anmelden über <name>" (a `kc_idp_hint` on `/oidc/authorize`). With
+  SSO on and one IdP, the redirect goes straight to it.
+- **Test IdP:** a second Keycloak realm acting as a SAML IdP (the ADFS stand-in), in a compose profile.
+  ADFS itself can't run here; the metadata and assertions follow the same standard.
+- **OAuth/OIDC** from the tender already exists (OG Doc's own OIDC). A second OIDC IdP (e.g. Entra ID)
+  can use the same brokering; it is not built here.
+
+## Decision 5 — A live Kerberos check against the Samba DC
+
+- **Compose profile `directory`:** the Samba AD DC (realm `OGDOC.TEST`), with seed users, groups and a
+  disabled user, and a service principal `HTTP/keycloak.ogdoc.test` whose keytab is exported to
+  Keycloak.
+- **Check:** `kinit` in a client container, then `curl --negotiate` against Keycloak's SPNEGO flow
+  through OG Doc's `/oidc/authorize` → login without a password → OG Doc token. Also a headless
+  Chromium with `--auth-server-whitelist`, if it can run in the container.
+- **Kerberos stays optional** (ADR 0062); the check proves the existing wiring.
+
+## Sessions
+
+- **P105-S8 — Directory.**
+  - Samba AD DC in a compose profile with seed data.
+  - `/directory-config` with the encrypted bind password, test, sync, status.
+  - Keycloak LDAP federation with the MSAD mappers, group mapper and periodic sync.
+  - Locking after sync (Decision 2).
+  - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory …`.
+  - Live: AD users log in, AD groups reach the role mapping, a disabled AD user is locked.
+- **P105-S9 — Directory groups.**
+  - permission-service `Group.source`/`external_id` and the read-only rules.
+  - The mirror loop and the allow-list.
+  - admin-ui (directory groups marked, membership shown read-only); role assignments to them; import
+    mapping and teamspace check.
+  - Live: a folder right for an AD group; a member removed in AD loses it.
+- **P105-S10 — SAML 2.0.**
+  - `/saml-idps`; the test IdP realm in compose.
+  - IdP buttons on the login pages of the apps that log users in; first-login linking.
+  - Groups from the assertion.
+  - Live: login through the SAML IdP, roles and directory groups applied.
+- **P105-S11 — Kerberos live and close.**
+  - Keytab and SPNEGO against the Samba KDC; the live check.
+  - Docs (operator guide „Anbindung an AD/ADFS"), skill recipe, full regression; candidate 2 closed.
+
+## Consequences
+
+- The tender blocker turns into a checked feature: AD/LDAP sync, AD groups with rights on Akten, SAML 2.0
+  federation, and Kerberos proven with a real ticket.
+- Keycloak's LDAP and SAML modules become part of OG Doc's supported surface. Their versions follow
+  Keycloak upgrades.
+- Mirrored groups add a second kind of group to permission-service; the read-only rules keep the
+  directory the source of truth for them.
+- The compose stack gains a `directory` profile (Samba DC, test IdP realm). It isn't started by default.
+- **Not decided here:**
+  - **Multi-domain forests:** one directory per installation in this cut;
+  - **nested AD groups:** Keycloak's group mapper handles them per its settings; the mirror takes what
+    Keycloak shows;
+  - **SCIM provisioning.**

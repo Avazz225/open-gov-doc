@@ -6338,6 +6338,33 @@ reward integration, migration, identity and evidence more than single features.
     - live rehearsal from file share through test run and discard to a four-eyes production run;
     - full regression. **Candidate 1 closed.**
 
+**Candidate 2, identity completion
+([ADR 0284](docs/adr/0284-identity-completion-directory-saml-kerberos-scoping.md)):**
+- **P105-S7 — Scoping.** ✅ ADR 0284. User decisions:
+  - a Samba AD domain controller as the test directory (LDAP with the AD schema, a KDC);
+  - AD groups both ways, configurable: the role mapping stays, mirroring into permission-service as
+    directory groups (rights on folders) can be switched on, with an allow-list;
+  - Keycloak's LDAP federation reads the directory, configured by auth-service;
+  - a disabled or deleted AD account is locked (sessions ended, directory memberships removed), never
+    deleted.
+- **P105-S8 — Directory.**
+  - The Samba AD DC in a compose profile with seed data.
+  - `/directory-config`: encrypted bind password, test, sync, status.
+  - Keycloak LDAP federation with the MSAD mappers, group mapper and periodic sync; locking after sync.
+  - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory`.
+  - Live: AD login, AD groups into the role mapping, a disabled AD user locked.
+- **P105-S9 — Directory groups.**
+  - permission-service `Group.source`/`external_id`, read-only rules.
+  - The mirror loop with an allow-list; admin-ui; import mapping and teamspaces.
+  - Live: a folder right for an AD group, revoked when the member leaves the group in AD.
+- **P105-S10 — SAML 2.0.**
+  - `/saml-idps` (Keycloak identity brokering); a second Keycloak realm as the test IdP.
+  - IdP buttons on the login pages; first-login linking; groups from the assertion.
+  - Live login through SAML.
+- **P105-S11 — Kerberos live and close.**
+  - A keytab from the Samba KDC; SPNEGO through OG Doc's login, checked with a real ticket.
+  - Operator guide „Anbindung an AD/ADFS", skill recipe, full regression; candidate 2 closed.
+
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk
    xdomea 3.x/4.0 packages and CMIS pull from a legacy DMS, keeping history and rights; test migrations

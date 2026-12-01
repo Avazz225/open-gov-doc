@@ -72,6 +72,50 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S7, identity completion: scoping. **Scoping, kein Feature**
+([ADR 0284](docs/adr/0284-identity-completion-directory-saml-kerberos-scoping.md)).
+
+Phase 105, candidate 2 („SSO with AD/ADFS via SAML 2.0; directory sync", rated a cheap tender blocker by
+P103-S5). The user named the session „P105-S7"; the plan had no S7 yet, so candidate 2 continues the
+numbering: S7 scoping, S8–S11 the build.
+
+**What exists (surveyed):**
+- **OIDC through Keycloak 25:**
+  - SSO redirect and logout (ADR 0062);
+  - Kerberos/SPNEGO wiring, never checked with a real ticket;
+  - AD group → role mapping from the token's `groups` claim (ADR 0093/0153/0171), with an admin-ui
+    page;
+  - teamspace binding to a Keycloak group with a reconciliation loop (ADR 0217).
+- **permission-service:** only its own admin-created groups count for rights on resources; a token's
+  groups don't.
+- **Absent:** LDAP federation configuration and sync, account locking from AD, directory groups as
+  principals, SAML, a test directory, a KDC.
+
+**User decisions:**
+- **Test directory:** a Samba AD domain controller, with LDAP and the AD schema plus a KDC for the live
+  Kerberos check.
+- **AD groups:** both ways, configurable. The role mapping stays; mirroring into permission-service as
+  directory groups (assignable on folders) can be switched on, with an allow-list.
+- **Who reads the directory:** Keycloak's LDAP federation, configured by auth-service (Concept 4.4).
+- **A disabled or deleted AD account:** locked (sessions ended, directory memberships removed), never
+  deleted automatically.
+
+**Decided in the scoping (ADR 0284):**
+- **`/directory-config`:** bind password write-only and encrypted; test, sync, status; LDAP URL
+  checked like CMIS URLs.
+- **Locking after every sync,** within „sync interval plus token lifetime".
+- **SAML 2.0** through Keycloak identity brokering (`/saml-idps`), tested against a second Keycloak realm
+  as an ADFS stand-in.
+- **Kerberos:** a keytab from the Samba KDC, `kinit` plus `curl --negotiate` through OG Doc's login.
+- **Not decided:** multi-domain forests, nested groups beyond Keycloak's handling, SCIM.
+
+**Checks:** a scoping session. Docker Hub has maintained Samba AD DC images (e.g. `nowsci/samba-domain`,
+`instantlinux/samba-dc`); Keycloak 25 is in the stack. No code changed.
+
+**Next:** P105-S8, directory (Samba DC, `/directory-config`, Keycloak LDAP federation, locking).
+
+---
+
 **Last completed:** P105-S6, migration from third-party systems: console and close of candidate 1
 ([ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md), "Built in P105-S6").
 **Candidate 1 (migration) of Phase 105 is closed.**
@@ -158,9 +202,7 @@ the two UIs) ignore the log levels and report no catalog until their next image 
 - admin-ui references the non-existent `--dms-warn` token;
 - `graphify update .` (end of the plan).
 
-**Next:** Phase 105 candidate 2, identity completion (SAML 2.0 to AD/ADFS via Keycloak brokering,
-LDAP/AD user and group sync, a live Kerberos check): its scoping session. Plan approval of the session
-numbering for candidate 2 is open.
+**Next:** Phase 105 candidate 2, identity completion: its scoping session (P105-S7).
 
 ---
 
