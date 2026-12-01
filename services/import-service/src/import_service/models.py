@@ -21,26 +21,37 @@ Base = make_declarative_base("import")
 # - queued: waiting for the run loop;
 # - running: a worker is on it (`heartbeat_at` shows it is alive);
 # - validated: a validate run finished - it can be started for real;
-# - completed / completed_with_errors: a production run finished;
-# - failed: the run itself broke (unreadable source, ...), not one item.
+# - awaiting_approval: a production start waits for the four-eyes approval
+#   (P105-S3); approved it is queued, rejected it goes back;
+# - completed / completed_with_errors: a test or production run finished;
+# - failed: the run itself broke (unreadable source, ...), not one item;
+# - discarding: a test run's records are being removed by the run loop;
+# - discarded: a test run whose records were removed (P105-S3).
 RUN_STATES = (
     "created",
     "queued",
     "running",
     "validated",
+    "awaiting_approval",
     "completed",
     "completed_with_errors",
     "failed",
+    "discarding",
+    "discarded",
 )
-MODES = ("validate", "production")
+# - validate: read and map only, write nothing;
+# - test: load into a test folder below the target, discardable (P105-S3);
+# - production: load into the target, four-eyes when configured.
+MODES = ("validate", "test", "production")
 
 # Item states:
 # - pending: scanned, not handled yet;
 # - valid / invalid: the outcome of validation (nothing written);
 # - loaded: in OG Doc, checksums compared;
 # - failed: the load of this item failed (error says why);
-# - skipped: deliberately not loaded (its parent folder failed).
-ITEM_STATES = ("pending", "valid", "invalid", "loaded", "failed", "skipped")
+# - skipped: deliberately not loaded (its parent folder failed);
+# - unchanged: a delta run found it as loaded before (P105-S3).
+ITEM_STATES = ("pending", "valid", "invalid", "loaded", "failed", "skipped", "unchanged")
 
 
 class ImportRun(Base):
@@ -70,6 +81,20 @@ class ImportRun(Base):
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Whether the source was scanned into the ledger already.
     scanned: Mapped[bool] = mapped_column(default=False)
+    # P105-S3: the saved mapping it was set up with, and the mapping itself,
+    # copied when the run is queued (so later edits reach the next start).
+    mapping_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    mapping: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # A test run's own folder below the target.
+    test_folder_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # A delta run continues the records of this earlier production run.
+    delta_of: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # The four-eyes request of a production start.
+    approval_request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # What the run noticed beyond its items: removed in the source (delta),
+    # rights the starter's mapping couldn't resolve, ...
+    notes: Mapped[dict] = mapped_column(JSON, default=dict)
+    discarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ImportItem(Base):
@@ -100,4 +125,40 @@ class ImportItem(Base):
     source_checksums: Mapped[list] = mapped_column(JSON, default=list)
     target_checksums: Mapped[list] = mapped_column(JSON, default=list)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # P105-S3: the item's rights as planned and as granted (one entry per
+    # legacy right), and details the report collects (unknown type and
+    # attributes, retention already expired, delta outcome).
+    rights_result: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ImportMapping(Base):
+    """A saved mapping (P105-S3, ADR 0283 Decision 5), reused across runs so
+    a test run and the production run map alike."""
+
+    __tablename__ = "import_mapping"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(256), unique=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    body: Mapped[dict] = mapped_column(JSON)
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[str] = mapped_column(String(128))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+# Columns added after the first release (create_all adds tables, not
+# columns).
+MIGRATIONS = (
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS mapping_id VARCHAR(36)',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS mapping JSON',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS test_folder_id VARCHAR(128)',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS delta_of VARCHAR(36)',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS approval_request_id VARCHAR(64)',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS notes JSON',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS discarded_at TIMESTAMPTZ',
+    'ALTER TABLE "import".import_item ADD COLUMN IF NOT EXISTS rights_result JSON',
+    'ALTER TABLE "import".import_item ADD COLUMN IF NOT EXISTS details JSON',
+)

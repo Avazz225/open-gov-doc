@@ -54,6 +54,7 @@ from document_service import (
     crypto,
     einvoices,
     form_letters,
+    import_discard,
     metrics,
     quotas,
     repository,
@@ -137,6 +138,8 @@ from document_service.schemas import (
     FormLetterTemplateOut,
     HasActiveHoldOut,
     HasActiveQuarantineOut,
+    ImportDiscardRequest,
+    ImportDiscardResult,
     LegalHoldCreate,
     LegalHoldOut,
     LegalHoldReleaseRequest,
@@ -1812,6 +1815,26 @@ async def retype_documents(
     return DocumentRetypeResult(updated=updated, failed=failed)
 
 
+def _retention_from(provenance: dict | None, days: int) -> datetime | None:
+    """The type's retention period as a date (5.2). An imported record counts
+    from its original date (P105-S3, ADR 0283 Decision 3), not from the day
+    of the import. A period that ran out already in the legacy system is set
+    to the import plus `import_expired_retention_grace_days`: the records
+    office reviews it through the ordinary deletion reminder instead of the
+    next poll trashing it straight after the migration. A test run's records
+    keep no retention at all, so discarding them is never blocked by it."""
+    now = datetime.now(UTC)
+    if provenance_fields.is_test(provenance):
+        return None
+    original = provenance_fields.original_date(provenance)
+    if original is None:
+        return now + timedelta(days=days)
+    due = original + timedelta(days=days)
+    if due <= now:
+        return now + timedelta(days=settings.import_expired_retention_grace_days)
+    return due
+
+
 async def _prepare_document_fields(
     session: AsyncSession,
     *,
@@ -1826,6 +1849,7 @@ async def _prepare_document_fields(
     embedded_metadata: dict[str, str] | None = None,
     check_structure: bool = False,
     einvoice_type_id: int | None = None,
+    provenance: dict | None = None,
 ) -> tuple[dict, datetime | None, datetime | None, str | None, int | None]:
     """Shared validation/derivation for every document creation path -
     identical for `POST /documents` and `POST /documents/
@@ -1967,12 +1991,15 @@ async def _prepare_document_fields(
         if reference_errors:
             raise HTTPException(status_code=422, detail={"errors": reference_errors})
         if object_type and object_type.get("default_retention_days") is not None:
-            retention_until = datetime.now(UTC) + timedelta(
-                days=object_type["default_retention_days"]
-            )
+            retention_until = _retention_from(provenance, object_type["default_retention_days"])
         # Records disposal (5.6, since P7-S3): independent of retention_until,
         # complementary to the regular retention period (see docstring above).
-        if object_type and object_type.get("default_archive_after_days") is not None:
+        # A test import's records are never handed to the archive (P105-S3).
+        if (
+            object_type
+            and object_type.get("default_archive_after_days") is not None
+            and not provenance_fields.is_test(provenance)
+        ):
             archive_after = datetime.now(UTC) + timedelta(
                 days=object_type["default_archive_after_days"]
             )
@@ -2311,6 +2338,7 @@ async def create_document(
         embedded_metadata=embedded,
         check_structure=identity.principal not in _STRUCTURE_EXEMPT_PRINCIPALS,
         einvoice_type_id=einvoice_type_id,
+        provenance=document_provenance,
     )
     await _require_document_permission(x_dms_principal, folder_id or "root", access_type="write")
     if derivation_type is not None:
@@ -2815,6 +2843,56 @@ async def count_active(
     subtree still contains active documents."""
     count = await repository.count_active_by_folder_ids(session, payload.folder_ids)
     return CountActiveResult(count=count)
+
+
+@app.post("/documents/import-discard", response_model=ImportDiscardResult)
+async def discard_import_test_run(
+    payload: ImportDiscardRequest,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> ImportDiscardResult:
+    """Removes an import test run's records completely (P105-S3, ADR 0283
+    Decision 4): no trash, no deletion-register entry. Only import-service
+    may call it, and only for documents that carry this run's id and the
+    test flag in their provenance. Refused as a whole (`409`, naming the
+    records) when any of them is held, archived, changed after the import,
+    the source of a derived document, or when a foreign document sits in
+    one of the run's folders. `dry_run` returns the blockers only."""
+    if identity.principal not in provenance_fields.PROVENANCE_PRINCIPALS:
+        raise HTTPException(status_code=403, detail="Nur für den Import")
+    checked = await import_discard.check(
+        session,
+        run_id=payload.run_id,
+        documents=payload.documents,
+        folder_ids=payload.folder_ids,
+    )
+    blockers = [b.to_json() for b in checked.blockers]
+    if payload.dry_run or blockers:
+        if blockers and not payload.dry_run:
+            raise HTTPException(
+                status_code=409, detail={"error": "discard_blocked", "blockers": blockers}
+            )
+        return ImportDiscardResult(blockers=blockers, discarded=[], missing=checked.missing)
+    removed = await import_discard.discard(
+        session, app.state.storage, checked.found, bypass_role=settings.governance_bypass_role
+    )
+    await session.commit()
+    for document_id in removed:
+        await publish_event(
+            "document.import_discarded",
+            document_id,
+            {"run_id": payload.run_id},
+            actor=identity.principal,
+            on_behalf_of=identity.on_behalf_of,
+        )
+        await publish_event(
+            "document.resource.deleted",
+            document_id,
+            {"resource_id": document_id},
+            actor=identity.principal,
+            on_behalf_of=identity.on_behalf_of,
+        )
+    return ImportDiscardResult(blockers=[], discarded=removed, missing=checked.missing)
 
 
 @app.post("/documents/folders-in-use")

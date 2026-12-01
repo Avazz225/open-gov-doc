@@ -299,14 +299,36 @@ CII) or a PDF embedding one (ZUGFeRD/Factur-X).
 - **Content** (`provenance.py`): a JSON object of at most 8 KB.
   - Text keys: `system`, `source_id`, `path`, `created_by`, `comment`, `run_id`.
   - Date keys (ISO 8601, normalized): `created_at`, `modified_at`.
+  - `test` (`true`/`false`, P105-S3): a record of an import test run.
   - `extra` (an object).
 
   Other keys, non-text values and bad dates give `422`.
 - **Beside, not over:** `created_at`/`created_by` stay the time of the import and the user who started
   the run (the actor of the on-behalf call). The legacy system's values are only in `provenance`.
 - **Events:** `document.created` carries `provenance` when present, so the audit trail shows the origin.
+- **Retention from the original date** (P105-S3, `_retention_from`): an object type's
+  `default_retention_days` count from `provenance.created_at`, else `modified_at`, not from the upload.
+  A period that ran out already is set to the upload plus `DMS_IMPORT_EXPIRED_RETENTION_GRACE_DAYS`
+  (90), so the deletion reminder shows it instead of the next poll trashing it. A test record
+  (`test: true`) gets no `retention_until` and no `archive_after`. Records without provenance keep the
+  old rule (upload plus the period).
+- **Discarding a test run** (P105-S3): `POST /documents/import-discard`, only for the `import-service`
+  principal (`403` otherwise). Body `{run_id, documents: {id: versions loaded}, folder_ids, dry_run}`.
+  - Checks each document: provenance with this `run_id` and `test`; no active legal hold; not archived;
+    no version beyond what the run loaded; no document derived from it outside the set. With
+    `folder_ids`, any document in those folders that isn't in the set is a blocker too.
+  - `dry_run` returns `{blockers, discarded: [], missing}`. Without it, blockers give `409`
+    (`detail.blockers`); otherwise each document's storage objects are deleted (with the governance
+    bypass, like a forced deletion: a test record keeps no retention, but a target's default lock may
+    apply) and its rows removed by `hard_delete_document`. **No trash, no deletion-register entry**
+    (user decision in P105-S1).
+  - Events per document: `document.import_discarded` (search-service drops the index row) and
+    `document.resource.deleted` (permission-service drops the node and its role assignments).
+  - Measured: checking 10,000 documents ≈ 6 s, removing them ≈ 151 s. import-service sends them in
+    batches of 500.
 - **Not yet:** search filters on provenance and a „Herkunft" view in user-ui (P105-S6).
-- **Tests:** `test_provenance.py` (8).
+- **Tests:** `test_provenance.py` (8), `test_import_discard.py` (8: retention rules, the test flag,
+  discard, the principal gate, blockers, a foreign document).
 
 ## Draft / Pre-Registration Lifecycle (Post-Roadmap Phase 31 Session 2, [ADR 0113](../adr/0113-draft-registration-lifecycle.md))
 

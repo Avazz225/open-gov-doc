@@ -44,6 +44,9 @@ class Item:
     created_at: str | None = None
     created_by: str | None = None
     modified_at: str | None = None
+    # The legacy system's rights on the item (P105-S3): {"principal": name,
+    # "right": word}, mapped to role assignments by the run's mapping.
+    rights: list[dict] = field(default_factory=list)
     # Problems found while reading the source (missing file, unreadable
     # row); an item with problems is invalid before anything is written.
     problems: list[str] = field(default_factory=list)
@@ -54,8 +57,8 @@ class Item:
             return self.folder
         return f"{self.folder}/{self.name}" if self.folder else self.name
 
-    def document_provenance(self, system: str, run_id: str) -> dict:
-        values = {
+    def document_provenance(self, system: str, run_id: str, *, test: bool = False) -> dict:
+        values: dict = {
             "system": system,
             "source_id": self.source_id,
             "path": self.path,
@@ -63,6 +66,8 @@ class Item:
             "created_at": self.created_at,
             "created_by": self.created_by,
             "modified_at": self.modified_at,
+            # A test run's records keep no retention and can be discarded.
+            "test": test,
         }
         return {k: v for k, v in values.items() if v}
 
@@ -73,7 +78,8 @@ class Item:
     def from_json(cls, data: dict) -> Item:
         values = dict(data)
         values["versions"] = [Version(**v) for v in values.get("versions") or []]
-        return cls(**values)
+        known = cls.__dataclass_fields__
+        return cls(**{k: v for k, v in values.items() if k in known})
 
 
 def folder_items(paths: set[str]) -> list[Item]:

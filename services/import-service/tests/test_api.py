@@ -218,3 +218,171 @@ def test_runs_are_listed_newest_first(client, share):
     listed = client.get("/runs", headers=ADMIN).json()
     assert [r["id"] for r in listed] == [second["id"], first["id"]]
     assert json.dumps(listed)
+
+
+# --- P105-S3: mappings, test runs, four-eyes, delta ---------------------------
+
+MAPPING = {
+    "principals": {"mueller": {"type": "user", "id": "bob"}},
+    "rights": {"read": "Lesen"},
+    "types": [],
+    "attributes": {"Az": {"attribute": "Aktenzeichen"}},
+}
+
+
+def test_saved_mappings(client):
+    created = client.post("/mappings", json={"name": "Bauamt", "body": MAPPING}, headers=ADMIN)
+    assert created.status_code == 201, created.text
+    mapping = created.json()
+    assert mapping["body"]["rights"]["full"] == "Vollzugriff"  # defaults filled in
+    assert client.post("/mappings", json={"name": "Bauamt"}, headers=ADMIN).status_code == 409
+    bad = client.post(
+        "/mappings", json={"name": "X", "body": {"rights": {"own": "Lesen"}}}, headers=ADMIN
+    )
+    assert bad.status_code == 422
+    changed = client.put(
+        f"/mappings/{mapping['id']}",
+        json={"name": "Bauamt", "body": {**MAPPING, "pass_through_users": True}},
+        headers=ADMIN,
+    )
+    assert changed.json()["body"]["pass_through_users"] is True
+    assert [m["name"] for m in client.get("/mappings", headers=ADMIN).json()] == ["Bauamt"]
+    client.permissions.admins = set()
+    assert client.get("/mappings", headers=ADMIN).status_code == 403
+    client.permissions.admins = {"alice"}
+    assert client.delete(f"/mappings/{mapping['id']}", headers=ADMIN).status_code == 204
+    assert client.get(f"/mappings/{mapping['id']}", headers=ADMIN).status_code == 404
+
+
+def test_a_run_copies_its_saved_mapping_when_started(client, share):
+    mapping = client.post(
+        "/mappings", json={"name": "Bauamt", "body": MAPPING}, headers=ADMIN
+    ).json()
+    run = _create(client, source_path=str(share), mapping_id=mapping["id"]).json()
+    assert run["mapping_id"] == mapping["id"]
+    client.put(
+        f"/mappings/{mapping['id']}",
+        json={"name": "Bauamt", "body": {**MAPPING, "pass_through_users": True}},
+        headers=ADMIN,
+    )
+    client.post(f"/runs/{run['id']}/start", headers=ADMIN)
+    _execute(run["id"])
+    assert _get(client, run["id"])["state"] == "validated"
+    assert _create(client, source_path=str(share), mapping_id="fehlt").status_code == 422
+    both = _create(client, source_path=str(share), mapping_id=mapping["id"], mapping=MAPPING)
+    assert both.status_code == 422
+
+
+def _get(client, run_id):
+    return client.get(f"/runs/{run_id}", headers=ADMIN).json()
+
+
+def test_a_test_run_is_discarded_completely(client, share):
+    run = _create(client, source_path=str(share), mode="test").json()
+    client.post(f"/runs/{run['id']}/start", headers=ADMIN)
+    _execute(run["id"])
+    done = _get(client, run["id"])
+    assert done["state"] == "completed" and done["test_folder_id"]
+    assert len(client.upstream.documents) == 1
+    # A test run can't become a production run once it loaded.
+    switched = client.post(f"/runs/{run['id']}/start", json={"mode": "production"}, headers=ADMIN)
+    assert switched.status_code == 409
+
+    # A held record refuses the discard, naming it; the run goes back.
+    document_id = next(iter(client.upstream.documents))
+    client.upstream.discard_blockers[document_id] = "Aufbewahrungssperre (Legal Hold)"
+    queued = client.post(f"/runs/{run['id']}/discard", headers=ADMIN)
+    assert queued.status_code == 202 and queued.json()["state"] == "discarding"
+    # Discarding counts as busy.
+    assert client.post(f"/runs/{run['id']}/discard", headers=ADMIN).status_code == 409
+    _execute(run["id"])
+    refused = _get(client, run["id"])
+    assert refused["state"] == "completed" and "abgelehnt" in refused["error"]
+    blockers = refused["notes"]["discard_blockers"]
+    assert blockers[0]["reason"] == "Aufbewahrungssperre (Legal Hold)"
+    assert len(client.upstream.documents) == 1
+
+    client.upstream.discard_blockers.clear()
+    assert client.post(f"/runs/{run['id']}/discard", headers=ADMIN).status_code == 202
+    _execute(run["id"])
+    done = _get(client, run["id"])
+    assert done["state"] == "discarded" and done["error"] is None
+    assert done["notes"]["discarded"] == {"documents": 1, "folders": 2, "missing": 0}
+    assert "discard_blockers" not in done["notes"]
+    assert client.upstream.documents == {}
+    assert set(client.upstream.folders) == {"target"}
+    assert client.post(f"/runs/{run['id']}/discard", headers=ADMIN).status_code == 409
+    assert client.post(f"/runs/{run['id']}/start", headers=ADMIN).status_code == 409
+    kinds = [e[0] for e in client.events]
+    assert "import.run.discard_requested" in kinds
+    # The discarded run may go now.
+    assert client.delete(f"/runs/{run['id']}", headers=ADMIN).status_code == 204
+
+
+def test_only_a_test_run_is_discarded(client, share):
+    run = _create(client, source_path=str(share), mode="production").json()
+    assert client.post(f"/runs/{run['id']}/discard", headers=ADMIN).status_code == 409
+
+
+def test_a_production_start_waits_for_four_eyes(client, share):
+    client.upstream.approval_required = True
+    run = _create(client, source_path=str(share)).json()
+    client.post(f"/runs/{run['id']}/start", headers=ADMIN)
+    _execute(run["id"])
+    # Validating needs no approval.
+    assert _get(client, run["id"])["state"] == "validated"
+
+    started = client.post(f"/runs/{run['id']}/start", json={"mode": "production"}, headers=ADMIN)
+    waiting = started.json()
+    assert waiting["state"] == "awaiting_approval" and waiting["approval_request_id"]
+    request = client.upstream.approvals[waiting["approval_request_id"]]
+    assert request["action_type"] == "import.run.production"
+    assert request["initiated_by"] == "alice" and request["payload"]["run_id"] == run["id"]
+    # Waiting counts as busy.
+    assert client.post(f"/runs/{run['id']}/start", headers=ADMIN).status_code == 409
+    assert client.delete(f"/runs/{run['id']}", headers=ADMIN).status_code == 409
+
+    request["status"], request["approved_by"] = "approved", "bob"
+    _execute(run["id"])
+    done = _get(client, run["id"])
+    assert done["state"] == "completed" and done["notes"]["approved_by"] == "bob"
+
+
+def test_a_test_run_needs_no_four_eyes(client, share):
+    client.upstream.approval_required = True
+    run = _create(client, source_path=str(share), mode="test").json()
+    assert client.post(f"/runs/{run['id']}/start", headers=ADMIN).json()["state"] == "queued"
+
+
+def test_delta_runs_are_checked(client, share):
+    first = _create(client, source_path=str(share), mode="production").json()
+    early = _create(client, source_path=str(share), delta_of=first["id"])
+    assert early.status_code == 422 and "abgeschlossenen" in early.text
+    client.post(f"/runs/{first['id']}/start", headers=ADMIN)
+    _execute(first["id"])
+    assert _create(client, source_path=str(share), delta_of="fehlt").status_code == 422
+    as_test = _create(client, source_path=str(share), delta_of=first["id"], mode="test")
+    assert as_test.status_code == 422
+    elsewhere = _create(
+        client, source_path=str(share), delta_of=first["id"], target_folder_id="anders"
+    )
+    assert elsewhere.status_code == 422
+
+    delta = client.post(
+        "/runs",
+        json={
+            "name": "Nachlauf",
+            "source_kind": "path",
+            "source_path": str(share),
+            "delta_of": first["id"],
+            "mode": "production",
+        },
+        headers=ADMIN,
+    )
+    assert delta.status_code == 201, delta.text
+    assert delta.json()["target_folder_id"] == "target"
+    client.post(f"/runs/{delta.json()['id']}/start", headers=ADMIN)
+    _execute(delta.json()["id"])
+    report = client.get(f"/runs/{delta.json()['id']}/report", headers=ADMIN).json()
+    assert report["summary"]["delta"] == {"unchanged": 1}
+    assert len(client.upstream.documents) == 1

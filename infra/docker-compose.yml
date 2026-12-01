@@ -1125,6 +1125,7 @@ services:
       DMS_FOLDER_SERVICE_BASE_URL: http://folder-service:8000
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
       DMS_OBJECT_TYPE_SERVICE_BASE_URL: http://object-type-service:8000
+      DMS_AUTH_SERVICE_BASE_URL: http://auth-service:8000
       DMS_IMPORT_ALLOWED_ROOTS: '["/srv/import"]'
       DMS_WORKSPACE_DIR: /var/lib/import-service/work
     volumes:

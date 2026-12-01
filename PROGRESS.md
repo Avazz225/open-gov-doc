@@ -72,6 +72,103 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S3, migration from third-party systems: rights, mapping, test runs
+([ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md), "Built in P105-S3").
+
+**What changed:**
+- **import-service** (still 1.0.0, unreleased):
+  - **Mappings** (`mapping.py`, `/mappings`, saved and reused; copied into a run when it is queued):
+    - principals → users (user name or id; names resolved through auth-service's directory, which
+      needs `service-user-lookup` for `import-service`) or groups (name or id); `pass_through_users`;
+    - rights → roles, defaults „Lesen"/„Bearbeiten"/„Vollzugriff";
+    - type rules by legacy value or path pattern;
+    - attribute rules with `date`/`bool`/`list`/`number`/`code`/`text` conversions.
+  - **Rights in the source:** `rights.csv`, a `rights` column in `manifest.csv`, `rights`/`folders` in
+    `manifest.json`. After each item: the record registered in the permission tree (`POST /resources`),
+    then the role assignments on the starter's behalf. An assignment the record has already is
+    `existing`; unmapped principals are reported, not errors.
+  - **Test runs** (`mode: test`): into „Testlauf <name> <date>" below the target, records marked
+    `provenance.test`. **Discard** (`POST /runs/{id}/discard`, `202`): the run loop checks all records
+    once, then removes documents in batches of 500 and the folders deepest first; refused, the run goes
+    back with `notes.discard_blockers`.
+  - **Four-eyes** (`import.run.production`): the run waits as `awaiting_approval`; the loop polls the
+    request; once per run.
+  - **Delta runs** (`delta_of`): documents compared along the run chain; unchanged, changed (missing
+    versions added) or new; removed ones listed, never deleted.
+  - **Report:** rights per status, unmapped principals/rights/types/attributes, expired retention,
+    delta counts, removed in source, duration, documents per minute.
+  - New states `awaiting_approval`, `discarding`, `discarded`; item state `unchanged`; columns added by
+    `ADD COLUMN IF NOT EXISTS`.
+- **document-service:** retention from `provenance.created_at`/`modified_at` (expired → import + 90 days,
+  `import_expired_retention_grace_days`); none for test records; `provenance.test`;
+  `POST /documents/import-discard` (import-service only; no trash, no deletion register).
+- **folder-service 1.1.0:** `POST /folders/import-discard`.
+- **permission-service:** access roles „Lesen", „Bearbeiten", „Vollzugriff" (seeded, protected).
+- **search-service 1.0.2:** `document.import_discarded` drops the index row.
+- **CLI:** `start --mode/--mapping/--delta-of`, `load --test`, `discard`, `mapping list|show|save|delete`.
+- **Infra:** import-service gets `DMS_AUTH_SERVICE_BASE_URL` (compose) and `auth-service` (Helm).
+- **Docs:** import-service (mapping, rights, retention, four-eyes, test runs, delta, throughput),
+  document-, folder-, permission-, search-service, cli; ADR 0283 addendum; plan; CHANGELOG.
+
+**Decided in the build:**
+- "Registered" can't block a discard: every non-draft upload is registered. A discard is refused when a
+  record is no longer the import's alone (hold, archived, a later version, a derived document, foreign
+  documents or folders, folders by someone else).
+- Principals map to users and groups, not roles.
+- Discarding is asynchronous (see "Found").
+
+**Found and fixed in the build:**
+- **Role assignment on a folder just created → 404:** permission-service learns of the folder through
+  its structure event, later than the assignment. The record is now registered first (idempotent).
+- **A delta run granted folder rights a second time:** existing assignments are now read first.
+- **Principals are user ids, not user names:** the resolver turns names into ids through the directory.
+- **Discarding 10,000 documents synchronously** ran past the gateway's 30 s and import-service's
+  120 s: document-service finished in 151 s, the folders stayed. Now in the run loop, in batches; a
+  second discard finished the run.
+
+**Checks:**
+- **Tests:**
+  - import-service 76 (+34: mapping, runs with mapping/test/delta/approval/discard, API);
+  - document-service 516 (full suite, incl. import discard and retention 8);
+  - folder-service 207 (full, incl. import discard 5); permission-service 241 (full);
+  - search-service 79 (full; a first run during document-service's restart got 6 connection errors,
+    the rerun passed); CLI 359 (+1); ruff green; `versions.py check` passes.
+- **Live, through the gateway** (probe accounts `p105-import` starter, `p105-zweit` approver,
+  `p105-mueller` mapped user; group „P105 Bauamt"; share `infra/import-sources/p105s3` with manifest and
+  `rights.csv`):
+  - **Saved mapping** with default rights. **Test run:** 4 folders, 3 documents in 1 s; type and
+    converted attributes (`Eingang 2001-02-03`); no retention, `provenance.test`. Rights: user and group
+    on the document, group „Vollzugriff" on „Bauakten", the pass-through user on „Rechnungen"; `fremd`
+    reported as unknown. (In the first attempt the folder right hit the 404 above.)
+  - **Discard:** with a legal hold on one document → refused, naming it; after release → 3 documents,
+    5 folders gone, document `404`, nothing in trash or deletion register; run `discarded`.
+  - **Four-eyes:** production start `awaiting_approval`; self-approval `403`; the second person
+    approves → `completed`, `approved_by` recorded. Retention: the 2001 document (10-year type) at
+    import + 90 days (2027-02-28), the 2024 one at 2034-01-12, `retention_expired` 1.
+  - **Delta:** one file changed, one added → `unchanged 2, updated 1, new 1`; the changed invoice is
+    version 2 of the same document; folder rights `existing`, one assignment each.
+  - **10,000 files** (generated, 110 folders, 26 MB): validate 7 s; test load 1,007 s ≈ 590
+    documents/min, no checksum mismatch; the asynchronous discard removed them and the 111 folders.
+  - **Asynchronous discard again** on a small test run: refused with a hold (`notes.discard_blockers`),
+    then done in 2 s.
+- **Cleaned up:** the probe accounts, their roles and the realm role; the group; the type; the
+  mapping; the runs (SQL, since a run that loaded stays as evidence through the API); the target tree
+  (trashed, purged bottom-up with a temporary deletion role for `users-admin`, removed afterwards; a
+  second pass was needed because the test script had stopped document-service); the
+  `service-user-lookup` grant to `import-service`; the approval config; the generated 10,000-file share.
+  `users-admin` is back to assignments [3, 722, 723]. The sample share `infra/import-sources/p105s3`
+  (manifest, `rights.csv`) stays, gitignored.
+
+**Not done:**
+- Helm volumes for shares and the workspace;
+- the manual `service-user-lookup` grant isn't automated;
+- search filters and the „Herkunft" view (S6);
+- `graphify update .` (end of the plan).
+
+**Next:** P105-S4, xdomea bulk.
+
+---
+
 **Last completed:** P105-S2, migration from third-party systems: the service and the first sources
 ([ADR 0283](docs/adr/0283-third-party-migration-import-service-scoping.md), "Built in P105-S2").
 The user asked for "P105-S3". S3 (rights, mapping, test runs) builds on the service S2 creates, so S2

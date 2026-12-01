@@ -330,6 +330,21 @@ Services only:
 
 document-service uses them to check and count storage quotas.
 
+## Discarding an import test run (P105-S3, [ADR 0283](../adr/0283-third-party-migration-import-service-scoping.md))
+
+`POST /folders/import-discard`, only for the `import-service` principal (`403` otherwise). Body
+`{run_id, root_folder_id, folder_ids, dry_run}`: the run's test folder and the folders it created.
+- **Checks** the test folder's whole subtree (trashed folders included): a folder not in the list
+  („stammt nicht aus dem Lauf"), a folder created by someone other than the run's starter (the
+  on-behalf user), an active legal hold. Without `dry_run`, also any document still pointing at a
+  folder of the subtree (`document-service`'s `folders-in-use`): import-service discards the documents
+  first.
+- **Refused** as a whole with `409` (`detail.blockers`); `dry_run` returns the blockers only.
+- **Otherwise** the folders are removed deepest first by `hard_delete_folder`, with **no trash and no
+  deletion-register entry**. Events per folder: `folder.import_discarded` and `folder.resource.deleted`.
+- A test folder that is gone already answers `{blockers: [], discarded: []}`.
+- Tests: `test_import_discard.py` (5).
+
 ## Open Points
 
 - ~~**Untyped folders bypass the structure rules, and the root accepts anything.**~~ Rules and

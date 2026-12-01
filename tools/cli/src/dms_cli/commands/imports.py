@@ -1,16 +1,21 @@
-"""Migration from legacy systems (P105-S2, ADR 0283) - import-service
-`/runs/*`. Needs `admin.import_management` (role `domain-admin-import`)
-and write access to the target folder.
+"""Migration from legacy systems (P105-S2/S3, ADR 0283) - import-service
+`/runs/*` and `/mappings/*`. Needs `admin.import_management` (role
+`domain-admin-import`) and write access to the target folder.
 
 - `start SOURCE --target FOLDER`: SOURCE is a local directory (its files
   are sent one by one), a `.zip` file, or with `--server-path` a directory
-  below the server's allowed roots. Without `--production` the run only
-  validates; `load` then loads the validated run.
+  below the server's allowed roots. `--mode` validate (default), test (into
+  a discardable test folder) or production; `--mapping` a saved mapping
+  (id or name) or a JSON file; `--delta-of RUN` continues an earlier
+  production run with what changed.
 - `runs`/`show`/`items`/`report`: what happened, the reconciliation report
   as JSON or CSV (`--csv FILE`).
-- `load`: a validated run for real, or a failed/partly failed one again
-  (it continues where it stopped).
-- `delete`: a run that wrote nothing.
+- `load`: a validated run as a test or for real, or a failed/partly failed
+  one again (it continues where it stopped). A production start may wait
+  for its four-eyes approval.
+- `discard`: removes everything a test run loaded, completely.
+- `delete`: a run that wrote nothing, or a discarded one.
+- `mapping list|show|save|delete`: saved mappings.
 
 A directory or ZIP may carry `manifest.csv` or `manifest.json` at its root
 (titles, folders, versions, object types, attributes, original dates); see
@@ -18,6 +23,7 @@ docs/services/import-service.md."""
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 
@@ -30,11 +36,34 @@ imports_app = typer.Typer(help="Import aus Fremdsystemen (Dateiablagen, Manifest
 SERVICE = "import-service"
 RUN_COLUMNS = ["id", "name", "mode", "state", "source_kind", "target_folder_id", "created_at"]
 ITEM_COLUMNS = ["position", "kind", "path", "state", "target_id", "versions_loaded", "error"]
-_FINAL = {"validated", "completed", "completed_with_errors", "failed"}
+_FINAL = {
+    "validated",
+    "completed",
+    "completed_with_errors",
+    "failed",
+    "awaiting_approval",
+    "discarded",
+}
+mapping_app = typer.Typer(help="Gespeicherte Zuordnungen (Principals, Rechte, Typen, Felder).")
+imports_app.add_typer(mapping_app, name="mapping")
+MAPPING_COLUMNS = ["id", "name", "description", "updated_by", "updated_at"]
 
 
 def register(app: typer.Typer) -> None:
     app.add_typer(imports_app, name="import")
+
+
+def _mapping_reference(value: str) -> dict:
+    """`--mapping`: a JSON file becomes an inline mapping, anything else names
+    a saved one (by id or name)."""
+    path = Path(value)
+    if path.suffix.lower() == ".json" and path.is_file():
+        return {"mapping": json.loads(path.read_text(encoding="utf-8"))}
+    for saved in get_client().get(SERVICE, "mappings"):
+        if value in (saved["id"], saved["name"]):
+            return {"mapping_id": saved["id"]}
+    typer.echo(f"Keine gespeicherte Zuordnung {value!r} und keine JSON-Datei", err=True)
+    raise typer.Exit(code=2)
 
 
 def _local_files(directory: Path) -> list[Path]:
@@ -61,6 +90,13 @@ def _summary(run: dict) -> str:
     documents = ", ".join(f"{k} {v}" for k, v in (counts.get("documents") or {}).items())
     folders = ", ".join(f"{k} {v}" for k, v in (counts.get("folders") or {}).items())
     line = f"{run['state']}: Dokumente {documents or '-'}; Ordner {folders or '-'}"
+    rights = ", ".join(f"{k} {v}" for k, v in (counts.get("rights") or {}).items())
+    if rights:
+        line += f"; Rechte {rights}"
+    if counts.get("retention_expired"):
+        line += f"; Aufbewahrung abgelaufen {counts['retention_expired']}"
+    if run["state"] == "awaiting_approval":
+        line += f" - wartet auf Freigabe {run.get('approval_request_id')}"
     if run.get("error"):
         line += f" - {run['error']}"
     return line
@@ -82,13 +118,24 @@ def _finish(ctx: typer.Context, run: dict, wait: bool) -> None:
 def start(
     ctx: typer.Context,
     source: str = typer.Argument(..., help="Lokales Verzeichnis, ZIP-Datei oder Serverpfad."),
-    target: str = typer.Option(..., "--target", help="Zielordner (ID)."),
+    target: str | None = typer.Option(
+        None, "--target", help="Zielordner (ID); bei --delta-of der des Bezugslaufs."
+    ),
     name: str | None = typer.Option(None, help="Name des Laufs; ohne = Name der Quelle."),
     system: str = typer.Option("Dateiablage", help="Name des Altsystems (in der Herkunft)."),
     server_path: bool = typer.Option(
         False, "--server-path", help="SOURCE ist ein freigegebener Pfad auf dem Server."
     ),
-    production: bool = typer.Option(False, "--production", help="Gleich laden statt nur prüfen."),
+    production: bool = typer.Option(False, "--production", help="Kurz für --mode production."),
+    mode: str | None = typer.Option(
+        None, "--mode", help="validate (Standard), test oder production."
+    ),
+    mapping: str | None = typer.Option(
+        None, "--mapping", help="Gespeicherte Zuordnung (ID/Name) oder JSON-Datei."
+    ),
+    delta_of: str | None = typer.Option(
+        None, "--delta-of", help="Setzt diesen echten Lauf mit den Änderungen fort."
+    ),
     wait: bool = typer.Option(False, "--wait", help="Auf das Ende warten."),
 ) -> None:
     """Legt einen Lauf an, füllt die Quelle und startet ihn."""
@@ -97,14 +144,25 @@ def start(
     if not server_path and not local.exists():
         typer.echo(f"{source} gibt es nicht (Serverpfad? --server-path)", err=True)
         raise typer.Exit(code=2)
+    if target is None and delta_of is None:
+        typer.echo("--target fehlt", err=True)
+        raise typer.Exit(code=2)
+    chosen = mode or ("production" if production else "validate")
+    if chosen not in ("validate", "test", "production"):
+        typer.echo("--mode: validate, test oder production", err=True)
+        raise typer.Exit(code=2)
     body = {
         "name": name or (source if server_path else local.name),
         "source_kind": "path" if server_path else "upload",
         "source_path": source if server_path else None,
         "source_system": system,
         "target_folder_id": target,
-        "mode": "production" if production else "validate",
+        "mode": chosen,
     }
+    if mapping:
+        body.update(_mapping_reference(mapping))
+    if delta_of:
+        body["delta_of"] = delta_of
     run = client.post(SERVICE, "runs", json_body=body)
     if not server_path:
         if local.is_dir():
@@ -134,13 +192,23 @@ def start(
 def load(
     ctx: typer.Context,
     run_id: str,
+    test: bool = typer.Option(False, "--test", help="In einen Testordner statt ins Ziel."),
     wait: bool = typer.Option(False, "--wait", help="Auf das Ende warten."),
 ) -> None:
     """Lädt einen geprüften Lauf oder setzt einen abgebrochenen fort."""
-    _finish(
-        ctx,
-        get_client().post(SERVICE, f"runs/{run_id}/start", json_body={"mode": "production"}),
-        wait,
+    client = get_client()
+    run = client.get(SERVICE, f"runs/{run_id}")
+    mode = "test" if test else ("production" if run["mode"] == "validate" else run["mode"])
+    _finish(ctx, client.post(SERVICE, f"runs/{run_id}/start", json_body={"mode": mode}), wait)
+
+
+@imports_app.command("discard")
+def discard(run_id: str) -> None:
+    """Entfernt alles, was ein Testlauf geladen hat, restlos."""
+    result = get_client().post(SERVICE, f"runs/{run_id}/discard")
+    typer.echo(
+        f"Testlauf {run_id} verworfen: {result['documents']} Dokumente, "
+        f"{result['folders']} Ordner entfernt"
     )
 
 
@@ -205,6 +273,47 @@ def report(
 
 @imports_app.command("delete")
 def delete(run_id: str) -> None:
-    """Entfernt einen Lauf, der nichts geschrieben hat."""
+    """Entfernt einen Lauf, der nichts geschrieben hat, oder einen verworfenen."""
     get_client().delete(SERVICE, f"runs/{run_id}")
     typer.echo(f"Lauf {run_id} entfernt")
+
+
+@mapping_app.command("list")
+def mapping_list(ctx: typer.Context) -> None:
+    emit(
+        get_client().get(SERVICE, "mappings"),
+        output_format=output_format(ctx),
+        columns=MAPPING_COLUMNS,
+    )
+
+
+@mapping_app.command("show")
+def mapping_show(ctx: typer.Context, mapping_id: str) -> None:
+    emit(get_client().get(SERVICE, f"mappings/{mapping_id}"), output_format="json")
+
+
+@mapping_app.command("save")
+def mapping_save(
+    name: str,
+    file: Path = typer.Argument(..., help="JSON: principals, rights, types, attributes."),
+    description: str | None = typer.Option(None, help="Beschreibung."),
+) -> None:
+    """Speichert eine Zuordnung unter NAME (legt an oder ersetzt)."""
+    client = get_client()
+    body = {
+        "name": name,
+        "description": description,
+        "body": json.loads(file.read_text(encoding="utf-8")),
+    }
+    existing = next((m for m in client.get(SERVICE, "mappings") if m["name"] == name), None)
+    if existing is None:
+        saved = client.post(SERVICE, "mappings", json_body=body)
+    else:
+        saved = client.put(SERVICE, f"mappings/{existing['id']}", json_body=body)
+    typer.echo(f"Zuordnung {saved['name']} gespeichert ({saved['id']})")
+
+
+@mapping_app.command("delete")
+def mapping_delete(mapping_id: str) -> None:
+    get_client().delete(SERVICE, f"mappings/{mapping_id}")
+    typer.echo(f"Zuordnung {mapping_id} entfernt")

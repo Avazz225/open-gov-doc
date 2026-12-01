@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 os.environ["DMS_RUN_LOOP_ENABLED"] = "false"
 os.environ.setdefault("DMS_WORKSPACE_DIR", tempfile.mkdtemp(prefix="import-work-"))
 
-from import_service.models import Base  # noqa: E402
+from import_service.models import MIGRATIONS, Base  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +29,14 @@ async def _clean_tables():
     async with eng.begin() as conn:
         await conn.execute(text('CREATE SCHEMA IF NOT EXISTS "import"'))
         await conn.run_sync(Base.metadata.create_all)
-        await conn.execute(text('TRUNCATE "import".import_item, "import".import_run CASCADE'))
+        for statement in MIGRATIONS:
+            await conn.execute(text(statement))
+        await conn.execute(
+            text(
+                'TRUNCATE "import".import_item, "import".import_run, '
+                '"import".import_mapping CASCADE'
+            )
+        )
     await eng.dispose()
     yield
 

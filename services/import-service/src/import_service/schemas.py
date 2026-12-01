@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from import_service.mapping import MappingBody
+
 
 class RunCreate(BaseModel):
     name: str = Field(min_length=1, max_length=256)
@@ -11,13 +13,20 @@ class RunCreate(BaseModel):
     source_kind: Literal["path", "upload"]
     source_path: str | None = None
     source_system: str = Field(default="Dateiablage", min_length=1, max_length=128)
-    target_folder_id: str = Field(min_length=1, max_length=128)
-    mode: Literal["validate", "production"] = "validate"
+    # Optional for a delta run: the earlier run's target is used.
+    target_folder_id: str | None = Field(default=None, min_length=1, max_length=128)
+    mode: Literal["validate", "test", "production"] = "validate"
+    # P105-S3: a saved mapping, or one given with the run (not both).
+    mapping_id: str | None = None
+    mapping: MappingBody | None = None
+    # A delta run: the earlier production run whose records it continues.
+    delta_of: str | None = None
 
 
 class RunStart(BaseModel):
-    # Starting a validated run for real switches it to "production".
-    mode: Literal["validate", "production"] | None = None
+    # Starting a validated run for real switches it to "test" or
+    # "production".
+    mode: Literal["validate", "test", "production"] | None = None
 
 
 class RunOut(BaseModel):
@@ -36,6 +45,12 @@ class RunOut(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    mapping_id: str | None = None
+    test_folder_id: str | None = None
+    delta_of: str | None = None
+    approval_request_id: str | None = None
+    notes: dict | None = None
+    discarded_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 
@@ -54,6 +69,8 @@ class ItemOut(BaseModel):
     versions_loaded: int
     size_bytes: int
     error: str | None
+    rights_result: list | None = None
+    details: dict | None = None
     updated_at: datetime
 
     model_config = {"from_attributes": True}
@@ -61,3 +78,22 @@ class ItemOut(BaseModel):
 
 class UploadOut(BaseModel):
     files: int
+
+
+class MappingIn(BaseModel):
+    name: str = Field(min_length=1, max_length=256)
+    description: str | None = Field(default=None, max_length=4000)
+    body: MappingBody = Field(default_factory=MappingBody)
+
+
+class MappingOut(BaseModel):
+    id: str
+    name: str
+    description: str | None
+    body: dict
+    created_by: str
+    created_at: datetime
+    updated_by: str
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}

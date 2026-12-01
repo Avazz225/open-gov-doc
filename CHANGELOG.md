@@ -20,6 +20,22 @@ versions per [SemVer](https://semver.org/).
   - a reconciliation report (JSON/CSV) with source and target SHA-256 per version;
   - role `domain-admin-import` (permission-service);
   - CLI `dms import start|load|runs|show|items|report|delete`.
+- **Import: mapping, rights, test runs, four-eyes, delta runs** (P105-S3, ADR 0283) — import-service:
+  - saved mappings (`/mappings`): legacy users and groups → OG Doc users and groups, legacy rights →
+    roles, type rules by value or path, attribute rules with date/Ja-Nein/list/number/code conversions;
+  - rights from `rights.csv` or the manifest, granted as role assignments after each record is loaded;
+    unmapped principals reported, not errors;
+  - test runs into a folder of their own, discarded completely (no trash, no deletion register) unless
+    a record is held, archived or changed since;
+  - four-eyes for a production start (`import.run.production`);
+  - delta runs that add only new documents and missing versions;
+  - the report adds rights, what stayed unmapped, expired retention, delta counts and throughput;
+  - CLI `dms import start --mode/--mapping/--delta-of`, `load --test`, `discard`, `mapping …`.
+- **Access roles „Lesen", „Bearbeiten", „Vollzugriff"** for folders and documents — permission-service.
+- **Retention of imported records counts from the original date** (an already expired period becomes the
+  import plus 90 days); test records keep none; `POST /documents/import-discard` — document-service.
+- **`POST /folders/import-discard`** for an import test run's folders — folder-service 1.1.0.
+- **Discarded import records leave the search index** — search-service 1.0.2.
 - **Provenance of imported records** — document-service 1.1.0:
   - `provenance` on documents and versions (legacy system, source id, original date and author);
   - kept beside `created_at`/`created_by`, never over them;

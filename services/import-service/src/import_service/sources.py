@@ -8,6 +8,9 @@ it, and return neutral items.
   the files, their documents, versions, titles, folders, object types,
   attributes and original dates. Files no row names are left out and
   listed.
+- **Rights** (`rights.csv` at the root, or `rights` in a manifest): who had
+  which right on a folder or document in the legacy system. The run's
+  mapping turns them into role assignments.
 
 Paths are checked everywhere: mounted roots against the allow-list (after
 resolving symlinks), ZIP entries and uploaded file names against absolute
@@ -29,6 +32,9 @@ from pathlib import Path, PurePosixPath
 from import_service.items import Item, Version, folder_items
 
 MANIFEST_NAMES = ("manifest.json", "manifest.csv")
+# The legacy system's rights (P105-S3): `path;principal;right` per row.
+RIGHTS_NAME = "rights.csv"
+RESERVED_NAMES = (*MANIFEST_NAMES, RIGHTS_NAME)
 # Never taken from a share: operating-system clutter.
 _IGNORED_NAMES = {"thumbs.db", "desktop.ini", ".ds_store"}
 _UNLISTED_LIMIT = 1000
@@ -186,17 +192,96 @@ def scan(root: Path, *, max_file_bytes: int) -> tuple[list[Item], list[str]]:
     """The items of a source root and the files no manifest names."""
     files = _files(root)
     manifest = next((name for name in MANIFEST_NAMES if name in files), None)
+    folder_rights: dict[str, list[dict]] = {}
     if manifest is None:
-        documents = [_file_document(root, relative, max_file_bytes) for relative in files]
+        documents = [
+            _file_document(root, relative, max_file_bytes)
+            for relative in files
+            if relative not in RESERVED_NAMES
+        ]
         unlisted: list[str] = []
     else:
-        documents = _manifest_documents(root, manifest, max_file_bytes)
-        named = {v.file for d in documents for v in d.versions} | {manifest}
-        unlisted = [f for f in files if f not in named and f not in MANIFEST_NAMES]
-    folders = folder_items({d.folder for d in documents if d.folder})
+        documents, folder_rights = _manifest_documents(root, manifest, max_file_bytes)
+        named = {v.file for d in documents for v in d.versions}
+        unlisted = [f for f in files if f not in named and f not in RESERVED_NAMES]
+    folders = folder_items({d.folder for d in documents if d.folder} | set(folder_rights))
+    for folder in folders:
+        folder.rights = list(folder_rights.get(folder.folder, []))
     for document in documents:
         document.parent_source_id = f"folder:{document.folder}" if document.folder else None
+    if RIGHTS_NAME in files:
+        unlisted = _rights_file(root / RIGHTS_NAME, folders, documents) + unlisted
     return folders + documents, unlisted[:_UNLISTED_LIMIT]
+
+
+def _decode(raw: bytes) -> str:
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        # Spreadsheet exports on Windows are often still Windows-1252.
+        return raw.decode("cp1252")
+
+
+def _csv_rows(text: str) -> list[dict]:
+    try:
+        dialect = csv.Sniffer().sniff(text.split("\n", 1)[0], delimiters=";,\t")
+    except csv.Error:
+        dialect = _Semicolon
+    return [
+        {(k or "").strip(): (v or "").strip() for k, v in row.items()}
+        for row in csv.DictReader(io.StringIO(text), dialect=dialect)
+    ]
+
+
+def _rights_file(path: Path, folders: list[Item], documents: list[Item]) -> list[str]:
+    """Adds `rights.csv` rows to the items they name: a folder by its path,
+    a document by its source id, its path or one of its files. Rows that
+    name nothing are returned as notes for the report."""
+    rows = _csv_rows(_decode(path.read_bytes()))
+    if rows and not {"path", "principal", "right"} <= set(rows[0]):
+        raise SourceError("rights.csv braucht die Spalten 'path', 'principal' und 'right'")
+    by_key: dict[str, Item] = {}
+    for folder in folders:
+        by_key[folder.folder] = folder
+    for document in documents:
+        by_key.setdefault(document.source_id, document)
+        by_key.setdefault(document.path, document)
+        for version in document.versions:
+            by_key.setdefault(version.file, document)
+    notes = []
+    for number, row in enumerate(rows, start=2):
+        key = row.get("path", "").replace("\\", "/").strip("/")
+        if not row.get("principal") or not row.get("right"):
+            notes.append(f"{RIGHTS_NAME} Zeile {number}: principal oder right fehlt")
+            continue
+        item = by_key.get(key)
+        if item is None:
+            notes.append(f"{RIGHTS_NAME} Zeile {number}: kein Ordner/Dokument {key!r}")
+            continue
+        item.rights.append({"principal": row["principal"], "right": row["right"]})
+    return notes
+
+
+def parse_rights(value: object, problems: list[str]) -> list[dict]:
+    """Rights from a manifest: a JSON list of {principal, right}, or CSV text
+    `principal:right|principal:right`."""
+    if value in (None, ""):
+        return []
+    if isinstance(value, str):
+        result = []
+        for part in value.split("|"):
+            principal, _, right = part.strip().rpartition(":")
+            if not principal or not right:
+                problems.append(f"Recht {part.strip()!r}: erwartet 'Principal:Recht'")
+                continue
+            result.append({"principal": principal.strip(), "right": right.strip()})
+        return result
+    if isinstance(value, list) and all(
+        isinstance(v, dict) and v.get("principal") and v.get("right") for v in value
+    ):
+        return [{"principal": str(v["principal"]), "right": str(v["right"])} for v in value]
+    problems.append("rights muss eine Liste von {principal, right} sein")
+    return []
 
 
 def _file_document(root: Path, relative: str, max_file_bytes: int) -> Item:
@@ -244,13 +329,12 @@ class _Semicolon(csv.excel):
     delimiter = ";"
 
 
-def _manifest_documents(root: Path, manifest: str, max_file_bytes: int) -> list[Item]:
-    raw = (root / manifest).read_bytes()
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        # Spreadsheet exports on Windows are often still Windows-1252.
-        text = raw.decode("cp1252")
+def _manifest_documents(
+    root: Path, manifest: str, max_file_bytes: int
+) -> tuple[list[Item], dict[str, list[dict]]]:
+    """The documents of a manifest, and the rights it gives folders (JSON
+    `folders: [{path, rights}]`)."""
+    text = _decode((root / manifest).read_bytes())
     if manifest.endswith(".json"):
         try:
             data = json.loads(text)
@@ -259,21 +343,25 @@ def _manifest_documents(root: Path, manifest: str, max_file_bytes: int) -> list[
         entries = data.get("documents") if isinstance(data, dict) else data
         if not isinstance(entries, list):
             raise SourceError("manifest.json braucht eine Liste 'documents'")
-        return _json_documents(root, entries, max_file_bytes)
-    return _csv_documents(root, text, max_file_bytes)
+        folder_rights: dict[str, list[dict]] = {}
+        for entry in (data.get("folders") if isinstance(data, dict) else None) or []:
+            if not isinstance(entry, dict) or not entry.get("path"):
+                raise SourceError("manifest.json: jeder Eintrag in 'folders' braucht 'path'")
+            problems: list[str] = []
+            path = safe_relative(str(entry["path"]))
+            folder_rights[path] = parse_rights(entry.get("rights"), problems)
+            if problems:
+                raise SourceError(f"manifest.json, Ordner {path!r}: {'; '.join(problems)}")
+        return _json_documents(root, entries, max_file_bytes), folder_rights
+    return _csv_documents(root, text, max_file_bytes), {}
 
 
 def _csv_documents(root: Path, text: str, max_file_bytes: int) -> list[Item]:
-    try:
-        dialect = csv.Sniffer().sniff(text.split("\n", 1)[0], delimiters=";,\t")
-    except csv.Error:
-        dialect = _Semicolon
-    rows = list(csv.DictReader(io.StringIO(text), dialect=dialect))
+    rows = _csv_rows(text)
     if not rows or "file" not in (rows[0].keys()):
         raise SourceError("manifest.csv braucht eine Spalte 'file'")
     grouped: dict[str, list[tuple[int, dict]]] = {}
     for number, row in enumerate(rows, start=2):
-        row = {(k or "").strip(): (v or "").strip() for k, v in row.items()}
         key = row.get("document") or row.get("file") or f"zeile-{number}"
         grouped.setdefault(key, []).append((number, row))
     documents = []
@@ -299,6 +387,7 @@ def _csv_documents(root: Path, text: str, max_file_bytes: int) -> list[Item]:
             "created_at": first.get("document_created_at"),
             "created_by": first.get("document_created_by"),
             "modified_at": first.get("modified_at"),
+            "rights": first.get("rights"),
             "attributes": {
                 key[5:]: value for key, value in first.items() if key.startswith("attr.") and value
             },
@@ -394,5 +483,6 @@ def _document(root: Path, entry: dict, max_file_bytes: int, problems: list[str])
         created_at=created_at,
         created_by=created_by,
         modified_at=_iso(entry.get("modified_at"), problems, "Dokument"),
+        rights=parse_rights(entry.get("rights"), problems),
         problems=problems,
     )

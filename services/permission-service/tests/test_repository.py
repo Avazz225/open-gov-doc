@@ -531,7 +531,11 @@ async def test_ensure_domain_admin_roles_seeds_all_expected_roles(session):
     roles = await repository.list_roles(session)
     names = {role.name for role in roles}
 
-    assert names == {name for name, _, _ in repository.DOMAIN_ADMIN_ROLES}
+    assert names == {
+        name for name, _, _ in (*repository.DOMAIN_ADMIN_ROLES, *repository.ACCESS_ROLES)
+    }
+    reader = await repository.get_role_by_name(session, "Lesen")
+    assert reader.permissions == ["folder.read", "document.read"]
     users_role = await repository.get_role_by_name(session, "domain-admin-users")
     assert users_role.permissions == ["admin.user_management"]
     breakglass_role = await repository.get_role_by_name(session, "breakglass-approver")
@@ -546,7 +550,7 @@ async def test_ensure_domain_admin_roles_is_idempotent(session):
 
     roles = await repository.list_roles(session)
 
-    assert len(roles) == len(repository.DOMAIN_ADMIN_ROLES)
+    assert len(roles) == len(repository.DOMAIN_ADMIN_ROLES) + len(repository.ACCESS_ROLES)
 
 
 async def test_get_role_by_name_returns_none_when_missing(session):

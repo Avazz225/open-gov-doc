@@ -124,7 +124,8 @@ def test_load_report_and_a_failed_wait(
     mock_transport_factory(handler)
     result = runner.invoke(app, ["import", "load", "run-1", "--wait"])
     assert result.exit_code == 1
-    assert json.loads(calls[0][2]) == {"mode": "production"}
+    started = next(c for c in calls if c[1].endswith("/start"))
+    assert json.loads(started[2]) == {"mode": "production"}
 
     result = runner.invoke(app, ["import", "report", "run-1"])
     assert result.exit_code == 0 and "1 Einträge mit Befund" in result.output
@@ -138,3 +139,62 @@ def test_load_report_and_a_failed_wait(
 def test_a_missing_local_source(cli_home, runner, logged_in, tmp_path):
     result = runner.invoke(app, ["import", "start", str(tmp_path / "fehlt"), "--target", "f1"])
     assert result.exit_code == 2
+
+
+def test_test_runs_mappings_delta_and_discard(
+    cli_home, runner, logged_in, mock_transport_factory, tmp_path
+):
+    mapping_file = tmp_path / "bauamt.json"
+    mapping_file.write_text(json.dumps({"pass_through_users": True}), encoding="utf-8")
+    calls = []
+    saved = [{"id": "m-1", "name": "Bauamt"}]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content) if request.content else None
+        calls.append((request.method, request.url.path, body))
+        path = request.url.path
+        if path == "/api/import-service/mappings":
+            if request.method == "GET":
+                return httpx.Response(200, json=saved)
+            return httpx.Response(201, json={"id": "m-2", "name": body["name"]})
+        if path.startswith("/api/import-service/mappings/"):
+            return httpx.Response(200, json={"id": "m-1", "name": body["name"]})
+        if path == BASE:
+            return httpx.Response(201, json=_run("created"))
+        if path.endswith("/discard"):
+            return httpx.Response(200, json={"documents": 3, "folders": 2, "missing": 0})
+        if path.endswith("/start"):
+            return httpx.Response(
+                200, json=_run("awaiting_approval", mode="production", approval_request_id="r-9")
+            )
+        return httpx.Response(200, json=_run("completed", mode="test"))
+
+    mock_transport_factory(handler)
+    args = ["import", "start", "/srv/import/bau", "--server-path", "--target", "f1"]
+    result = runner.invoke(app, [*args, "--mode", "test", "--mapping", "Bauamt"])
+    assert result.exit_code == 0, result.output
+    created = next(c[2] for c in calls if c[1] == BASE)
+    assert created["mode"] == "test" and created["mapping_id"] == "m-1"
+
+    calls.clear()
+    result = runner.invoke(app, [*args, "--mapping", str(mapping_file), "--delta-of", "run-0"])
+    created = next(c[2] for c in calls if c[1] == BASE)
+    assert created["mapping"] == {"pass_through_users": True}
+    assert created["delta_of"] == "run-0"
+    assert runner.invoke(app, [*args, "--mapping", "Fehlt"]).exit_code == 2
+    assert runner.invoke(app, [*args[:-2], "--mode", "x"]).exit_code == 2
+
+    # A test run with errors resumes as a test run.
+    calls.clear()
+    result = runner.invoke(app, ["import", "load", "run-1"])
+    assert next(c[2] for c in calls if c[1].endswith("/start")) == {"mode": "test"}
+    assert "awaiting_approval" in result.output
+
+    result = runner.invoke(app, ["import", "discard", "run-1"])
+    assert result.exit_code == 0 and "3 Dokumente, 2 Ordner" in result.output
+
+    result = runner.invoke(app, ["import", "mapping", "save", "Bauamt", str(mapping_file)])
+    assert result.exit_code == 0, result.output
+    assert calls[-1][0] == "PUT" and calls[-1][1].endswith("/mappings/m-1")
+    result = runner.invoke(app, ["import", "mapping", "save", "Neu", str(mapping_file)])
+    assert calls[-1][0] == "POST" and "Neu gespeichert" in result.output

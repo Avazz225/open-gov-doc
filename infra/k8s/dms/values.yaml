@@ -717,6 +717,7 @@ services:
       - folder-service
       - document-service
       - object-type-service
+      - auth-service
     env:
       DMS_WORKSPACE_DIR: /tmp/import-work
 

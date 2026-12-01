@@ -57,6 +57,8 @@ from folder_service.schemas import (
     FolderTemplateUpdate,
     FolderTypesRequest,
     FolderUpdate,
+    ImportDiscardRequest,
+    ImportDiscardResult,
     LegalHoldCreate,
     LegalHoldOut,
     LegalHoldReleaseRequest,
@@ -725,6 +727,83 @@ async def list_deleted_folders(
         return await repository.list_deleted_folders(session, parent_id=parent_id)
 
     raise HTTPException(status_code=422, detail=f"Unbekannter scope {scope!r}")
+
+
+# The principal that may discard an import test run's folders (P105-S3).
+_IMPORT_PRINCIPAL = "import-service"
+
+
+@app.post("/folders/import-discard", response_model=ImportDiscardResult)
+async def discard_import_test_folders(
+    payload: ImportDiscardRequest,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> ImportDiscardResult:
+    """Removes an import test run's folders completely (P105-S3, ADR 0283
+    Decision 4): no trash, no deletion-register entry, deepest first. Only
+    import-service may call it, after document-service discarded the run's
+    documents. Refused as a whole (`409`, naming the folders) when the test
+    folder's subtree holds a folder the run didn't create, a folder someone
+    other than the run's starter created, a legal hold, or still any
+    document. `dry_run` returns the blockers only (documents are
+    document-service's check)."""
+    if identity.principal != _IMPORT_PRINCIPAL:
+        raise HTTPException(status_code=403, detail="Nur für den Import")
+    try:
+        await repository.get_folder_any_state(session, payload.root_folder_id)
+    except repository.NotFoundError:
+        return ImportDiscardResult(blockers=[], discarded=[])
+    allowed = set(payload.folder_ids) | {payload.root_folder_id}
+    subtree = await repository.list_subtree_ids_with_deleted(session, payload.root_folder_id)
+    blockers: list[dict] = []
+    folders: dict[str, Folder] = {}
+    for folder_id in subtree:
+        folder = await repository.get_folder_any_state(session, folder_id)
+        folders[folder_id] = folder
+
+        def block(reason: str, f: Folder = folder) -> None:
+            blockers.append({"folder_id": f.id, "name": f.name, "reason": reason})
+
+        if folder_id not in allowed:
+            block("stammt nicht aus dem Lauf")
+        elif identity.on_behalf_of and folder.created_by != identity.on_behalf_of:
+            block("von jemand anderem angelegt")
+        if await repository.has_active_hold(session, folder_id):
+            block("Aufbewahrungssperre (Legal Hold)")
+    if not payload.dry_run and not blockers:
+        for folder_id in await app.state.document_client.folders_in_use(subtree):
+            blockers.append(
+                {
+                    "folder_id": folder_id,
+                    "name": folders[folder_id].name,
+                    "reason": "enthält noch Dokumente",
+                }
+            )
+    if payload.dry_run or blockers:
+        if blockers and not payload.dry_run:
+            raise HTTPException(
+                status_code=409, detail={"error": "discard_blocked", "blockers": blockers}
+            )
+        return ImportDiscardResult(blockers=blockers, discarded=[])
+    # `subtree` is breadth-first, so reversed it is deepest first.
+    removed = list(reversed(subtree))
+    for folder_id in removed:
+        await repository.hard_delete_folder(session, folder_id)
+    await session.commit()
+    for folder_id in removed:
+        await publish_event(
+            "folder.import_discarded",
+            folder_id,
+            {"run_id": payload.run_id},
+            actor=identity.actor,
+        )
+        await publish_event(
+            "folder.resource.deleted",
+            subject=folder_id,
+            payload={"resource_id": folder_id},
+            actor=identity.actor,
+        )
+    return ImportDiscardResult(blockers=[], discarded=removed)
 
 
 @app.post("/folders/{folder_id}/purge", status_code=status.HTTP_204_NO_CONTENT)

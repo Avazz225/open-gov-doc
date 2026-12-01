@@ -472,6 +472,24 @@ class CountActiveResult(BaseModel):
     count: int
 
 
+class ImportDiscardRequest(BaseModel):
+    """Discarding an import test run's records (P105-S3, ADR 0283):
+    each document id with the number of versions the run loaded, and the
+    run's folders (a document in one of them that the run didn't create
+    blocks the discard). `dry_run` only checks."""
+
+    run_id: str = Field(min_length=1, max_length=64)
+    documents: dict[str, int] = Field(default_factory=dict, max_length=200_000)
+    folder_ids: list[str] = Field(default_factory=list, max_length=200_000)
+    dry_run: bool = True
+
+
+class ImportDiscardResult(BaseModel):
+    blockers: list[dict]
+    discarded: list[str]
+    missing: list[str]
+
+
 class MarkArchivedRequest(BaseModel):
     """Callback from `archival-service` once the archive copy has
     been verified (5.6, since P7-S3) - `archive_format` is `"pdf_a"`

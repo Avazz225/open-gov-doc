@@ -32,7 +32,8 @@ def make_document_handler(
         if document_id is None:
             return
 
-        if event.event_type == "document.deleted":
+        # A discarded import test run's records are gone for good (P105-S3).
+        if event.event_type in ("document.deleted", "document.import_discarded"):
             async with session_factory() as session:
                 await repository.delete_document(session, document_id)
                 await session.commit()

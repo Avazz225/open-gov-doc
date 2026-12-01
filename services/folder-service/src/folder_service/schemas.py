@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class FolderCreate(BaseModel):
@@ -283,3 +283,18 @@ class FolderTemplateApplyRequest(BaseModel):
 class FolderTemplateApplyResult(BaseModel):
     root_folder: FolderOut
     created_count: int
+
+
+class ImportDiscardRequest(BaseModel):
+    """Discarding an import test run's folders (P105-S3, ADR 0283): the
+    run's test folder and every folder the run created below it."""
+
+    run_id: str = Field(min_length=1, max_length=64)
+    root_folder_id: str = Field(min_length=1, max_length=128)
+    folder_ids: list[str] = Field(default_factory=list, max_length=200_000)
+    dry_run: bool = True
+
+
+class ImportDiscardResult(BaseModel):
+    blockers: list[dict]
+    discarded: list[str]

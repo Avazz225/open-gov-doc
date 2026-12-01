@@ -11,6 +11,10 @@ class Settings(BaseServiceSettings):
     folder_service_base_url: str = "http://localhost:8003"
     document_service_base_url: str = "http://localhost:8002"
     object_type_service_base_url: str = "http://localhost:8001"
+    # The user directory, to check mapped users (needs the role
+    # `service-user-lookup` for import-service; without it users stay
+    # unchecked).
+    auth_service_base_url: str = "http://localhost:8010"
 
     # Server paths a run may read from (ADR 0283 Decision 6): a file share
     # mounted into the container. Empty = no mounted sources, only ZIP and

@@ -1,31 +1,40 @@
-"""Running an import (ADR 0283 Decision 4).
+"""Running an import (ADR 0283 Decisions 4 and 5).
 
 1. **Scan** (once per run): the source becomes neutral items, one ledger
    row each, folders by depth first, then documents. Source checksums are
-   taken here.
-2. **Validate**: problems found while reading, unknown object types and
-   attributes the type refuses make an item `invalid`; nothing is written.
-   A validate run ends `validated` and can then be started for real.
-3. **Load** (production): folders (an existing subfolder of the same name
-   is reused), then each document with its versions, oldest first, each
-   step committed to the ledger before the next. Finally the versions'
-   checksums in OG Doc are compared with the source.
+   taken here. A **delta run** (P105-S3) compares each document with the
+   records an earlier production run loaded: unchanged ones are marked
+   `unchanged`, changed ones get only the versions they lack.
+2. **Validate**: the run's mapping sets object types and converts
+   attributes; problems found while reading, unknown types and attributes
+   the type refuses make an item `invalid`. The legacy rights are planned
+   as role assignments; an unmapped principal is noted, not an error.
+   Nothing is written. A validate run ends `validated`.
+3. **Load** (test or production): folders (an existing subfolder of the
+   same name is reused), then each document with its versions, oldest
+   first, each step committed to the ledger before the next. A test run
+   loads into a test folder of its own and marks its records as test
+   records. After each item its role assignments are made. Finally the
+   versions' checksums in OG Doc are compared with the source.
 
 A run that stops (crash, restart, maintenance mode) continues where it
 stopped: loaded items are skipped, a document with some versions loaded
-gets the rest, failed and skipped items are tried again."""
+gets the rest, failed and skipped items are tried again, role assignments
+already made aren't made twice."""
 
 from __future__ import annotations
 
 import logging
+import shutil
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from import_service import mapping as mapping_rules
 from import_service import sources
 from import_service.clients import Upstream, UpstreamError
 from import_service.items import Item
@@ -41,6 +50,9 @@ _TRUE = {"true", "ja", "yes", "1", "wahr", "x"}
 _FALSE = {"false", "nein", "no", "0", "falsch", ""}
 # How often (in items) a running load looks at maintenance mode.
 _MAINTENANCE_EVERY = 25
+# The four-eyes action type of a production start (P105-S3).
+APPROVAL_ACTION = "import.run.production"
+_NOTES_LIMIT = 1000
 
 
 def utcnow() -> datetime:
@@ -76,12 +88,18 @@ def source_root(settings: Settings, run: ImportRun) -> Path:
     return root
 
 
+def target_of(run: ImportRun) -> str:
+    """Where the run's items go: a test run's own folder, else the target."""
+    return run.test_folder_id if run.mode == "test" and run.test_folder_id else run.target_folder_id
+
+
 # --- claiming ---------------------------------------------------------------
 
 
 async def claim_next(session: AsyncSession, settings: Settings) -> str | None:
-    """Takes the oldest queued run, or a running one whose worker stopped
-    reporting, for this worker. `SKIP LOCKED` keeps replicas apart."""
+    """Takes the oldest queued run, a running one whose worker stopped
+    reporting, or a test run to discard, for this worker. `SKIP LOCKED`
+    keeps replicas apart."""
     stale = utcnow() - timedelta(seconds=settings.run_stale_after_seconds)
     run = (
         await session.execute(
@@ -89,6 +107,10 @@ async def claim_next(session: AsyncSession, settings: Settings) -> str | None:
             .where(
                 (ImportRun.state == "queued")
                 | ((ImportRun.state == "running") & (ImportRun.heartbeat_at < stale))
+                | (
+                    (ImportRun.state == "discarding")
+                    & (ImportRun.heartbeat_at.is_(None) | (ImportRun.heartbeat_at < stale))
+                )
             )
             .order_by(ImportRun.created_at)
             .limit(1)
@@ -98,6 +120,10 @@ async def claim_next(session: AsyncSession, settings: Settings) -> str | None:
     if run is None:
         return None
     now = utcnow()
+    if run.state == "discarding":
+        run.heartbeat_at = now
+        await session.commit()
+        return run.id
     run.state = "running"
     run.heartbeat_at = now
     run.started_at = run.started_at or now
@@ -106,36 +132,157 @@ async def claim_next(session: AsyncSession, settings: Settings) -> str | None:
     return run.id
 
 
+# --- four-eyes ----------------------------------------------------------------
+
+
+async def check_approvals(rt: Runtime) -> None:
+    """Runs waiting for their four-eyes approval: approved ones are queued,
+    rejected ones go back to where they were, with the reason."""
+    async with rt.session_factory() as session:
+        waiting = (
+            (
+                await session.execute(
+                    select(ImportRun)
+                    .where(ImportRun.state == "awaiting_approval")
+                    .with_for_update(skip_locked=True)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for run in waiting:
+            try:
+                request = await rt.upstream.approval_request(run.approval_request_id or "")
+            except UpstreamError as exc:
+                logger.warning(
+                    "import_approval_lookup_failed", extra={"run_id": run.id, "error": exc.message}
+                )
+                continue
+            notes = dict(run.notes or {})
+            if request.get("status") == "approved":
+                notes["approved_by"] = request.get("approved_by")
+                run.state = "queued"
+                run.error = None
+            elif request.get("status") == "rejected":
+                run.state = notes.pop("state_before_approval", "validated")
+                run.error = f"Freigabe abgelehnt: {request.get('reason') or 'ohne Begründung'}"
+                notes["rejected_by"] = request.get("rejected_by")
+            else:
+                continue
+            run.notes = notes
+            await session.commit()
+            await rt.publish(
+                "import.run.approval_decided",
+                run.id,
+                {"name": run.name, "status": request.get("status")},
+                run.created_by,
+            )
+        await session.commit()
+
+
 # --- scanning ---------------------------------------------------------------
+
+
+@dataclass
+class BaseRecord:
+    target_id: str
+    source_checksums: list[str]
+
+
+async def delta_base(session: AsyncSession, run: ImportRun) -> dict[str, BaseRecord]:
+    """The documents the run's delta chain loaded, by source id; the newest
+    run that touched a document wins."""
+    chain: list[str] = []
+    current = run.delta_of
+    while current and current not in chain:
+        chain.append(current)
+        base = await session.get(ImportRun, current)
+        current = base.delta_of if base is not None else None
+    result: dict[str, BaseRecord] = {}
+    for run_id in reversed(chain):
+        rows = await session.execute(
+            select(ImportItem.source_id, ImportItem.target_id, ImportItem.source_checksums).where(
+                ImportItem.run_id == run_id,
+                ImportItem.kind == "document",
+                ImportItem.target_id.is_not(None),
+                ImportItem.state.in_(("loaded", "unchanged")),
+            )
+        )
+        for source_id, target_id, checksums in rows:
+            result[source_id] = BaseRecord(target_id, list(checksums or []))
+    return result
+
+
+def _common_prefix(first: list[str], second: list[str]) -> int:
+    count = 0
+    for a, b in zip(first, second, strict=False):
+        if a != b:
+            break
+        count += 1
+    return count
 
 
 async def scan(session: AsyncSession, run: ImportRun, root: Path, settings: Settings) -> None:
     found, unlisted = sources.scan(root, max_file_bytes=settings.max_file_bytes)
+    base = await delta_base(session, run) if run.delta_of else {}
     now = utcnow()
+    seen: set[str] = set()
     for position, item in enumerate(found):
-        session.add(
-            ImportItem(
-                run_id=run.id,
-                position=position,
-                kind=item.kind,
-                source_id=item.source_id,
-                parent_source_id=item.parent_source_id,
-                path=item.path,
-                name=item.name,
-                item=item.to_json(),
-                state="pending",
-                versions_total=len(item.versions),
-                size_bytes=sum(v.size for v in item.versions),
-                source_checksums=[v.sha256 for v in item.versions],
-                updated_at=now,
-            )
+        row = ImportItem(
+            run_id=run.id,
+            position=position,
+            kind=item.kind,
+            source_id=item.source_id,
+            parent_source_id=item.parent_source_id,
+            path=item.path,
+            name=item.name,
+            item=item.to_json(),
+            state="pending",
+            versions_total=len(item.versions),
+            versions_loaded=0,
+            size_bytes=sum(v.size for v in item.versions),
+            source_checksums=[v.sha256 for v in item.versions],
+            details={},
+            updated_at=now,
         )
+        if run.delta_of and item.kind == "document":
+            seen.add(item.source_id)
+            _delta_row(row, base.get(item.source_id))
+        session.add(row)
     run.unlisted_files = unlisted
+    if run.delta_of:
+        removed = sorted(set(base) - seen)
+        run.notes = {
+            **(run.notes or {}),
+            "removed_in_source": removed[:_NOTES_LIMIT],
+            "removed_in_source_count": len(removed),
+        }
     run.scanned = True
     await session.commit()
 
 
-# --- validation -------------------------------------------------------------
+def _delta_row(row: ImportItem, base: BaseRecord | None) -> None:
+    """A delta run's document: new, unchanged, or the versions it lacks."""
+    if base is None:
+        row.details = {"delta": "new"}
+        return
+    source = row.source_checksums
+    prefix = _common_prefix(source, base.source_checksums)
+    row.target_id = base.target_id
+    if source == base.source_checksums or prefix == len(source):
+        row.state = "unchanged"
+        row.versions_loaded = len(source)
+        row.details = {"delta": "unchanged"}
+        if prefix == len(source) and len(source) < len(base.source_checksums):
+            row.details["note"] = "Die Quelle hat weniger Versionen als geladen"
+        return
+    # The versions after the common start are added on top of what OG Doc
+    # has: a file changed in a share becomes a new version.
+    row.versions_loaded = prefix
+    row.details = {"delta": "updated", "delta_from": prefix}
+
+
+# --- mapping and validation -------------------------------------------------
 
 
 class TypeCatalog:
@@ -181,54 +328,131 @@ def convert_attributes(definition: dict, values: dict) -> tuple[dict, list[str]]
     return converted, problems
 
 
-async def _validate_document(
-    item: Item, catalog: TypeCatalog, upstream: Upstream, *, ask_type: bool = True
-) -> tuple[list[str], int | None, dict]:
-    """Problems, the object type id and the converted attributes. With
-    `ask_type`, object-type-service checks the attributes too (validation);
-    the load leaves that to document-service, which checks on upload."""
-    problems = list(item.problems)
-    type_id = None
-    attributes = dict(item.attributes)
+@dataclass
+class Context:
+    """What a run maps against, read once per execution."""
+
+    mapping: mapping_rules.MappingBody
+    catalog: TypeCatalog
+    resolver: mapping_rules.Resolver
+    test: bool = False
+
+    @classmethod
+    async def build(cls, upstream: Upstream, run: ImportRun) -> Context:
+        body = mapping_rules.MappingBody(**(run.mapping or {}))
+        roles, groups, users = await upstream.roles(), await upstream.groups(), None
+        if body.principals or body.pass_through_users:
+            users = await upstream.user_directory()
+        return cls(
+            mapping=body,
+            catalog=TypeCatalog(await upstream.object_types()),
+            resolver=mapping_rules.Resolver(body, roles=roles, groups=groups, users=users),
+            test=run.mode == "test",
+        )
+
+
+@dataclass
+class Prepared:
+    item: Item
+    problems: list[str]
+    type_id: int | None = None
+    attributes: dict = field(default_factory=dict)
+    details: dict = field(default_factory=dict)
+
+
+def _original(item: Item) -> datetime | None:
+    for value in (item.created_at, item.modified_at):
+        if value:
+            try:
+                parsed = datetime.fromisoformat(value)
+            except ValueError:
+                continue
+            return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    return None
+
+
+async def prepare(
+    row: ImportItem, ctx: Context, upstream: Upstream, *, ask_type: bool = True
+) -> Prepared:
+    """The mapped item with its problems, object type id, converted
+    attributes and report details. With `ask_type`, object-type-service
+    checks the attributes too (validation); the load leaves that to
+    document-service, which checks on upload."""
+    item = Item.from_json(row.item)
+    result = Prepared(item=item, problems=list(item.problems))
+    if row.kind == "folder":
+        if not item.name.strip():
+            result.problems.append("Ordner ohne Namen")
+        return result
+    result.problems += mapping_rules.apply(item, ctx.mapping)
+    result.attributes = dict(item.attributes)
     if item.object_type:
-        definition = catalog.find(item.object_type)
+        definition = ctx.catalog.find(item.object_type)
         if definition is None:
-            problems.append(f"Objekttyp {item.object_type!r} unbekannt")
+            result.problems.append(f"Objekttyp {item.object_type!r} unbekannt")
+            result.details["unknown_type"] = item.object_type
         else:
-            type_id = int(definition["id"])
-            attributes, conversion = convert_attributes(definition, attributes)
-            problems += conversion
+            result.type_id = int(definition["id"])
+            known = {a.get("name") for a in definition.get("attributes") or []}
+            unknown = sorted(n for n in result.attributes if n not in known)
+            if unknown:
+                result.details["unknown_attributes"] = unknown
+            result.attributes, conversion = convert_attributes(definition, result.attributes)
+            result.problems += conversion
             if not conversion and ask_type:
                 try:
-                    problems += await upstream.validate(
-                        type_id, name=item.name, attributes=attributes, parent_object_type_id=None
+                    result.problems += await upstream.validate(
+                        result.type_id,
+                        name=item.name,
+                        attributes=result.attributes,
+                        parent_object_type_id=None,
                     )
                 except UpstreamError as exc:
-                    problems.append(f"Prüfung des Typs fehlgeschlagen: {exc.message}")
-    elif attributes:
-        problems.append("Attribute ohne Objekttyp")
-    return problems, type_id, attributes
+                    result.problems.append(f"Prüfung des Typs fehlgeschlagen: {exc.message}")
+            days = definition.get("default_retention_days")
+            original = _original(item)
+            if days is not None and original is not None and not ctx.test:
+                if original + timedelta(days=int(days)) <= utcnow():
+                    result.details["retention_expired"] = True
+    elif result.attributes:
+        result.problems.append("Attribute ohne Objekttyp")
+        result.details["unknown_attributes"] = sorted(result.attributes)
+    return result
 
 
-async def validate(rt: Runtime, session: AsyncSession, run: ImportRun) -> None:
-    catalog = TypeCatalog(await rt.upstream.object_types())
+def _plan_rights(row: ImportItem, item: Item, ctx: Context) -> None:
+    """Plans the item's role assignments, keeping those already made."""
+    done = [
+        r for r in row.rights_result or [] if r.get("status") in ("created", "pending_approval")
+    ]
+    if done:
+        return
+    row.rights_result = ctx.resolver.plan(item.rights) if item.rights else []
+
+
+async def validate(rt: Runtime, session: AsyncSession, run: ImportRun, ctx: Context) -> None:
     rows = (
         await session.execute(
             select(ImportItem)
-            .where(ImportItem.run_id == run.id, ImportItem.state.in_(("pending", "invalid")))
+            .where(
+                ImportItem.run_id == run.id,
+                ImportItem.state.in_(("pending", "invalid", "valid")),
+            )
             .order_by(ImportItem.position)
         )
     ).scalars()
     for row in rows:
-        item = Item.from_json(row.item)
-        if row.kind == "folder":
-            problems = [] if item.name.strip() else ["Ordner ohne Namen"]
-        else:
-            problems, _, _ = await _validate_document(item, catalog, rt.upstream)
-        row.state = "invalid" if problems else "valid"
-        row.error = "; ".join(problems) or None
+        prepared = await prepare(row, ctx, rt.upstream)
+        _plan_rights(row, prepared.item, ctx)
+        row.details = {**_delta_details(row), **prepared.details}
+        row.state = "invalid" if prepared.problems else "valid"
+        row.error = "; ".join(prepared.problems) or None
         row.updated_at = utcnow()
     await session.commit()
+
+
+def _delta_details(row: ImportItem) -> dict:
+    return {k: v for k, v in (row.details or {}).items() if k.startswith("delta")}
 
 
 # --- loading ----------------------------------------------------------------
@@ -254,16 +478,15 @@ async def _load_document(
     row: ImportItem,
     folder_id: str,
     root: Path,
-    catalog: TypeCatalog,
+    ctx: Context,
 ) -> None:
-    item = Item.from_json(row.item)
+    prepared = await prepare(row, ctx, rt.upstream, ask_type=False)
+    item = prepared.item
+    row.details = {**_delta_details(row), **prepared.details}
     if row.target_id is None:
-        problems, type_id, attributes = await _validate_document(
-            item, catalog, rt.upstream, ask_type=False
-        )
-        if problems:
+        if prepared.problems:
             row.state = "invalid"
-            row.error = "; ".join(problems)
+            row.error = "; ".join(prepared.problems)
             return
         first = item.versions[0]
         created = await rt.upstream.create_document(
@@ -271,29 +494,45 @@ async def _load_document(
             filename=first.file.rpartition("/")[2],
             title=item.name,
             folder_id=folder_id,
-            object_type_id=type_id,
-            attributes=attributes,
-            provenance=item.document_provenance(run.source_system, run.id),
+            object_type_id=prepared.type_id,
+            attributes=prepared.attributes,
+            provenance=item.document_provenance(run.source_system, run.id, test=ctx.test),
             version_provenance=first.provenance(),
             actor=run.created_by,
         )
         row.target_id = created["id"]
         row.versions_loaded = 1
         await session.commit()
-    while row.versions_loaded < len(item.versions):
-        version = item.versions[row.versions_loaded]
-        await rt.upstream.add_version(
-            document_id=row.target_id,
-            file=sources.inside(root, version.file),
-            filename=version.file.rpartition("/")[2],
-            base_version=row.versions_loaded,
-            comment=version.comment,
-            provenance=version.provenance(),
-            actor=run.created_by,
+    if row.versions_loaded < len(item.versions):
+        # The version OG Doc has now: someone may have added one since an
+        # earlier run (a delta), or a crash may have left one half done.
+        current = max(
+            (
+                v["version_number"]
+                for v in await rt.upstream.versions(row.target_id, run.created_by)
+            ),
+            default=0,
         )
-        row.versions_loaded += 1
-        await session.commit()
-    # Reconciliation: OG Doc's checksums per version against the source's.
+        while row.versions_loaded < len(item.versions):
+            version = item.versions[row.versions_loaded]
+            await rt.upstream.add_version(
+                document_id=row.target_id,
+                file=sources.inside(root, version.file),
+                filename=version.file.rpartition("/")[2],
+                base_version=current,
+                comment=version.comment,
+                provenance=version.provenance(),
+                actor=run.created_by,
+            )
+            current += 1
+            row.versions_loaded += 1
+            await session.commit()
+    await _reconcile(rt, run, row)
+
+
+async def _reconcile(rt: Runtime, run: ImportRun, row: ImportItem) -> None:
+    """OG Doc's checksums per version against the source's. A delta row
+    compares the versions it added (the end of OG Doc's list)."""
     loaded = sorted(
         (
             v
@@ -303,11 +542,20 @@ async def _load_document(
         key=lambda v: v["version_number"],
     )
     row.target_checksums = [v["checksum_sha256"] for v in loaded]
+    source = row.source_checksums
+    details = row.details or {}
+    if "delta_from" in details:
+        offset = int(details["delta_from"])
+        added = source[offset:]
+        target = row.target_checksums[-len(added) :] if added else []
+    else:
+        offset, added, target = 0, source, row.target_checksums
     mismatched = [
-        str(index + 1)
-        for index, expected in enumerate(row.source_checksums)
-        if index >= len(row.target_checksums) or row.target_checksums[index] != expected
+        str(offset + index + 1)
+        for index, expected in enumerate(added)
+        if index >= len(target) or target[index] != expected
     ]
+    row.details = {**(row.details or {}), "checksums_match": not mismatched}
     if mismatched:
         row.state = "failed"
         row.error = f"Prüfsumme weicht ab: Version {', '.join(mismatched)}"
@@ -316,10 +564,86 @@ async def _load_document(
         row.error = None
 
 
-async def load(rt: Runtime, session: AsyncSession, run: ImportRun, root: Path) -> None:
-    catalog = TypeCatalog(await rt.upstream.object_types())
+async def _grant(
+    rt: Runtime, run: ImportRun, row: ImportItem, ctx: Context, parent_id: str | None
+) -> None:
+    """Makes the item's planned role assignments on its record. The record
+    is registered in the permission tree first (a folder just created isn't
+    yet), and an assignment the record has already (a reused folder, a delta
+    run) isn't made twice. A failed assignment doesn't fail the item; the
+    report counts it."""
+    if row.rights_result is None:
+        _plan_rights(row, Item.from_json(row.item), ctx)
+    updated = list(row.rights_result or [])
+    todo = [
+        i
+        for i, e in enumerate(updated)
+        if e.get("status") in ("planned", "failed") and "role_id" in e
+    ]
+    if not todo:
+        return
+    try:
+        if parent_id is not None:
+            await rt.upstream.ensure_resource(row.target_id, parent_id, row.kind)
+        existing = {
+            (a["principal_type"], a["principal_id"], a["role_id"])
+            for a in await rt.upstream.assignments(row.target_id)
+        }
+    except UpstreamError as exc:
+        if exc.status == 503 and await rt.maintenance_active():
+            raise RunInterrupted() from exc
+        for index in todo:
+            updated[index] = {**updated[index], "status": "failed", "reason": exc.message}
+        row.rights_result = updated
+        return
+    for index in todo:
+        entry = updated[index]
+        key = (entry["principal_type"], entry["principal_id"], entry["role_id"])
+        if key in existing:
+            updated[index] = {**entry, "status": "existing"}
+            updated[index].pop("reason", None)
+            continue
+        try:
+            answer = await rt.upstream.assign_role(
+                principal_type=entry["principal_type"],
+                principal_id=entry["principal_id"],
+                role_id=entry["role_id"],
+                resource_id=row.target_id,
+                actor=run.created_by,
+            )
+        except UpstreamError as exc:
+            if exc.status == 503 and await rt.maintenance_active():
+                row.rights_result = list(updated)
+                raise RunInterrupted() from exc
+            updated[index] = {**entry, "status": "failed", "reason": exc.message}
+            continue
+        existing.add(key)
+        granted = {**entry, "status": answer.get("status", "created")}
+        granted.pop("reason", None)
+        if answer.get("role_assignment"):
+            granted["assignment_id"] = answer["role_assignment"].get("id")
+        if answer.get("approval_request_id"):
+            granted["approval_request_id"] = answer["approval_request_id"]
+        updated[index] = granted
+    row.rights_result = updated
+
+
+async def ensure_test_folder(rt: Runtime, session: AsyncSession, run: ImportRun) -> None:
+    """A test run's own folder below the target, created once."""
+    if run.mode != "test" or run.test_folder_id:
+        return
+    name = f"Testlauf {run.name} {utcnow():%Y-%m-%d %H.%M}"
+    created = await rt.upstream.create_folder(name, run.target_folder_id, run.created_by)
+    run.test_folder_id = created["id"]
+    await session.commit()
+
+
+async def load(
+    rt: Runtime, session: AsyncSession, run: ImportRun, root: Path, ctx: Context
+) -> None:
+    await ensure_test_folder(rt, session, run)
     # Loaded folders from an earlier attempt map their source path already.
-    targets: dict[str | None, str] = {None: run.target_folder_id}
+    targets: dict[str | None, str] = {None: target_of(run)}
     for source_id, target_id in await session.execute(
         select(ImportItem.source_id, ImportItem.target_id).where(
             ImportItem.run_id == run.id,
@@ -334,7 +658,7 @@ async def load(rt: Runtime, session: AsyncSession, run: ImportRun, root: Path) -
                 select(ImportItem.id)
                 .where(
                     ImportItem.run_id == run.id,
-                    ImportItem.state.in_(("pending", "valid", "failed", "skipped")),
+                    ImportItem.state.in_(("pending", "valid", "failed", "skipped", "loaded")),
                 )
                 .order_by(ImportItem.position)
             )
@@ -348,6 +672,13 @@ async def load(rt: Runtime, session: AsyncSession, run: ImportRun, root: Path) -
                 raise RunInterrupted()
             await _heartbeat(session, run)
         row = await session.get(ImportItem, item_id)
+        if row.state == "loaded":
+            # Loaded before; only role assignments may be left to make.
+            if any(r.get("status") in ("planned", "failed") for r in row.rights_result or []):
+                await _grant(rt, run, row, ctx, targets.get(row.parent_source_id))
+                row.updated_at = utcnow()
+                await session.commit()
+            continue
         parent = targets.get(row.parent_source_id)
         if parent is None:
             row.state = "skipped"
@@ -360,7 +691,9 @@ async def load(rt: Runtime, session: AsyncSession, run: ImportRun, root: Path) -
                     row.error = None
                     targets[row.source_id] = row.target_id
                 else:
-                    await _load_document(rt, session, run, row, parent, root, catalog)
+                    await _load_document(rt, session, run, row, parent, root, ctx)
+                if row.state == "loaded":
+                    await _grant(rt, run, row, ctx, parent)
             except UpstreamError as exc:
                 if exc.status == 503 and await rt.maintenance_active():
                     raise RunInterrupted() from exc
@@ -394,6 +727,17 @@ async def summarize(session: AsyncSession, run_id: str) -> dict:
         )
     ).one()
     counts["versions"], counts["versions_loaded"], counts["bytes"] = (int(t) for t in totals)
+    rights: dict[str, int] = {}
+    retention_expired = 0
+    for rights_result, details in await session.execute(
+        select(ImportItem.rights_result, ImportItem.details).where(ImportItem.run_id == run_id)
+    ):
+        for entry in rights_result or []:
+            rights[entry.get("status", "?")] = rights.get(entry.get("status", "?"), 0) + 1
+        if (details or {}).get("retention_expired"):
+            retention_expired += 1
+    counts["rights"] = rights
+    counts["retention_expired"] = retention_expired
     return counts
 
 
@@ -411,16 +755,17 @@ async def execute(rt: Runtime, run_id: str) -> None:
             root = source_root(rt.settings, run)
             if not run.scanned:
                 await scan(session, run, root, rt.settings)
-            await validate(rt, session, run)
-            if run.mode == "production":
-                await load(rt, session, run, root)
+            ctx = await Context.build(rt.upstream, run)
+            await validate(rt, session, run, ctx)
+            if run.mode in ("test", "production"):
+                await load(rt, session, run, root, ctx)
         except RunInterrupted:
             run.state = "queued"
             run.counts = await summarize(session, run.id)
             await session.commit()
             logger.info("import_run_paused_for_maintenance", extra={"run_id": run.id})
             return
-        except (sources.SourceError, UpstreamError, OSError) as exc:
+        except (sources.SourceError, UpstreamError, OSError, ValueError) as exc:
             await session.rollback()
             run = await session.get(ImportRun, run_id)
             run.state = "failed"
@@ -448,10 +793,127 @@ async def execute(rt: Runtime, run_id: str) -> None:
         )
 
 
+# --- discarding a test run ----------------------------------------------------
+
+# Documents per discard call: each call stays well inside a request timeout.
+DISCARD_BATCH = 500
+
+
+async def discard(rt: Runtime, run_id: str) -> None:
+    """Removes everything a test run loaded (ADR 0283 Decision 4): one check
+    of all its records first, so it is refused as a whole, then the
+    documents in batches and the folders deepest first. Refused, the run
+    goes back to where it was, with the blockers in its notes. A discard
+    that stops halfway is taken over again (records already gone count as
+    `missing`)."""
+    async with rt.session_factory() as session:
+        run = await session.get(ImportRun, run_id)
+        rows = (
+            await session.execute(
+                select(ImportItem.kind, ImportItem.target_id, ImportItem.versions_loaded).where(
+                    ImportItem.run_id == run_id, ImportItem.target_id.is_not(None)
+                )
+            )
+        ).all()
+        documents = {t: v for kind, t, v in rows if kind == "document"}
+        folders = [t for kind, t, _ in rows if kind == "folder"]
+        if run.test_folder_id:
+            folders.append(run.test_folder_id)
+        common = {"run_id": run.id, "actor": run.created_by}
+        notes = dict(run.notes or {})
+
+        async def give_back(error: str, blockers: list | None = None) -> None:
+            run.state = notes.pop("state_before_discard", "completed")
+            run.error = error
+            if blockers is not None:
+                notes["discard_blockers"] = blockers[:_NOTES_LIMIT]
+            run.notes = notes
+            run.heartbeat_at = None
+            await session.commit()
+            await rt.publish(
+                "import.run.discard_refused",
+                run.id,
+                {"name": run.name, "error": error, "blockers": len(blockers or [])},
+                run.created_by,
+            )
+
+        try:
+            checked = await rt.upstream.discard_documents(
+                documents=documents, folder_ids=folders, dry_run=True, **common
+            )
+            blockers = list(checked["blockers"])
+            if run.test_folder_id:
+                blockers += (
+                    await rt.upstream.discard_folders(
+                        root_folder_id=run.test_folder_id,
+                        folder_ids=folders,
+                        dry_run=True,
+                        **common,
+                    )
+                )["blockers"]
+            if blockers:
+                await give_back(f"Verwerfen abgelehnt: {len(blockers)} Einträge", blockers)
+                return
+            removed, missing = 0, 0
+            ids = list(documents)
+            for start in range(0, len(ids), DISCARD_BATCH):
+                if await rt.maintenance_active():
+                    run.heartbeat_at = None
+                    await session.commit()
+                    return
+                batch = {i: documents[i] for i in ids[start : start + DISCARD_BATCH]}
+                # The foreign-document check needs the whole set; it ran above.
+                result = await rt.upstream.discard_documents(
+                    documents=batch, folder_ids=[], dry_run=False, **common
+                )
+                removed += len(result["discarded"])
+                missing += len(result["missing"])
+                run.heartbeat_at = utcnow()
+                await session.commit()
+            folders_removed = 0
+            if run.test_folder_id:
+                folders_removed = len(
+                    (
+                        await rt.upstream.discard_folders(
+                            root_folder_id=run.test_folder_id,
+                            folder_ids=folders,
+                            dry_run=False,
+                            **common,
+                        )
+                    )["discarded"]
+                )
+        except UpstreamError as exc:
+            await session.rollback()
+            run = await session.get(ImportRun, run_id)
+            notes = dict(run.notes or {})
+            blockers = None
+            if exc.status == 409:
+                blockers = [{"reason": exc.message}]
+            await give_back(f"Verwerfen fehlgeschlagen: {exc.message}", blockers)
+            return
+        result = {"documents": removed, "folders": folders_removed, "missing": missing}
+        notes.pop("state_before_discard", None)
+        notes.pop("discard_blockers", None)
+        notes["discarded"] = result
+        run.notes = notes
+        run.state = "discarded"
+        run.error = None
+        run.discarded_at = utcnow()
+        await session.commit()
+    await rt.publish("import.run.discarded", run_id, {"name": run.name, **result}, run.created_by)
+
+
 async def tick(rt: Runtime) -> str | None:
-    """One pass of the run loop: claim a run and execute it."""
+    """One pass of the run loop: decided approvals, then claim a run and
+    execute it (or discard it)."""
+    await check_approvals(rt)
     async with rt.session_factory() as session:
         run_id = await claim_next(session, rt.settings)
+        state = (await session.get(ImportRun, run_id)).state if run_id else None
     if run_id is not None:
-        await execute(rt, run_id)
+        if state == "discarding":
+            await discard(rt, run_id)
+            shutil.rmtree(workspace_of(rt.settings, run_id), ignore_errors=True)
+        else:
+            await execute(rt, run_id)
     return run_id

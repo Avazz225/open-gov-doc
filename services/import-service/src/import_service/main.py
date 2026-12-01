@@ -1,8 +1,11 @@
-"""import-service (P105-S2, ADR 0283): migration from legacy systems.
+"""import-service (P105-S2/S3, ADR 0283): migration from legacy systems.
 
 A run reads a source (a mounted share, a ZIP, files the CLI sends), maps it
 into neutral items and loads them below a target folder - validate first,
-then for real - with an item ledger for resume and a reconciliation report.
+then as a discardable test run or for real - with an item ledger for resume
+and a reconciliation report. Since P105-S3: saved mappings (principals,
+rights, types, attributes), test runs and discarding them, four-eyes for a
+production start, and delta runs.
 
 Every endpoint needs `admin.import_management` (role `domain-admin-import`).
 Setting up a run also needs the caller's own `folder.write` and
@@ -49,8 +52,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from import_service import report, runs, sources
 from import_service.clients import Upstream, UpstreamError
-from import_service.models import Base, ImportItem, ImportRun
-from import_service.schemas import ItemOut, RunCreate, RunOut, RunStart, UploadOut
+from import_service.models import MIGRATIONS, Base, ImportItem, ImportMapping, ImportRun
+from import_service.schemas import (
+    ItemOut,
+    MappingIn,
+    MappingOut,
+    RunCreate,
+    RunOut,
+    RunStart,
+    UploadOut,
+)
 from import_service.settings import Settings
 
 settings = Settings()
@@ -60,7 +71,7 @@ logger = logging.getLogger(__name__)
 ADMIN_PERMISSION = "admin.import_management"
 # Runs that may be (re)started, and what they become.
 _STARTABLE = {"created", "validated", "failed", "completed_with_errors"}
-_BUSY = {"queued", "running"}
+_BUSY = {"queued", "running", "awaiting_approval", "discarding"}
 
 
 @asynccontextmanager
@@ -70,6 +81,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with engine.begin() as conn:
         await conn.execute(text('CREATE SCHEMA IF NOT EXISTS "import"'))
         await conn.run_sync(Base.metadata.create_all)
+        for statement in MIGRATIONS:
+            await conn.execute(text(statement))
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -88,6 +101,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         folder_url=settings.folder_service_base_url,
         document_url=settings.document_service_base_url,
         object_type_url=settings.object_type_service_base_url,
+        permission_url=settings.permission_service_base_url,
+        auth_url=settings.auth_service_base_url,
         timeout=settings.upstream_timeout_seconds,
     )
 
@@ -249,18 +264,49 @@ async def create_run(
             )
         except sources.SourceError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-    await _require_target(principal, payload.target_folder_id)
+    if payload.mapping_id and payload.mapping is not None:
+        raise HTTPException(status_code=422, detail="mapping_id oder mapping, nicht beides")
+    mapping_id = payload.mapping_id
+    mapping = payload.mapping.model_dump() if payload.mapping is not None else None
+    if mapping_id and await session.get(ImportMapping, mapping_id) is None:
+        raise HTTPException(status_code=422, detail="Gespeicherte Zuordnung nicht gefunden")
+    target = payload.target_folder_id
+    if payload.delta_of:
+        base = await session.get(ImportRun, payload.delta_of)
+        if base is None:
+            raise HTTPException(status_code=422, detail="Der Bezugslauf existiert nicht")
+        if base.mode != "production" or base.state not in ("completed", "completed_with_errors"):
+            raise HTTPException(
+                status_code=422,
+                detail="Ein Delta setzt einen abgeschlossenen echten Lauf fort",
+            )
+        if payload.mode == "test":
+            raise HTTPException(status_code=422, detail="Ein Delta ist kein Testlauf")
+        if target and target != base.target_folder_id:
+            raise HTTPException(
+                status_code=422, detail="Ein Delta lädt in den Zielordner des Bezugslaufs"
+            )
+        target = base.target_folder_id
+        if mapping_id is None and mapping is None:
+            mapping_id, mapping = base.mapping_id, base.mapping
+    if not target:
+        raise HTTPException(status_code=422, detail="target_folder_id fehlt")
+    await _require_target(principal, target)
     run = ImportRun(
         id=str(uuid.uuid4()),
         name=payload.name,
         source_kind=payload.source_kind,
         source_path=source_path,
         source_system=payload.source_system,
-        target_folder_id=payload.target_folder_id,
+        target_folder_id=target,
         mode=payload.mode,
         state="created",
         counts={},
         unlisted_files=[],
+        mapping_id=mapping_id,
+        mapping=mapping,
+        delta_of=payload.delta_of,
+        notes={},
         created_by=principal,
         created_at=runs.utcnow(),
     )
@@ -272,7 +318,9 @@ async def create_run(
         {
             "name": run.name,
             "source_kind": run.source_kind,
+            "mode": run.mode,
             "target_folder_id": run.target_folder_id,
+            "delta_of": run.delta_of,
         },
         principal,
     )
@@ -364,6 +412,16 @@ async def upload_file(
     return UploadOut(files=1)
 
 
+async def _has_loaded(session: AsyncSession, run_id: str) -> bool:
+    return (
+        await session.execute(
+            select(ImportItem.id)
+            .where(ImportItem.run_id == run_id, ImportItem.target_id.is_not(None))
+            .limit(1)
+        )
+    ).first() is not None
+
+
 @app.post("/runs/{run_id}/start", response_model=RunOut)
 async def start_run(
     run_id: str,
@@ -372,9 +430,11 @@ async def start_run(
     principal: str = Depends(require_admin),
     session: AsyncSession = Depends(get_session),
 ) -> ImportRun:
-    """Queues a run. A validated run can be started for real with
-    `{"mode": "production"}`; a failed or partly failed one continues where
-    it stopped."""
+    """Queues a run. A validated run can be started as a test run or for
+    real (`{"mode": "test"|"production"}`); a failed or partly failed one
+    continues where it stopped. A production start waits for the four-eyes
+    approval when `import.run.production` needs one (once per run). The
+    run's saved mapping is copied now, so edits reach the next start."""
     if x_dms_maintenance_active.lower() == "true":
         raise HTTPException(
             status_code=503, detail="Systemweite Notfallsperre aktiv - Wartungsmodus"
@@ -386,21 +446,98 @@ async def start_run(
         )
     if run.state == "completed_with_errors" and run.mode == "validate":
         raise HTTPException(
-            status_code=409, detail="Ein Prüflauf wird mit mode=production gestartet"
+            status_code=409, detail="Ein Prüflauf wird mit mode=test oder production gestartet"
         )
-    if payload is not None and payload.mode:
-        if run.mode == "production" and payload.mode == "validate":
+    if payload is not None and payload.mode and payload.mode != run.mode:
+        if run.mode != "validate" and payload.mode == "validate":
             raise HTTPException(
-                status_code=409, detail="Ein echter Lauf wird nicht mehr zum Prüflauf"
+                status_code=409, detail="Ein ladender Lauf wird nicht mehr zum Prüflauf"
             )
+        if run.mode != "validate" and await _has_loaded(session, run.id):
+            raise HTTPException(
+                status_code=409, detail="Der Lauf hat schon geladen; die Art bleibt"
+            )
+        if run.delta_of and payload.mode == "test":
+            raise HTTPException(status_code=409, detail="Ein Delta ist kein Testlauf")
         run.mode = payload.mode
     if run.state == "validated" and run.mode == "validate":
-        raise HTTPException(status_code=409, detail="Schon geprüft; mit mode=production laden")
+        raise HTTPException(
+            status_code=409, detail="Schon geprüft; mit mode=test oder production laden"
+        )
     await _require_target(principal, run.target_folder_id)
-    run.state = "queued"
+    if run.mapping_id:
+        saved = await session.get(ImportMapping, run.mapping_id)
+        if saved is None:
+            raise HTTPException(status_code=409, detail="Die gespeicherte Zuordnung fehlt")
+        run.mapping = saved.body
+    previous = run.state
     run.error = None
     run.finished_at = None
+    run.state = "queued"
+    notes = dict(run.notes or {})
+    if run.mode == "production" and not notes.get("approved_by"):
+        upstream: Upstream = app.state.upstream
+        try:
+            if await upstream.requires_approval(runs.APPROVAL_ACTION):
+                request = await upstream.request_approval(
+                    action_type=runs.APPROVAL_ACTION,
+                    payload={
+                        "run_id": run.id,
+                        "name": run.name,
+                        "source_system": run.source_system,
+                        "source": run.source_path or "Upload",
+                        "target_folder_id": run.target_folder_id,
+                        "delta_of": run.delta_of,
+                        "counts": run.counts or {},
+                    },
+                    actor=principal,
+                )
+                run.approval_request_id = request["id"]
+                notes["state_before_approval"] = previous
+                run.state = "awaiting_approval"
+        except UpstreamError as exc:
+            raise HTTPException(status_code=exc.status or 502, detail=exc.message) from exc
+    run.notes = notes
     await session.commit()
+    if run.state == "awaiting_approval":
+        await publish_event(
+            "import.run.approval_requested",
+            run.id,
+            {"name": run.name, "approval_request_id": run.approval_request_id},
+            principal,
+        )
+    return run
+
+
+@app.post("/runs/{run_id}/discard", response_model=RunOut, status_code=202)
+async def discard_run(
+    run_id: str,
+    principal: str = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> ImportRun:
+    """Hands a test run to the run loop for discarding (ADR 0283 Decision 4):
+    its documents, its folders and its test folder are removed completely -
+    no trash, no deletion register. The loop checks every record first and
+    refuses the whole discard when one is held, archived, changed or added
+    to since the import; the run then goes back with the blockers in
+    `notes.discard_blockers`. Done, it stays as `discarded`, as the evidence
+    of the rehearsal. Asynchronous: removing 10,000 documents takes minutes."""
+    run = await _run(session, run_id)
+    if run.mode != "test":
+        raise HTTPException(status_code=409, detail="Nur ein Testlauf wird verworfen")
+    if run.state in _BUSY:
+        raise HTTPException(status_code=409, detail="Der Lauf läuft gerade")
+    if run.state == "discarded":
+        raise HTTPException(status_code=409, detail="Der Lauf ist schon verworfen")
+    notes = dict(run.notes or {})
+    notes["state_before_discard"] = run.state
+    notes.pop("discard_blockers", None)
+    run.notes = notes
+    run.state = "discarding"
+    run.error = None
+    run.heartbeat_at = None
+    await session.commit()
+    await publish_event("import.run.discard_requested", run.id, {"name": run.name}, principal)
     return run
 
 
@@ -449,18 +586,12 @@ async def delete_run(
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     """Removes a run that wrote nothing (set up, validated or failed before
-    loading), with its uploaded files. Records it loaded stay records."""
+    loading) or a discarded test run, with its uploaded files. Records a run
+    loaded stay records, and the run stays as their evidence."""
     run = await _run(session, run_id)
     if run.state in _BUSY:
         raise HTTPException(status_code=409, detail="Der Lauf läuft gerade")
-    loaded = (
-        await session.execute(
-            select(ImportItem.id)
-            .where(ImportItem.run_id == run_id, ImportItem.target_id.is_not(None))
-            .limit(1)
-        )
-    ).first()
-    if loaded is not None:
+    if run.state != "discarded" and await _has_loaded(session, run_id):
         raise HTTPException(
             status_code=409, detail="Der Lauf hat schon geladen; er bleibt als Nachweis"
         )
@@ -469,4 +600,96 @@ async def delete_run(
     await session.commit()
     shutil.rmtree(runs.workspace_of(settings, run_id), ignore_errors=True)
     await publish_event("import.run.deleted", run_id, {"name": run.name}, principal)
+    return Response(status_code=204)
+
+
+# --- saved mappings (P105-S3) ---------------------------------------------
+
+
+async def _mapping(session: AsyncSession, mapping_id: str) -> ImportMapping:
+    found = await session.get(ImportMapping, mapping_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Zuordnung nicht gefunden")
+    return found
+
+
+async def _unique_name(session: AsyncSession, name: str, own_id: str | None = None) -> None:
+    existing = (
+        await session.execute(select(ImportMapping).where(ImportMapping.name == name))
+    ).scalar_one_or_none()
+    if existing is not None and existing.id != own_id:
+        raise HTTPException(status_code=409, detail=f"Eine Zuordnung {name!r} gibt es schon")
+
+
+@app.get("/mappings", response_model=list[MappingOut])
+async def list_mappings(
+    _: str = Depends(require_admin), session: AsyncSession = Depends(get_session)
+) -> list[ImportMapping]:
+    return list(
+        (await session.execute(select(ImportMapping).order_by(ImportMapping.name))).scalars()
+    )
+
+
+@app.post("/mappings", response_model=MappingOut, status_code=201)
+async def create_mapping(
+    payload: MappingIn,
+    principal: str = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> ImportMapping:
+    await _unique_name(session, payload.name)
+    now = runs.utcnow()
+    mapping = ImportMapping(
+        id=str(uuid.uuid4()),
+        name=payload.name,
+        description=payload.description,
+        body=payload.body.model_dump(),
+        created_by=principal,
+        created_at=now,
+        updated_by=principal,
+        updated_at=now,
+    )
+    session.add(mapping)
+    await session.commit()
+    await publish_event("import.mapping.saved", mapping.id, {"name": mapping.name}, principal)
+    return mapping
+
+
+@app.get("/mappings/{mapping_id}", response_model=MappingOut)
+async def get_mapping(
+    mapping_id: str, _: str = Depends(require_admin), session: AsyncSession = Depends(get_session)
+) -> ImportMapping:
+    return await _mapping(session, mapping_id)
+
+
+@app.put("/mappings/{mapping_id}", response_model=MappingOut)
+async def update_mapping(
+    mapping_id: str,
+    payload: MappingIn,
+    principal: str = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> ImportMapping:
+    mapping = await _mapping(session, mapping_id)
+    await _unique_name(session, payload.name, mapping.id)
+    mapping.name = payload.name
+    mapping.description = payload.description
+    mapping.body = payload.body.model_dump()
+    mapping.updated_by = principal
+    mapping.updated_at = runs.utcnow()
+    await session.commit()
+    await publish_event("import.mapping.saved", mapping.id, {"name": mapping.name}, principal)
+    return mapping
+
+
+@app.delete("/mappings/{mapping_id}", status_code=204)
+async def delete_mapping(
+    mapping_id: str,
+    principal: str = Depends(require_admin),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Runs that used it keep their copy; a run not yet started with it
+    can't start until it gets another."""
+    mapping = await _mapping(session, mapping_id)
+    await session.delete(mapping)
+    await session.commit()
+    await publish_event("import.mapping.deleted", mapping_id, {"name": mapping.name}, principal)
     return Response(status_code=204)

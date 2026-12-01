@@ -85,6 +85,10 @@ class Settings(BaseServiceSettings):
     # deadlines don't need minute-level resolution, default is coarse
     # accordingly.
     retention_poll_interval_seconds: float = 3600.0
+    # Imported records whose retention ran out in the legacy system already
+    # (P105-S3, ADR 0283): retention is set to the import plus this many days,
+    # so they are reviewed instead of trashed by the next poll.
+    import_expired_retention_grace_days: int = 90
 
     # Role with which document-service identifies itself to the
     # Storage Service when it deliberately bypasses an active governance-mode

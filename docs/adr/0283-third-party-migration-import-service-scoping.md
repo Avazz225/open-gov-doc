@@ -241,3 +241,51 @@ Item
   - created folders are untyped;
   - a crash between upload and ledger commit can duplicate one document;
   - the rest of the plan stays as above (S3–S6).
+
+## Built in P105-S3
+
+- **Mapping** (`mapping.py`), given with a run or saved (`/mappings`) and copied into the run when it is
+  queued:
+  - principals → OG Doc users (user name or id, resolved through auth-service's directory when
+    import-service holds `service-user-lookup`) or groups (name or id); `pass_through_users` for
+    systems on the same directory;
+  - rights (read/write/delete/full, with German and common words) → roles; defaults are the new access
+    roles „Lesen", „Bearbeiten", „Vollzugriff" (permission-service);
+  - type rules by legacy value or path pattern; attribute rules with `date`, `bool`, `list`, `number`,
+    `code` and `text` conversions.
+- **Rights in the source:** `rights.csv` (`path;principal;right`), a `rights` column in `manifest.csv`,
+  `rights`/`folders` in `manifest.json`. After each item is loaded its record is registered in the
+  permission tree (`POST /resources`) and the assignments are made on the starter's behalf. Unmapped
+  principals are reported, not errors.
+- **Retention** (document-service): from `provenance.created_at`, else `modified_at`. A period that ran
+  out already is set to the import plus 90 days (`import_expired_retention_grace_days`); test records
+  keep none.
+- **Test runs:** mode `test` loads into „Testlauf <name> <date>" below the target, with `provenance.test`.
+  `POST /runs/{id}/discard` is asynchronous: one check of all records (document-service and
+  folder-service, new `import-discard` endpoints, import-service principal only), then the documents in
+  batches of 500 and the folders deepest first. No trash, no deletion register.
+- **Four-eyes:** action type `import.run.production`; the run waits as `awaiting_approval`, the run loop
+  polls the request. Once per run; validate and test runs need none.
+- **Delta runs:** `delta_of` an earlier finished production run; documents compared by source id and
+  version checksums along the run chain; unchanged, changed (the missing versions added) or new;
+  removed ones listed, never deleted.
+- **Report:** rights per status, unmapped principals/rights/types/attributes, expired retention, delta
+  counts, removed in source, duration and documents per minute.
+- **Also:** search-service drops discarded documents from the index; CLI `--mode`, `--mapping`,
+  `--delta-of`, `load --test`, `discard`, `mapping …`; compose and Helm give import-service the
+  auth-service URL.
+- **Decided in the build:**
+  - **"Registered" in Decision 4** can't mean a Kennzeichen: every non-draft upload gets
+    `registered_at`. A discard is refused instead when a record is no longer the import's alone:
+    legal hold, archived, a version added after the import, a document derived from it, foreign
+    documents or folders in the test folder, folders created by someone else.
+  - **A role assignment the record has already** (a reused folder, a delta) is marked `existing`, not
+    made twice.
+  - **Principals map to users and groups only.** Mapping a legacy principal to a role would leave
+    nobody to hold it.
+  - **Discarding is asynchronous.** The first live discard of 10,000 documents ran past the gateway's
+    30 s and import-service's 120 s; document-service finished in 151 s, the folders stayed.
+- **Measured:** 10,000 files (26 MB, 110 folders): validate 7 s; test load 1,007 s (≈ 590 documents a
+  minute, no checksum mismatch); the discard check ≈ 6 s.
+- **Open:** Helm volumes; untyped folders; a duplicate after a crash in the one-call window; the manual
+  `service-user-lookup` grant; a foreign document added during a discard stops the folder step.

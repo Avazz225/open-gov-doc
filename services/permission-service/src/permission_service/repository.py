@@ -438,7 +438,7 @@ class ProtectedRoleError(Exception):
 # teamspace roles are created by teamspace-service at its startup.
 def protected_role_names() -> frozenset[str]:
     return frozenset(
-        {name for name, _, _ in DOMAIN_ADMIN_ROLES}
+        {name for name, _, _ in (*DOMAIN_ADMIN_ROLES, *ACCESS_ROLES)}
         | {EVERYONE_ROLE_NAME, "teamspace-member", "teamspace-manager"}
     )
 
@@ -831,8 +831,34 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
 ]
 
 
+# Access roles for a folder or document (P105-S3, ADR 0283 Decision 5): what
+# an import maps a legacy system's read/write/delete/full rights to by
+# default, and usable for granting by hand. Seeded once, editable, not
+# deletable.
+ACCESS_ROLES: list[tuple[str, str, list[str]]] = [
+    ("Lesen", "Lesen von Ordnern und Dokumenten", ["folder.read", "document.read"]),
+    (
+        "Bearbeiten",
+        "Lesen und Bearbeiten von Ordnern und Dokumenten",
+        ["folder.read", "document.read", "folder.write", "document.write", "document.annotate"],
+    ),
+    (
+        "Vollzugriff",
+        "Lesen, Bearbeiten und Löschen",
+        [
+            "folder.read",
+            "document.read",
+            "folder.write",
+            "document.write",
+            "document.annotate",
+            "folder.delete",
+        ],
+    ),
+]
+
+
 async def ensure_domain_admin_roles(session: AsyncSession) -> None:
-    for name, description, permissions in DOMAIN_ADMIN_ROLES:
+    for name, description, permissions in (*DOMAIN_ADMIN_ROLES, *ACCESS_ROLES):
         if await get_role_by_name(session, name) is None:
             await create_role(session, name, description, permissions)
 

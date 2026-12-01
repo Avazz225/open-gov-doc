@@ -11,7 +11,7 @@ so provenance can't be forged through an ordinary upload."""
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import HTTPException
 
@@ -21,6 +21,9 @@ PROVENANCE_PRINCIPALS = frozenset({"import-service"})
 # Keys the record keeps; anything else belongs into `extra`.
 _TEXT_KEYS = ("system", "source_id", "path", "created_by", "comment", "run_id")
 _DATE_KEYS = ("created_at", "modified_at")
+# Flags: `test` marks a record of an import test run (P105-S3), which keeps
+# no retention and may be discarded by that run without a trace.
+_FLAG_KEYS = ("test",)
 _MAX_BYTES = 8192
 
 
@@ -42,7 +45,7 @@ def parse(raw: str | None, principal: str, *, field: str = "provenance") -> dict
         raise HTTPException(status_code=422, detail=f"{field} ist kein JSON") from exc
     if not isinstance(value, dict):
         raise HTTPException(status_code=422, detail=f"{field} muss ein JSON-Objekt sein")
-    unknown = set(value) - {*_TEXT_KEYS, *_DATE_KEYS, "extra"}
+    unknown = set(value) - {*_TEXT_KEYS, *_DATE_KEYS, *_FLAG_KEYS, "extra"}
     if unknown:
         raise HTTPException(status_code=422, detail=f"{field}: unbekannte Felder {sorted(unknown)}")
     result: dict = {}
@@ -59,8 +62,34 @@ def parse(raw: str | None, principal: str, *, field: str = "provenance") -> dict
                 raise HTTPException(
                     status_code=422, detail=f"{field}.{key} ist kein ISO-Datum"
                 ) from exc
+    for key in _FLAG_KEYS:
+        if value.get(key) is not None:
+            if not isinstance(value[key], bool):
+                raise HTTPException(status_code=422, detail=f"{field}.{key} muss true/false sein")
+            if value[key]:
+                result[key] = True
     if value.get("extra") is not None:
         if not isinstance(value["extra"], dict):
             raise HTTPException(status_code=422, detail=f"{field}.extra muss ein Objekt sein")
         result["extra"] = value["extra"]
     return result or None
+
+
+def original_date(value: dict | None) -> datetime | None:
+    """The date retention counts from for an imported record (P105-S3): the
+    legacy system's creation date, else its modification date (a file
+    share knows only that). Naive dates are taken as UTC."""
+    if not value:
+        return None
+    for key in ("created_at", "modified_at"):
+        if value.get(key):
+            try:
+                parsed = datetime.fromisoformat(str(value[key]))
+            except ValueError:
+                continue
+            return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+    return None
+
+
+def is_test(value: dict | None) -> bool:
+    return bool(value and value.get("test"))

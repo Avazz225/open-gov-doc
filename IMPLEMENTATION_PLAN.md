@@ -6301,6 +6301,15 @@ reward integration, migration, identity and evidence more than single features.
   - Retention from the original date.
   - Test runs and discarding them; four-eyes for production; delta runs.
   - A generated file share of about 10,000 files measured live.
+  - ✅ **Result** (ADR 0283, "Built in P105-S3"):
+    - saved mappings (principals, rights, types, attributes with conversions); rights from
+      `rights.csv`/manifests granted as role assignments; access roles „Lesen"/„Bearbeiten"/
+      „Vollzugriff" seeded;
+    - retention from the original date (expired → import + 90 days), none for test records;
+    - test runs into their own folder, discarded asynchronously and completely (new `import-discard`
+      endpoints in document- and folder-service);
+    - four-eyes `import.run.production`; delta runs along the run chain;
+    - 10,000 files: validate 7 s, test load 1,007 s (≈ 590 documents/min), discard check ≈ 6 s.
 - **P105-S4 — xdomea bulk.** `libs/dms-xdomea` shared with archival-service; 3.x schemas; full version
   history; Akte/Vorgang as folders; many packages per run.
 - **P105-S5 — CMIS pull.** A Browser Binding and AtomPub client with versions, ACLs and the change log,
