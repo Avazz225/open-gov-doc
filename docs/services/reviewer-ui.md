@@ -308,3 +308,10 @@ or an empty state (the default view has its own empty text).
 - **No server push/no notifications** — a pure pull interface, must be actively reloaded (see ADR 0041 "Consequences").
 - ~~**No lane-/role-based pre-selection of the task list** ("only my tasks") — `workflow-service` does not yet enforce BPMN lanes anywhere (an already-documented limitation, `docs/services/workflow-service.md` "Open Points"), every logged-in principal sees the same complete list.~~ — **closed in P93-S1**: `TaskList.tsx` defaults to "Meine Aufgaben" (`listReadyTasks(..., { mine: true })`), and `workflow-service` filters by claim and bound lane, see `docs/services/workflow-service.md` "Lanes as an Authorization Boundary" and [ADR 0249](../adr/0249-changing-running-processes-and-lane-semantics.md).
 - ~~No own rejection dialog form — `window.prompt` for the optional justification~~ — **fixed in Post-Roadmap Phase 22 Session 4**: an inline form directly in the table row replaces the native dialog, see "Approval Inbox" above.
+
+## Accessibility (P105-S18, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
+
+jsx-a11y's recommended lint set and the browser check `scripts/a11y-check.sh --app reviewer-ui` (patterns:
+[`docs/accessibility/patterns.md`](../accessibility/patterns.md)). The shared colour tokens were darkened
+for contrast (`--dms-success`, `--dms-danger`). The full audit of this app follows in
+P105-S22.

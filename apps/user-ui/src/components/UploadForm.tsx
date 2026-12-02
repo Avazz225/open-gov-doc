@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
+import { ModalDialog } from "./ModalDialog";
 import {
   type BatchSplitMode,
   type LayoutData,
@@ -131,7 +132,9 @@ export function UploadForm({
   const selectedObjectType = objectTypes.find((ot) => String(ot.id) === objectTypeId);
   // Computed attributes (P102-S4, ADR 0276): previewed while typing.
   const computedPreview = useComputedPreview(token, selectedObjectType, values);
-  const heading = targetName ? t("upload.formLabelInto", { name: targetName }) : t("upload.formLabel");
+  const heading = targetName
+    ? t("upload.formLabelInto", { name: targetName })
+    : t("upload.formLabel");
 
   useEffect(() => {
     if (!token || !selectedObjectType) {
@@ -251,220 +254,221 @@ export function UploadForm({
     "text-sm file:mr-2 file:rounded-md file:border file:border-border file:bg-hover-bg file:px-3 file:py-1.5 file:text-sm file:text-fg file:transition-colors hover:file:bg-accent-bg";
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className={`modal-content modal-content-wide upload-dropzone ${
-          isDragOver ? "upload-dropzone-active" : ""
-        }`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={heading}
-        onClick={(e) => e.stopPropagation()}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        <div className="modal-header">
-          <h2 className="m-0 text-base">{heading}</h2>
-          <button type="button" className="modal-close" aria-label={t("upload.close")} onClick={onClose}>
-            ×
-          </button>
-        </div>
-        <p className="italic opacity-70">{t("upload.dropHint")}</p>
+    <ModalDialog
+      label={heading}
+      className={`modal-content modal-content-wide upload-dropzone ${
+        isDragOver ? "upload-dropzone-active" : ""
+      }`}
+      onClose={onClose}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      <div className="modal-header">
+        <h2 className="m-0 text-base">{heading}</h2>
+        <button
+          type="button"
+          className="modal-close"
+          aria-label={t("upload.close")}
+          onClick={onClose}
+        >
+          ×
+        </button>
+      </div>
+      <p className="italic opacity-70">{t("upload.dropHint")}</p>
 
-        {quota && quota.level > 0 && (
-          <p
-            className={`upload-quota-notice${quota.level === 2 ? " upload-quota-full" : ""}`}
-            role="status"
-          >
-            {quota.level === 2
-              ? t("upload.quotaFull", { area: quota.label })
-              : t("upload.quotaWarning", {
-                  area: quota.label,
-                  percent: Math.round(quota.percent),
-                })}
-          </p>
-        )}
-        <form onSubmit={handleSubmit} aria-label={t("upload.formLabel")}>
-          <input
-            type="file"
-            className={fileInput}
-            aria-label={t("upload.fileLabel")}
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            required
-          />
-          {file && <p className="upload-selected-file">{file.name}</p>}
-          {splitting ? null : showSignatureField ? (
-            <div className="upload-signature flex flex-col gap-1">
-              <label className="flex flex-col gap-1">
-                {t("upload.signatureLabel")}
-                <input
-                  type="file"
-                  className={fileInput}
-                  accept=".p7s,application/pkcs7-signature"
-                  onChange={(e) => setSignatureFile(e.target.files?.[0] ?? null)}
-                />
-              </label>
-              <span className="text-xs opacity-70">{t("upload.signatureHint")}</span>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="self-start border-0 bg-transparent p-0 text-left text-sm text-accent underline"
-              onClick={() => setShowSignatureField(true)}
-            >
-              {t("upload.signatureAdd")}
-            </button>
-          )}
-          <input
-            type="text"
-            className={fieldInput}
-            placeholder={t("upload.titlePlaceholder")}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          {canSplit && (
-            // min-w-0: a fieldset is otherwise at least as wide as its content.
-            <fieldset className="upload-batch-split flex min-w-0 flex-col gap-1 rounded-md border border-border p-2">
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  className={checkbox}
-                  checked={batchSplit}
-                  onChange={(e) => setBatchSplit(e.target.checked)}
-                />
-                {t("batchSplit.label")}
-              </label>
-              {batchSplit && (
-                <>
-                  <label className="flex flex-col gap-1">
-                    {t("batchSplit.modeLabel")}
-                    <select
-                      className={`${fieldInput} w-full max-w-full`}
-                      value={batchMode}
-                      onChange={(e) => setBatchMode(e.target.value as BatchSplitMode)}
-                    >
-                      <option value="simplex">{t("batchSplit.modes.simplex")}</option>
-                      <option value="duplex">{t("batchSplit.modes.duplex")}</option>
-                      <option value="separator">{t("batchSplit.modes.separator")}</option>
-                    </select>
-                  </label>
-                  <p className="m-0 text-xs opacity-70">{t("batchSplit.hint")}</p>
-                  <button
-                    type="button"
-                    className="self-start border-0 bg-transparent p-0 text-left text-sm text-accent underline"
-                    onClick={openSeparatorSheet}
-                  >
-                    {t("batchSplit.separatorSheet")}
-                  </button>
-                </>
-              )}
-            </fieldset>
-          )}
-          {!splitting && (
-            <label>
-              {t("upload.objectTypeLabel")}
-              <select
-                className={fieldInput}
-                value={objectTypeId}
-                onChange={(e) => handleObjectTypeChange(e.target.value)}
-              >
-                {(untypedAllowed || !objectTypeId) && (
-                  <option value="" disabled={!untypedAllowed}>
-                    {untypedAllowed ? t("upload.noObjectType") : t("upload.chooseObjectType")}
-                  </option>
-                )}
-                {offeredTypes.map((ot) => (
-                  <option key={ot.id} value={ot.id}>
-                    {ot.name}
-                  </option>
-                ))}
-              </select>
+      {quota && quota.level > 0 && (
+        <p
+          className={`upload-quota-notice${quota.level === 2 ? " upload-quota-full" : ""}`}
+          role="status"
+        >
+          {quota.level === 2
+            ? t("upload.quotaFull", { area: quota.label })
+            : t("upload.quotaWarning", {
+                area: quota.label,
+                percent: Math.round(quota.percent),
+              })}
+        </p>
+      )}
+      <form onSubmit={handleSubmit} aria-label={t("upload.formLabel")}>
+        <input
+          type="file"
+          className={fileInput}
+          aria-label={t("upload.fileLabel")}
+          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          required
+        />
+        {file && <p className="upload-selected-file">{file.name}</p>}
+        {splitting ? null : showSignatureField ? (
+          <div className="upload-signature flex flex-col gap-1">
+            <label className="flex flex-col gap-1">
+              {t("upload.signatureLabel")}
+              <input
+                type="file"
+                className={fileInput}
+                accept=".p7s,application/pkcs7-signature"
+                onChange={(e) => setSignatureFile(e.target.files?.[0] ?? null)}
+              />
             </label>
-          )}
-          {allowed && !untypedAllowed && offeredTypes.length === 0 && (
-            <p className="text-sm" role="note">
-              {t("upload.noDocumentsAllowed")}
-            </p>
-          )}
-
-          {!splitting && (
-            <label className="upload-draft-toggle">
+            <span className="text-xs opacity-70">{t("upload.signatureHint")}</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="self-start border-0 bg-transparent p-0 text-left text-sm text-accent underline"
+            onClick={() => setShowSignatureField(true)}
+          >
+            {t("upload.signatureAdd")}
+          </button>
+        )}
+        <input
+          type="text"
+          className={fieldInput}
+          placeholder={t("upload.titlePlaceholder")}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        {canSplit && (
+          // min-w-0: a fieldset is otherwise at least as wide as its content.
+          <fieldset className="upload-batch-split flex min-w-0 flex-col gap-1 rounded-md border border-border p-2">
+            <label className="flex items-center gap-2">
               <input
                 type="checkbox"
                 className={checkbox}
-                checked={draft}
-                onChange={(e) => setDraft(e.target.checked)}
+                checked={batchSplit}
+                onChange={(e) => setBatchSplit(e.target.checked)}
               />
-              {t("upload.draftLabel")}
+              {t("batchSplit.label")}
             </label>
-          )}
-          {!splitting && draft && <p className="italic opacity-70">{t("upload.draftHint")}</p>}
-
-          {!splitting && selectedObjectType && layout && (
-            <LayoutFormFields
-              layout={layout}
-              renderField={(field) => {
-                const attribute = selectedObjectType.attributes.find(
-                  (a) => a.name === field.attribute
-                );
-                if (typeof attribute?.computed === "string") {
-                  return (
-                    <ComputedField
-                      label={field.label}
-                      value={computedPreview?.[field.attribute]}
-                      expression={attribute.computed}
-                      type={attribute.type}
-                      fieldInput={fieldInput}
-                    />
-                  );
-                }
-                return (
-                  <label>
-                    {field.label}
-                    {field.required ? " *" : ""}
-                    <input
-                      type={attributeInputType(attribute?.type)}
-                      className={fieldInput}
-                      value={values[field.attribute] ?? ""}
-                      required={field.required}
-                      onChange={(e) =>
-                        setValues((prev) => ({ ...prev, [field.attribute]: e.target.value }))
-                      }
-                    />
-                  </label>
-                );
-              }}
-            />
-          )}
-
-          {splittingId && (
-            <BatchSplitProgress token={token} documentId={splittingId} onFinished={onUploaded} />
-          )}
-          <div className="flex gap-3">
-            <button
-              type="submit"
-              className={primaryBtn}
-              disabled={
-                !file ||
-                submitting ||
-                splittingId !== null ||
-                (!untypedAllowed && !objectTypeId && !splitting)
-              }
+            {batchSplit && (
+              <>
+                <label className="flex flex-col gap-1">
+                  {t("batchSplit.modeLabel")}
+                  <select
+                    className={`${fieldInput} w-full max-w-full`}
+                    value={batchMode}
+                    onChange={(e) => setBatchMode(e.target.value as BatchSplitMode)}
+                  >
+                    <option value="simplex">{t("batchSplit.modes.simplex")}</option>
+                    <option value="duplex">{t("batchSplit.modes.duplex")}</option>
+                    <option value="separator">{t("batchSplit.modes.separator")}</option>
+                  </select>
+                </label>
+                <p className="m-0 text-xs opacity-70">{t("batchSplit.hint")}</p>
+                <button
+                  type="button"
+                  className="self-start border-0 bg-transparent p-0 text-left text-sm text-accent underline"
+                  onClick={openSeparatorSheet}
+                >
+                  {t("batchSplit.separatorSheet")}
+                </button>
+              </>
+            )}
+          </fieldset>
+        )}
+        {!splitting && (
+          <label>
+            {t("upload.objectTypeLabel")}
+            <select
+              className={fieldInput}
+              value={objectTypeId}
+              onChange={(e) => handleObjectTypeChange(e.target.value)}
             >
-              {submitting ? t("upload.submitting") : t("upload.submit")}
-            </button>
-            <button type="button" className={secondaryBtn} onClick={onClose}>
-              {splittingId ? t("batchSplit.close") : t("common.cancel")}
-            </button>
-          </div>
-          {error && (
-            <p className="text-danger" role="alert">
-              {error}
-            </p>
-          )}
-        </form>
-      </div>
-    </div>
+              {(untypedAllowed || !objectTypeId) && (
+                <option value="" disabled={!untypedAllowed}>
+                  {untypedAllowed ? t("upload.noObjectType") : t("upload.chooseObjectType")}
+                </option>
+              )}
+              {offeredTypes.map((ot) => (
+                <option key={ot.id} value={ot.id}>
+                  {ot.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {allowed && !untypedAllowed && offeredTypes.length === 0 && (
+          <p className="text-sm" role="note">
+            {t("upload.noDocumentsAllowed")}
+          </p>
+        )}
+
+        {!splitting && (
+          <label className="upload-draft-toggle">
+            <input
+              type="checkbox"
+              className={checkbox}
+              checked={draft}
+              onChange={(e) => setDraft(e.target.checked)}
+            />
+            {t("upload.draftLabel")}
+          </label>
+        )}
+        {!splitting && draft && <p className="italic opacity-70">{t("upload.draftHint")}</p>}
+
+        {!splitting && selectedObjectType && layout && (
+          <LayoutFormFields
+            layout={layout}
+            renderField={(field) => {
+              const attribute = selectedObjectType.attributes.find(
+                (a) => a.name === field.attribute
+              );
+              if (typeof attribute?.computed === "string") {
+                return (
+                  <ComputedField
+                    label={field.label}
+                    value={computedPreview?.[field.attribute]}
+                    expression={attribute.computed}
+                    type={attribute.type}
+                    fieldInput={fieldInput}
+                  />
+                );
+              }
+              return (
+                <label>
+                  {field.label}
+                  {field.required ? " *" : ""}
+                  <input
+                    type={attributeInputType(attribute?.type)}
+                    className={fieldInput}
+                    value={values[field.attribute] ?? ""}
+                    required={field.required}
+                    onChange={(e) =>
+                      setValues((prev) => ({ ...prev, [field.attribute]: e.target.value }))
+                    }
+                  />
+                </label>
+              );
+            }}
+          />
+        )}
+
+        {splittingId && (
+          <BatchSplitProgress token={token} documentId={splittingId} onFinished={onUploaded} />
+        )}
+        <div className="flex gap-3">
+          <button
+            type="submit"
+            className={primaryBtn}
+            disabled={
+              !file ||
+              submitting ||
+              splittingId !== null ||
+              (!untypedAllowed && !objectTypeId && !splitting)
+            }
+          >
+            {submitting ? t("upload.submitting") : t("upload.submit")}
+          </button>
+          <button type="button" className={secondaryBtn} onClick={onClose}>
+            {splittingId ? t("batchSplit.close") : t("common.cancel")}
+          </button>
+        </div>
+        {error && (
+          <p className="text-danger" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
+    </ModalDialog>
   );
 }

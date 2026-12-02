@@ -22,6 +22,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useI18n } from "@/i18n";
+import { focusOnMount } from "@/lib/focus";
 import {
   ANNOTATION_COLORS,
   ApiError,
@@ -517,6 +518,7 @@ export function AnnotationView({
           {!pageError && !imageUrl && <p className="italic opacity-70">{t("preview.loading")}</p>}
           {!pageError && imageUrl && (
             <div className="anno-page-frame">
+              {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer drawing; the keyboard mode follows in P105-S20 (ADR 0286 Decision 3) */}
               <div
                 className={`anno-canvas anno-canvas-${tool}`}
                 style={{ width: `${ZOOMS[zoom] * 100}%` }}
@@ -602,6 +604,7 @@ export function AnnotationView({
                 {tool === "highlight" && ocrPage && (
                   <div className="anno-words">
                     {ocrPage.words.map((word, index) => (
+                      // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer drawing; the keyboard mode follows in P105-S20 (ADR 0286 Decision 3)
                       <span
                         key={index}
                         className={`anno-word${wordRange && index >= wordRange[0] && index <= wordRange[1] ? " anno-word-picked" : ""}`}
@@ -691,7 +694,7 @@ export function AnnotationView({
                   className={fieldInput}
                   rows={3}
                   maxLength={4000}
-                  autoFocus
+                  ref={focusOnMount}
                   aria-label={t("annotations.bodyLabel")}
                   placeholder={
                     draft.kind === "note"
@@ -890,7 +893,7 @@ export function AnnotationView({
                         className={fieldInput}
                         rows={2}
                         maxLength={4000}
-                        autoFocus
+                        ref={focusOnMount}
                         aria-label={t("annotations.replyLabel")}
                         value={replyBody}
                         onChange={(e) => setReplyBody(e.target.value)}

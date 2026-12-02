@@ -978,6 +978,21 @@ Under „Sicherheit", gated by `admin.user_management`:
     attribute names, first-login linking (with a warning), groups taken over;
   - a four-eyes wait is shown.
 
+## Accessibility (P105-S18, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
+
+The patterns are in [`docs/accessibility/patterns.md`](../accessibility/patterns.md), the status per
+criterion in [`criteria.json`](../accessibility/criteria.json). The browser check is
+`scripts/a11y-check.sh --app admin-ui`.
+- **Lint:** jsx-a11y's recommended set.
+- **Fixes in P105-S18:**
+  - **Reports:** the schedule form's fields have visible labels; the filter and export rows wrap at
+    320 px.
+  - **Fleet management:** the token row wraps at 320 px.
+  - **Contrast** of the status badges, through the shared tokens: `--dms-success`, `--dms-danger` in
+    light and dark, `--dms-warn`.
+- **Known, for P105-S21:** a 17 px horizontal scroll on the reports page at 320 px
+  (`docs/accessibility/known-findings.json`).
+
 ## Tests
 
 - `npm run typecheck` / `npm run lint` / `npm run build`.

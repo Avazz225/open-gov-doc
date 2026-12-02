@@ -140,189 +140,200 @@ export function FleetManagementView() {
 
   return (
     <>
-    <div className="rounded-lg border border-border p-4 mb-6">
-      <h2>{t("fleetManagement.heading")}</h2>
-      <p className="text-sm opacity-80">{t("fleetManagement.hint")}</p>
+      <div className="rounded-lg border border-border p-4 mb-6">
+        <h2>{t("fleetManagement.heading")}</h2>
+        <p className="text-sm opacity-80">{t("fleetManagement.hint")}</p>
 
-      <div className="flex items-end gap-2">
-        <label>
-          {t("fleetManagement.operatorKey")}
-          <input
-            type="password"
-            value={operatorKey}
-            onChange={(e) => setOperatorKey(e.target.value)}
-            placeholder={t("fleetManagement.operatorKeyPlaceholder")}
-            autoComplete="off"
-            className={fieldInput}
-          />
-        </label>
-        <button
-          type="button"
-          onClick={load}
-          disabled={isLoading || operatorKey.length === 0}
-          className={secondaryBtn}
-        >
-          {isLoading ? t("common.loading") : t("fleetManagement.load")}
-        </button>
-      </div>
-      {operator && (
-        <p className="text-sm opacity-80">
-          {t("fleetManagement.signedInAs", { name: operator.name })}
-          {operator.is_admin && <span className="badge-hc-border ml-2 inline-block whitespace-nowrap rounded-full bg-accent-bg px-2 py-[0.1rem] text-xs text-accent">
-              {t("fleetManagement.adminOperator")}
-            </span>}
-        </p>
-      )}
-
-      {error && (
-        <p className="text-danger" role="alert">
-          {error}
-        </p>
-      )}
-
-      {newlyCreatedKey && (
-        <div className="text-sm opacity-80" role="alert">
-          <p>{t("fleetManagement.newKeyWarning")}</p>
-          <code className="rounded bg-hover-bg px-1.5 py-0.5 text-xs">{newlyCreatedKey.key}</code>
+        <div className="flex flex-wrap items-end gap-2">
+          <label>
+            {t("fleetManagement.operatorKey")}
+            <input
+              type="password"
+              value={operatorKey}
+              onChange={(e) => setOperatorKey(e.target.value)}
+              placeholder={t("fleetManagement.operatorKeyPlaceholder")}
+              autoComplete="off"
+              className={fieldInput}
+            />
+          </label>
           <button
             type="button"
-            onClick={() => setNewlyCreatedKey(null)}
-            className={`${secondaryBtn} ml-2`}
+            onClick={load}
+            disabled={isLoading || operatorKey.length === 0}
+            className={secondaryBtn}
           >
-            {t("fleetManagement.dismiss")}
+            {isLoading ? t("common.loading") : t("fleetManagement.load")}
           </button>
         </div>
-      )}
+        {operator && (
+          <p className="text-sm opacity-80">
+            {t("fleetManagement.signedInAs", { name: operator.name })}
+            {operator.is_admin && (
+              <span className="badge-hc-border ml-2 inline-block whitespace-nowrap rounded-full bg-accent-bg px-2 py-[0.1rem] text-xs text-accent">
+                {t("fleetManagement.adminOperator")}
+              </span>
+            )}
+          </p>
+        )}
 
-      {installations !== null && (
-        <>
-          <form className="form-grid" onSubmit={handleRegister}>
-            <h3 className="col-span-full">{t("fleetManagement.registerHeading")}</h3>
-            <label>
-              {t("fleetManagement.displayName")}
-              <input
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                required
-                className={fieldInput}
-              />
-            </label>
-            <label>
-              {t("fleetManagement.gatewayBaseUrl")}
-              <input
-                type="url"
-                value={gatewayBaseUrl}
-                onChange={(e) => setGatewayBaseUrl(e.target.value)}
-                required
-                className={fieldInput}
-              />
-            </label>
-            <button type="submit" disabled={isRegistering} className={primaryBtn}>
-              {isRegistering ? t("common.loading") : t("fleetManagement.register")}
+        {error && (
+          <p className="text-danger" role="alert">
+            {error}
+          </p>
+        )}
+
+        {newlyCreatedKey && (
+          <div className="text-sm opacity-80" role="alert">
+            <p>{t("fleetManagement.newKeyWarning")}</p>
+            <code className="rounded bg-hover-bg px-1.5 py-0.5 text-xs">{newlyCreatedKey.key}</code>
+            <button
+              type="button"
+              onClick={() => setNewlyCreatedKey(null)}
+              className={`${secondaryBtn} ml-2`}
+            >
+              {t("fleetManagement.dismiss")}
             </button>
-          </form>
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={handleCheckStatus}
-            disabled={isLoading}
-            className={`${secondaryBtn} mt-2`}
-          >
-            {t("fleetManagement.checkStatus")}
-          </button>
+        {installations !== null && (
+          <>
+            <form className="form-grid" onSubmit={handleRegister}>
+              <h3 className="col-span-full">{t("fleetManagement.registerHeading")}</h3>
+              <label>
+                {t("fleetManagement.displayName")}
+                <input
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  required
+                  className={fieldInput}
+                />
+              </label>
+              <label>
+                {t("fleetManagement.gatewayBaseUrl")}
+                <input
+                  type="url"
+                  value={gatewayBaseUrl}
+                  onChange={(e) => setGatewayBaseUrl(e.target.value)}
+                  required
+                  className={fieldInput}
+                />
+              </label>
+              <button type="submit" disabled={isRegistering} className={primaryBtn}>
+                {isRegistering ? t("common.loading") : t("fleetManagement.register")}
+              </button>
+            </form>
 
-          {installations.length === 0 ? (
-            <p className="italic opacity-70">{t("fleetManagement.empty")}</p>
-          ) : (
-            <BoundedList label={t("fleetManagement.registerHeading")} total={installations.length}>
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>{t("fleetManagement.displayName")}</th>
-                    <th>{t("fleetManagement.gatewayBaseUrl")}</th>
-                    <th>{t("fleetManagement.status")}</th>
-                    <th>{t("fleetManagement.license")}</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {installations.map((inst) => {
-                    const status = statuses[inst.id];
-                    return (
-                      <tr key={inst.id}>
-                        <td>{inst.display_name}</td>
-                        <td>{inst.gateway_base_url}</td>
-                        <td>
-                          {status
-                            ? status.reachable
-                              ? t("fleetManagement.statusReachable")
-                              : t("fleetManagement.statusUnreachable")
-                            : t("fleetManagement.statusUnknown")}
-                          {/* P87-S3 (ADR 0241): the installation's replica
+            <button
+              type="button"
+              onClick={handleCheckStatus}
+              disabled={isLoading}
+              className={`${secondaryBtn} mt-2`}
+            >
+              {t("fleetManagement.checkStatus")}
+            </button>
+
+            {installations.length === 0 ? (
+              <p className="italic opacity-70">{t("fleetManagement.empty")}</p>
+            ) : (
+              <BoundedList
+                label={t("fleetManagement.registerHeading")}
+                total={installations.length}
+              >
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>{t("fleetManagement.displayName")}</th>
+                      <th>{t("fleetManagement.gatewayBaseUrl")}</th>
+                      <th>{t("fleetManagement.status")}</th>
+                      <th>{t("fleetManagement.license")}</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {installations.map((inst) => {
+                      const status = statuses[inst.id];
+                      return (
+                        <tr key={inst.id}>
+                          <td>{inst.display_name}</td>
+                          <td>{inst.gateway_base_url}</td>
+                          <td>
+                            {status
+                              ? status.reachable
+                                ? t("fleetManagement.statusReachable")
+                                : t("fleetManagement.statusUnreachable")
+                              : t("fleetManagement.statusUnknown")}
+                            {/* P87-S3 (ADR 0241): the installation's replica
                               health, named per type when something is off. */}
-                          {status?.replica_summary && (
-                            <div className="text-sm opacity-80">
-                              {status.replica_summary.alarms.length === 0
-                                ? t("fleetManagement.replicasOk")
-                                : status.replica_summary.alarms
-                                    .map((alarm) =>
-                                      t("fleetManagement.replicaAlarm", {
-                                        type: alarm.service_type,
-                                        state: t(`registry.states.${alarm.state}`),
-                                      })
-                                    )
-                                    .join(", ")}
+                            {status?.replica_summary && (
+                              <div className="text-sm opacity-80">
+                                {status.replica_summary.alarms.length === 0
+                                  ? t("fleetManagement.replicasOk")
+                                  : status.replica_summary.alarms
+                                      .map((alarm) =>
+                                        t("fleetManagement.replicaAlarm", {
+                                          type: alarm.service_type,
+                                          state: t(`registry.states.${alarm.state}`),
+                                        })
+                                      )
+                                      .join(", ")}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <div className="flex gap-2">
+                              <input
+                                value={licenseTokenById[inst.id] ?? ""}
+                                onChange={(e) =>
+                                  setLicenseTokenById((prev) => ({
+                                    ...prev,
+                                    [inst.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder={t("fleetManagement.licenseTokenPlaceholder")}
+                                className={fieldInput}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handlePushLicense(inst.id)}
+                                disabled={busyId !== null || !licenseTokenById[inst.id]}
+                                className={secondaryBtn}
+                              >
+                                {t("fleetManagement.pushLicense")}
+                              </button>
                             </div>
-                          )}
-                        </td>
-                        <td>
-                          <div className="flex gap-2">
-                            <input
-                              value={licenseTokenById[inst.id] ?? ""}
-                              onChange={(e) =>
-                                setLicenseTokenById((prev) => ({
-                                  ...prev,
-                                  [inst.id]: e.target.value,
-                                }))
-                              }
-                              placeholder={t("fleetManagement.licenseTokenPlaceholder")}
-                              className={fieldInput}
-                            />
+                          </td>
+                          <td>
                             <button
                               type="button"
-                              onClick={() => handlePushLicense(inst.id)}
-                              disabled={busyId !== null || !licenseTokenById[inst.id]}
+                              onClick={() => handleDelete(inst.id)}
+                              disabled={busyId !== null}
                               className={secondaryBtn}
                             >
-                              {t("fleetManagement.pushLicense")}
+                              {busyId === inst.id
+                                ? t("common.loading")
+                                : t("fleetManagement.delete")}
                             </button>
-                          </div>
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(inst.id)}
-                            disabled={busyId !== null}
-                            className={secondaryBtn}
-                          >
-                            {busyId === inst.id ? t("common.loading") : t("fleetManagement.delete")}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </BoundedList>
-          )}
-        </>
-      )}
-    </div>
-    {/* P88-S1: groups, update plans, rollouts and operators, once a token
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </BoundedList>
+            )}
+          </>
+        )}
+      </div>
+      {/* P88-S1: groups, update plans, rollouts and operators, once a token
         has been accepted. */}
-    {installations !== null && operator && (
-      <FleetOrchestration operatorKey={activeKey} operator={operator} installations={installations} />
-    )}
+      {installations !== null && operator && (
+        <FleetOrchestration
+          operatorKey={activeKey}
+          operator={operator}
+          installations={installations}
+        />
+      )}
     </>
   );
 }

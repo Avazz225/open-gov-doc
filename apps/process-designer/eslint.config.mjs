@@ -1,9 +1,26 @@
 import { FlatCompat } from "@eslint/eslintrc";
+import jsxA11y from "eslint-plugin-jsx-a11y";
 
 const compat = new FlatCompat({ baseDirectory: import.meta.dirname });
 
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
+  {
+    // Accessibility (P105-S18, ADR 0286): jsx-a11y's full recommended set,
+    // not only the few rules next/core-web-vitals turns on. One option
+    // differs from the defaults (docs/accessibility/patterns.md): a focusable
+    // `group` (a scrollable box must be reachable by keyboard, WCAG 2.1.1)
+    // and a focusable `separator` (the WAI-ARIA window splitter) may carry
+    // tabIndex.
+    files: ["src/**/*.tsx"],
+    rules: {
+      ...jsxA11y.configs.recommended.rules,
+      "jsx-a11y/no-noninteractive-tabindex": [
+        "error",
+        { tags: [], roles: ["tabpanel", "group", "separator"], allowExpressionValues: true },
+      ],
+    },
+  },
   {
     ignores: [".next/**", "out/**", "node_modules/**", "next-env.d.ts"],
   },

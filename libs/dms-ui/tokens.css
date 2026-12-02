@@ -100,9 +100,11 @@
      every future accent-filled component re-guessing a single global
      text color per theme. */
   --dms-accent-fg: #ffffff;
-  --dms-danger: #b91c1c;
+  /* P105-S18 (ADR 0286): darker than the old #b91c1c, so danger text keeps
+     4.5:1 on its own tint inside a hovered button (WCAG 1.4.3). */
+  --dms-danger: #991b1b;
   --dms-danger-bg: #b91c1c33;
-  --dms-success: #16a34a;
+  --dms-success: #166534; /* P105-S18: 4.5:1 on its own tint (was #16a34a) */
   --dms-success-bg: #16a34a33;
   --dms-surface: canvas;
   --dms-surface-fg: canvastext;
@@ -124,7 +126,7 @@
        token: white-on-#60a5fa only reaches ~2.5:1 (fails WCAG AA),
        while a dark foreground reaches ~8:1. */
     --dms-accent-fg: #0b1220;
-    --dms-danger: #f87171;
+    --dms-danger: #fca5a5; /* P105-S18: 4.5:1 on its tint over hover (was #f87171) */
     --dms-danger-bg: #f8717133;
     --dms-success: #4ade80;
     --dms-success-bg: #4ade8033;
@@ -141,9 +143,11 @@
   --dms-accent-bg: rgba(37, 99, 235, 0.15);
   --dms-accent-bg-strong: rgba(37, 99, 235, 0.5);
   --dms-accent-fg: #ffffff;
-  --dms-danger: #b91c1c;
+  /* P105-S18 (ADR 0286): darker than the old #b91c1c, so danger text keeps
+     4.5:1 on its own tint inside a hovered button (WCAG 1.4.3). */
+  --dms-danger: #991b1b;
   --dms-danger-bg: #b91c1c33;
-  --dms-success: #16a34a;
+  --dms-success: #166534; /* P105-S18: 4.5:1 on its own tint (was #16a34a) */
   --dms-success-bg: #16a34a33;
   --dms-surface: #ffffff;
   --dms-surface-fg: #1a1a1a;
@@ -159,7 +163,7 @@
   --dms-accent-bg: rgba(96, 165, 250, 0.2);
   --dms-accent-bg-strong: rgba(96, 165, 250, 0.5);
   --dms-accent-fg: #0b1220;
-  --dms-danger: #f87171;
+  --dms-danger: #fca5a5; /* P105-S18: 4.5:1 on its tint over hover (was #f87171) */
   --dms-danger-bg: #f8717133;
   --dms-success: #4ade80;
   --dms-success-bg: #4ade8033;

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "@/i18n";
+import { ModalDialog } from "./ModalDialog";
 import {
   ApiError,
   createShareLink,
@@ -50,7 +51,9 @@ export function ShareLinkModal({
     setError(null);
     listShareLinks(accessToken, documentId)
       .then(setLinks)
-      .catch((err) => setError(err instanceof ApiError ? err.message : t("shareLinkModal.loadError")))
+      .catch((err) =>
+        setError(err instanceof ApiError ? err.message : t("shareLinkModal.loadError"))
+      )
       .finally(() => setIsLoading(false));
   }, [accessToken, documentId, t]);
 
@@ -98,92 +101,93 @@ export function ShareLinkModal({
     "box-border rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-fg outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent-bg";
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal-content"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("shareLinkModal.heading", { name: documentTitle })}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-header">
-          <h2 className="m-0 text-base">{t("shareLinkModal.heading", { name: documentTitle })}</h2>
-          <button type="button" className="modal-close" aria-label={t("common.close")} onClick={onClose}>
-            ×
-          </button>
-        </div>
-
-        <div className="inline-form">
-          <label>
-            {t("shareLinkModal.expiresAtLabel")}
-            <input
-              type="date"
-              className={fieldInput}
-              value={expiresAtInput}
-              onChange={(e) => setExpiresAtInput(e.target.value)}
-            />
-          </label>
-          <button
-            type="button"
-            className={primaryBtn}
-            onClick={handleCreate}
-            disabled={isCreating || !expiresAtInput}
-          >
-            {isCreating ? t("shareLinkModal.creating") : t("shareLinkModal.create")}
-          </button>
-        </div>
-
-        {isLoading ? (
-          <p>{t("common.loading")}</p>
-        ) : links.length === 0 ? (
-          <p className="italic opacity-70">{t("shareLinkModal.empty")}</p>
-        ) : (
-          <ul className="entry-list">
-            {links.map((link) => (
-              <li className="entry-row" key={link.token}>
-                {isActive(link) ? (
-                  <>
-                    <input
-                      className="share-link-url"
-                      readOnly
-                      value={shareUrlFor(link.token)}
-                      onFocus={(e) => e.target.select()}
-                      aria-label={t("shareLinkModal.urlLabel")}
-                    />
-                    <span className="text-sm opacity-80">
-                      {t("shareLinkModal.expiresAt", {
-                        date: new Date(link.expires_at).toLocaleString(),
-                      })}
-                    </span>
-                    <span className="flex gap-2">
-                      <button
-                        type="button"
-                        className={secondaryBtn}
-                        onClick={() => handleRevoke(link)}
-                        disabled={busyToken === link.token}
-                      >
-                        {t("shareLinkModal.revoke")}
-                      </button>
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-sm opacity-80">
-                    {link.revoked_at
-                      ? t("shareLinkModal.revokedState")
-                      : t("shareLinkModal.expiredState")}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {error && (
-          <p className="text-danger" role="alert">
-            {error}
-          </p>
-        )}
+    <ModalDialog
+      label={t("shareLinkModal.heading", { name: documentTitle })}
+      className="modal-content"
+      onClose={onClose}
+    >
+      <div className="modal-header">
+        <h2 className="m-0 text-base">{t("shareLinkModal.heading", { name: documentTitle })}</h2>
+        <button
+          type="button"
+          className="modal-close"
+          aria-label={t("common.close")}
+          onClick={onClose}
+        >
+          ×
+        </button>
       </div>
-    </div>
+
+      <div className="inline-form">
+        <label>
+          {t("shareLinkModal.expiresAtLabel")}
+          <input
+            type="date"
+            className={fieldInput}
+            value={expiresAtInput}
+            onChange={(e) => setExpiresAtInput(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className={primaryBtn}
+          onClick={handleCreate}
+          disabled={isCreating || !expiresAtInput}
+        >
+          {isCreating ? t("shareLinkModal.creating") : t("shareLinkModal.create")}
+        </button>
+      </div>
+
+      {isLoading ? (
+        <p>{t("common.loading")}</p>
+      ) : links.length === 0 ? (
+        <p className="italic opacity-70">{t("shareLinkModal.empty")}</p>
+      ) : (
+        <ul className="entry-list">
+          {links.map((link) => (
+            <li className="entry-row" key={link.token}>
+              {isActive(link) ? (
+                <>
+                  <input
+                    className="share-link-url"
+                    readOnly
+                    value={shareUrlFor(link.token)}
+                    onFocus={(e) => e.target.select()}
+                    aria-label={t("shareLinkModal.urlLabel")}
+                  />
+                  <span className="text-sm opacity-80">
+                    {t("shareLinkModal.expiresAt", {
+                      date: new Date(link.expires_at).toLocaleString(),
+                    })}
+                  </span>
+                  <span className="flex gap-2">
+                    <button
+                      type="button"
+                      className={secondaryBtn}
+                      onClick={() => handleRevoke(link)}
+                      disabled={busyToken === link.token}
+                    >
+                      {t("shareLinkModal.revoke")}
+                    </button>
+                  </span>
+                </>
+              ) : (
+                <span className="text-sm opacity-80">
+                  {link.revoked_at
+                    ? t("shareLinkModal.revokedState")
+                    : t("shareLinkModal.expiredState")}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {error && (
+        <p className="text-danger" role="alert">
+          {error}
+        </p>
+      )}
+    </ModalDialog>
   );
 }

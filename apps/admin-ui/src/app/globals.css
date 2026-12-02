@@ -260,7 +260,7 @@
 /* Alert level "warning" (P88-S6): a dark yellow that reads on light
    backgrounds (~4.9:1), a light one on dark. */
 :root {
-  --dms-warn: #a16207;
+  --dms-warn: #854d0e; /* P105-S18: 4.5:1 on its own tint (was #a16207) */
   --dms-warn-bg: #a1620722;
 }
 
@@ -272,7 +272,7 @@
 }
 
 :root[data-theme="light"] {
-  --dms-warn: #a16207;
+  --dms-warn: #854d0e; /* P105-S18: 4.5:1 on its own tint (was #a16207) */
   --dms-warn-bg: #a1620722;
 }
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "@/i18n";
+import { ModalDialog } from "./ModalDialog";
 import {
   ApiError,
   completeReminder,
@@ -126,117 +127,125 @@ export function ReminderModal({
 
   const heading = t("reminders.dialogHeading", { name: objectName });
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal-content"
-        role="dialog"
-        aria-modal="true"
-        aria-label={heading}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-header">
-          <h2 className="m-0 text-base">{heading}</h2>
-          <button type="button" className="modal-close" aria-label={t("common.close")} onClick={onClose}>
-            ×
-          </button>
-        </div>
+    <ModalDialog label={heading} className="modal-content" onClose={onClose}>
+      <div className="modal-header">
+        <h2 className="m-0 text-base">{heading}</h2>
+        <button
+          type="button"
+          className="modal-close"
+          aria-label={t("common.close")}
+          onClick={onClose}
+        >
+          ×
+        </button>
+      </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label={t("reminders.presets")}>
-          {PRESETS.map((preset) => (
-            <button key={preset} type="button" className={secondaryBtn} onClick={() => applyPreset(preset)}>
-              {t(`reminders.preset.${preset}`)}
-            </button>
-          ))}
-        </div>
-        <div className="mt-3 flex flex-wrap gap-3">
-          <label className="flex flex-col gap-1 text-sm">
-            {t("reminders.date")}
-            <input
-              type="date"
-              className={fieldInput}
-              value={dateInput}
-              onChange={(e) => setDateInput(e.target.value)}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm">
-            {t("reminders.time")}
-            <input
-              type="time"
-              className={fieldInput}
-              value={timeInput}
-              onChange={(e) => setTimeInput(e.target.value)}
-            />
-          </label>
-        </div>
-        <label className="mt-3 flex flex-col gap-1 text-sm">
-          {t("reminders.note")}
-          <textarea
-            className={`${fieldInput} min-h-[4.5rem] w-full`}
-            maxLength={2000}
-            value={note}
-            placeholder={t("reminders.notePlaceholder")}
-            onChange={(e) => setNote(e.target.value)}
+      <div className="flex flex-wrap gap-2" role="group" aria-label={t("reminders.presets")}>
+        {PRESETS.map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            className={secondaryBtn}
+            onClick={() => applyPreset(preset)}
+          >
+            {t(`reminders.preset.${preset}`)}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-3">
+        <label className="flex flex-col gap-1 text-sm">
+          {t("reminders.date")}
+          <input
+            type="date"
+            className={fieldInput}
+            value={dateInput}
+            onChange={(e) => setDateInput(e.target.value)}
           />
         </label>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            className={primaryBtn}
-            onClick={handleSave}
-            disabled={isSaving || !localInputsToIso(dateInput, timeInput)}
-          >
-            {isSaving ? t("common.loading") : t("reminders.save")}
-          </button>
-          {savedAt && (
-            <span className="text-sm opacity-80" role="status">
-              {t("reminders.saved", { date: savedAt })}
-            </span>
-          )}
-        </div>
-
-        {existing.length > 0 && (
-          <>
-            <h3 className="mb-1 mt-4 text-sm">{t("reminders.existingHeading")}</h3>
-            <ul className="m-0 list-none p-0">
-              {existing.map((reminder) => (
-                <li
-                  className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2"
-                  key={reminder.id}
-                >
-                  <span className="min-w-0 break-words">
-                    {formatDueAt(reminder.due_at, locale)}
-                    {reminder.note && <span className="block text-sm opacity-80">{reminder.note}</span>}
-                  </span>
-                  <span className="flex gap-2">
-                    <button
-                      type="button"
-                      className={secondaryBtn}
-                      disabled={busyId === reminder.id}
-                      onClick={() => run(reminder, () => completeReminder(accessToken ?? "", reminder.id))}
-                    >
-                      {t("reminders.done")}
-                    </button>
-                    <button
-                      type="button"
-                      className={secondaryBtn}
-                      disabled={busyId === reminder.id}
-                      onClick={() => run(reminder, () => deleteReminder(accessToken ?? "", reminder.id))}
-                    >
-                      {t("reminders.delete")}
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-
-        {error && (
-          <p className="text-danger" role="alert">
-            {error}
-          </p>
+        <label className="flex flex-col gap-1 text-sm">
+          {t("reminders.time")}
+          <input
+            type="time"
+            className={fieldInput}
+            value={timeInput}
+            onChange={(e) => setTimeInput(e.target.value)}
+          />
+        </label>
+      </div>
+      <label className="mt-3 flex flex-col gap-1 text-sm">
+        {t("reminders.note")}
+        <textarea
+          className={`${fieldInput} min-h-[4.5rem] w-full`}
+          maxLength={2000}
+          value={note}
+          placeholder={t("reminders.notePlaceholder")}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </label>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          className={primaryBtn}
+          onClick={handleSave}
+          disabled={isSaving || !localInputsToIso(dateInput, timeInput)}
+        >
+          {isSaving ? t("common.loading") : t("reminders.save")}
+        </button>
+        {savedAt && (
+          <span className="text-sm opacity-80" role="status">
+            {t("reminders.saved", { date: savedAt })}
+          </span>
         )}
       </div>
-    </div>
+
+      {existing.length > 0 && (
+        <>
+          <h3 className="mb-1 mt-4 text-sm">{t("reminders.existingHeading")}</h3>
+          <ul className="m-0 list-none p-0">
+            {existing.map((reminder) => (
+              <li
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2"
+                key={reminder.id}
+              >
+                <span className="min-w-0 break-words">
+                  {formatDueAt(reminder.due_at, locale)}
+                  {reminder.note && (
+                    <span className="block text-sm opacity-80">{reminder.note}</span>
+                  )}
+                </span>
+                <span className="flex gap-2">
+                  <button
+                    type="button"
+                    className={secondaryBtn}
+                    disabled={busyId === reminder.id}
+                    onClick={() =>
+                      run(reminder, () => completeReminder(accessToken ?? "", reminder.id))
+                    }
+                  >
+                    {t("reminders.done")}
+                  </button>
+                  <button
+                    type="button"
+                    className={secondaryBtn}
+                    disabled={busyId === reminder.id}
+                    onClick={() =>
+                      run(reminder, () => deleteReminder(accessToken ?? "", reminder.id))
+                    }
+                  >
+                    {t("reminders.delete")}
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {error && (
+        <p className="text-danger" role="alert">
+          {error}
+        </p>
+      )}
+    </ModalDialog>
   );
 }

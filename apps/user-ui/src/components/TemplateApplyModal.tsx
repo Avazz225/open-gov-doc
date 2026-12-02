@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/i18n";
+import { ModalDialog } from "./ModalDialog";
 import {
   ApiError,
   applyFolderTemplate,
@@ -65,7 +66,9 @@ export function TemplateApplyModal({
     setApplying(template.id);
     setError(null);
     try {
-      const result = await applyFolderTemplate(accessToken, template.id, { targetParentId: target.id });
+      const result = await applyFolderTemplate(accessToken, template.id, {
+        targetParentId: target.id,
+      });
       onApplied(result.created_count);
       onClose();
     } catch (err) {
@@ -79,57 +82,59 @@ export function TemplateApplyModal({
   const primaryBtn =
     "rounded-md border-0 bg-accent px-3 py-1.5 text-sm text-accent-fg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap";
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal-content"
-        role="dialog"
-        aria-modal="true"
-        aria-label={heading}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-header">
-          <h2 className="m-0 text-base">{heading}</h2>
-          <button type="button" className="modal-close" aria-label={t("common.close")} onClick={onClose}>
-            ×
-          </button>
-        </div>
-        {error && (
-          <p className="text-danger" role="alert">
-            {error}
-          </p>
-        )}
-        {templates === null || allowed === undefined ? (
-          <p className="text-sm opacity-70">{t("common.loading")}</p>
-        ) : offered.length === 0 ? (
-          <p className="text-sm">{t("templates.noneFit")}</p>
-        ) : (
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {offered.map((template) => (
-              <li key={template.id} className="flex flex-wrap items-center gap-2">
-                <span className="min-w-0 flex-1 break-words">
-                  <strong>{template.name}</strong>
-                  {template.structure.object_type_id !== null && (
-                    <span className="opacity-80">
-                      {" "}
-                      ({typeNames[template.structure.object_type_id] ?? template.structure.object_type_id})
-                    </span>
-                  )}
-                  {template.description && <span className="block text-sm opacity-80">{template.description}</span>}
-                </span>
-                <button
-                  type="button"
-                  className={primaryBtn}
-                  disabled={applying !== null}
-                  aria-label={t("templates.applyNamed", { name: template.name })}
-                  onClick={() => apply(template)}
-                >
-                  {t("templates.applyShort")}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+    <ModalDialog label={heading} className="modal-content" onClose={onClose}>
+      <div className="modal-header">
+        <h2 className="m-0 text-base">{heading}</h2>
+        <button
+          type="button"
+          className="modal-close"
+          aria-label={t("common.close")}
+          onClick={onClose}
+        >
+          ×
+        </button>
       </div>
-    </div>
+      {error && (
+        <p className="text-danger" role="alert">
+          {error}
+        </p>
+      )}
+      {templates === null || allowed === undefined ? (
+        <p className="text-sm opacity-70">{t("common.loading")}</p>
+      ) : offered.length === 0 ? (
+        <p className="text-sm">{t("templates.noneFit")}</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {offered.map((template) => (
+            <li key={template.id} className="flex flex-wrap items-center gap-2">
+              <span className="min-w-0 flex-1 break-words">
+                <strong>{template.name}</strong>
+                {template.structure.object_type_id !== null && (
+                  <span className="opacity-80">
+                    {" "}
+                    (
+                    {typeNames[template.structure.object_type_id] ??
+                      template.structure.object_type_id}
+                    )
+                  </span>
+                )}
+                {template.description && (
+                  <span className="block text-sm opacity-80">{template.description}</span>
+                )}
+              </span>
+              <button
+                type="button"
+                className={primaryBtn}
+                disabled={applying !== null}
+                aria-label={t("templates.applyNamed", { name: template.name })}
+                onClick={() => apply(template)}
+              >
+                {t("templates.applyShort")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </ModalDialog>
   );
 }

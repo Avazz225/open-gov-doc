@@ -18,6 +18,14 @@ This project is built across many individual work sessions (see [`IMPLEMENTATION
    - a release session runs `scripts/versions.py release <version>` and `check`;
    - a version is never written by hand anywhere else (services read it with
      `dms_common.version.component_version()`).
+8. Accessibility ([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md)), since
+   P105-S18, for every session that changes a web app:
+   - follow [`docs/accessibility/patterns.md`](docs/accessibility/patterns.md);
+   - `npm run lint` stays clean (jsx-a11y's recommended set);
+   - `scripts/a11y-check.sh --app <app>` against the rebuilt stack shows no failure; its probes are
+     looked at;
+   - [`docs/accessibility/criteria.json`](docs/accessibility/criteria.json) is updated where the session
+     changes a criterion's status.
 
 **Pitfall in the Docker smoke test**: `docker compose up -d` does **not** automatically rebuild an already-existing image, even if the code has changed. After code changes to a service, always explicitly run `docker compose build <service>` (or `up -d --build`) before the smoke test, or you will inadvertently test the old state.
 

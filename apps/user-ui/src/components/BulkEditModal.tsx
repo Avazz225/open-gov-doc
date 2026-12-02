@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/i18n";
+import { ModalDialog } from "./ModalDialog";
 import {
   ApiError,
   getObjectType,
@@ -130,7 +131,8 @@ export function BulkEditModal({
           id: item.id,
           name: item.name,
           status: "error",
-          message: err instanceof ApiError ? readableErrorMessage(err.message) : t("common.actionError"),
+          message:
+            err instanceof ApiError ? readableErrorMessage(err.message) : t("common.actionError"),
         });
       }
     }
@@ -147,106 +149,107 @@ export function BulkEditModal({
     "box-border rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-fg outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent-bg";
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal-content"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("bulkEdit.heading", { count: items.length })}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-header">
-          <h2 className="m-0 text-base">{t("bulkEdit.heading", { count: items.length })}</h2>
-          <button type="button" className="modal-close" aria-label={t("common.close")} onClick={onClose}>
-            ×
-          </button>
-        </div>
-
-        {results ? (
-          <>
-            <ul className="entry-list">
-              {results.map((result) => (
-                <li className="entry-row" key={result.id}>
-                  <span className="entry-name">
-                    <span className={`badge ${result.status === "success" ? "ok" : "down"}`}>
-                      {result.status === "success" ? t("bulkEdit.success") : t("bulkEdit.failure")}
-                    </span>{" "}
-                    {result.name}
-                  </span>
-                  {result.message && <span className="text-sm opacity-80">{result.message}</span>}
-                </li>
-              ))}
-            </ul>
-            <div className="flex gap-2">
-              <button type="button" className={secondaryBtn} onClick={onClose}>
-                {t("common.close")}
-              </button>
-            </div>
-          </>
-        ) : !isHomogeneous ? (
-          <p className="text-danger" role="alert">
-            {t("bulkEdit.notHomogeneous")}
-          </p>
-        ) : firstObjectTypeId === null ? (
-          <p className="italic opacity-70">{t("bulkEdit.noObjectType")}</p>
-        ) : (
-          <>
-            <p className="text-sm opacity-80">{t("bulkEdit.hint")}</p>
-            {loadError && (
-              <p className="text-danger" role="alert">
-                {loadError}
-              </p>
-            )}
-            {objectType && layout && (
-              <LayoutFormFields
-                layout={layout}
-                renderField={(field) => {
-                  const attribute = objectType.attributes.find((a) => a.name === field.attribute);
-                  if (typeof attribute?.computed === "string") {
-                    // Computed per document on save (P102-S4, ADR 0276).
-                    return (
-                      <ComputedField
-                        label={field.label}
-                        value={t("computed.perDocument")}
-                        expression={attribute.computed}
-                        type={attribute.type}
-                        fieldInput={fieldInput}
-                      />
-                    );
-                  }
-                  return (
-                    <label>
-                      {field.label}
-                      <input
-                        type={attributeInputType(attribute?.type)}
-                        value={values[field.attribute] ?? ""}
-                        placeholder={t("bulkEdit.leaveBlankPlaceholder")}
-                        onChange={(e) =>
-                          setValues((prev) => ({ ...prev, [field.attribute]: e.target.value }))
-                        }
-                        className={fieldInput}
-                      />
-                    </label>
-                  );
-                }}
-              />
-            )}
-            <div className="flex gap-3">
-              <button
-                type="button"
-                className={primaryBtn}
-                onClick={handleSubmit}
-                disabled={isSubmitting || !layout}
-              >
-                {isSubmitting ? t("bulkEdit.submitting") : t("bulkEdit.submit")}
-              </button>
-              <button type="button" className={secondaryBtn} onClick={onClose}>
-                {t("common.cancel")}
-              </button>
-            </div>
-          </>
-        )}
+    <ModalDialog
+      label={t("bulkEdit.heading", { count: items.length })}
+      className="modal-content"
+      onClose={onClose}
+    >
+      <div className="modal-header">
+        <h2 className="m-0 text-base">{t("bulkEdit.heading", { count: items.length })}</h2>
+        <button
+          type="button"
+          className="modal-close"
+          aria-label={t("common.close")}
+          onClick={onClose}
+        >
+          ×
+        </button>
       </div>
-    </div>
+
+      {results ? (
+        <>
+          <ul className="entry-list">
+            {results.map((result) => (
+              <li className="entry-row" key={result.id}>
+                <span className="entry-name">
+                  <span className={`badge ${result.status === "success" ? "ok" : "down"}`}>
+                    {result.status === "success" ? t("bulkEdit.success") : t("bulkEdit.failure")}
+                  </span>{" "}
+                  {result.name}
+                </span>
+                {result.message && <span className="text-sm opacity-80">{result.message}</span>}
+              </li>
+            ))}
+          </ul>
+          <div className="flex gap-2">
+            <button type="button" className={secondaryBtn} onClick={onClose}>
+              {t("common.close")}
+            </button>
+          </div>
+        </>
+      ) : !isHomogeneous ? (
+        <p className="text-danger" role="alert">
+          {t("bulkEdit.notHomogeneous")}
+        </p>
+      ) : firstObjectTypeId === null ? (
+        <p className="italic opacity-70">{t("bulkEdit.noObjectType")}</p>
+      ) : (
+        <>
+          <p className="text-sm opacity-80">{t("bulkEdit.hint")}</p>
+          {loadError && (
+            <p className="text-danger" role="alert">
+              {loadError}
+            </p>
+          )}
+          {objectType && layout && (
+            <LayoutFormFields
+              layout={layout}
+              renderField={(field) => {
+                const attribute = objectType.attributes.find((a) => a.name === field.attribute);
+                if (typeof attribute?.computed === "string") {
+                  // Computed per document on save (P102-S4, ADR 0276).
+                  return (
+                    <ComputedField
+                      label={field.label}
+                      value={t("computed.perDocument")}
+                      expression={attribute.computed}
+                      type={attribute.type}
+                      fieldInput={fieldInput}
+                    />
+                  );
+                }
+                return (
+                  <label>
+                    {field.label}
+                    <input
+                      type={attributeInputType(attribute?.type)}
+                      value={values[field.attribute] ?? ""}
+                      placeholder={t("bulkEdit.leaveBlankPlaceholder")}
+                      onChange={(e) =>
+                        setValues((prev) => ({ ...prev, [field.attribute]: e.target.value }))
+                      }
+                      className={fieldInput}
+                    />
+                  </label>
+                );
+              }}
+            />
+          )}
+          <div className="flex gap-3">
+            <button
+              type="button"
+              className={primaryBtn}
+              onClick={handleSubmit}
+              disabled={isSubmitting || !layout}
+            >
+              {isSubmitting ? t("bulkEdit.submitting") : t("bulkEdit.submit")}
+            </button>
+            <button type="button" className={secondaryBtn} onClick={onClose}>
+              {t("common.cancel")}
+            </button>
+          </div>
+        </>
+      )}
+    </ModalDialog>
   );
 }

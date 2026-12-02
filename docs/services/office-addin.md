@@ -130,3 +130,10 @@ components no longer pass the user name into them. Upload, check-in, locks, proc
 - **No deleting documents/folders, no retention/legal-hold access** from the task pane — deliberately limited to the 3.3a feature scope.
 - **HTTPS termination for a real sideload test not part of this session** (see above).
 - **Tokens in `localStorage`** (ADR 0006) — with an additional, platform-dependent nuance in the task-pane webview context (webview lifetime varies by Office version), see "Auth" above.
+
+## Accessibility (P105-S18, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
+
+jsx-a11y's recommended lint set and the browser check `scripts/a11y-check.sh --app office-addin` (patterns:
+[`docs/accessibility/patterns.md`](../accessibility/patterns.md)). The shared colour tokens were darkened
+for contrast (`--dms-success`, `--dms-danger`). The full audit of this app follows in
+P105-S22.

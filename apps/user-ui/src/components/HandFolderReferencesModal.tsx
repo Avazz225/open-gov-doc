@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "@/i18n";
+import { ModalDialog } from "./ModalDialog";
 import {
   ApiError,
   addFolderDocumentReference,
@@ -55,9 +56,7 @@ export function HandFolderReferencesModal({
       const references = await listFolderDocumentReferences(accessToken, folder.id);
       const resolved = await Promise.all(
         references.map(async (reference): Promise<ResolvedReference> => {
-          const document = await getDocument(accessToken, reference.document_id).catch(
-            () => null
-          );
+          const document = await getDocument(accessToken, reference.document_id).catch(() => null);
           return { reference, document };
         })
       );
@@ -95,11 +94,7 @@ export function HandFolderReferencesModal({
     setBusyDocumentId(reference.document_id);
     setError(null);
     try {
-      await removeFolderDocumentReference(
-        accessToken,
-        folder.id,
-        reference.document_id
-      );
+      await removeFolderDocumentReference(accessToken, folder.id, reference.document_id);
       await reload();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("handFolder.removeError"));
@@ -118,74 +113,75 @@ export function HandFolderReferencesModal({
     "box-border rounded-md border border-border bg-bg px-2 py-1.5 text-sm text-fg outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent-bg";
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal-content"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("handFolder.heading", { name: folder.name })}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-header">
-          <h2 className="m-0 text-base">{t("handFolder.heading", { name: folder.name })}</h2>
-          <button type="button" className="modal-close" aria-label={t("common.close")} onClick={onClose}>
-            ×
-          </button>
-        </div>
-        <p className="text-sm opacity-80">{t("handFolder.description")}</p>
-
-        <div className="inline-form">
-          <label>
-            {t("handFolder.documentIdLabel")}
-            <input
-              className={fieldInput}
-              value={newDocumentId}
-              onChange={(e) => setNewDocumentId(e.target.value)}
-            />
-          </label>
-          <button
-            type="button"
-            className={primaryBtn}
-            onClick={handleAdd}
-            disabled={isAdding || !newDocumentId.trim()}
-          >
-            {isAdding ? t("handFolder.adding") : t("handFolder.add")}
-          </button>
-        </div>
-
-        {isLoading ? (
-          <p>{t("common.loading")}</p>
-        ) : active.length === 0 ? (
-          <p className="italic opacity-70">{t("handFolder.empty")}</p>
-        ) : (
-          <ul className="entry-list">
-            {active.map(({ reference, document }) => (
-              <li className="entry-row" key={reference.document_id}>
-                <span className="entry-name">
-                  {document?.title ?? t("handFolder.unresolvedTitle", { id: reference.document_id })}
-                  {reference.document_deleted_at ? ` (${t("handFolder.deletedHint")})` : ""}
-                </span>
-                <span className="flex gap-2">
-                  <button
-                    type="button"
-                    className={secondaryBtn}
-                    onClick={() => handleRemove(reference)}
-                    disabled={busyDocumentId === reference.document_id}
-                  >
-                    {t("handFolder.remove")}
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {error && (
-          <p className="text-danger" role="alert">
-            {error}
-          </p>
-        )}
+    <ModalDialog
+      label={t("handFolder.heading", { name: folder.name })}
+      className="modal-content"
+      onClose={onClose}
+    >
+      <div className="modal-header">
+        <h2 className="m-0 text-base">{t("handFolder.heading", { name: folder.name })}</h2>
+        <button
+          type="button"
+          className="modal-close"
+          aria-label={t("common.close")}
+          onClick={onClose}
+        >
+          ×
+        </button>
       </div>
-    </div>
+      <p className="text-sm opacity-80">{t("handFolder.description")}</p>
+
+      <div className="inline-form">
+        <label>
+          {t("handFolder.documentIdLabel")}
+          <input
+            className={fieldInput}
+            value={newDocumentId}
+            onChange={(e) => setNewDocumentId(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className={primaryBtn}
+          onClick={handleAdd}
+          disabled={isAdding || !newDocumentId.trim()}
+        >
+          {isAdding ? t("handFolder.adding") : t("handFolder.add")}
+        </button>
+      </div>
+
+      {isLoading ? (
+        <p>{t("common.loading")}</p>
+      ) : active.length === 0 ? (
+        <p className="italic opacity-70">{t("handFolder.empty")}</p>
+      ) : (
+        <ul className="entry-list">
+          {active.map(({ reference, document }) => (
+            <li className="entry-row" key={reference.document_id}>
+              <span className="entry-name">
+                {document?.title ?? t("handFolder.unresolvedTitle", { id: reference.document_id })}
+                {reference.document_deleted_at ? ` (${t("handFolder.deletedHint")})` : ""}
+              </span>
+              <span className="flex gap-2">
+                <button
+                  type="button"
+                  className={secondaryBtn}
+                  onClick={() => handleRemove(reference)}
+                  disabled={busyDocumentId === reference.document_id}
+                >
+                  {t("handFolder.remove")}
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {error && (
+        <p className="text-danger" role="alert">
+          {error}
+        </p>
+      )}
+    </ModalDialog>
   );
 }

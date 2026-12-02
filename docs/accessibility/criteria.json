@@ -1,0 +1,982 @@
+{
+ "_comment": "OG Doc accessibility criteria catalogue (P105-S18, ADR 0286 Decision 2). Edited by hand per session; tools/a11y-check/test/catalogue.test.mjs keeps it complete. The statement and the self-assessment are generated from it (P105-S25/S26).",
+ "standard": "EN 301 549 V3.2.1 (2021-03); WCAG 2.1 Stufe AA, dazu die A/AA-Kriterien neu in WCAG 2.2",
+ "targets": {
+  "user-ui": "Arbeitsoberfläche",
+  "admin-ui": "Administration",
+  "reviewer-ui": "Prüf- und Freigabeoberfläche",
+  "migration-console": "Migrationskonsole",
+  "process-designer": "Prozess-Designer",
+  "office-addin": "Office-Add-in",
+  "pdf": "Von OG Doc erzeugte PDF-Dokumente (EN 301 549 Kapitel 10)"
+ },
+ "statuses": {
+  "offen": "noch nicht geprüft",
+  "erfüllt": "erfüllt, mit Nachweis",
+  "teilweise": "teilweise erfüllt, mit Begründung",
+  "nicht_anwendbar": "nicht anwendbar, mit Begründung"
+ },
+ "checks": {
+  "axe": "axe-core im Browser (scripts/a11y-check.sh)",
+  "keyboard": "Tastaturgang (scripts/a11y-check.sh)",
+  "reflow": "Umfließen bei 320 px",
+  "zoom": "200 % Zoom",
+  "text-spacing": "Textabstand-Probe",
+  "snapshot": "Accessibility-Baum (Namen, Rollen, Zustände)",
+  "visual": "Sichtprüfung",
+  "manual": "manuelle Prüfung nach Prüfschritt"
+ },
+ "criteria": [
+  {
+   "id": "1.1.1",
+   "title": "Nicht-Text-Inhalt",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.1.1.1",
+   "en301549_documents": "10.1.1.1",
+   "checks": [
+    "axe",
+    "snapshot",
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.2.1",
+   "title": "Reine Audio- und reine Videoinhalte (aufgezeichnet)",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.1.2.1",
+   "en301549_documents": "10.1.2.1",
+   "checks": [
+    "manual"
+   ],
+   "targets": {
+    "user-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "admin-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "reviewer-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "migration-console": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "process-designer": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "office-addin": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    }
+   }
+  },
+  {
+   "id": "1.2.2",
+   "title": "Untertitel (aufgezeichnet)",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.1.2.2",
+   "en301549_documents": "10.1.2.2",
+   "checks": [
+    "manual"
+   ],
+   "targets": {
+    "user-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "admin-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "reviewer-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "migration-console": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "process-designer": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "office-addin": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    }
+   }
+  },
+  {
+   "id": "1.2.3",
+   "title": "Audiodeskription oder Medienalternative (aufgezeichnet)",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.1.2.3",
+   "en301549_documents": "10.1.2.3",
+   "checks": [
+    "manual"
+   ],
+   "targets": {
+    "user-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "admin-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "reviewer-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "migration-console": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "process-designer": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "office-addin": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    }
+   }
+  },
+  {
+   "id": "1.2.4",
+   "title": "Untertitel (live)",
+   "level": "AA",
+   "wcag": "2.0",
+   "en301549": "9.1.2.4",
+   "en301549_documents": "10.1.2.4",
+   "checks": [
+    "manual"
+   ],
+   "targets": {
+    "user-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "admin-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "reviewer-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "migration-console": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "process-designer": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "office-addin": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    }
+   }
+  },
+  {
+   "id": "1.2.5",
+   "title": "Audiodeskription (aufgezeichnet)",
+   "level": "AA",
+   "wcag": "2.0",
+   "en301549": "9.1.2.5",
+   "en301549_documents": "10.1.2.5",
+   "checks": [
+    "manual"
+   ],
+   "targets": {
+    "user-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "admin-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "reviewer-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "migration-console": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "process-designer": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "office-addin": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc bringt keine eigenen Audio- oder Videoinhalte mit. Von Nutzenden hochgeladene Medien sind Inhalte der Nutzenden und nicht Teil der Erklärung."
+    }
+   }
+  },
+  {
+   "id": "1.3.1",
+   "title": "Info und Beziehungen",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.1.3.1",
+   "en301549_documents": "10.1.3.1",
+   "checks": [
+    "axe",
+    "snapshot"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.3.2",
+   "title": "Bedeutungstragende Reihenfolge",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.1.3.2",
+   "en301549_documents": "10.1.3.2",
+   "checks": [
+    "keyboard",
+    "snapshot"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.3.3",
+   "title": "Sensorische Eigenschaften",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.1.3.3",
+   "en301549_documents": "10.1.3.3",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.3.4",
+   "title": "Ausrichtung",
+   "level": "AA",
+   "wcag": "2.1",
+   "en301549": "9.1.3.4",
+   "en301549_documents": "10.1.3.4",
+   "checks": [
+    "visual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.3.5",
+   "title": "Bestimmung des Zwecks einer Eingabe",
+   "level": "AA",
+   "wcag": "2.1",
+   "en301549": "9.1.3.5",
+   "en301549_documents": "10.1.3.5",
+   "checks": [
+    "axe",
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.4.1",
+   "title": "Benutzung von Farbe",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.1.4.1",
+   "en301549_documents": "10.1.4.1",
+   "checks": [
+    "axe",
+    "visual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.4.2",
+   "title": "Audio-Steuerelement",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.1.4.2",
+   "en301549_documents": "10.1.4.2",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.4.3",
+   "title": "Kontrast (Minimum)",
+   "level": "AA",
+   "wcag": "2.0",
+   "en301549": "9.1.4.3",
+   "en301549_documents": "10.1.4.3",
+   "checks": [
+    "axe"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.4.4",
+   "title": "Textgröße ändern",
+   "level": "AA",
+   "wcag": "2.0",
+   "en301549": "9.1.4.4",
+   "en301549_documents": "10.1.4.4",
+   "checks": [
+    "zoom"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.4.5",
+   "title": "Bilder eines Textes",
+   "level": "AA",
+   "wcag": "2.0",
+   "en301549": "9.1.4.5",
+   "en301549_documents": "10.1.4.5",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.4.10",
+   "title": "Umfließen",
+   "level": "AA",
+   "wcag": "2.1",
+   "en301549": "9.1.4.10",
+   "en301549_documents": "10.1.4.10",
+   "checks": [
+    "reflow"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.4.11",
+   "title": "Nicht-Text-Kontrast",
+   "level": "AA",
+   "wcag": "2.1",
+   "en301549": "9.1.4.11",
+   "en301549_documents": "10.1.4.11",
+   "checks": [
+    "visual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.4.12",
+   "title": "Textabstand",
+   "level": "AA",
+   "wcag": "2.1",
+   "en301549": "9.1.4.12",
+   "en301549_documents": "10.1.4.12",
+   "checks": [
+    "text-spacing"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "1.4.13",
+   "title": "Eingeblendeter Inhalt bei Hover oder Fokus",
+   "level": "AA",
+   "wcag": "2.1",
+   "en301549": "9.1.4.13",
+   "en301549_documents": "10.1.4.13",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.1.1",
+   "title": "Tastatur",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.2.1.1",
+   "en301549_documents": "10.2.1.1",
+   "checks": [
+    "keyboard",
+    "manual"
+   ],
+   "targets": {
+    "user-ui": {
+     "status": "teilweise",
+     "note": "Anmerkungen und Schwärzungsbereiche lassen sich nur mit dem Zeiger zeichnen; der Tastaturmodus folgt in P105-S20 (ADR 0286 Entscheidung 3)."
+    }
+   }
+  },
+  {
+   "id": "2.1.2",
+   "title": "Keine Tastaturfalle",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.2.1.2",
+   "en301549_documents": "10.2.1.2",
+   "checks": [
+    "keyboard"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.1.4",
+   "title": "Tastaturkurzbefehle (Zeichentasten)",
+   "level": "A",
+   "wcag": "2.1",
+   "en301549": "9.2.1.4",
+   "en301549_documents": "10.2.1.4",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.2.1",
+   "title": "Zeiteinteilung anpassbar",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.2.2.1",
+   "en301549_documents": "10.2.2.1",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.2.2",
+   "title": "Pausieren, beenden, ausblenden",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.2.2.2",
+   "en301549_documents": "10.2.2.2",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.3.1",
+   "title": "Grenzwert von dreimaligem Blitzen oder weniger",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.2.3.1",
+   "en301549_documents": "10.2.3.1",
+   "checks": [
+    "visual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.4.1",
+   "title": "Blöcke umgehen",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.2.4.1",
+   "en301549_documents": "10.2.4.1",
+   "checks": [
+    "axe",
+    "keyboard"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.4.2",
+   "title": "Seite mit Titel",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.2.4.2",
+   "en301549_documents": "10.2.4.2",
+   "checks": [
+    "axe"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.4.3",
+   "title": "Fokus-Reihenfolge",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.2.4.3",
+   "en301549_documents": "10.2.4.3",
+   "checks": [
+    "keyboard"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.4.4",
+   "title": "Linkzweck (im Kontext)",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.2.4.4",
+   "en301549_documents": "10.2.4.4",
+   "checks": [
+    "axe",
+    "snapshot"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.4.5",
+   "title": "Verschiedene Methoden",
+   "level": "AA",
+   "wcag": "2.0",
+   "en301549": "9.2.4.5",
+   "en301549_documents": "10.2.4.5",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.4.6",
+   "title": "Überschriften und Beschriftungen",
+   "level": "AA",
+   "wcag": "2.0",
+   "en301549": "9.2.4.6",
+   "en301549_documents": "10.2.4.6",
+   "checks": [
+    "snapshot",
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.4.7",
+   "title": "Fokus sichtbar",
+   "level": "AA",
+   "wcag": "2.0",
+   "en301549": "9.2.4.7",
+   "en301549_documents": "10.2.4.7",
+   "checks": [
+    "keyboard"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.5.1",
+   "title": "Zeigergesten",
+   "level": "A",
+   "wcag": "2.1",
+   "en301549": "9.2.5.1",
+   "en301549_documents": "10.2.5.1",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.5.2",
+   "title": "Zeigerabbruch",
+   "level": "A",
+   "wcag": "2.1",
+   "en301549": "9.2.5.2",
+   "en301549_documents": "10.2.5.2",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.5.3",
+   "title": "Beschriftung im Namen",
+   "level": "A",
+   "wcag": "2.1",
+   "en301549": "9.2.5.3",
+   "en301549_documents": "10.2.5.3",
+   "checks": [
+    "axe",
+    "snapshot"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.5.4",
+   "title": "Bewegungsaktivierung",
+   "level": "A",
+   "wcag": "2.1",
+   "en301549": "9.2.5.4",
+   "en301549_documents": "10.2.5.4",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "3.1.1",
+   "title": "Sprache der Seite",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.3.1.1",
+   "en301549_documents": "10.3.1.1",
+   "checks": [
+    "axe"
+   ],
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "<html lang> folgt der gewählten Sprache (locale-context.tsx setzt document.documentElement.lang); axe html-has-lang/html-lang-valid ohne Befund (a11y-check P105-S18)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "<html lang> folgt der gewählten Sprache (locale-context.tsx setzt document.documentElement.lang); axe html-has-lang/html-lang-valid ohne Befund (a11y-check P105-S18)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "<html lang> folgt der gewählten Sprache (locale-context.tsx setzt document.documentElement.lang); axe html-has-lang/html-lang-valid ohne Befund (a11y-check P105-S18)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "<html lang> folgt der gewählten Sprache (locale-context.tsx setzt document.documentElement.lang); axe html-has-lang/html-lang-valid ohne Befund (a11y-check P105-S18)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "<html lang> folgt der gewählten Sprache (locale-context.tsx setzt document.documentElement.lang); axe html-has-lang/html-lang-valid ohne Befund (a11y-check P105-S18)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "<html lang> folgt der gewählten Sprache (locale-context.tsx setzt document.documentElement.lang); axe html-has-lang/html-lang-valid ohne Befund (a11y-check P105-S18)."
+    }
+   }
+  },
+  {
+   "id": "3.1.2",
+   "title": "Sprache von Teilen",
+   "level": "AA",
+   "wcag": "2.0",
+   "en301549": "9.3.1.2",
+   "en301549_documents": "10.3.1.2",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "3.2.1",
+   "title": "Bei Fokus",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.3.2.1",
+   "en301549_documents": "10.3.2.1",
+   "checks": [
+    "keyboard"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "3.2.2",
+   "title": "Bei Eingabe",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.3.2.2",
+   "en301549_documents": "10.3.2.2",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "3.2.3",
+   "title": "Konsistente Navigation",
+   "level": "AA",
+   "wcag": "2.0",
+   "en301549": "9.3.2.3",
+   "en301549_documents": "10.3.2.3",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "3.2.4",
+   "title": "Konsistente Erkennung",
+   "level": "AA",
+   "wcag": "2.0",
+   "en301549": "9.3.2.4",
+   "en301549_documents": "10.3.2.4",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "3.3.1",
+   "title": "Fehlerkennzeichnung",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.3.3.1",
+   "en301549_documents": "10.3.3.1",
+   "checks": [
+    "manual",
+    "snapshot"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "3.3.2",
+   "title": "Beschriftungen oder Anweisungen",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.3.3.2",
+   "en301549_documents": "10.3.3.2",
+   "checks": [
+    "axe",
+    "snapshot"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "3.3.3",
+   "title": "Fehlerempfehlung",
+   "level": "AA",
+   "wcag": "2.0",
+   "en301549": "9.3.3.3",
+   "en301549_documents": "10.3.3.3",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "3.3.4",
+   "title": "Fehlervermeidung (rechtlich, finanziell, Daten)",
+   "level": "AA",
+   "wcag": "2.0",
+   "en301549": "9.3.3.4",
+   "en301549_documents": "10.3.3.4",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "4.1.1",
+   "title": "Syntaxanalyse",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.4.1.1",
+   "en301549_documents": "10.4.1.1",
+   "checks": [
+    "axe"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "4.1.2",
+   "title": "Name, Rolle, Wert",
+   "level": "A",
+   "wcag": "2.0",
+   "en301549": "9.4.1.2",
+   "en301549_documents": "10.4.1.2",
+   "checks": [
+    "axe",
+    "snapshot"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "4.1.3",
+   "title": "Statusmeldungen",
+   "level": "AA",
+   "wcag": "2.1",
+   "en301549": "9.4.1.3",
+   "en301549_documents": "10.4.1.3",
+   "checks": [
+    "snapshot",
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.4.11",
+   "title": "Fokus nicht verdeckt (Minimum)",
+   "level": "AA",
+   "wcag": "2.2",
+   "en301549": "9.2.4.11",
+   "en301549_documents": "10.2.4.11",
+   "checks": [
+    "keyboard"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "2.5.7",
+   "title": "Ziehbewegungen",
+   "level": "AA",
+   "wcag": "2.2",
+   "en301549": "9.2.5.7",
+   "en301549_documents": "10.2.5.7",
+   "checks": [
+    "manual"
+   ],
+   "targets": {
+    "user-ui": {
+     "status": "teilweise",
+     "note": "Verschieben im Explorer und Zeichnen von Bereichen brauchen bisher Ziehen; „Verschieben nach …“ und der Tastaturmodus folgen in P105-S20."
+    },
+    "process-designer": {
+     "status": "teilweise",
+     "note": "Die BPMN-Zeichenfläche braucht Ziehen; die Tastatursteuerung und die Ansicht „Ablauf als Liste“ folgen in P105-S23."
+    }
+   }
+  },
+  {
+   "id": "2.5.8",
+   "title": "Zielgröße (Minimum)",
+   "level": "AA",
+   "wcag": "2.2",
+   "en301549": "9.2.5.8",
+   "en301549_documents": "10.2.5.8",
+   "checks": [
+    "axe",
+    "visual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "3.2.6",
+   "title": "Konsistente Hilfe",
+   "level": "A",
+   "wcag": "2.2",
+   "en301549": "9.3.2.6",
+   "en301549_documents": "10.3.2.6",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "3.3.7",
+   "title": "Redundante Eingabe",
+   "level": "A",
+   "wcag": "2.2",
+   "en301549": "9.3.3.7",
+   "en301549_documents": "10.3.3.7",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  },
+  {
+   "id": "3.3.8",
+   "title": "Barrierefreie Authentifizierung (Minimum)",
+   "level": "AA",
+   "wcag": "2.2",
+   "en301549": "9.3.3.8",
+   "en301549_documents": "10.3.3.8",
+   "checks": [
+    "manual"
+   ],
+   "targets": {}
+  }
+ ],
+ "clauses": [
+  {
+   "id": "5.2",
+   "title": "Aktivierung von Barrierefreiheitsfunktionen",
+   "status": "offen"
+  },
+  {
+   "id": "5.3",
+   "title": "Biometrie",
+   "status": "nicht_anwendbar",
+   "note": "OG Doc nutzt keine biometrische Erkennung; die Anmeldung erfolgt über Kennwort, SSO oder Kerberos."
+  },
+  {
+   "id": "5.4",
+   "title": "Erhalt von Barrierefreiheitsinformationen bei der Konvertierung",
+   "status": "offen"
+  },
+  {
+   "id": "5.9",
+   "title": "Gleichzeitige Nutzeraktionen",
+   "status": "erfüllt",
+   "evidence": "Keine Funktion verlangt gleichzeitige Aktionen (z. B. zwei Tasten oder Finger gleichzeitig); Tastenkürzel sind Folgen oder einfache Kombinationen mit Hilfstasten."
+  },
+  {
+   "id": "11.7",
+   "title": "Nutzerpräferenzen",
+   "status": "offen"
+  },
+  {
+   "id": "11.8.1",
+   "title": "Inhaltstechnologie",
+   "status": "offen"
+  },
+  {
+   "id": "11.8.2",
+   "title": "Barrierefreie Inhaltserstellung",
+   "status": "offen"
+  },
+  {
+   "id": "11.8.3",
+   "title": "Erhalt von Barrierefreiheitsinformationen bei Transformationen",
+   "status": "offen"
+  },
+  {
+   "id": "11.8.4",
+   "title": "Reparaturhilfe",
+   "status": "offen"
+  },
+  {
+   "id": "11.8.5",
+   "title": "Vorlagen",
+   "status": "offen"
+  },
+  {
+   "id": "12.1.1",
+   "title": "Barrierefreiheits- und Kompatibilitätsmerkmale (Produktdokumentation)",
+   "status": "offen"
+  },
+  {
+   "id": "12.1.2",
+   "title": "Barrierefreie Dokumentation",
+   "status": "offen"
+  },
+  {
+   "id": "12.2.2",
+   "title": "Informationen zu Barrierefreiheits- und Kompatibilitätsmerkmalen (Support)",
+   "status": "offen"
+  },
+  {
+   "id": "12.2.3",
+   "title": "Effektive Kommunikation (Support)",
+   "status": "offen"
+  },
+  {
+   "id": "12.2.4",
+   "title": "Barrierefreie Dokumentation (Support)",
+   "status": "offen"
+  }
+ ]
+}

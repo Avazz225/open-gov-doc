@@ -804,6 +804,28 @@ Two-stage Docker image (`apps/user-ui/Dockerfile`): Node only in the build stage
 
 **Since Phase 49 Session 2**: the build stage's `WORKDIR`/`COPY` layout changed to mirror the actual repo shape (`/repo/apps/user-ui/`, plus `/repo/libs/dms-ui/`) instead of flattening this app into `/app` — needed so `globals.css`'s new relative `@import` of `libs/dms-ui/tokens.css` resolves identically to a local `npm run build`, same fix as every other app in Phase 49.
 
+## Accessibility (P105-S18, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
+
+The patterns are in [`docs/accessibility/patterns.md`](../accessibility/patterns.md), the status per
+criterion in [`criteria.json`](../accessibility/criteria.json). The browser check is
+`scripts/a11y-check.sh --app user-ui`.
+- **Dialogs:** all nine modals use `components/ModalDialog.tsx`:
+  - focus moves in (`data-autofocus` or the first field) and back to the opener;
+  - Tab stays inside, Escape closes;
+  - the backdrop is presentational.
+- **Document tabs:** dockview's tablist (arrows, Enter/Space, Delete closes) with an own tab component:
+  - the close mark is for the pointer only (no button nested in `role="tab"`);
+  - `aria-keyshortcuts="Delete"`;
+  - a 2 px accent focus ring.
+- **Splitter:** arrow keys move it, by 16 px or 64 px with Shift.
+- **Fields revealed by an action** take focus via `ref={focusOnMount}` (`lib/focus.ts`) instead of
+  `autoFocus`. The new-folder and rename fields have a name.
+- **Smaller fixes:**
+  - the upload's draft checkbox has a 24 px target;
+  - the three workspace buttons fit at 320 px.
+- **Open for P105-S20:** drawing annotations and redaction areas is pointer-only, with three tracked
+  lint exceptions.
+
 ## Tests
 
 - `npm run typecheck` / `npm run lint` / `npm run build` — type checking, ESLint, production-ready static export.

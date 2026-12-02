@@ -85,7 +85,7 @@ function ExportButtons({
   }
 
   return (
-    <span className="flex gap-3">
+    <span className="flex flex-wrap gap-3">
       <button type="button" onClick={() => handleExport("csv")} className={secondaryBtn}>
         {t("reports.exportCsv")}
       </button>
@@ -158,7 +158,11 @@ function DocumentVolumeSection({ token }: { token: string }) {
         <button type="button" onClick={load} className={secondaryBtn}>
           {t("reports.reload")}
         </button>
-        <ExportButtons token={token} reportType="document_volume" extraParams={{ group_by: groupBy, folder_id: folderId || undefined }} />
+        <ExportButtons
+          token={token}
+          reportType="document_volume"
+          extraParams={{ group_by: groupBy, folder_id: folderId || undefined }}
+        />
       </div>
       {error && (
         <p className="text-danger" role="alert">
@@ -231,7 +235,7 @@ function OpenWorkflowTasksSection({ token }: { token: string }) {
   return (
     <section className="rounded-lg border border-border p-4 mb-6">
       <h2>{t("reports.openWorkflowTasksHeading")}</h2>
-      <div className="flex items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3">
         <button type="button" onClick={load} className={secondaryBtn}>
           {t("reports.reload")}
         </button>
@@ -300,7 +304,7 @@ function StorageUsageSection({ token }: { token: string }) {
   return (
     <section className="rounded-lg border border-border p-4 mb-6">
       <h2>{t("reports.storageUsageHeading")}</h2>
-      <div className="flex items-end gap-3">
+      <div className="flex flex-wrap items-end gap-3">
         <button type="button" onClick={load} className={secondaryBtn}>
           {t("reports.reload")}
         </button>
@@ -384,7 +388,11 @@ function UserActivitySection({ token }: { token: string }) {
         <button type="button" onClick={load} className={secondaryBtn}>
           {t("reports.reload")}
         </button>
-        <ExportButtons token={token} reportType="user_activity" extraParams={{ actor: actor || undefined }} />
+        <ExportButtons
+          token={token}
+          reportType="user_activity"
+          extraParams={{ actor: actor || undefined }}
+        />
       </div>
       {error && (
         <p className="text-danger" role="alert">
@@ -479,41 +487,53 @@ function ReportScheduleSection({ token }: { token: string }) {
         {/* Post-Roadmap Phase 81 Session 2: fields and submit in separate
             wrapping rows, same fix as ForensicTraceView.tsx/the form above. */}
         <div className="flex flex-wrap items-end gap-3">
-          <select
-            value={reportType}
-            onChange={(e) => setReportType(e.target.value as ReportType)}
-            className={fieldInput}
-          >
-            <option value="document_volume">{t("reports.documentVolumeHeading")}</option>
-            <option value="open_workflow_tasks">{t("reports.openWorkflowTasksHeading")}</option>
-            <option value="storage_usage">{t("reports.storageUsageHeading")}</option>
-            <option value="user_activity">{t("reports.userActivityHeading")}</option>
-          </select>
-          <select
-            value={format}
-            onChange={(e) => setFormat(e.target.value as ReportFormat)}
-            className={fieldInput}
-          >
-            <option value="csv">CSV</option>
-            <option value="pdf">PDF</option>
-          </select>
-          <select
-            value={frequency}
-            onChange={(e) => setFrequency(e.target.value as ReportFrequency)}
-            className={fieldInput}
-          >
-            <option value="daily">{t("reports.frequencyDaily")}</option>
-            <option value="weekly">{t("reports.frequencyWeekly")}</option>
-            <option value="monthly">{t("reports.frequencyMonthly")}</option>
-          </select>
-          <input
-            type="email"
-            placeholder={t("reports.recipientEmail")}
-            value={recipientEmail}
-            onChange={(e) => setRecipientEmail(e.target.value)}
-            required
-            className={fieldInput}
-          />
+          <label>
+            {t("reports.reportType")}
+            <select
+              value={reportType}
+              onChange={(e) => setReportType(e.target.value as ReportType)}
+              className={fieldInput}
+            >
+              <option value="document_volume">{t("reports.documentVolumeHeading")}</option>
+              <option value="open_workflow_tasks">{t("reports.openWorkflowTasksHeading")}</option>
+              <option value="storage_usage">{t("reports.storageUsageHeading")}</option>
+              <option value="user_activity">{t("reports.userActivityHeading")}</option>
+            </select>
+          </label>
+          <label>
+            {t("reports.format")}
+            <select
+              value={format}
+              onChange={(e) => setFormat(e.target.value as ReportFormat)}
+              className={fieldInput}
+            >
+              <option value="csv">CSV</option>
+              <option value="pdf">PDF</option>
+            </select>
+          </label>
+          <label>
+            {t("reports.frequency")}
+            <select
+              value={frequency}
+              onChange={(e) => setFrequency(e.target.value as ReportFrequency)}
+              className={fieldInput}
+            >
+              <option value="daily">{t("reports.frequencyDaily")}</option>
+              <option value="weekly">{t("reports.frequencyWeekly")}</option>
+              <option value="monthly">{t("reports.frequencyMonthly")}</option>
+            </select>
+          </label>
+          <label>
+            {t("reports.recipientEmail")}
+            <input
+              type="email"
+              placeholder={t("reports.recipientEmail")}
+              value={recipientEmail}
+              onChange={(e) => setRecipientEmail(e.target.value)}
+              required
+              className={fieldInput}
+            />
+          </label>
         </div>
         <div className="flex flex-wrap items-center gap-3 mt-3">
           <button type="submit" className={primaryBtn}>
@@ -551,7 +571,9 @@ function ReportScheduleSection({ token }: { token: string }) {
                   <td>{schedule.format}</td>
                   <td>{schedule.frequency}</td>
                   <td>{schedule.recipient_email}</td>
-                  <td className="whitespace-nowrap">{new Date(schedule.next_run_at).toLocaleString()}</td>
+                  <td className="whitespace-nowrap">
+                    {new Date(schedule.next_run_at).toLocaleString()}
+                  </td>
                   <td>
                     {schedule.last_status == null ? (
                       <span className="text-sm opacity-80">{t("reports.lastStatusNeverRun")}</span>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/i18n";
+import { ModalDialog } from "./ModalDialog";
 import {
   ApiError,
   createFolderLegalHold,
@@ -140,144 +141,147 @@ export function FolderRetentionModal({ folder, onClose }: { folder: Folder; onCl
   const checkbox = "h-4 w-4 rounded border-border accent-accent";
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal-content"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("folderRetention.heading", { name: folder.name })}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-header">
-          <h2 className="m-0 text-base">{t("folderRetention.heading", { name: folder.name })}</h2>
-          <button type="button" className="modal-close" aria-label={t("common.close")} onClick={onClose}>
-            ×
-          </button>
-        </div>
-
-        {activeHold ? (
-          <div className="legal-hold-active">
-            <p className="text-sm opacity-80">
-              <span title={principalTitle(setByNames, activeHold.set_by)}>
-              {t("retention.legalHoldActive", { setBy: principalName(setByNames, activeHold.set_by) })}
-            </span>
-              {activeHold.reason ? ` (${activeHold.reason})` : ""}
-            </p>
-            <button
-              type="button"
-              className={secondaryBtn}
-              onClick={handleReleaseHold}
-              disabled={isHoldBusy || !canManageLegalHold}
-              title={canManageLegalHold ? undefined : t("retention.legalHoldPermissionHint")}
-            >
-              {t("retention.releaseLegalHold")}
-            </button>
-          </div>
-        ) : (
-          <div className="legal-hold-form">
-            <label>
-              {t("retention.legalHoldReasonLabel")}
-              <input
-                value={holdReason}
-                onChange={(e) => setHoldReason(e.target.value)}
-                disabled={!canManageLegalHold}
-                className={fieldInput}
-              />
-            </label>
-            <button
-              type="button"
-              className={primaryBtn}
-              onClick={handleSetHold}
-              disabled={isHoldBusy || !canManageLegalHold}
-              title={canManageLegalHold ? undefined : t("retention.legalHoldPermissionHint")}
-            >
-              {t("retention.setLegalHold")}
-            </button>
-          </div>
-        )}
-
-        <label>
-          {t("retention.retentionUntilLabel")}
-          <input
-            type="date"
-            value={retentionUntil}
-            onChange={(e) => setRetentionUntil(e.target.value)}
-            disabled={!canManageRetention}
-            className={fieldInput}
-          />
-        </label>
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={fullDeletion}
-            onChange={(e) => setFullDeletion(e.target.checked)}
-            disabled={!canManageRetention}
-            className={checkbox}
-          />
-          {t("retention.fullDeletionLabel")}
-        </label>
-        {fullDeletion && retentionConfig && retentionConfig.deletion_reason_catalog.length > 0 && (
-          <label>
-            {t("retention.reasonLabel")}
-            <select
-              value={reasonMode === "catalog" ? reason : OTHER_REASON}
-              onChange={(e) => {
-                if (e.target.value === OTHER_REASON) {
-                  setReasonMode("other");
-                  setReason("");
-                } else {
-                  setReasonMode("catalog");
-                  setReason(e.target.value);
-                }
-              }}
-              disabled={!canManageRetention}
-              className={fieldInput}
-            >
-              <option value="" disabled>
-                {t("retention.reasonSelectPlaceholder")}
-              </option>
-              {retentionConfig.deletion_reason_catalog.map((entry) => (
-                <option key={entry} value={entry}>
-                  {entry}
-                </option>
-              ))}
-              <option value={OTHER_REASON}>{t("retention.reasonOther")}</option>
-            </select>
-          </label>
-        )}
-        {fullDeletion &&
-          (reasonMode === "other" ||
-            !retentionConfig ||
-            retentionConfig.deletion_reason_catalog.length === 0) && (
-            <label>
-              {retentionConfig && retentionConfig.deletion_reason_catalog.length > 0
-                ? t("retention.reasonOtherLabel")
-                : t("retention.reasonLabel")}
-              <input
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                disabled={!canManageRetention}
-                className={fieldInput}
-              />
-            </label>
-          )}
+    <ModalDialog
+      label={t("folderRetention.heading", { name: folder.name })}
+      className="modal-content"
+      onClose={onClose}
+    >
+      <div className="modal-header">
+        <h2 className="m-0 text-base">{t("folderRetention.heading", { name: folder.name })}</h2>
         <button
           type="button"
-          className={primaryBtn}
-          onClick={handleSubmit}
-          disabled={isSaving || !canManageRetention}
-          title={canManageRetention ? undefined : t("retention.retentionPermissionHint")}
+          className="modal-close"
+          aria-label={t("common.close")}
+          onClick={onClose}
         >
-          {isSaving ? t("retention.saving") : t("retention.save")}
+          ×
         </button>
-
-        {error && (
-          <p className="text-danger" role="alert">
-            {error}
-          </p>
-        )}
-        {saved && !error && <p className="text-sm opacity-80">{t("retention.saved")}</p>}
       </div>
-    </div>
+
+      {activeHold ? (
+        <div className="legal-hold-active">
+          <p className="text-sm opacity-80">
+            <span title={principalTitle(setByNames, activeHold.set_by)}>
+              {t("retention.legalHoldActive", {
+                setBy: principalName(setByNames, activeHold.set_by),
+              })}
+            </span>
+            {activeHold.reason ? ` (${activeHold.reason})` : ""}
+          </p>
+          <button
+            type="button"
+            className={secondaryBtn}
+            onClick={handleReleaseHold}
+            disabled={isHoldBusy || !canManageLegalHold}
+            title={canManageLegalHold ? undefined : t("retention.legalHoldPermissionHint")}
+          >
+            {t("retention.releaseLegalHold")}
+          </button>
+        </div>
+      ) : (
+        <div className="legal-hold-form">
+          <label>
+            {t("retention.legalHoldReasonLabel")}
+            <input
+              value={holdReason}
+              onChange={(e) => setHoldReason(e.target.value)}
+              disabled={!canManageLegalHold}
+              className={fieldInput}
+            />
+          </label>
+          <button
+            type="button"
+            className={primaryBtn}
+            onClick={handleSetHold}
+            disabled={isHoldBusy || !canManageLegalHold}
+            title={canManageLegalHold ? undefined : t("retention.legalHoldPermissionHint")}
+          >
+            {t("retention.setLegalHold")}
+          </button>
+        </div>
+      )}
+
+      <label>
+        {t("retention.retentionUntilLabel")}
+        <input
+          type="date"
+          value={retentionUntil}
+          onChange={(e) => setRetentionUntil(e.target.value)}
+          disabled={!canManageRetention}
+          className={fieldInput}
+        />
+      </label>
+      <label className="checkbox-label">
+        <input
+          type="checkbox"
+          checked={fullDeletion}
+          onChange={(e) => setFullDeletion(e.target.checked)}
+          disabled={!canManageRetention}
+          className={checkbox}
+        />
+        {t("retention.fullDeletionLabel")}
+      </label>
+      {fullDeletion && retentionConfig && retentionConfig.deletion_reason_catalog.length > 0 && (
+        <label>
+          {t("retention.reasonLabel")}
+          <select
+            value={reasonMode === "catalog" ? reason : OTHER_REASON}
+            onChange={(e) => {
+              if (e.target.value === OTHER_REASON) {
+                setReasonMode("other");
+                setReason("");
+              } else {
+                setReasonMode("catalog");
+                setReason(e.target.value);
+              }
+            }}
+            disabled={!canManageRetention}
+            className={fieldInput}
+          >
+            <option value="" disabled>
+              {t("retention.reasonSelectPlaceholder")}
+            </option>
+            {retentionConfig.deletion_reason_catalog.map((entry) => (
+              <option key={entry} value={entry}>
+                {entry}
+              </option>
+            ))}
+            <option value={OTHER_REASON}>{t("retention.reasonOther")}</option>
+          </select>
+        </label>
+      )}
+      {fullDeletion &&
+        (reasonMode === "other" ||
+          !retentionConfig ||
+          retentionConfig.deletion_reason_catalog.length === 0) && (
+          <label>
+            {retentionConfig && retentionConfig.deletion_reason_catalog.length > 0
+              ? t("retention.reasonOtherLabel")
+              : t("retention.reasonLabel")}
+            <input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              disabled={!canManageRetention}
+              className={fieldInput}
+            />
+          </label>
+        )}
+      <button
+        type="button"
+        className={primaryBtn}
+        onClick={handleSubmit}
+        disabled={isSaving || !canManageRetention}
+        title={canManageRetention ? undefined : t("retention.retentionPermissionHint")}
+      >
+        {isSaving ? t("retention.saving") : t("retention.save")}
+      </button>
+
+      {error && (
+        <p className="text-danger" role="alert">
+          {error}
+        </p>
+      )}
+      {saved && !error && <p className="text-sm opacity-80">{t("retention.saved")}</p>}
+    </ModalDialog>
   );
 }

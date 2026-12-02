@@ -9,6 +9,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import { useI18n } from "@/i18n";
+import { focusOnMount } from "@/lib/focus";
 import {
   addFavorite,
   addWatch,
@@ -167,9 +168,11 @@ export function ExplorerPane({
   const [folderDeleteRequiresApproval, setFolderDeleteRequiresApproval] = useState(false);
   const [documentDeleteRequiresApproval, setDocumentDeleteRequiresApproval] = useState(false);
   const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(
-    null
-  );
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    items: ContextMenuItem[];
+  } | null>(null);
   const [favoriteKeys, setFavoriteKeys] = useState<Set<string>>(new Set());
   // Watch subscriptions (P90-S4, ADR 0256), same "kind:id" keys.
   const [watchKeys, setWatchKeys] = useState<Set<string>>(new Set());
@@ -221,7 +224,8 @@ export function ExplorerPane({
         setFolderExportJob(fresh);
         if (fresh.status === "completed") {
           const blob = await downloadFolderExportContent(token, fresh.id);
-          if (!cancelled) triggerBrowserDownload(blob, `${folderExportName ?? "Ordner"}-export.pdf`);
+          if (!cancelled)
+            triggerBrowserDownload(blob, `${folderExportName ?? "Ordner"}-export.pdf`);
         }
       } catch {
         // A single missed poll shouldn't abort the whole flow - the next
@@ -400,9 +404,17 @@ export function ExplorerPane({
     const key = `${objectType}:${objectId}`;
     try {
       if (favoriteKeys.has(key)) {
-        await removeFavorite(token, { user_id: favoritesUser, object_type: objectType, object_id: objectId });
+        await removeFavorite(token, {
+          user_id: favoritesUser,
+          object_type: objectType,
+          object_id: objectId,
+        });
       } else {
-        await addFavorite(token, { user_id: favoritesUser, object_type: objectType, object_id: objectId });
+        await addFavorite(token, {
+          user_id: favoritesUser,
+          object_type: objectType,
+          object_id: objectId,
+        });
       }
       reloadFavorites();
     } catch {
@@ -582,7 +594,8 @@ export function ExplorerPane({
         },
         {
           label: t("explorer.setReminder", { name: folder.name }),
-          onSelect: () => setReminderTarget({ objectType: "folder", objectId: folder.id, name: folder.name }),
+          onSelect: () =>
+            setReminderTarget({ objectType: "folder", objectId: folder.id, name: folder.name }),
         },
         {
           label: t("explorer.applyTemplate", { name: folder.name }),
@@ -635,7 +648,9 @@ export function ExplorerPane({
             }))
           : []),
         {
-          label: isFavorite ? t("explorer.removeFavorite", { name }) : t("explorer.addFavorite", { name }),
+          label: isFavorite
+            ? t("explorer.removeFavorite", { name })
+            : t("explorer.addFavorite", { name }),
           onSelect: () => toggleFavorite("document", doc.id),
         },
         {
@@ -753,47 +768,54 @@ export function ExplorerPane({
             {t("explorer.noSubfoldersAllowed")}
           </p>
         )}
-      {isCreatingFolder && !templateOnlyHere && (untypedFoldersAllowed || offeredFolderTypes.length > 0) && (
-        <form
-          className="inline-form"
-          aria-label={t("explorer.newFolderFormLabel")}
-          onSubmit={handleCreateSubmit}
-        >
-          <input
-            className={fieldInput}
-            value={newFolderName}
-            onChange={(e) => setNewFolderName(e.target.value)}
-            placeholder={t("explorer.newFolderPlaceholder")}
-            autoFocus
-          />
-          {offeredFolderTypes.length > 0 && (
-            <select
+      {isCreatingFolder &&
+        !templateOnlyHere &&
+        (untypedFoldersAllowed || offeredFolderTypes.length > 0) && (
+          <form
+            className="inline-form"
+            aria-label={t("explorer.newFolderFormLabel")}
+            onSubmit={handleCreateSubmit}
+          >
+            <input
               className={fieldInput}
-              aria-label={t("explorer.newFolderObjectTypeLabel")}
-              value={newFolderObjectTypeId}
-              onChange={(e) => setNewFolderObjectTypeId(e.target.value)}
-              required={!untypedFoldersAllowed}
-            >
-              <option value="" disabled={!untypedFoldersAllowed}>
-                {untypedFoldersAllowed
-                  ? t("explorer.newFolderNoObjectType")
-                  : t("explorer.newFolderChooseObjectType")}
-              </option>
-              {offeredFolderTypes.map((ot) => (
-                <option key={ot.id} value={ot.id}>
-                  {ot.name}
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              placeholder={t("explorer.newFolderPlaceholder")}
+              aria-label={t("explorer.newFolderPlaceholder")}
+              ref={focusOnMount}
+            />
+            {offeredFolderTypes.length > 0 && (
+              <select
+                className={fieldInput}
+                aria-label={t("explorer.newFolderObjectTypeLabel")}
+                value={newFolderObjectTypeId}
+                onChange={(e) => setNewFolderObjectTypeId(e.target.value)}
+                required={!untypedFoldersAllowed}
+              >
+                <option value="" disabled={!untypedFoldersAllowed}>
+                  {untypedFoldersAllowed
+                    ? t("explorer.newFolderNoObjectType")
+                    : t("explorer.newFolderChooseObjectType")}
                 </option>
-              ))}
-            </select>
-          )}
-          <button type="submit" className={primaryBtn}>
-            {t("common.create")}
-          </button>
-          <button type="button" className={secondaryBtn} onClick={() => setIsCreatingFolder(false)}>
-            {t("common.cancel")}
-          </button>
-        </form>
-      )}
+                {offeredFolderTypes.map((ot) => (
+                  <option key={ot.id} value={ot.id}>
+                    {ot.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button type="submit" className={primaryBtn}>
+              {t("common.create")}
+            </button>
+            <button
+              type="button"
+              className={secondaryBtn}
+              onClick={() => setIsCreatingFolder(false)}
+            >
+              {t("common.cancel")}
+            </button>
+          </form>
+        )}
 
       {showUpload && (
         <UploadForm
@@ -843,7 +865,9 @@ export function ExplorerPane({
 
       {selectedKeys.size > 0 && (
         <div className="explorer-toolbar">
-          <span className="text-sm opacity-80">{t("bulkEdit.selectedCount", { count: selectedKeys.size })}</span>
+          <span className="text-sm opacity-80">
+            {t("bulkEdit.selectedCount", { count: selectedKeys.size })}
+          </span>
           <button type="button" className={primaryBtn} onClick={() => setShowBulkEdit(true)}>
             {t("bulkEdit.openButton")}
           </button>
@@ -876,12 +900,20 @@ export function ExplorerPane({
                 <li className="entry-row" key={folder.id}>
                   <span className="entry-name">
                     <FolderClassIcon
-                      icon={folder.object_type_id !== null ? folderIconById[folder.object_type_id] : null}
+                      icon={
+                        folder.object_type_id !== null
+                          ? folderIconById[folder.object_type_id]
+                          : null
+                      }
                     />
                     <span>{folder.name}</span>
                   </span>
                   <span className="flex gap-2">
-                    <button type="button" className={secondaryBtn} onClick={() => handleRestoreFolder(folder)}>
+                    <button
+                      type="button"
+                      className={secondaryBtn}
+                      onClick={() => handleRestoreFolder(folder)}
+                    >
                       {t("explorer.restoreFolder")}
                     </button>
                   </span>
@@ -891,10 +923,16 @@ export function ExplorerPane({
                 <li className="entry-row" key={doc.id}>
                   <span className="entry-name">
                     <DocumentIcon />
-                    <span>{formatDocumentTitle(doc, documentTypeById, kennzeichenShowByDefault)}</span>
+                    <span>
+                      {formatDocumentTitle(doc, documentTypeById, kennzeichenShowByDefault)}
+                    </span>
                   </span>
                   <span className="flex gap-2">
-                    <button type="button" className={secondaryBtn} onClick={() => handleRestore(doc)}>
+                    <button
+                      type="button"
+                      className={secondaryBtn}
+                      onClick={() => handleRestore(doc)}
+                    >
                       {t("explorer.restoreDocument")}
                     </button>
                   </span>
@@ -936,7 +974,9 @@ export function ExplorerPane({
                 onDragStart={() => handleFolderDragStart(folder.id)}
                 onDragEnd={handleFolderDragEnd}
                 onDragOver={(e) => handleFolderDragOver(e, folder.id)}
-                onDragLeave={() => setDragOverFolderId((prev) => (prev === folder.id ? null : prev))}
+                onDragLeave={() =>
+                  setDragOverFolderId((prev) => (prev === folder.id ? null : prev))
+                }
                 onDrop={(e) => handleFolderDrop(e, folder.id)}
               >
                 <input
@@ -956,12 +996,17 @@ export function ExplorerPane({
                       className={fieldInput}
                       value={renameValue}
                       onChange={(e) => setRenameValue(e.target.value)}
-                      autoFocus
+                      aria-label={t("explorer.renameFolderFormLabel")}
+                      ref={focusOnMount}
                     />
                     <button type="submit" className={primaryBtn}>
                       {t("common.save")}
                     </button>
-                    <button type="button" className={secondaryBtn} onClick={() => setRenamingFolderId(null)}>
+                    <button
+                      type="button"
+                      className={secondaryBtn}
+                      onClick={() => setRenamingFolderId(null)}
+                    >
                       {t("common.cancel")}
                     </button>
                   </form>
@@ -972,9 +1017,15 @@ export function ExplorerPane({
                       className="entry-name"
                       onClick={() => onOpenFolder(folder)}
                     >
-                      {favoriteKeys.has(`folder:${folder.id}`) && <FavoriteMarker label={t("favorites.markerLabel")} />}
+                      {favoriteKeys.has(`folder:${folder.id}`) && (
+                        <FavoriteMarker label={t("favorites.markerLabel")} />
+                      )}
                       <FolderClassIcon
-                        icon={folder.object_type_id !== null ? folderIconById[folder.object_type_id] : null}
+                        icon={
+                          folder.object_type_id !== null
+                            ? folderIconById[folder.object_type_id]
+                            : null
+                        }
                       />
                       <span>{folder.name}</span>
                     </button>
@@ -1015,6 +1066,8 @@ export function ExplorerPane({
               <li
                 className="entry-row"
                 key={doc.id}
+                // A hook for scripted checks (scripts/a11y-check.sh, P105-S18).
+                data-entry-kind="document"
                 onContextMenu={(e) => openDocumentContextMenu(e, doc)}
               >
                 <input
@@ -1026,14 +1079,14 @@ export function ExplorerPane({
                   checked={selectedKeys.has(`document:${doc.id}`)}
                   onChange={() => toggleSelected("document", doc.id)}
                 />
-                <button
-                  type="button"
-                  className="entry-name"
-                  onClick={() => onOpenDocument(doc)}
-                >
-                  {favoriteKeys.has(`document:${doc.id}`) && <FavoriteMarker label={t("favorites.markerLabel")} />}
+                <button type="button" className="entry-name" onClick={() => onOpenDocument(doc)}>
+                  {favoriteKeys.has(`document:${doc.id}`) && (
+                    <FavoriteMarker label={t("favorites.markerLabel")} />
+                  )}
                   <DocumentIcon />
-                  <span>{formatDocumentTitle(doc, documentTypeById, kennzeichenShowByDefault)}</span>
+                  <span>
+                    {formatDocumentTitle(doc, documentTypeById, kennzeichenShowByDefault)}
+                  </span>
                 </button>
                 {(() => {
                   const summary = summaryForVersion(

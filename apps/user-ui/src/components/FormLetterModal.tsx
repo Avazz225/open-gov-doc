@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Folder as FolderIcon, TriangleAlert } from "lucide-react";
 import { useI18n } from "@/i18n";
+import { ModalDialog } from "./ModalDialog";
 import {
   ApiError,
   type Folder,
@@ -339,286 +340,282 @@ export function FormLetterModal({
   ];
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal-content modal-content-wide form-letter-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("formLetter.title", { name: context.name })}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-header">
-          <h2 className="m-0 text-base">{t("formLetter.title", { name: context.name })}</h2>
-          <button
-            type="button"
-            className="modal-close"
-            aria-label={t("upload.close")}
-            onClick={onClose}
-          >
-            ×
+    <ModalDialog
+      label={t("formLetter.title", { name: context.name })}
+      className="modal-content modal-content-wide form-letter-modal"
+      onClose={onClose}
+    >
+      <div className="modal-header">
+        <h2 className="m-0 text-base">{t("formLetter.title", { name: context.name })}</h2>
+        <button
+          type="button"
+          className="modal-close"
+          aria-label={t("upload.close")}
+          onClick={onClose}
+        >
+          ×
+        </button>
+      </div>
+
+      {templates?.length === 0 && !error && (
+        <p className="italic opacity-70">{t("formLetter.noTemplates")}</p>
+      )}
+
+      {job ? (
+        <div className="form-letter-result" role="status">
+          {!finished && (
+            <>
+              <p className="m-0">
+                {t("formLetter.progress", { done: job.done, total: job.total })}
+              </p>
+              <progress max={job.total} value={job.done} className="form-letter-progress" />
+            </>
+          )}
+          {finished && (
+            <p className="m-0">
+              {job.document_ids.length === 1
+                ? t("formLetter.doneOne", { folder: target?.name ?? "" })
+                : t("formLetter.doneMany", {
+                    count: job.document_ids.length,
+                    folder: target?.name ?? "",
+                  })}
+            </p>
+          )}
+          {job.errors.length > 0 && (
+            <div className="text-danger">
+              <p className="m-0">
+                <UiIcon icon={TriangleAlert} />{" "}
+                {t("formLetter.failedCount", { count: job.errors.length })}
+              </p>
+              <ul className="m-0 pl-5 text-sm">
+                {job.errors.slice(0, 10).map((e, i) => (
+                  <li key={i}>
+                    {e.title ? `${e.title}: ` : ""}
+                    {e.error}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <button type="button" className={primaryBtn} onClick={onClose}>
+            {t("formLetter.close")}
           </button>
         </div>
-
-        {templates?.length === 0 && !error && (
-          <p className="italic opacity-70">{t("formLetter.noTemplates")}</p>
-        )}
-
-        {job ? (
-          <div className="form-letter-result" role="status">
-            {!finished && (
-              <>
-                <p className="m-0">
-                  {t("formLetter.progress", { done: job.done, total: job.total })}
-                </p>
-                <progress max={job.total} value={job.done} className="form-letter-progress" />
-              </>
-            )}
-            {finished && (
-              <p className="m-0">
-                {job.document_ids.length === 1
-                  ? t("formLetter.doneOne", { folder: target?.name ?? "" })
-                  : t("formLetter.doneMany", {
-                      count: job.document_ids.length,
-                      folder: target?.name ?? "",
-                    })}
-              </p>
-            )}
-            {job.errors.length > 0 && (
-              <div className="text-danger">
-                <p className="m-0">
-                  <UiIcon icon={TriangleAlert} />{" "}
-                  {t("formLetter.failedCount", { count: job.errors.length })}
-                </p>
-                <ul className="m-0 pl-5 text-sm">
-                  {job.errors.slice(0, 10).map((e, i) => (
-                    <li key={i}>
-                      {e.title ? `${e.title}: ` : ""}
-                      {e.error}
-                    </li>
+      ) : (
+        templates &&
+        templates.length > 0 && (
+          <div className="form-letter-layout">
+            <div className="form-letter-form">
+              <label>
+                {t("formLetter.template")}
+                <select
+                  className={fieldInput}
+                  value={templateId}
+                  onChange={(e) => {
+                    setTemplateId(e.target.value);
+                    const chosen = templates.find((tpl) => tpl.id === e.target.value);
+                    if (chosen) setOutput(chosen.output_default);
+                    resetPreview();
+                  }}
+                >
+                  <option value="">{t("formLetter.templateChoose")}</option>
+                  {templates.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name}
+                    </option>
                   ))}
-                </ul>
-              </div>
-            )}
-            <button type="button" className={primaryBtn} onClick={onClose}>
-              {t("formLetter.close")}
-            </button>
-          </div>
-        ) : (
-          templates &&
-          templates.length > 0 && (
-            <div className="form-letter-layout">
-              <div className="form-letter-form">
+                </select>
+              </label>
+              {template?.description && (
+                <p className="m-0 text-sm opacity-80">{template.description}</p>
+              )}
+
+              <fieldset className="form-letter-sources">
+                <legend>{t("formLetter.letters")}</legend>
+                {sources.map(([value, label]) => (
+                  <label key={value} className="checkbox-label">
+                    <input
+                      type="radio"
+                      name="form-letter-source"
+                      checked={sourceKind === value}
+                      onChange={() => {
+                        setSourceKind(value);
+                        resetPreview();
+                      }}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </fieldset>
+
+              {sourceKind === "csv" && (
                 <label>
-                  {t("formLetter.template")}
+                  {t("formLetter.csvFile")}
+                  <input
+                    type="file"
+                    accept=".csv,text/csv,text/plain"
+                    onChange={(e) => void readCsv(e.target.files?.[0])}
+                  />
+                  <span className="block text-xs opacity-70">
+                    {csvName || t("formLetter.csvHint")}
+                  </span>
+                </label>
+              )}
+              {sourceKind === "contacts" && (
+                <label>
+                  {t("formLetter.teamspace")}
                   <select
                     className={fieldInput}
-                    value={templateId}
+                    value={teamspaceId}
                     onChange={(e) => {
-                      setTemplateId(e.target.value);
-                      const chosen = templates.find((tpl) => tpl.id === e.target.value);
-                      if (chosen) setOutput(chosen.output_default);
+                      setTeamspaceId(e.target.value);
                       resetPreview();
                     }}
                   >
-                    <option value="">{t("formLetter.templateChoose")}</option>
-                    {templates.map((tpl) => (
-                      <option key={tpl.id} value={tpl.id}>
-                        {tpl.name}
+                    <option value="">{t("formLetter.teamspaceChoose")}</option>
+                    {teamspaces.map((ts) => (
+                      <option key={ts.id} value={ts.id}>
+                        {ts.name}
                       </option>
                     ))}
                   </select>
                 </label>
-                {template?.description && (
-                  <p className="m-0 text-sm opacity-80">{template.description}</p>
-                )}
+              )}
 
-                <fieldset className="form-letter-sources">
-                  <legend>{t("formLetter.letters")}</legend>
-                  {sources.map(([value, label]) => (
-                    <label key={value} className="checkbox-label">
-                      <input
-                        type="radio"
-                        name="form-letter-source"
-                        checked={sourceKind === value}
-                        onChange={() => {
-                          setSourceKind(value);
-                          resetPreview();
-                        }}
-                      />
-                      {label}
-                    </label>
-                  ))}
-                </fieldset>
-
-                {sourceKind === "csv" && (
-                  <label>
-                    {t("formLetter.csvFile")}
-                    <input
-                      type="file"
-                      accept=".csv,text/csv,text/plain"
-                      onChange={(e) => void readCsv(e.target.files?.[0])}
-                    />
-                    <span className="block text-xs opacity-70">
-                      {csvName || t("formLetter.csvHint")}
-                    </span>
-                  </label>
-                )}
-                {sourceKind === "contacts" && (
-                  <label>
-                    {t("formLetter.teamspace")}
-                    <select
-                      className={fieldInput}
-                      value={teamspaceId}
-                      onChange={(e) => {
-                        setTeamspaceId(e.target.value);
-                        resetPreview();
-                      }}
-                    >
-                      <option value="">{t("formLetter.teamspaceChoose")}</option>
-                      {teamspaces.map((ts) => (
-                        <option key={ts.id} value={ts.id}>
-                          {ts.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-
-                <div>
-                  <span className="block">{t("formLetter.target")}</span>
-                  <span className="form-letter-target">
-                    <UiIcon icon={FolderIcon} /> {target ? target.name : t("formLetter.targetNone")}
-                  </span>
-                  <FolderChooser
-                    token={token}
-                    value={target?.id ?? null}
-                    onChange={setTarget}
-                    secondaryBtn={secondaryBtn}
-                  />
-                </div>
-
-                <fieldset className="form-letter-sources">
-                  <legend>{t("formLetter.format")}</legend>
-                  {(["pdf", "docx"] as const).map((value) => (
-                    <label key={value} className="checkbox-label">
-                      <input
-                        type="radio"
-                        name="form-letter-output"
-                        checked={output === value}
-                        onChange={() => setOutput(value)}
-                      />
-                      {value === "pdf" ? t("formLetter.formatPdf") : t("formLetter.formatDocx")}
-                    </label>
-                  ))}
-                </fieldset>
-
-                {error && (
-                  <p className="text-danger" role="alert">
-                    {error}
-                  </p>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={secondaryBtn}
-                    disabled={!request || busy}
-                    onClick={() => showPreview(0)}
-                  >
-                    {t("formLetter.preview")}
-                  </button>
-                  <button
-                    type="button"
-                    className={primaryBtn}
-                    disabled={!request || busy || needsTarget}
-                    onClick={create}
-                    title={needsTarget ? t("formLetter.targetNone") : undefined}
-                  >
-                    {count && count > 1
-                      ? t("formLetter.createMany", { count })
-                      : t("formLetter.createOne")}
-                  </button>
-                </div>
+              <div>
+                <span className="block">{t("formLetter.target")}</span>
+                <span className="form-letter-target">
+                  <UiIcon icon={FolderIcon} /> {target ? target.name : t("formLetter.targetNone")}
+                </span>
+                <FolderChooser
+                  token={token}
+                  value={target?.id ?? null}
+                  onChange={setTarget}
+                  secondaryBtn={secondaryBtn}
+                />
               </div>
 
-              <div className="form-letter-preview">
-                {previewUrl ? (
-                  <>
-                    {count !== null && count > 1 && (
-                      <div className="form-letter-pager">
+              <fieldset className="form-letter-sources">
+                <legend>{t("formLetter.format")}</legend>
+                {(["pdf", "docx"] as const).map((value) => (
+                  <label key={value} className="checkbox-label">
+                    <input
+                      type="radio"
+                      name="form-letter-output"
+                      checked={output === value}
+                      onChange={() => setOutput(value)}
+                    />
+                    {value === "pdf" ? t("formLetter.formatPdf") : t("formLetter.formatDocx")}
+                  </label>
+                ))}
+              </fieldset>
+
+              {error && (
+                <p className="text-danger" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className={secondaryBtn}
+                  disabled={!request || busy}
+                  onClick={() => showPreview(0)}
+                >
+                  {t("formLetter.preview")}
+                </button>
+                <button
+                  type="button"
+                  className={primaryBtn}
+                  disabled={!request || busy || needsTarget}
+                  onClick={create}
+                  title={needsTarget ? t("formLetter.targetNone") : undefined}
+                >
+                  {count && count > 1
+                    ? t("formLetter.createMany", { count })
+                    : t("formLetter.createOne")}
+                </button>
+              </div>
+            </div>
+
+            <div className="form-letter-preview">
+              {previewUrl ? (
+                <>
+                  {count !== null && count > 1 && (
+                    <div className="form-letter-pager">
+                      <button
+                        type="button"
+                        className={secondaryBtn}
+                        aria-label={t("formLetter.previousLetter")}
+                        disabled={busy || previewIndex === 0}
+                        onClick={() => showPreview(previewIndex - 1)}
+                      >
+                        <UiIcon icon={ChevronLeft} />
+                      </button>
+                      <span className="text-sm">
+                        {t("formLetter.letterOf", { current: previewIndex + 1, total: count })}
+                      </span>
+                      <button
+                        type="button"
+                        className={secondaryBtn}
+                        aria-label={t("formLetter.nextLetter")}
+                        disabled={busy || previewIndex >= count - 1}
+                        onClick={() => showPreview(previewIndex + 1)}
+                      >
+                        <UiIcon icon={ChevronRight} />
+                      </button>
+                    </div>
+                  )}
+                  {missing.length > 0 && (
+                    <p className="form-letter-missing" role="status">
+                      <UiIcon icon={TriangleAlert} />{" "}
+                      {t("formLetter.missing", { fields: missing.join(", ") })}
+                    </p>
+                  )}
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a blob URL */}
+                  <img
+                    src={previewUrl}
+                    alt={t("formLetter.previewTitle")}
+                    className="form-letter-page"
+                  />
+                  <div className="form-letter-pager">
+                    {pageCount > 1 && (
+                      <>
                         <button
                           type="button"
                           className={secondaryBtn}
-                          aria-label={t("formLetter.previousLetter")}
-                          disabled={busy || previewIndex === 0}
-                          onClick={() => showPreview(previewIndex - 1)}
+                          aria-label={t("formLetter.previousPage")}
+                          disabled={busy || previewPage <= 1}
+                          onClick={() => showPreview(previewIndex, previewPage - 1)}
                         >
                           <UiIcon icon={ChevronLeft} />
                         </button>
                         <span className="text-sm">
-                          {t("formLetter.letterOf", { current: previewIndex + 1, total: count })}
+                          {t("formLetter.pageOf", { current: previewPage, total: pageCount })}
                         </span>
                         <button
                           type="button"
                           className={secondaryBtn}
-                          aria-label={t("formLetter.nextLetter")}
-                          disabled={busy || previewIndex >= count - 1}
-                          onClick={() => showPreview(previewIndex + 1)}
+                          aria-label={t("formLetter.nextPage")}
+                          disabled={busy || previewPage >= pageCount}
+                          onClick={() => showPreview(previewIndex, previewPage + 1)}
                         >
                           <UiIcon icon={ChevronRight} />
                         </button>
-                      </div>
+                      </>
                     )}
-                    {missing.length > 0 && (
-                      <p className="form-letter-missing" role="status">
-                        <UiIcon icon={TriangleAlert} />{" "}
-                        {t("formLetter.missing", { fields: missing.join(", ") })}
-                      </p>
-                    )}
-                    {/* eslint-disable-next-line @next/next/no-img-element -- a blob URL */}
-                    <img
-                      src={previewUrl}
-                      alt={t("formLetter.previewTitle")}
-                      className="form-letter-page"
-                    />
-                    <div className="form-letter-pager">
-                      {pageCount > 1 && (
-                        <>
-                          <button
-                            type="button"
-                            className={secondaryBtn}
-                            aria-label={t("formLetter.previousPage")}
-                            disabled={busy || previewPage <= 1}
-                            onClick={() => showPreview(previewIndex, previewPage - 1)}
-                          >
-                            <UiIcon icon={ChevronLeft} />
-                          </button>
-                          <span className="text-sm">
-                            {t("formLetter.pageOf", { current: previewPage, total: pageCount })}
-                          </span>
-                          <button
-                            type="button"
-                            className={secondaryBtn}
-                            aria-label={t("formLetter.nextPage")}
-                            disabled={busy || previewPage >= pageCount}
-                            onClick={() => showPreview(previewIndex, previewPage + 1)}
-                          >
-                            <UiIcon icon={ChevronRight} />
-                          </button>
-                        </>
-                      )}
-                      <button type="button" className="anno-link" onClick={openPdf}>
-                        {t("formLetter.openPdf")}
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-sm italic opacity-70">{t("formLetter.previewHint")}</p>
-                )}
-              </div>
+                    <button type="button" className="anno-link" onClick={openPdf}>
+                      {t("formLetter.openPdf")}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm italic opacity-70">{t("formLetter.previewHint")}</p>
+              )}
             </div>
-          )
-        )}
-      </div>
-    </div>
+          </div>
+        )
+      )}
+    </ModalDialog>
   );
 }

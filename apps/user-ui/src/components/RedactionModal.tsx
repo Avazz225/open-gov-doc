@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useI18n } from "@/i18n";
+import { ModalDialog } from "./ModalDialog";
 import {
   ApiError,
   getRedactionPreviewPageCount,
@@ -105,11 +106,7 @@ export function RedactionModal({
     setError(null);
     setIsSubmitting(true);
     try {
-      const redacted = await redactDocument(
-        accessToken,
-        activeDocument.id,
-        regions
-      );
+      const redacted = await redactDocument(accessToken, activeDocument.id, regions);
       onRedacted(redacted);
       onClose();
     } catch (err) {
@@ -136,121 +133,118 @@ export function RedactionModal({
     "rounded-md border border-border bg-hover-bg px-3 py-1.5 text-sm text-fg transition-colors hover:bg-accent-bg disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap";
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        className="modal-content modal-content-wide"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("redaction.title")}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-header">
-          <h2 className="m-0 text-base">{t("redaction.title")}</h2>
-          <button
-            type="button"
-            className="modal-close"
-            aria-label={t("upload.close")}
-            onClick={onClose}
-          >
-            ×
-          </button>
-        </div>
-        <p className="text-sm opacity-80">{t("redaction.hint")}</p>
-
-        {pageCount !== null && pageCount > 1 && (
-          <div className="redaction-page-nav">
-            <button
-              type="button"
-              className={secondaryBtn}
-              onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
-              disabled={pageNumber <= 1}
-            >
-              {t("redaction.previousPage")}
-            </button>
-            <span>{t("redaction.pageIndicator", { current: pageNumber, total: pageCount })}</span>
-            <button
-              type="button"
-              className={secondaryBtn}
-              onClick={() => setPageNumber((p) => Math.min(pageCount, p + 1))}
-              disabled={pageNumber >= pageCount}
-            >
-              {t("redaction.nextPage")}
-            </button>
-          </div>
-        )}
-
-        {imageUrl && (
-          <div
-            className="redaction-page-canvas"
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-          >
-            <img
-              ref={imageRef}
-              src={imageUrl}
-              alt={t("redaction.pageAlt", { page: pageNumber })}
-              draggable={false}
-            />
-            {regionsOnCurrentPage.map((region, index) => (
-              <div
-                key={index}
-                className="redaction-region"
-                style={{
-                  left: `${region.x * 100}%`,
-                  top: `${region.y * 100}%`,
-                  width: `${region.width * 100}%`,
-                  height: `${region.height * 100}%`,
-                }}
-              />
-            ))}
-            {previewRect && (
-              <div
-                className="redaction-region redaction-region-preview"
-                style={{
-                  left: `${previewRect.x * 100}%`,
-                  top: `${previewRect.y * 100}%`,
-                  width: `${previewRect.width * 100}%`,
-                  height: `${previewRect.height * 100}%`,
-                }}
-              />
-            )}
-          </div>
-        )}
-
-        {regions.length > 0 && (
-          <ul className="redaction-region-list">
-            {regions.map((region, index) => (
-              <li key={index}>
-                {t("redaction.regionEntry", { page: region.page_number })}
-                <button type="button" className={secondaryBtn} onClick={() => removeRegion(index)}>
-                  {t("common.delete")}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {error && (
-          <p className="text-danger" role="alert">
-            {error}
-          </p>
-        )}
-
-        <div className="flex gap-3">
-          <button
-            type="button"
-            className={primaryBtn}
-            onClick={handleSubmit}
-            disabled={regions.length === 0 || isSubmitting}
-          >
-            {isSubmitting ? t("redaction.submitting") : t("redaction.submitAction")}
-          </button>
-          <button type="button" className={secondaryBtn} onClick={onClose}>
-            {t("common.cancel")}
-          </button>
-        </div>
+    <ModalDialog
+      label={t("redaction.title")}
+      className="modal-content modal-content-wide"
+      onClose={onClose}
+    >
+      <div className="modal-header">
+        <h2 className="m-0 text-base">{t("redaction.title")}</h2>
+        <button
+          type="button"
+          className="modal-close"
+          aria-label={t("upload.close")}
+          onClick={onClose}
+        >
+          ×
+        </button>
       </div>
-    </div>
+      <p className="text-sm opacity-80">{t("redaction.hint")}</p>
+
+      {pageCount !== null && pageCount > 1 && (
+        <div className="redaction-page-nav">
+          <button
+            type="button"
+            className={secondaryBtn}
+            onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
+            disabled={pageNumber <= 1}
+          >
+            {t("redaction.previousPage")}
+          </button>
+          <span>{t("redaction.pageIndicator", { current: pageNumber, total: pageCount })}</span>
+          <button
+            type="button"
+            className={secondaryBtn}
+            onClick={() => setPageNumber((p) => Math.min(pageCount, p + 1))}
+            disabled={pageNumber >= pageCount}
+          >
+            {t("redaction.nextPage")}
+          </button>
+        </div>
+      )}
+
+      {imageUrl && (
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer drawing; the keyboard mode follows in P105-S20 (ADR 0286 Decision 3)
+        <div
+          className="redaction-page-canvas"
+          onMouseDown={handleMouseDown}
+          onMouseMove={handleMouseMove}
+          onMouseUp={handleMouseUp}
+        >
+          <img
+            ref={imageRef}
+            src={imageUrl}
+            alt={t("redaction.pageAlt", { page: pageNumber })}
+            draggable={false}
+          />
+          {regionsOnCurrentPage.map((region, index) => (
+            <div
+              key={index}
+              className="redaction-region"
+              style={{
+                left: `${region.x * 100}%`,
+                top: `${region.y * 100}%`,
+                width: `${region.width * 100}%`,
+                height: `${region.height * 100}%`,
+              }}
+            />
+          ))}
+          {previewRect && (
+            <div
+              className="redaction-region redaction-region-preview"
+              style={{
+                left: `${previewRect.x * 100}%`,
+                top: `${previewRect.y * 100}%`,
+                width: `${previewRect.width * 100}%`,
+                height: `${previewRect.height * 100}%`,
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      {regions.length > 0 && (
+        <ul className="redaction-region-list">
+          {regions.map((region, index) => (
+            <li key={index}>
+              {t("redaction.regionEntry", { page: region.page_number })}
+              <button type="button" className={secondaryBtn} onClick={() => removeRegion(index)}>
+                {t("common.delete")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {error && (
+        <p className="text-danger" role="alert">
+          {error}
+        </p>
+      )}
+
+      <div className="flex gap-3">
+        <button
+          type="button"
+          className={primaryBtn}
+          onClick={handleSubmit}
+          disabled={regions.length === 0 || isSubmitting}
+        >
+          {isSubmitting ? t("redaction.submitting") : t("redaction.submitAction")}
+        </button>
+        <button type="button" className={secondaryBtn} onClick={onClose}>
+          {t("common.cancel")}
+        </button>
+      </div>
+    </ModalDialog>
   );
 }

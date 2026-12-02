@@ -183,3 +183,10 @@ Two-stage Docker image (`apps/migration-console/Dockerfile`, `node:22-alpine` bu
 - **Import runs:** the target folder is entered by id (no folder picker yet); a mapping is edited as
   JSON, not in a form.
 - Inherits the same already documented limitations of `migration-service` itself (see `docs/services/migration-service.md` "Deliberate limitations"): no target folder selection dialog (target folder always lands at the root of the target installation), no historical timestamps on copied document versions.
+
+## Accessibility (P105-S18, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
+
+jsx-a11y's recommended lint set and the browser check `scripts/a11y-check.sh --app migration-console` (patterns:
+[`docs/accessibility/patterns.md`](../accessibility/patterns.md)). The shared colour tokens were darkened
+for contrast (`--dms-success`, `--dms-danger`). The full audit of this app follows in
+P105-S22.

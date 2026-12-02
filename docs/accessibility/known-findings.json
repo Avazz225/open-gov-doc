@@ -1,0 +1,12 @@
+{
+ "_comment": "Failures of scripts/a11y-check.sh that are known and assigned to a later session (P105-S18, ADR 0286). The check reports them as „bekannt\" instead of failing; every other failure fails. Remove an entry in the session that fixes it; the check names entries it no longer sees.",
+ "findings": [
+  {
+   "app": "admin-ui",
+   "view": "/reports/",
+   "kind": "reflow-320",
+   "session": "P105-S21",
+   "note": "17 px horizontal scroll at 320 px; the tables sit in scrolling containers, the cause is still open."
+  }
+ ]
+}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
+import { focusOnMount } from "@/lib/focus";
 import {
   ApiError,
   approveApprovalRequest,
@@ -155,7 +156,8 @@ export function ApprovalsPane({
       ) : (
         <ul className="entry-list">
           {requests.map((request) => {
-            const isOwnRequest = !!currentPrincipalId && request.initiated_by === currentPrincipalId;
+            const isOwnRequest =
+              !!currentPrincipalId && request.initiated_by === currentPrincipalId;
             const isRejecting = rejectingId === request.id;
             return (
               <li className="entry-row" key={request.id}>
@@ -210,12 +212,16 @@ export function ApprovalsPane({
                         value={rejectReason}
                         onChange={(event) => setRejectReason(event.target.value)}
                         placeholder={t("approvals.rejectReasonPlaceholder")}
-                        autoFocus
+                        ref={focusOnMount}
                         className="min-h-10 rounded-md border border-border bg-bg px-2 text-fg outline-none focus:border-accent focus:ring-2 focus:ring-accent-bg"
                       />
                     </label>
                     <span className="flex gap-3">
-                      <button type="submit" className={secondaryBtn} disabled={busyId === request.id}>
+                      <button
+                        type="submit"
+                        className={secondaryBtn}
+                        disabled={busyId === request.id}
+                      >
                         {t("approvals.rejectConfirm")}
                       </button>
                       <button

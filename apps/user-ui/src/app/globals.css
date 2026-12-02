@@ -186,8 +186,13 @@ body {
 }
 
 .view-mode-toggle.single-pane-switcher button {
-  flex: 1;
+  /* P105-S18 (WCAG 1.4.10): equal shares that may shrink below their text's
+     natural width with narrower padding, so the three buttons fit at 320 px
+     (they pushed the page 5 px wide). */
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 2.5rem;
+  padding-inline: var(--dms-space-1);
 }
 
 .single-pane-body {
@@ -626,6 +631,21 @@ body {
   align-items: center;
   gap: var(--dms-space-2);
   font-weight: normal;
+}
+
+/* P105-S18 (ADR 0286, WCAG 2.5.8): the 16 px checkbox gets 4 px of space on
+   every side, so its target circle is 24 px. */
+.upload-draft-toggle input[type="checkbox"] {
+  margin: 4px;
+}
+
+/* P105-S18 (WCAG 2.4.7, 1.4.11): dockview's own focus ring on a tab is 1 px
+   in the divider colour, too faint. The tab gets the focus pattern of
+   docs/accessibility/patterns.md instead. */
+.dv-tab:focus-visible::after,
+.dv-tab:has(:focus-visible)::after {
+  outline: 2px solid var(--dms-accent) !important;
+  outline-offset: -2px;
 }
 
 /* Classification level (14.2, post-roadmap phase 31 session 3, ADR 0114). */
@@ -1284,7 +1304,7 @@ body {
    (~4.9:1), a light one on dark. The high-contrast border comes from the
    generic `.badge` rule above. */
 :root {
-  --dms-warn: #a16207;
+  --dms-warn: #854d0e; /* P105-S18: 4.5:1 on its own tint (was #a16207) */
   --dms-warn-bg: #a1620722;
 }
 
@@ -1296,7 +1316,7 @@ body {
 }
 
 :root[data-theme="light"] {
-  --dms-warn: #a16207;
+  --dms-warn: #854d0e; /* P105-S18: 4.5:1 on its own tint (was #a16207) */
   --dms-warn-bg: #a1620722;
 }
 

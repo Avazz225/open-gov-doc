@@ -36,7 +36,9 @@
     --ss-line-faint: rgba(0, 0, 0, 0.04);
     /* Opaque, so icons that inherit them are one solid color (a translucent
        color paints darker wherever strokes meet) */
-    --ss-text: #7a7a7d;
+    /* P105-S18 (ADR 0286): #6b6b70 instead of #7a7a7d, 5.3:1 on white (WCAG
+       1.4.3) for the illustrations' real words. */
+    --ss-text: #6b6b70;
     --ss-text-strong: #262628;
     --ss-text-faint: #9a9a9d;
     /* Icons: opaque, so strokes that overlap or meet never paint darker. Never

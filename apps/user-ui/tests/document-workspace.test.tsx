@@ -848,10 +848,32 @@ describe("DocumentWorkspace", () => {
       await user.click(await screen.findByText(/Rechnung.pdf/));
       expect(screen.getByRole("tab", { name: "Rechnung.pdf" })).toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: "Close Rechnung.pdf" }));
+      // P105-S18 (ADR 0286): the close mark is for the pointer only and hidden
+      // from assistive technology (no nested button inside role="tab"); the
+      // tab announces Delete as its shortcut.
+      const tab = screen.getByRole("tab", { name: "Rechnung.pdf" });
+      expect(tab).toHaveAttribute("aria-keyshortcuts", "Delete");
+      expect(within(tab).queryByRole("button")).not.toBeInTheDocument();
+      await user.click(tab.querySelector(".dv-default-tab-action") as HTMLElement);
 
       expect(screen.queryByRole("tab", { name: "Rechnung.pdf" })).not.toBeInTheDocument();
       expect(screen.queryByLabelText("Vorschau: Rechnung.pdf")).not.toBeInTheDocument();
+    });
+
+    it("closes a document tab with the Delete key (P105-S18)", async () => {
+      listChildFoldersMock.mockResolvedValue([]);
+      listDocumentsInFolderMock.mockResolvedValue([document1]);
+      listRenditionsMock.mockResolvedValue([]);
+
+      const user = userEvent.setup();
+      renderWorkspace();
+
+      await user.click(await screen.findByText(/Rechnung.pdf/));
+      const tab = screen.getByRole("tab", { name: "Rechnung.pdf" });
+      tab.focus();
+      await user.keyboard("{Delete}");
+
+      expect(screen.queryByRole("tab", { name: "Rechnung.pdf" })).not.toBeInTheDocument();
     });
 
     it("resets the layout via the toolbar button without losing open documents", async () => {
