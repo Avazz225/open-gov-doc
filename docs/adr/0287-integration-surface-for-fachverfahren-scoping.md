@@ -1,0 +1,326 @@
+# 0287 — Integration surface for Fachverfahren: CMIS, a published API contract, machine clients, webhooks, OData, hand-over and xdomea FVDaten — scoping
+
+**Status:** accepted (P105-S27, scoping only; the build is P105-S28 to P105-S39)
+
+## Context
+
+This is Phase 105, candidate 6. P103-S5's tender research ranks integration first among municipal
+demands:
+- **Municipal:** connecting the existing Fachverfahren is the most frequent requirement, named in about
+  16 TED notices. One city budgets 100 person-days just for „Nachprogrammierungen … von Schnittstellen
+  zu Fachverfahren“. A district scores „number of integrated Fachverfahren“ with 400 points.
+- **State:** CMIS appears in 3 of 4 detailed system tenders, twice as the point where an external
+  workflow or Fachverfahren attaches. Two state tenders ask for REST/OData besides.
+- **Europe:** buyers want a documented API whose changes don't break existing integrations (ES, NL,
+  CH).
+- **xdomea:** the specification has its own message group for exchanging data between Fachverfahren and
+  DMS (FVDaten, 0601–0613). Tenders don't name it explicitly; it is the standardised way of the same
+  thing.
+
+Buyers treat the E-Akte as a back-end repository that other systems file into, read from and get
+notified by. OG Doc has the parts for people and for its own apps, but not a stable, documented surface
+for other systems.
+
+**User decisions this session:**
+- **CMIS: the Browser Binding, complete.** This covers:
+  - full navigation and the version series;
+  - object types and their attributes as CMIS types and properties;
+  - CMIS query, a subset mapped onto search;
+  - reading ACLs;
+  - the change log.
+
+  It is one binding, checked against real clients. No AtomPub.
+- **Machine clients: OAuth 2.0 client credentials.** Each Fachverfahren gets a Keycloak client, created
+  in admin-ui as a „Fachverfahren-Anbindung“. It holds roles like an account and appears in the audit
+  trail under its own name. It is the standard for REST, CMIS, OData and webhooks.
+- **Also in scope:** webhook subscriptions, an OData read endpoint, the user action „An Fachverfahren
+  übergeben“, and connector templates.
+- **xdomea FVDaten: complete**, all messages 0601–0613.
+
+## What exists
+
+- **CMIS** (`cmis-connector`, ADR 0036): a hand-implemented Browser Binding subset of about 14
+  endpoints. It covers repositoryInfo, children, object by id or path, content, create, update (name
+  only), move, delete, deleteTree, setContent, checkOut/cancelCheckOut/checkIn, and HTTP Basic against
+  `POST /login`. It is missing:
+  - descendants, folderTree, parents and the checked-out list;
+  - getAllVersions, the type system, custom properties, query, ACL, change log, renditions and
+    allowableActions.
+- **REST:** every service is FastAPI with its own OpenAPI document. Each is reachable through the
+  gateway at `/api/<service>/openapi.json` with a token and titled `version 0.1.0`. There is no merged
+  contract, no marking of what is public, no stability or deprecation rule, and no breaking-change
+  check.
+- **Identity:**
+  - people come from Keycloak, technical accounts from the local issuer (ADR 0063/0065);
+  - the gateway validates Keycloak tokens with audience `dms-api`, and permission checks use the
+    token's `sub`;
+  - permission-service already knows the principal type `service`;
+  - there is no client-credentials path and no admin page for machine clients.
+- **Events:** NATS carries domain events for documents, folders, cases and workflows, among them
+  `document.created`, `document.version.created`, `document.metadata.updated`,
+  `document.resource.moved`, `document.deleted`, `folder.*`, `case.created`, `case.closed`,
+  `case.document.added` and `workflow.*`. audit-service records them with a hash chain and serves
+  `GET /events`.
+- **Webhooks:** notification-service delivers a `webhook` channel (`POST` with subject/body, SSRF guard
+  from ADR 0186, retries from ADR 0079). It is a notification channel; there is no subscription to
+  events.
+- **Search:** search-service has full text with its own query language, facets, and filters by folder,
+  type, creator, dates and `attr.<name>` with ranges, sort and paging. It is permission-filtered.
+- **Links:** direct links into user-ui by id (ADR 0109); Fachverfahren can open a document or folder
+  in OG Doc.
+- **xdomea** (`libs/dms-xdomea`):
+  - vendored schemas 3.0.0, 3.1.0 and 4.0.0 for Abgabe and Aussonderung only;
+  - reader, package and conformity matrix;
+  - archival-service exchanges through a folder or by download/upload.
+  - **FVDaten:** neither its schemas nor any message is there.
+
+## Decision 1 — Machine clients („Fachverfahren-Anbindungen“)
+
+- **Shape:** a Fachverfahren is a Keycloak **confidential client with a service account** in realm
+  `dms`. It carries an audience mapper to `dms-api` and uses the client-credentials grant. The token's
+  `sub` is the service account's id, so the existing RBAC works unchanged.
+- **Roles:** assigned to that principal with the existing role assignments, scoped to the folders or
+  object types the Fachverfahren serves. Least privilege is the default; four-eyes applies as for any
+  assignment.
+- **auth-service** gets `/integration-clients`:
+  - create returns client id and secret **once**; rotate secret, disable, enable, delete, list;
+  - optional `private_key_jwt` with an uploaded certificate instead of a secret;
+  - events `auth.integration_client.*`.
+- **Gateway:**
+  - accepts these tokens like any Keycloak token;
+  - a rate limit of its own per client, configurable;
+  - the actor in the audit trail is the client's display name, `on_behalf_of` stays empty.
+- **CMIS and OData clients** that only speak HTTP Basic send client id and secret as Basic credentials.
+  The connector exchanges them for a token, as it does today for passwords.
+- **UIs and tools:**
+  - admin-ui page „Fachverfahren-Anbindungen“ (Compliance or Integration group) shows clients, last use
+    and roles, with a link to the role assignment;
+  - CLI `dms integration-client …`;
+  - config export carries the client metadata but **never** secrets.
+
+## Decision 2 — A published API contract with a stability rule
+
+- **Public subset:** the services mark their endpoints with an OpenAPI tag `public` (stable) or `beta`.
+  Everything unmarked is internal. The first public set covers what a Fachverfahren needs:
+  - folders (Akten), cases (Vorgänge) and documents: create, read, update metadata, move, versions,
+    content and renditions, trash;
+  - search, object types and the reference number;
+  - direct links, webhooks, the hand-over and OData.
+- **One contract:**
+  - the gateway serves the merged document at `GET /api/openapi.json`, public and beta only, with the
+    product version;
+  - a rendered reference at `/api/docs` uses a bundled static viewer, no CDN;
+  - the same file is committed per release as `docs/api/og-doc-api-<version>.json`;
+  - each service's own `info.version` becomes its component version (ADR 0282) instead of `0.1.0`.
+- **Stability rule** (`docs/api/stability.md`):
+  - public endpoints don't break within a major version;
+  - additions are allowed;
+  - removals and incompatible changes need a deprecation of at least two minor releases;
+  - deprecations are announced with `Deprecation`/`Sunset` headers (RFC 9745/8594) and in the
+    changelog;
+  - beta can change with notice.
+- **Check:** `scripts/api-contract.py check` compares the current merged contract with the last
+  release's and fails on a breaking change to a public operation (removed path or method, removed or
+  newly required field, narrowed type). It runs in the regression and the release process. Standard
+  library plus the existing tooling; no new runtime dependency.
+
+## Decision 3 — CMIS Browser Binding, complete
+
+The work goes into `cmis-connector`, still hand-implemented (ADR 0036).
+- **Navigation:** descendants, folderTree, parent(s) (`getObjectParents`, `getFolderParent`), the
+  checked-out list, and paging (`maxItems`/`skipCount`).
+- **Versioning:**
+  - `getAllVersions`, the object of the latest version, version series properties;
+  - check-in without new content and with properties;
+  - the PWC stays the locked original (ADR 0036), documented as such.
+- **Types and properties:**
+  - `cmis:document`/`cmis:folder` plus one CMIS type per OG Doc object type, as
+    `typeChildren`/`typeDescendants`/`typeDefinition`;
+  - attributes are mapped to CMIS property definitions: string, integer, decimal, boolean, datetime,
+    choice lists from enums;
+  - properties are read and written on create, update and check-in;
+  - `bulkUpdateProperties` is included.
+- **Query:** a CMIS QL parser for the subset Fachverfahren use, mapped onto search-service and
+  permission-filtered like any search:
+  - `SELECT` of properties, `FROM` a type;
+  - `WHERE` with `=`, `<>`, `<`, `<=`, `>`, `>=`, `LIKE`, `IN`, `IS [NOT] NULL`, `IN_FOLDER`,
+    `IN_TREE`, `CONTAINS` and `AND`/`OR`/`NOT`;
+  - `ORDER BY`, paging.
+  - **Not supported:** joins and `SCORE()` other than default ordering. They answer with
+    `notSupported`.
+- **ACL:** `getACL` from permission-service. The effective permissions per principal map to
+  `cmis:read`/`cmis:write`/`cmis:all` plus OG Doc's own permission names. `applyACL` is not supported;
+  rights stay managed in OG Doc.
+- **Change log** (`getContentChanges`): from audit-service's events for documents and folders
+  (created, updated, deleted, security). The change token is the audit event id. Only objects the
+  caller can read are listed; deleted ones show id and type only.
+- **Also:**
+  - `allowableActions` from the caller's effective permissions;
+  - renditions: the PDF rendition from rendering-service and a thumbnail;
+  - `repositoryInfo` declares the capabilities honestly.
+- **Checks:**
+  - tests with `cmislib` as a client;
+  - a run of the OpenCMIS TCK (Java) in a throwaway container for evidence only. The JVM stays out of
+    the product (ADR 0236).
+  - A CMIS conformity statement `docs/cmis-conformity.md` lists every service and binding feature as
+    supported or not.
+
+## Decision 4 — Webhook subscriptions
+
+- **New service `integration-service`** (own schema). It holds what OG Doc offers to other systems and
+  isn't a person's work: subscriptions, deliveries, hand-over targets and transfers, OData, and the
+  FVDaten exchange.
+- **Subscription:** owner (an integration client, or an admin for it), target URL, event types, an
+  optional scope (folder subtree, object type, case), active flag, secret.
+  - The URL passes the SSRF guard (ADR 0186). Private addresses are allowed only when listed
+    (`DMS_INTEGRATION_ALLOWED_NETWORKS`), as for LDAP (ADR 0284).
+- **Delivery:**
+  - integration-service consumes the domain events from NATS. Per subscription it checks that the
+    owner may read the object (permission-service batch check) before sending, so no event leaks
+    beyond a subscriber's rights.
+  - The payload is minimal: event id, type, time, object id and type, folder or case id, version.
+    The subscriber fetches details through the API with its own rights.
+  - Signed per „Standard Webhooks“: `webhook-id`, `webhook-timestamp`, and `webhook-signature` as
+    HMAC-SHA256 over id.timestamp.body.
+  - Retries with exponential backoff for 24 hours, then `failed`. The subscription is paused after
+    repeated failure, with an alert through monitoring.
+  - A delivery log per subscription and a manual redelivery.
+- **Management:**
+  - API `/webhooks/subscriptions`, the client manages its own;
+  - admin-ui page inside „Fachverfahren-Anbindungen“;
+  - CLI `dms webhook …`;
+  - config export without secrets.
+
+## Decision 5 — OData read endpoint
+
+- **What:** OData v4, read-only, in integration-service at `/odata/` through the gateway.
+- **Entity sets:** `Akten` (folders), `Vorgaenge` (cases) and `Dokumente` (documents with current
+  version metadata), plus one entity set per object type with its attributes as typed properties.
+  `$metadata` describes them.
+- **Query options:** `$filter` (eq, ne, gt, ge, lt, le, and, or, not, `contains`, `startswith`,
+  date functions), `$select`, `$orderby`, `$top`/`$skip`, `$count`, server-driven paging with
+  `@odata.nextLink`. No `$expand` in the first version, except `Dokumente` of an `Akte`.
+- **Rights:** results are permission-filtered for the caller through the same path as search; no
+  content is served, only metadata and links.
+- **Clients:** Excel and Power BI use HTTP Basic with an integration client's id and secret, or a
+  person's account where the operator allows it, exchanged for a token. Tools with OAuth use the
+  token.
+
+## Decision 6 — „An Fachverfahren übergeben“
+
+- **Targets:** an admin configures hand-over targets in integration-service (admin-ui inside
+  „Fachverfahren-Anbindungen“): name, which object types or folders may use it, and the transport.
+  - **HTTP(S) POST:** multipart with the files and a JSON metadata part, signed like webhooks.
+  - **Exchange folder:** a mounted directory, files plus a JSON or xdomea manifest.
+  - **xdomea:** FVDaten `SGOErstellen`/`DokumentAktualisieren` to the target's exchange path
+    (Decision 7).
+- **The action in user-ui:**
+  - select documents (or a folder or case), choose a target, choose original and/or PDF rendition and
+    whether metadata goes along;
+  - optionally record a change of responsibility (Zuständigkeitswechsel) as a note on the case.
+- **Record:** each hand-over is a transfer record with status (sent, failed, acknowledged where the
+  transport answers). It is shown in the document's history and audited
+  (`integration.handover.*`). Retry is manual.
+- **Rights:** the user needs read on the objects and the right to use the target (a capability
+  `integration.handover` per target role).
+
+## Decision 7 — xdomea FVDaten, complete
+
+- **Schemas:** the FVDaten XSDs of 4.0.0 (and 3.x where they exist) are vendored unmodified into
+  `libs/dms-xdomea`, with the lib's models, reader and writer.
+- **All messages 0601–0613** (exact names and numbers verified against the specification in the
+  session):
+  - SGOErstellen, SGOAblegen, DokumentAktualisieren;
+  - SGOAnsehen, SGOBearbeiten, SGODrucken, SGOSuchen;
+  - MetadatenAnlegen, MetadatenAktualisieren, MetadatenAnsehen, MetadatenLoeschen;
+  - ProtokolleintragErstellen, SGOLoeschenMarkieren.
+- **Roles:** OG Doc is the DMS side.
+  - Incoming requests from a Fachverfahren are carried out with the Fachverfahren's integration
+    client and its rights.
+  - Answers follow the specification's message pairs.
+  - „Ansehen“/„Bearbeiten“/„Drucken“ answer with a direct link (ADR 0109) and the content where the
+    message carries it.
+  - „LoeschenMarkieren“ sets a deletion mark that the normal retention and deletion path honours;
+    there is no direct deletion.
+- **Transport:**
+  - the exchange folder per Fachverfahren, as for the Aussonderung;
+  - an HTTP endpoint `POST /xdomea/fvdaten` on integration-service for direct delivery;
+  - XTA 2 stays out (candidate 12).
+- **Validation:** against the XSD on the way in and out. Invalid messages are rejected with the
+  specification's error answer and logged.
+- **Conformity:** `docs/xdomea-conformity.md` and `GET /xdomea/conformity` list the FVDaten group as
+  supported, per message.
+
+## Decision 8 — Connector templates
+
+Runnable, tested examples in `connectors/templates/`, each with a German README:
+1. **„Fachverfahren legt Akte an und legt ab“:** a small Python client (httpx).
+   - It gets a token by client credentials, finds or creates the Akte by the Fachverfahren's own
+     reference, files a document with metadata, and versions it.
+   - It receives webhooks and verifies their signature.
+2. **CMIS client:** `cmislib`, navigating, querying and checking in a version.
+3. **OData:** a curl and Python example, and a step-by-step guide for Excel and Power BI.
+4. **xdomea FVDaten:** a sample sender that drops SGOErstellen into the exchange folder and reads the
+   answer.
+
+The templates run in the candidate's closing session against a compose profile `fachverfahren-sim`.
+That profile is a small simulated Fachverfahren that receives webhooks and hand-overs and sends FVDaten
+messages.
+
+## Sessions
+
+- **P105-S28 — Machine clients.**
+  - auth-service `/integration-clients`: Keycloak confidential clients with a service account, audience
+    mapper, secret once, rotation, `private_key_jwt`;
+  - gateway rate limit per client; audit actor;
+  - admin-ui „Fachverfahren-Anbindungen“; CLI; config export without secrets;
+  - Basic-to-token exchange shared by CMIS and OData.
+- **P105-S29 — API contract.**
+  - `public`/`beta` tags in the services; component versions in `info.version`;
+  - the merged contract and `/api/docs` at the gateway;
+  - `docs/api/stability.md`, Deprecation/Sunset headers;
+  - `scripts/api-contract.py` in the regression; the first committed contract.
+- **P105-S30 — CMIS I: navigation and versions.** descendants, folderTree, parents, the checked-out
+  list, paging, getAllVersions, latest version, check-in with properties, allowableActions,
+  renditions.
+- **P105-S31 — CMIS II: types and properties.** Object types as CMIS types; attributes as property
+  definitions; properties on create, update and check-in; bulkUpdateProperties.
+- **P105-S32 — CMIS III: query, ACL, change log.** The CMIS QL subset on search; getACL; getContentChanges
+  from the audit trail; repositoryInfo capabilities; `cmislib` tests; TCK run; `docs/cmis-conformity.md`.
+- **P105-S33 — integration-service and webhooks.** The new service (schema, registry, Helm, compose);
+  subscriptions, permission-checked delivery, Standard Webhooks signatures, retries, delivery log;
+  admin-ui and CLI.
+- **P105-S34 — OData.** `$metadata` with object-type entity sets, the query options, paging,
+  permission filtering; Basic exchange for Excel and Power BI.
+- **P105-S35 — „An Fachverfahren übergeben“.** Targets (HTTP, exchange folder, xdomea hook); the user-ui
+  action; transfer records in history and audit; admin-ui.
+- **P105-S36 — FVDaten I.** Vendored schemas, the lib's models, the exchange folder and HTTP intake; the
+  creating and filing messages (SGOErstellen, SGOAblegen, DokumentAktualisieren) and Metadaten*.
+- **P105-S37 — FVDaten II.** Viewing, editing, printing, searching, protocol entry and deletion mark;
+  error answers; conformity matrix; the xdomea hand-over transport of S35.
+- **P105-S38 — Connector templates.** The four templates with READMEs; the `fachverfahren-sim`
+  profile; tests that run the templates against the stack.
+- **P105-S39 — Rehearsal and close.**
+  - an end-to-end rehearsal with the simulated Fachverfahren (client, webhooks, hand-over, OData,
+    CMIS, FVDaten);
+  - operator guide `docs/operations/fachverfahren.md`;
+  - skill recipe; full regression. Candidate 6 closed.
+
+## Consequences
+
+- **A public contract binds OG Doc.** Changes to public endpoints follow the stability rule, checked
+  in the regression. The marking of public endpoints becomes part of review.
+- **A new service:** integration-service is the 34th service, with its own schema, Helm chart entry and
+  registry entry.
+- **Security:**
+  - machine clients get rights like people, so least privilege is the operator's task. The admin page
+    shows each client's roles and last use.
+  - Webhooks carry minimal payloads and are rights-checked per event. Secrets are shown once and never
+    exported.
+- **CMIS stays a binding, not a second rights model.** ACLs are read-only; rights are managed in OG Doc.
+- **Not decided here:**
+  - AtomPub and Web Services bindings (not chosen);
+  - GraphQL;
+  - XTA 2 (candidate 12);
+  - an SAP ArchiveLink connector (candidate 14);
+  - writing ACLs through CMIS.

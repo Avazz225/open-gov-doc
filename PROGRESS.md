@@ -72,6 +72,35 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S27, scoping of candidate 6, the integration surface for Fachverfahren
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md)).
+**Next: P105-S28**, machine clients:
+- auth-service `/integration-clients`: a Keycloak confidential client per Fachverfahren with a service
+  account and audience mapper, secret shown once, rotation, `private_key_jwt`;
+- gateway rate limit and audit actor per client;
+- admin-ui „Fachverfahren-Anbindungen“, CLI, config export without secrets;
+- the Basic-to-token exchange for CMIS and OData.
+
+**User decisions:**
+- CMIS Browser Binding complete (navigation, versions, types and properties, query, ACL read, change
+  log); no AtomPub;
+- machine clients by OAuth 2.0 client credentials;
+- also in scope: webhook subscriptions, OData read, „An Fachverfahren übergeben“, connector templates;
+- xdomea FVDaten complete (0601–0613).
+
+**Inventory** (ADR 0287, „What exists“):
+- **CMIS:** a subset of about 14 endpoints.
+- **REST:** per-service OpenAPI at 0.1.0 with no public contract, stability rule or breaking-change
+  check.
+- **Identity:** the gateway takes Keycloak tokens for `dms-api`; there is no client-credentials path.
+- **Push:** webhooks only as a notification channel.
+- **xdomea:** no FVDaten schemas or messages.
+
+**Plan:** 12 build sessions, P105-S28 to P105-S39, with a new integration-service (S33) for webhooks,
+OData, hand-over and FVDaten, and a closing rehearsal against a simulated Fachverfahren.
+
+**Checks:** scoping only, no code changed.
+
 **Last completed:** P105-S26, test environment and the close of candidate 4
 ([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S26").
 **Candidate 4 (accessibility to EN 301 549 / WCAG 2.1 AA) is closed.** Next: the next Phase 105

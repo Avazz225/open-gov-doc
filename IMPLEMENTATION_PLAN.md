@@ -6565,6 +6565,46 @@ reward integration, migration, identity and evidence more than single features.
       reviewer-ui 73, migration-console 31, process-designer 70, office-addin 25; the demo data survives
       the debris cleanup. **Candidate 4 closed.**
 
+**Candidate 6, integration surface for Fachverfahren
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md)):**
+- **P105-S27 — Scoping.** ✅ ADR 0287. User decisions:
+  - CMIS: the Browser Binding complete (navigation, versions, types and properties, query, ACL read,
+    change log); no AtomPub;
+  - machine clients by OAuth 2.0 client credentials (Keycloak client per Fachverfahren, admin-ui
+    „Fachverfahren-Anbindungen“);
+  - also webhook subscriptions, an OData read endpoint, „An Fachverfahren übergeben“, connector
+    templates;
+  - xdomea FVDaten complete (0601–0613).
+  - Inventory: CMIS subset of about 14 endpoints; per-service OpenAPI at version 0.1.0 without a public
+    contract; webhooks only as a notification channel; no client-credentials path; no FVDaten schemas.
+- **P105-S28 — Machine clients.** auth-service `/integration-clients` (Keycloak confidential client with
+  service account, audience mapper, secret once, rotation, `private_key_jwt`); gateway rate limit and
+  audit actor per client; admin-ui „Fachverfahren-Anbindungen“; CLI; config export without secrets;
+  Basic-to-token exchange for CMIS/OData.
+- **P105-S29 — API contract.** `public`/`beta` tags; component versions in `info.version`; merged
+  `/api/openapi.json` and `/api/docs` at the gateway; `docs/api/stability.md` with Deprecation/Sunset
+  headers; `scripts/api-contract.py` breaking-change check in the regression; first committed contract.
+- **P105-S30 — CMIS I.** descendants, folderTree, parents, checked-out list, paging, getAllVersions,
+  latest version, check-in with properties, allowableActions, renditions.
+- **P105-S31 — CMIS II.** Object types as CMIS types, attributes as property definitions, properties on
+  create/update/check-in, bulkUpdateProperties.
+- **P105-S32 — CMIS III.** CMIS QL subset on search, getACL, getContentChanges from the audit trail,
+  capabilities; `cmislib` tests, a TCK run in a throwaway container; `docs/cmis-conformity.md`.
+- **P105-S33 — integration-service and webhooks.** New service; subscriptions, permission-checked
+  delivery, Standard Webhooks signatures, retries, delivery log; admin-ui, CLI.
+- **P105-S34 — OData.** OData v4 read-only: `$metadata` with object-type entity sets, query options,
+  paging, permission filtering; Basic exchange for Excel/Power BI.
+- **P105-S35 — „An Fachverfahren übergeben“.** Targets (HTTP, exchange folder, xdomea), the user-ui action,
+  transfer records in history and audit.
+- **P105-S36 — FVDaten I.** Vendored schemas, lib models, exchange folder and HTTP intake; SGOErstellen,
+  SGOAblegen, DokumentAktualisieren, Metadaten*.
+- **P105-S37 — FVDaten II.** Ansehen/Bearbeiten/Drucken/Suchen, Protokolleintrag, LoeschenMarkieren, error
+  answers, conformity matrix, the xdomea hand-over transport.
+- **P105-S38 — Connector templates.** Four templates with READMEs; compose profile `fachverfahren-sim`;
+  tests running them against the stack.
+- **P105-S39 — Rehearsal and close.** End-to-end rehearsal with the simulated Fachverfahren; operator
+  guide `docs/operations/fachverfahren.md`; skill recipe; full regression; candidate 6 closed.
+
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk
    xdomea 3.x/4.0 packages and CMIS pull from a legacy DMS, keeping history and rights; test migrations
