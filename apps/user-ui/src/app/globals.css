@@ -1952,3 +1952,11 @@ input[type="checkbox"] {
   height: 16px;
   margin: 4px;
 }
+
+/* Scrolling boxes contain their absolute children (P105-S21, WCAG 1.4.10):
+   an sr-only header text in a wide table otherwise widens the whole page. */
+.overflow-x-auto,
+.overflow-auto,
+.storage-quota-table {
+  position: relative;
+}

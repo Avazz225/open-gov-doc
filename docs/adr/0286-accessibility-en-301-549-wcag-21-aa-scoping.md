@@ -410,3 +410,58 @@ calls itself certified. A self-assessment is input for the independent test, not
   - **Probes:** 4, all the dockview split view under text spacing, judged by a screenshot as a false
     alarm (the panes scroll inside, nothing is cut off).
   - The skip link shows at the top left on focus.
+
+## Built in P105-S21 — admin-ui
+
+- **Coverage:** the browser check ran with users-admin temporarily holding all 37 `domain-admin-*`
+  roles. It covered 45 pages instead of 17; the run before found 11 failures the smaller account
+  couldn't see.
+- **Shell** (`AdminShell`):
+  - skip link, `<header>`, `<main id="main" tabIndex={-1}>`;
+  - page title „<Seite> – OG Doc Administration". Next's route announcer reads it on client
+    navigation, so no own live region is needed.
+  - The drawer (`NavDrawer`) already followed the dialog pattern.
+- **Global CSS** (as user-ui since S19): `:focus-visible` ring, reduced motion, plus three rules for both
+  apps:
+  - radios and checkboxes 16 px with 4 px margin (2.5.8; the structure page's were 13 px);
+  - headings break long German compounds (1.4.10; „Dokumentenaufkommen" was the reports page's 17 px);
+  - scrolling boxes are the containing block of their absolute children.
+- **The sr-only overflow:** a visually hidden „Aktionen" header text (`sr-only`, `position: absolute`)
+  in a wide table took the page as its containing block. It escaped the table's scroll box and widened
+  the page by up to 327 px (storage quotas, signatures). `.dms-scroll-x` (shared layout CSS),
+  `.overflow-x-auto`/`.overflow-auto` and `.storage-quota-table` are now `position: relative`.
+- **Scroll containers:** the 14 horizontally scrolling table boxes are focusable, named groups (axe
+  `scrollable-region-focusable`).
+- **Labels and messages:**
+  - visible labels where a placeholder was the only one (audit-trace override, forensic-trace and report
+    filters); the deletion-reason field named;
+  - one error without `role="alert"`, three short results with `role="status"`.
+- **Reflow:** the rows of the deletion-reason catalogue and the query console wrap.
+- **Contrast:** `--dms-accent` #2563eb → #1d4ed8. White on a primary button at its 90 % hover opacity
+  was 4.3:1.
+- **Harness:** line-clamped text counts as deliberate truncation in the text-spacing probe.
+- **Catalogue (admin-ui):** 1.4.3, 1.4.10, 2.1.2, 2.4.1, 2.4.2, 2.4.7, 2.5.8, 3.3.2 met; user-ui 1.4.10
+  met.
+- **Checks:** CHECK21
+
+## Built in P105-S22 — reviewer-ui, migration-console, office-addin
+
+- **reviewer-ui and migration-console** share one shell pattern:
+  - skip link „Zum Inhalt springen"; `<header>` with a named `<nav>` („Hauptnavigation");
+    `<main id="main">`;
+  - **`aria-current="page"` on the active tab.** Before, the active tab was marked only visually (bold
+    and underline), so a screen reader didn't know where the user was (1.3.1, 4.1.2).
+  - **Page title** from the active tab („Freigaben – OG Doc Reviewer", „Importläufe – OG Doc
+    Migrations-Konsole").
+- **office-addin:** its task-pane shell has `<header>` and `<main id="main">`. It has no skip link: the
+  header holds one name and one button above the content. The add-in follows Office's colour scheme,
+  as before (ADR 0135).
+- **Global CSS** in all three, as in user-ui and admin-ui: focus ring, reduced motion, heading breaks,
+  24 px radio/checkbox targets, scrolling boxes containing their absolute children.
+- **Scroll containers:** the eight horizontally scrolling table boxes (reviewer-ui 4, migration-console
+  5) are focusable, named groups.
+- **Messages:** one success message without a role (`InstanceDetail`) gets `role="status"`. No errors
+  without a role, no placeholder-only fields, no dialogs of their own.
+- **Harness:** for these apps (and process-designer) it now visits every page of the main navigation,
+  not only login and start.
+- **Checks:** CHECK22

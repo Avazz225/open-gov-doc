@@ -144,7 +144,13 @@ export function ImportRuns() {
       {runs.length === 0 ? (
         <p className="italic opacity-70">{t("imports.empty")}</p>
       ) : (
-        <div className="dms-scroll-x mb-6">
+        <div
+          className="dms-scroll-x mb-6"
+          // P105-S22 (WCAG 2.1.1): a scrolling box is reachable and named.
+          role="group"
+          aria-label={t("common.scrollRegion")}
+          tabIndex={0}
+        >
           <table className="w-full border-collapse">
             <thead>
               <tr>
@@ -682,7 +688,13 @@ function ImportRunDetail({
         <p className="m-0 text-sm italic opacity-70">{t("imports.problemsNone")}</p>
       ) : (
         <>
-          <div className="dms-scroll-x">
+          <div
+            className="dms-scroll-x"
+            // P105-S22 (WCAG 2.1.1): a scrolling box is reachable and named.
+            role="group"
+            aria-label={t("common.scrollRegion")}
+            tabIndex={0}
+          >
             <table className="w-full border-collapse text-sm">
               <thead>
                 <tr>

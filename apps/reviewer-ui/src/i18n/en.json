@@ -8,7 +8,8 @@
     "loading": "Loading...",
     "cancel": "Cancel",
     "loadError": "Failed to load",
-    "actionError": "Action failed"
+    "actionError": "Action failed",
+    "scrollRegion": "Table, scrolls horizontally"
   },
   "theme": {
     "label": "Theme",
@@ -261,5 +262,9 @@
     "valid": "Validly signed",
     "invalid": "Signature invalid",
     "unchecked": "Signature not checkable"
+  },
+  "a11y": {
+    "skipToContent": "Skip to content",
+    "mainNav": "Main navigation"
   }
 }

@@ -6502,6 +6502,13 @@ reward integration, migration, identity and evidence more than single features.
     - folder tree as a named `<nav>`, search results announced, every action error in `role="alert"`;
     - browser check user-ui 0 failures; vitest 393.
 - **P105-S21 — admin-ui.** Audit and fixes across all pages with the shared patterns.
+  - ✅ **Result** (ADR 0286, "Built in P105-S21"):
+    - checked with every admin role: 45 pages;
+    - shell with skip link, landmarks, page title; focus ring, reduced motion;
+    - visible labels, status/alert roles, 14 focusable scroll boxes, wrapping rows and headings;
+      24 px radio/checkbox targets; darker accent;
+    - the sr-only header text escaping the table scroll boxes fixed in the shared layout CSS;
+    - CHECK21.
 - **P105-S22 — reviewer-ui, migration-console, office-addin.**
 - **P105-S23 — process-designer.** bpmn-js keyboard, canvas labelling, properties panel, dmn-js, and the
   „Ablauf als Liste" alternative view.

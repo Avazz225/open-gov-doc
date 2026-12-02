@@ -118,7 +118,13 @@ export function ImportMappings() {
       {mappings.length === 0 ? (
         <p className="italic opacity-70">{t("imports.mappingsEmpty")}</p>
       ) : (
-        <div className="dms-scroll-x">
+        <div
+          className="dms-scroll-x"
+          // P105-S22 (WCAG 2.1.1): a scrolling box is reachable and named.
+          role="group"
+          aria-label={t("common.scrollRegion")}
+          tabIndex={0}
+        >
           <table className="w-full border-collapse">
             <thead>
               <tr>

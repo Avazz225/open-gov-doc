@@ -11,7 +11,8 @@
     "delete": "Delete",
     "loadError": "Failed to load",
     "actionError": "Action failed",
-    "back": "Back to list"
+    "back": "Back to list",
+    "scrollRegion": "Table, scrolls horizontally"
   },
   "theme": {
     "label": "Theme",
@@ -262,5 +263,9 @@
     "testing": "Testing…",
     "testOk": "✓ {name} · CMIS {version} · change log {changes} · ACL {acl}",
     "confirmDeleteConnection": "Delete connection “{name}”?"
+  },
+  "a11y": {
+    "skipToContent": "Skip to content",
+    "mainNav": "Main navigation"
   }
 }

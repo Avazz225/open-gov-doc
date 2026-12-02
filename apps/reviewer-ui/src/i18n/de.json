@@ -8,7 +8,8 @@
     "loading": "Lade...",
     "cancel": "Abbrechen",
     "loadError": "Laden fehlgeschlagen",
-    "actionError": "Aktion fehlgeschlagen"
+    "actionError": "Aktion fehlgeschlagen",
+    "scrollRegion": "Tabelle, waagerecht scrollbar"
   },
   "theme": {
     "label": "Design",
@@ -261,5 +262,9 @@
     "valid": "Gültig signiert",
     "invalid": "Signatur ungültig",
     "unchecked": "Signatur nicht prüfbar"
+  },
+  "a11y": {
+    "skipToContent": "Zum Inhalt springen",
+    "mainNav": "Hauptnavigation"
   }
 }

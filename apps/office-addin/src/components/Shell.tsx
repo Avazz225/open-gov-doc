@@ -16,7 +16,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="p-3">
-      <div className="mb-3 flex items-center justify-between border-b border-border pb-2 text-sm">
+      <header className="mb-3 flex items-center justify-between border-b border-border pb-2 text-sm">
         <span className="font-semibold">{t("meta.title")}</span>
         <div className="flex items-center gap-3">
           {user && <span>{user.username}</span>}
@@ -28,8 +28,8 @@ export function Shell({ children }: { children: ReactNode }) {
             {t("common.logout")}
           </button>
         </div>
-      </div>
-      <main>{children}</main>
+      </header>
+      <main id="main">{children}</main>
     </div>
   );
 }

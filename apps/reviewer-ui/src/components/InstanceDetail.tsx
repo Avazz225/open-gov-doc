@@ -148,12 +148,22 @@ export function InstanceDetail({
 
       <h2>{t("instanceDetail.tasksHeading")}</h2>
       <p className="text-sm opacity-80">{t("instanceDetail.tasksHint")}</p>
-      {successMessage && <p className="text-success">{successMessage}</p>}
+      {successMessage && (
+        <p className="text-success" role="status">
+          {successMessage}
+        </p>
+      )}
 
       {tasks.length === 0 ? (
         <p className="italic opacity-70">{t("taskList.empty")}</p>
       ) : (
-        <div className="dms-scroll-x mb-6">
+        <div
+          className="dms-scroll-x mb-6"
+          // P105-S22 (WCAG 2.1.1): a scrolling box is reachable and named.
+          role="group"
+          aria-label={t("common.scrollRegion")}
+          tabIndex={0}
+        >
           {/* Contained scroll, the page never scrolls sideways (P83-S11, ADR 0238 Decision 4) */}
           <table className="w-full border-collapse">
             <thead>

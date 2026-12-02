@@ -161,7 +161,13 @@ export function ApprovalList() {
       {requests.length === 0 ? (
         <p className="italic opacity-70">{t("approvalList.empty")}</p>
       ) : (
-        <div className="dms-scroll-x mb-6">
+        <div
+          className="dms-scroll-x mb-6"
+          // P105-S22 (WCAG 2.1.1): a scrolling box is reachable and named.
+          role="group"
+          aria-label={t("common.scrollRegion")}
+          tabIndex={0}
+        >
           {/* Contained scroll from 768px; below it each row stacks into a card (P83-S11, ADR 0238 Decision 4) */}
           <table className="dms-stack-table w-full border-collapse">
             <thead>

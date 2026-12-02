@@ -18,6 +18,10 @@
    A container on a surface other than the page sets --dms-scroll-cover to
    that surface's color so the covers match. */
 .dms-scroll-x {
+  /* P105-S21 (WCAG 1.4.10): the box is the containing block of its absolute
+     children, so a visually hidden header text (sr-only) far right in a wide
+     table stays clipped instead of widening the page. */
+  position: relative;
   --dms-scroll-cover: var(--dms-bg);
   --dms-scroll-shadow: color-mix(in srgb, var(--dms-fg) 16%, transparent);
   overflow-x: auto;

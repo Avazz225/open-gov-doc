@@ -11,7 +11,8 @@
     "delete": "Löschen",
     "loadError": "Laden fehlgeschlagen",
     "actionError": "Aktion fehlgeschlagen",
-    "back": "Zurück zur Liste"
+    "back": "Zurück zur Liste",
+    "scrollRegion": "Tabelle, waagerecht scrollbar"
   },
   "theme": {
     "label": "Design",
@@ -262,5 +263,9 @@
     "testing": "Wird getestet…",
     "testOk": "✓ {name} · CMIS {version} · Änderungsprotokoll {changes} · ACL {acl}",
     "confirmDeleteConnection": "Verbindung „{name}“ löschen?"
+  },
+  "a11y": {
+    "skipToContent": "Zum Inhalt springen",
+    "mainNav": "Hauptnavigation"
   }
 }

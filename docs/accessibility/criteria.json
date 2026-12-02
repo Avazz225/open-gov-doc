@@ -344,7 +344,12 @@
    "checks": [
     "axe"
    ],
-   "targets": {}
+   "targets": {
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "axe color-contrast in hellem, dunklem und kontrastreichem Theme auf 45 Seiten ohne Befund; dunklere Tokens für Akzent, Erfolg, Gefahr, Warnung (P105-S18/S21)."
+    }
+   }
   },
   {
    "id": "1.4.4",
@@ -380,7 +385,16 @@
    "checks": [
     "reflow"
    ],
-   "targets": {}
+   "targets": {
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Kein waagerechtes Scrollen der Seite bei 320 px auf allen 45 Seiten (a11y-check, P105-S21): umbrechende Zeilen, Überschriften mit Silbentrennung, breite Tabellen in eigenen Scroll-Behältern."
+    },
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Kein waagerechtes Scrollen der Seite bei 320 px in allen geprüften Ansichten (a11y-check, P105-S19/S20)."
+    }
+   }
   },
   {
    "id": "1.4.11",
@@ -450,6 +464,10 @@
     "user-ui": {
      "status": "erfüllt",
      "evidence": "Dialoge schließen mit Escape (ModalDialog), Menüs mit Escape/Tab, Datumsfelder lassen Tab weiter; Tastaturgang ohne Falle (P105-S18/S19)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Schublade (NavDrawer) mit Escape und Fokus-Rückgabe; native Bestätigungsdialoge; Tastaturgang über 45 Seiten ohne Falle (P105-S21)."
     }
    }
   },
@@ -516,6 +534,10 @@
     "user-ui": {
      "status": "erfüllt",
      "evidence": "Sprunglink „Zum Inhalt springen“ als erstes fokussierbares Element zu <main id=\"main\">; Landmarks header (banner), nav (Icon-Leiste, Brotkrumen), main, aside (Anmerkungen) (P105-S19; document-workspace.test.tsx)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Sprunglink „Zum Inhalt springen“ zu <main id=\"main\">; Landmarks header, nav (Seitenleiste/Schublade), main, aside (Seitengliederung) (P105-S21; admin-shell.test.tsx)."
     }
    }
   },
@@ -533,6 +555,10 @@
     "user-ui": {
      "status": "erfüllt",
      "evidence": "Seitentitel „<Ansicht> – <Produktname>“ je Ansicht und „Anmeldung – <Produktname>“ auf der Anmeldeseite (P105-S19; document-workspace.test.tsx)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Seitentitel „<Seite> – <Produkt> Administration“ auf jeder Seite (AdminShell), von Nexts Routen-Ansage vorgelesen (P105-S21; admin-shell.test.tsx)."
     }
    }
   },
@@ -600,6 +626,10 @@
     "user-ui": {
      "status": "erfüllt",
      "evidence": "Globale :focus-visible-Regel (2 px Akzentfarbe) für alle fokussierbaren Elemente, Dokument-Reiter mit eigener 2-px-Linie; Tastaturgang in a11y-check ohne Befund in allen geprüften Ansichten (P105-S18/S19)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Globale :focus-visible-Regel (2 px Akzentfarbe); Tastaturgang in a11y-check über 45 Seiten ohne Befund (P105-S21)."
     }
    }
   },
@@ -778,7 +808,12 @@
     "axe",
     "snapshot"
    ],
-   "targets": {}
+   "targets": {
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Sichtbare Beschriftung für jedes Feld; die Felder mit Platzhalter als einziger Beschriftung (Audit-Override, Forensik- und Berichtsfilter) haben jetzt Labels (P105-S21)."
+    }
+   }
   },
   {
    "id": "3.3.3",
@@ -891,7 +926,12 @@
     "axe",
     "visual"
    ],
-   "targets": {}
+   "targets": {
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Radios und Checkboxen 16 px mit 4 px Abstand; axe target-size über 45 Seiten ohne Befund (P105-S21)."
+    }
+   }
   },
   {
    "id": "3.2.6",

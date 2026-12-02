@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useI18n } from "@/i18n";
 import { AccountMenu } from "./AccountMenu";
 import { MaintenanceBanner } from "./MaintenanceBanner";
@@ -26,27 +26,61 @@ export function Shell({ children }: { children: ReactNode }) {
       ? "border-b-2 border-accent pb-1 font-semibold text-fg no-underline"
       : "pb-1 text-fg no-underline opacity-70";
 
+  // P105-S22 (ADR 0286, WCAG 2.4.2): the page title names the active tab.
+  useEffect(() => {
+    const active = document.querySelector<HTMLAnchorElement>(
+      'nav[data-shell-nav] a[aria-current="page"]'
+    );
+    document.title = active ? `${active.textContent} – ${t("meta.title")}` : t("meta.title");
+  }, [pathname, t]);
+
   return (
     <div className="mx-auto max-w-[1100px] p-4 md:p-6">
+      {/* Skip link (2.4.1): the first focusable element, visible on focus. */}
+      <a href="#main" className="skip-link">
+        {t("a11y.skipToContent")}
+      </a>
       <MaintenanceBanner />
-      <div className="mb-6 flex items-center justify-between gap-4 border-b border-border pb-3">
-        <nav className="dms-scroll-x dms-tab-strip min-w-0 gap-6">
-          <Link href="/" className={tabClass(pathname === "/")}>
+      <header className="mb-6 flex items-center justify-between gap-4 border-b border-border pb-3">
+        <nav
+          className="dms-scroll-x dms-tab-strip min-w-0 gap-6"
+          aria-label={t("a11y.mainNav")}
+          data-shell-nav=""
+        >
+          <Link
+            href="/"
+            className={tabClass(pathname === "/")}
+            aria-current={pathname === "/" ? "page" : undefined}
+          >
             {t("nav.tasks")}
           </Link>
-          <Link href="/approvals/" className={tabClass(Boolean(pathname?.startsWith("/approvals")))}>
+          <Link
+            href="/approvals/"
+            className={tabClass(Boolean(pathname?.startsWith("/approvals")))}
+            aria-current={Boolean(pathname?.startsWith("/approvals")) ? "page" : undefined}
+          >
             {t("nav.approvals")}
           </Link>
-          <Link href="/team/" className={tabClass(Boolean(pathname?.startsWith("/team")))}>
+          <Link
+            href="/team/"
+            className={tabClass(Boolean(pathname?.startsWith("/team")))}
+            aria-current={Boolean(pathname?.startsWith("/team")) ? "page" : undefined}
+          >
             {t("nav.team")}
           </Link>
-          <Link href="/cases/" className={tabClass(Boolean(pathname?.startsWith("/cases")))}>
+          <Link
+            href="/cases/"
+            className={tabClass(Boolean(pathname?.startsWith("/cases")))}
+            aria-current={Boolean(pathname?.startsWith("/cases")) ? "page" : undefined}
+          >
             {t("nav.cases")}
           </Link>
         </nav>
         <AccountMenu />
-      </div>
-      <main>{children}</main>
+      </header>
+      <main id="main" tabIndex={-1} className="outline-none">
+        {children}
+      </main>
     </div>
   );
 }

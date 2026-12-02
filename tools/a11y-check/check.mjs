@@ -153,10 +153,22 @@ const adminUiViews = async (page, base) => {
   return views;
 };
 
-const simpleViews = async (_page, base) => [
-  { name: "login", go: async (page) => {}, anonymous: true },
-  { name: "start", go: async (page) => { await page.goto(base); await settle(page); } },
-];
+// Login, start and every page of the app's main navigation (P105-S22).
+const simpleViews = async (page, base) => {
+  const views = [
+    { name: "login", go: async (page) => {}, anonymous: true },
+    { name: "start", go: async (page) => { await page.goto(base); await settle(page); } },
+  ];
+  await page.goto(base);
+  await settle(page);
+  const hrefs = await page.evaluate(() =>
+    Array.from(new Set(Array.from(document.querySelectorAll("nav a[href^='/']")).map((a) => a.getAttribute("href"))))
+  );
+  for (const href of hrefs.filter((h) => h !== "/")) {
+    views.push({ name: href, go: async (page) => { await page.goto(`${base}${href}`); await settle(page); } });
+  }
+  return views;
+};
 
 const APPS = {
   "user-ui": { port: 3000, views: userUiViews },
