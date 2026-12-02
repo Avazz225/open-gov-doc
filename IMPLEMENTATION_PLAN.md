@@ -6593,6 +6593,14 @@ reward integration, migration, identity and evidence more than single features.
 - **P105-S29 — API contract.** `public`/`beta` tags; component versions in `info.version`; merged
   `/api/openapi.json` and `/api/docs` at the gateway; `docs/api/stability.md` with Deprecation/Sunset
   headers; `scripts/api-contract.py` breaking-change check in the regression; first committed contract.
+  - ✅ **Result** (ADR 0287, "Built in P105-S29"):
+    - `x-stability` public/beta via `openapi_extra` (dms_common.api_contract); 38 operations in six
+      services; every service's `info.version` is its component version;
+    - `scripts/api-contract.py build|check` → `docs/api/og-doc-api.json`, breaking-change check against
+      the last released contract in the regression; `versions.py release` freezes it;
+    - gateway serves `/api/openapi.json` and an accessible `/api/docs` from the image, with
+      Deprecation/Sunset headers; `docs/api/stability.md`; DoD item 9;
+    - docstrings kept out of the published contract (found live).
 - **P105-S30 — CMIS I.** descendants, folderTree, parents, checked-out list, paging, getAllVersions,
   latest version, check-in with properties, allowableActions, renditions.
 - **P105-S31 — CMIS II.** Object types as CMIS types, attributes as property definitions, properties on

@@ -17,6 +17,7 @@ from dms_auth_client import (
     make_current_user_dependency,
 )
 from dms_common import configure_logging
+from dms_common.api_contract import BETA, PUBLIC
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
@@ -551,7 +552,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("engine.dispose", engine.dispose())
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("auth-service"), lifespan=lifespan
+)
 setup_observability(app, settings)
 
 # Sensor concept (10.1, full rollout): must run at module level, right
@@ -728,7 +731,7 @@ async def _maybe_track_session_event(
         )
 
 
-@app.post("/login", response_model=TokenResponse)
+@app.post("/login", openapi_extra=BETA, response_model=TokenResponse)
 async def login(
     payload: LoginRequest,
     x_dms_maintenance_active: str = Header(default="false"),
@@ -985,7 +988,7 @@ async def list_users(user: dict = Depends(get_current_user)) -> list[dict]:
     return admin_users.list_users(app.state.keycloak_admin)
 
 
-@app.get("/users/lookup", response_model=UserLookupOut)
+@app.get("/users/lookup", openapi_extra=PUBLIC, response_model=UserLookupOut)
 async def lookup_user(
     username: str,
     user: dict = Depends(get_current_user),
@@ -1245,7 +1248,7 @@ async def create_user(payload: UserCreate, user: dict = Depends(get_current_user
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
-@app.get("/users/{user_id}", response_model=UserLookupOut)
+@app.get("/users/{user_id}", openapi_extra=PUBLIC, response_model=UserLookupOut)
 async def get_user(
     user_id: str,
     user: dict = Depends(get_current_user),

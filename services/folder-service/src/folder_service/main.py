@@ -13,6 +13,7 @@ from dms_common import (
     configure_logging,
     require_acting_identity,
 )
+from dms_common.api_contract import PUBLIC
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
@@ -480,7 +481,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("engine.dispose", engine.dispose())
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("folder-service"), lifespan=lifespan
+)
 # Aussonderung hooks for archival-service (P105-S14, ADR 0285).
 app.include_router(aussonderung.router)
 setup_observability(app, settings)
@@ -626,7 +629,9 @@ async def _check_structure(
     return result.get("default_object_type_id")
 
 
-@app.post("/folders", response_model=FolderOut, status_code=status.HTTP_201_CREATED)
+@app.post(
+    "/folders", openapi_extra=PUBLIC, response_model=FolderOut, status_code=status.HTTP_201_CREATED
+)
 async def create_folder(
     payload: FolderCreate,
     x_dms_principal: str = Header(default=""),
@@ -882,7 +887,7 @@ async def purge_folder(
     )
 
 
-@app.get("/folders/{folder_id}", response_model=FolderOut)
+@app.get("/folders/{folder_id}", openapi_extra=PUBLIC, response_model=FolderOut)
 async def get_folder(
     folder_id: str,
     x_dms_principal: str = Header(default=""),
@@ -922,7 +927,7 @@ async def _readable_ids(x_dms_principal: str, ids: list[str]) -> set[str]:
     return {folder_id for folder_id in ids if allowed.get(folder_id, False)}
 
 
-@app.get("/folders/{folder_id}/children", response_model=list[FolderOut])
+@app.get("/folders/{folder_id}/children", openapi_extra=PUBLIC, response_model=list[FolderOut])
 async def list_children(
     folder_id: str,
     response: Response,
@@ -988,7 +993,7 @@ async def get_folder_subtree_ids(
     return {"ids": await repository.list_subtree_ids_with_deleted(session, folder_id)}
 
 
-@app.get("/folders/{folder_id}/breadcrumb", response_model=list[FolderOut])
+@app.get("/folders/{folder_id}/breadcrumb", openapi_extra=PUBLIC, response_model=list[FolderOut])
 async def get_breadcrumb(
     folder_id: str,
     x_dms_principal: str = Header(default=""),
@@ -1037,7 +1042,7 @@ async def get_breadcrumb(
     ]
 
 
-@app.patch("/folders/{folder_id}", response_model=FolderOut)
+@app.patch("/folders/{folder_id}", openapi_extra=PUBLIC, response_model=FolderOut)
 async def update_folder(
     folder_id: str,
     payload: FolderUpdate,
@@ -1187,7 +1192,7 @@ async def delete_folder(
     )
 
 
-@app.post("/folders/{folder_id}/trash", response_model=TrashResult)
+@app.post("/folders/{folder_id}/trash", openapi_extra=PUBLIC, response_model=TrashResult)
 async def trash_folder(
     folder_id: str,
     payload: TrashRequest,
@@ -1244,7 +1249,7 @@ async def trash_folder(
     return TrashResult(status="trashed", folder=folder)
 
 
-@app.post("/folders/{folder_id}/restore", response_model=FolderOut)
+@app.post("/folders/{folder_id}/restore", openapi_extra=PUBLIC, response_model=FolderOut)
 async def restore_folder(
     folder_id: str,
     x_dms_principal: str = Header(default=""),

@@ -24,7 +24,9 @@ from dms_metrics_client import (
 from dms_registry_client import maybe_start_registration
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse
 
+from gateway_service import contract as api_contract
 from gateway_service.rate_limiter import RateLimiter
 from gateway_service.settings import Settings
 from gateway_service.upstream import (
@@ -154,7 +156,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("control_client.aclose", control_client.aclose())
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("gateway-service"), lifespan=lifespan
+)
 setup_observability(app, settings)
 
 # Sensor concept (10.1, full rollout): must run at module level, right
@@ -194,8 +198,46 @@ app.add_middleware(
     allow_credentials=False,
     # Response headers the frontends read (P102-S6, ADR 0277): the size of a
     # form-letter series and the fields a letter had no value for.
-    expose_headers=["X-Form-Letter-Count", "X-Form-Letter-Missing", "X-Form-Letter-Pages"],
+    # P105-S29 (ADR 0287): deprecation of a public operation.
+    expose_headers=[
+        "X-Form-Letter-Count",
+        "X-Form-Letter-Missing",
+        "X-Form-Letter-Pages",
+        "Deprecation",
+        "Sunset",
+        "Link",
+    ],
 )
+
+
+_contract_cache: dict = {}
+
+
+def _contract() -> tuple[dict | None, list]:
+    """The published contract and its deprecated operations, read once."""
+    if "contract" not in _contract_cache:
+        loaded = api_contract.load(settings.api_contract_path)
+        _contract_cache["contract"] = loaded
+        _contract_cache["deprecations"] = api_contract.deprecations(loaded)
+    return _contract_cache["contract"], _contract_cache["deprecations"]
+
+
+@app.get("/api/openapi.json", include_in_schema=False)
+def published_contract() -> Response:
+    """OG Doc's published API contract (P105-S29, ADR 0287 Decision 2): the
+    public and beta operations of every service, as OpenAPI 3.1. Public, so
+    a Fachverfahren can read it before it has credentials."""
+    contract, _ = _contract()
+    if contract is None:
+        raise HTTPException(status_code=404, detail="API-Vertrag nicht enthalten")
+    return JSONResponse(contract, headers={"Cache-Control": "public, max-age=300"})
+
+
+@app.get("/api/docs", include_in_schema=False, response_class=HTMLResponse)
+def published_docs() -> HTMLResponse:
+    """The contract as a readable, accessible reference, rendered here."""
+    contract, _ = _contract()
+    return HTMLResponse(api_contract.render_docs(contract))
 
 
 @app.get("/healthz")
@@ -356,9 +398,18 @@ async def proxy(service_type: str, path: str, request: Request) -> Response:
     finally:
         _upstream_in_use.set(bulkhead.in_use(service_type), upstream=service_type)
 
+    response_headers = filter_headers(upstream_response.headers)
+    # A deprecated public operation says so on every response (RFC 9745/8594).
+    _, deprecated_ops = _contract()
+    if deprecated_ops:
+        response_headers.update(
+            api_contract.deprecation_headers(
+                deprecated_ops, request.method, f"/api/{service_type}/{path}"
+            )
+        )
     return Response(
         content=upstream_response.content,
         status_code=upstream_response.status_code,
-        headers=filter_headers(upstream_response.headers),
+        headers=response_headers,
         media_type=upstream_response.headers.get("content-type"),
     )

@@ -326,6 +326,21 @@ None yet — to follow in Phase 11.
   would need to provide its own credentials/network segmentation for the
   `redis` service, which is not modeled here.
 
+## Published API contract (P105-S29, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
+
+- **Endpoints:**
+  - `GET /api/openapi.json` (public, `Cache-Control: max-age=300`): the contract;
+  - `GET /api/docs`: the reference as plain HTML rendered by `contract.py` — German, skip link,
+    tables in named focusable scroll boxes, no script or CDN; axe without findings at 1400 and
+    320 px, light and dark.
+- **Source:** the file `docs/api/og-doc-api.json`, copied into the image (`api_contract_path`). It is
+  served from the image rather than merged from the live services, so it stays complete while one is
+  down and is exactly what the release was checked against.
+- **Deprecation:** a response of an operation the contract marks `deprecated` gets `Deprecation`
+  (`@<epoch>` from `x-deprecated-since`), `Sunset` (HTTP date from `x-sunset`) and
+  `Link: </api/docs#…>; rel="deprecation"`. The match runs against the contract's path templates;
+  the headers are exposed through CORS.
+
 ## Rate limit per Fachverfahren (P105-S28, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
 
 A token with the claim `dms_integration_client` (a Fachverfahren's machine client) is counted in a

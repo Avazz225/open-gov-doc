@@ -20,6 +20,7 @@ from dms_common import (
     configure_logging,
     require_acting_identity,
 )
+from dms_common.api_contract import BETA, PUBLIC
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
@@ -1192,7 +1193,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("engine.dispose", engine.dispose())
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("document-service"), lifespan=lifespan
+)
 # Aussonderung hooks for archival-service (P105-S14, ADR 0285).
 app.include_router(aussonderung.router)
 setup_observability(app, settings)
@@ -2236,7 +2239,12 @@ BATCH_SPLIT_MODES = frozenset({"simplex", "duplex", "separator"})
 BATCH_SPLIT_CONTENT_TYPES = frozenset({"application/pdf", "image/tiff"})
 
 
-@app.post("/documents", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
+@app.post(
+    "/documents",
+    openapi_extra=PUBLIC,
+    response_model=DocumentOut,
+    status_code=status.HTTP_201_CREATED,
+)
 async def create_document(
     file: UploadFile = File(...),
     title: str = Form(...),
@@ -2515,7 +2523,7 @@ async def create_document_from_quarantine_release(
     )
 
 
-@app.get("/documents", response_model=list[DocumentOut])
+@app.get("/documents", openapi_extra=PUBLIC, response_model=list[DocumentOut])
 async def list_documents(
     folder_id: str,
     response: Response,
@@ -2606,7 +2614,7 @@ async def list_document_versions(
     ]
 
 
-@app.get("/documents/by-kennzeichen", response_model=list[DocumentOut])
+@app.get("/documents/by-kennzeichen", openapi_extra=PUBLIC, response_model=list[DocumentOut])
 async def list_documents_by_kennzeichen(
     value: str,
     x_dms_principal: str = Header(default=""),
@@ -2938,7 +2946,7 @@ async def count_active_total(session: AsyncSession = Depends(get_session)) -> Co
     return CountActiveResult(count=count)
 
 
-@app.get("/documents/{document_id}", response_model=DocumentOut)
+@app.get("/documents/{document_id}", openapi_extra=PUBLIC, response_model=DocumentOut)
 async def get_document(
     document_id: str,
     x_dms_principal: str = Header(default=""),
@@ -2957,7 +2965,7 @@ async def get_document(
     return document
 
 
-@app.patch("/documents/{document_id}", response_model=DocumentOut)
+@app.patch("/documents/{document_id}", openapi_extra=PUBLIC, response_model=DocumentOut)
 async def update_document(
     document_id: str,
     payload: DocumentUpdate,
@@ -3965,7 +3973,7 @@ async def delete_document(
     return document
 
 
-@app.post("/documents/{document_id}/trash", response_model=TrashResult)
+@app.post("/documents/{document_id}/trash", openapi_extra=PUBLIC, response_model=TrashResult)
 async def trash_document(
     document_id: str,
     payload: TrashRequest,
@@ -4015,7 +4023,7 @@ async def trash_document(
     return TrashResult(status="trashed", document=document)
 
 
-@app.post("/documents/{document_id}/restore", response_model=DocumentOut)
+@app.post("/documents/{document_id}/restore", openapi_extra=PUBLIC, response_model=DocumentOut)
 async def restore_document(
     document_id: str,
     x_dms_principal: str = Header(default=""),
@@ -4802,7 +4810,11 @@ async def get_public_share_link_content(
     return Response(content=data, media_type=version.content_type or "application/octet-stream")
 
 
-@app.get("/documents/{document_id}/versions", response_model=list[DocumentVersionOut])
+@app.get(
+    "/documents/{document_id}/versions",
+    openapi_extra=PUBLIC,
+    response_model=list[DocumentVersionOut],
+)
 async def list_versions(
     document_id: str,
     x_dms_principal: str = Header(default=""),
@@ -4817,7 +4829,11 @@ async def list_versions(
     return versions
 
 
-@app.get("/documents/{document_id}/versions/{version_number}", response_model=DocumentVersionOut)
+@app.get(
+    "/documents/{document_id}/versions/{version_number}",
+    openapi_extra=PUBLIC,
+    response_model=DocumentVersionOut,
+)
 async def get_version(
     document_id: str,
     version_number: int,
@@ -4896,7 +4912,7 @@ async def get_current_versions_batch(
     return DocumentVersionsBatchResult(versions=versions)
 
 
-@app.get("/documents/{document_id}/content")
+@app.get("/documents/{document_id}/content", openapi_extra=PUBLIC)
 async def download_current_content(
     document_id: str,
     x_dms_principal: str = Header(default=""),
@@ -4934,7 +4950,7 @@ async def download_current_content(
     return Response(content=data, media_type=version.content_type or "application/octet-stream")
 
 
-@app.get("/documents/{document_id}/versions/{version_number}/content")
+@app.get("/documents/{document_id}/versions/{version_number}/content", openapi_extra=PUBLIC)
 async def download_version_content(
     document_id: str,
     version_number: int,
@@ -4973,7 +4989,12 @@ async def download_version_content(
     return Response(content=data, media_type=version.content_type or "application/octet-stream")
 
 
-@app.post("/documents/{document_id}/versions", response_model=CheckinResult, status_code=201)
+@app.post(
+    "/documents/{document_id}/versions",
+    openapi_extra=PUBLIC,
+    response_model=CheckinResult,
+    status_code=201,
+)
 async def checkin_version(
     document_id: str,
     file: UploadFile = File(...),
@@ -5127,7 +5148,7 @@ async def _require_document_exists(session: AsyncSession, document_id: str) -> N
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
-@app.get("/documents/{document_id}/lock", response_model=LockOut | None)
+@app.get("/documents/{document_id}/lock", openapi_extra=PUBLIC, response_model=LockOut | None)
 async def get_lock(
     document_id: str,
     x_dms_principal: str = Header(default=""),
@@ -5138,7 +5159,9 @@ async def get_lock(
     return await repository.get_lock(session, document_id)
 
 
-@app.post("/documents/{document_id}/lock", response_model=LockOut, status_code=201)
+@app.post(
+    "/documents/{document_id}/lock", openapi_extra=PUBLIC, response_model=LockOut, status_code=201
+)
 async def acquire_lock(
     document_id: str,
     payload: LockAcquireRequest,
@@ -5165,7 +5188,7 @@ async def acquire_lock(
     return lock
 
 
-@app.delete("/documents/{document_id}/lock", status_code=204)
+@app.delete("/documents/{document_id}/lock", openapi_extra=PUBLIC, status_code=204)
 async def release_lock(
     document_id: str,
     payload: LockReleaseRequest,
@@ -5332,7 +5355,7 @@ async def get_document_export_accessibility_check(
     return AccessibilityCheckOut(is_pdf=is_pdf, is_tagged=is_tagged, issues=issues)
 
 
-@app.post("/documents/{document_id}/export")
+@app.post("/documents/{document_id}/export", openapi_extra=BETA)
 async def export_document(
     document_id: str,
     history_position: str | None = None,

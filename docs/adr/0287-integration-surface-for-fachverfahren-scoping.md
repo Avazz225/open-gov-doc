@@ -374,3 +374,63 @@ messages.
     - rotation, the rate limit, the audit events;
     - service accounts absent from the user list.
   - **Cleaned up:** probe clients deleted, the register empty.
+
+## Built in P105-S29 — API contract
+
+- **Marking:**
+  - `dms_common.api_contract.PUBLIC`/`BETA` go into the route's `openapi_extra` as `x-stability`;
+    `deprecated(since, sunset)` adds `x-deprecated-since`/`x-sunset`.
+  - **Deviation:** an extension field, not an OpenAPI tag (Decision 2). Tags group the reference by
+    service; the stability is a property of its own.
+- **First public set: 38 operations.**
+  - **folder-service (7):** create, read, children, breadcrumb, change, trash, restore.
+  - **document-service (16):** create, list, by Kennzeichen, read, change, trash, restore, versions,
+    one version, content of current and of one version, check-in, lock read/set/release; export as
+    beta.
+  - **case-service (6):** create, list, by Vorgangsnummer, read, its documents; removing a document
+    beta.
+  - **search-service (2):** search, facets.
+  - **object-type-service (4):** list, read; validate and next Kennzeichen beta.
+  - **auth-service (3):** account lookup by id and name; `/login` beta.
+- **`info.version`:** every service's app now carries its component version (33 services; it was
+  FastAPI's default 0.1.0).
+- **The contract:**
+  - **`scripts/api-contract.py build`** imports the services that mark something and merges their
+    marked operations:
+    - paths as the gateway serves them;
+    - the service as tag;
+    - schema names prefixed with the service and only the reached schemas kept;
+    - the gateway's `X-DMS-*` and transport headers left out;
+    - **operation and model docstrings left out:** found while checking `/api/docs`, they are
+      developers' notes in English with session references.
+  - The result is `docs/api/og-doc-api.json`. `info.version` is the product version (`VERSION`).
+  - **`check`** fails when the file is stale or a public operation broke against the last release
+    (`docs/api/releases/og-doc-api-<version>.json`). It runs in `scripts/run-tests.sh` next to ruff as
+    „API-Vertrag“.
+  - **`scripts/versions.py release`** freezes the contract under the release's version and sets the
+    working copy's version.
+  - **Breaking:**
+    - an operation or parameter removed;
+    - a new required parameter or request field;
+    - a narrowed request type;
+    - a response field removed, made optional or with a widened type;
+    - a 2xx response removed;
+    - public downgraded.
+
+    Beta and additions are free.
+- **Gateway:**
+  - serves the file from its image at `GET /api/openapi.json` and renders `/api/docs`;
+  - adds Deprecation/Sunset/Link to responses of deprecated operations.
+  - **Deviation:** the file, not a live merge of the services' documents, so it is complete while a
+    service is down and identical to the checked release.
+- **`docs/api/stability.md`** (German, for Fachverfahren vendors): the tiers, what breaks and what
+  doesn't (clients tolerate unknown fields and values), deprecation by at least two minor releases,
+  sign-in, rate limit, error shape, direct links, and the developer side. CONTRIBUTING DoD item 9.
+- **Checks:**
+  - **Tests:** dms-common `test_api_contract` 3 (merge, breaking changes, matcher); gateway 42 (+2).
+  - **All 33 apps** import and produce their OpenAPI with their version.
+  - **The check** flags simulated breaks against a temporary release baseline (exit 1).
+  - **Live:** `/api/openapi.json` (31 paths, 38 operations) and `/api/docs`. axe found no issue at
+    1400/320 px, light and dark. The first 320 px run had a 637 px page and unfocusable scroll
+    tables; both are fixed.
+  - The document-service OpenAPI through the gateway reports 1.1.0.

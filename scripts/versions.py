@@ -168,9 +168,27 @@ def release(version: str, notes: str) -> None:
     }
     target.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     VERSION_FILE.write_text(version + "\n", encoding="utf-8")
+    _freeze_api_contract(version)
     _set_chart(version)
     tagged = _set_image_tags(by_name)
     print(f"OG Doc {version}: {len(found)} Komponenten, {len(tagged)} Image-Tags im Helm-Chart")
+
+
+def _freeze_api_contract(version: str) -> None:
+    """The released API contract (P105-S29, ADR 0287): a copy of
+    docs/api/og-doc-api.json under the release's version, the baseline the
+    breaking-change check of `scripts/api-contract.py` compares against."""
+    current = ROOT / "docs" / "api" / "og-doc-api.json"
+    if not current.exists():
+        return
+    contract = json.loads(current.read_text(encoding="utf-8"))
+    contract["info"]["version"] = version
+    text = json.dumps(contract, ensure_ascii=False, indent=2) + "\n"
+    # The working copy follows VERSION, as `api-contract.py build` writes it.
+    current.write_text(text, encoding="utf-8")
+    target = ROOT / "docs" / "api" / "releases" / f"og-doc-api-{version}.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
 
 
 def check() -> int:

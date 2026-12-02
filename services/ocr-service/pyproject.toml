@@ -1,6 +1,6 @@
 [project]
 name = "ocr-service"
-version = "1.0.1"
+version = "1.0.2"
 description = "OCR-Service: Worterkennung inkl. Wort-Bounding-Boxes für bildbasierte/gescannte Dokumente (Konzept 3.9)"
 requires-python = ">=3.12"
 dependencies = [

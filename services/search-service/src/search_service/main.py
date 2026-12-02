@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Literal
 
 from dms_common import configure_logging
+from dms_common.api_contract import PUBLIC
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
@@ -171,7 +172,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("engine.dispose", engine.dispose())
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("search-service"), lifespan=lifespan
+)
 setup_observability(app, settings)
 
 # Sensor concept (10.1, full rollout): must run at module level, right
@@ -234,7 +237,7 @@ async def _parse_attr_filters(
     return filters
 
 
-@app.get("/search")
+@app.get("/search", openapi_extra=PUBLIC)
 async def search(
     request: Request,
     q: str | None = None,
@@ -335,7 +338,7 @@ async def search(
     }
 
 
-@app.get("/search/facets")
+@app.get("/search/facets", openapi_extra=PUBLIC)
 async def search_facets() -> dict:
     object_types = await app.state.object_type_client.list()
     return {

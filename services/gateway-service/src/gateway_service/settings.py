@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from dms_common import BaseServiceSettings
 
 
@@ -181,6 +183,10 @@ class Settings(BaseServiceSettings):
     # default to the new `redis` service in `infra/docker-compose.yml`
     # (internal Compose DNS).
     redis_url: str = "redis://localhost:6379/0"
+    # The published API contract (P105-S29, ADR 0287): written by
+    # scripts/api-contract.py, copied into the image; the repository's copy by
+    # default (services/gateway-service/src/gateway_service -> repo root).
+    api_contract_path: str = str(Path(__file__).resolve().parents[4] / "docs/api/og-doc-api.json")
 
     upstream_timeout_seconds: float = 30.0
 

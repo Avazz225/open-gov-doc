@@ -1,6 +1,6 @@
 [project]
 name = "mail-connector"
-version = "1.0.1"
+version = "1.0.2"
 description = "Technischer Empfang/Versand externer Korrespondenz für Posteingang/Postausgang (Konzept 2.5/3.3)"
 requires-python = ">=3.12"
 dependencies = [

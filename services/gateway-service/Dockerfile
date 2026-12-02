@@ -12,6 +12,8 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --package gateway-service --no-install-workspace
 COPY libs/ libs/
 COPY services/gateway-service/ services/gateway-service/
+# The published API contract (P105-S29, ADR 0287), served at /api/openapi.json.
+COPY docs/api/og-doc-api.json docs/api/og-doc-api.json
 
 RUN uv sync --frozen --package gateway-service
 # Components file (P100-S1, ADR 0271): every Python distribution and Debian package in

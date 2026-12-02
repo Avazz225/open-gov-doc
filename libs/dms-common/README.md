@@ -27,3 +27,9 @@ configure_logging(settings)
 ```bash
 uv run --package dms-common pytest libs/dms-common/tests
 ```
+
+## `api_contract` (P105-S29, ADR 0287)
+
+`PUBLIC`/`BETA`/`deprecated(since, sunset)` for `openapi_extra`, `merge()` (the services' marked
+operations into one contract, schema names prefixed with the service, docstrings left out),
+`breaking_changes(old, new)` and `path_matcher()`. Used by `scripts/api-contract.py` and the gateway.

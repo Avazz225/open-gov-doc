@@ -1,6 +1,6 @@
 [project]
 name = "case-service"
-version = "1.0.1"
+version = "1.1.0"
 description = "Umlaufmappen: Referenzen auf Dokumente, dynamisch waehrend der Bearbeitung, fixiert als Abschluss-Snapshot (Konzept 2.3)"
 requires-python = ">=3.12"
 dependencies = [

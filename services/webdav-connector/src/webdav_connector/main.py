@@ -122,7 +122,9 @@ async def lifespan(app: FastAPI):
     _license_client.close()
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("webdav-connector"), lifespan=lifespan
+)
 setup_observability(app, settings)
 
 # Sensor concept (10.1, full rollout): must run at module level, right

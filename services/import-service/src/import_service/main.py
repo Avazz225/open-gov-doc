@@ -167,7 +167,9 @@ async def _run_loop() -> None:
         await asyncio.sleep(settings.run_poll_interval_seconds)
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("import-service"), lifespan=lifespan
+)
 setup_observability(app, settings)
 sensor_config_proxy, sensor_registry, _http_requests_sensor, _http_duration_sensor = (
     bootstrap_http_sensors(app, settings.service_name)

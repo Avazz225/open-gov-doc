@@ -227,7 +227,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("app.state.folder_client.close", app.state.folder_client.close())
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("config-service"), lifespan=lifespan
+)
 setup_observability(app, settings)
 
 # Sensor concept (10.1, full rollout): must run at module level, right

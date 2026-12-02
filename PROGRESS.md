@@ -72,6 +72,42 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S29, API contract
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S29").
+**Next: P105-S30**, CMIS I:
+- descendants, folderTree, parents, the checked-out list, paging;
+- getAllVersions, the latest version, check-in with properties;
+- allowableActions, renditions.
+
+**What changed:**
+- **Marking:** `dms_common.api_contract` provides `PUBLIC`/`BETA`/`deprecated()` for `openapi_extra`,
+  `merge`, `breaking_changes` and `path_matcher`.
+  - 38 operations marked in folder-, document-, case-, search-, object-type- and auth-service.
+  - Every service's OpenAPI carries its component version (was 0.1.0).
+- **`scripts/api-contract.py build|check`:**
+  - `build` writes `docs/api/og-doc-api.json`, without internal headers and without docstrings;
+  - `check` fails when the file is stale or a public operation broke against the last release. It
+    runs in `scripts/run-tests.sh` as „API-Vertrag“.
+  - `versions.py release` freezes the contract under `docs/api/releases/`.
+- **gateway:** `GET /api/openapi.json` and `/api/docs` (accessible HTML, no CDN) from the image;
+  Deprecation/Sunset/Link headers for deprecated operations.
+- **Docs:** `docs/api/stability.md` (German, for Fachverfahren vendors); CONTRIBUTING DoD item 9.
+- **Versions:** case-service and search-service 1.1.0 (now in the public contract); the 18 services
+  still at their release version got a patch (their OpenAPI reports its version).
+
+**Checks:**
+- **Tests:** dms-common 51 (+3), gateway 42 (+2).
+- **Imports:** all 33 apps import and produce their OpenAPI with their version.
+- **ruff, API-Vertrag:** green. The check flags simulated breaks (exit 1).
+- **Live:**
+  - `/api/openapi.json` with 38 operations;
+  - `/api/docs` without axe findings at 1400/320 px, light and dark (fixed: 637 px wide at 320 px,
+    unfocusable scroll tables);
+  - document-service reports 1.1.0.
+- **Found live:** endpoint docstrings (developer notes with session references) would have been
+  published; they are now left out.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S28, machine clients
 ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S28").
 **Next: P105-S29**, the API contract:

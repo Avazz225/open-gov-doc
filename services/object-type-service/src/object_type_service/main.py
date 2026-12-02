@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 from dms_common import configure_logging
+from dms_common.api_contract import BETA, PUBLIC
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
@@ -230,7 +231,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("engine.dispose", engine.dispose())
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("object-type-service"), lifespan=lifespan
+)
 setup_observability(app, settings)
 
 # Sensor concept (10.1, full rollout): must run at module level, right
@@ -299,7 +302,7 @@ async def create_object_type(
     return object_type
 
 
-@app.get("/object-types", response_model=list[ObjectTypeOut])
+@app.get("/object-types", openapi_extra=PUBLIC, response_model=list[ObjectTypeOut])
 async def list_object_types(
     applies_to: str | None = None,
     is_classified: bool | None = None,
@@ -318,7 +321,7 @@ async def list_object_types(
     )
 
 
-@app.get("/object-types/{object_type_id}", response_model=ObjectTypeOut)
+@app.get("/object-types/{object_type_id}", openapi_extra=PUBLIC, response_model=ObjectTypeOut)
 async def get_object_type(
     object_type_id: int, session: AsyncSession = Depends(get_session)
 ) -> ObjectTypeOut:
@@ -360,7 +363,9 @@ async def delete_object_type(
     await session.commit()
 
 
-@app.post("/object-types/{object_type_id}/validate", response_model=ValidateResult)
+@app.post(
+    "/object-types/{object_type_id}/validate", openapi_extra=BETA, response_model=ValidateResult
+)
 async def validate_against_object_type(
     object_type_id: int, payload: ValidateRequest, session: AsyncSession = Depends(get_session)
 ) -> ValidateResult:
@@ -460,7 +465,11 @@ def _sample_values(definitions: list[dict]) -> dict:
     return values
 
 
-@app.post("/object-types/{object_type_id}/next-kennzeichen", response_model=KennzeichenOut)
+@app.post(
+    "/object-types/{object_type_id}/next-kennzeichen",
+    openapi_extra=BETA,
+    response_model=KennzeichenOut,
+)
 async def next_kennzeichen(
     object_type_id: int,
     payload: NextKennzeichenRequest = NextKennzeichenRequest(),

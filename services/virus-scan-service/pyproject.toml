@@ -1,6 +1,6 @@
 [project]
 name = "virus-scan-service"
-version = "1.0.1"
+version = "1.0.2"
 description = "Virenscan vor Upload-Freigabe, Quarantäne infizierter Dateien (Konzept 10.3)"
 requires-python = ">=3.12"
 dependencies = [

@@ -13,6 +13,7 @@ from dms_common import (
     configure_logging,
     require_acting_identity,
 )
+from dms_common.api_contract import BETA, PUBLIC
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
@@ -224,7 +225,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("engine.dispose", engine.dispose())
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("case-service"), lifespan=lifespan
+)
 setup_observability(app, settings)
 
 # Sensor concept (10.1, full rollout): must run at module level, right
@@ -396,7 +399,9 @@ def get_metrics() -> Response:
     return Response(content=body, media_type=content_type)
 
 
-@app.post("/cases", response_model=CaseOut, status_code=status.HTTP_201_CREATED)
+@app.post(
+    "/cases", openapi_extra=PUBLIC, response_model=CaseOut, status_code=status.HTTP_201_CREATED
+)
 async def create_case(
     payload: CaseCreate,
     x_dms_principal: str = Header(default=""),
@@ -664,7 +669,7 @@ async def register_case(
     return case
 
 
-@app.get("/cases", response_model=list[CaseOut])
+@app.get("/cases", openapi_extra=PUBLIC, response_model=list[CaseOut])
 async def list_cases(
     status: str | None = None,
     object_type_id: int | None = None,
@@ -699,7 +704,7 @@ async def list_cases(
     return page
 
 
-@app.get("/cases/by-vorgangsnummer", response_model=list[CaseOut])
+@app.get("/cases/by-vorgangsnummer", openapi_extra=PUBLIC, response_model=list[CaseOut])
 async def list_cases_by_vorgangsnummer(
     value: str,
     x_dms_principal: str = Header(default=""),
@@ -742,7 +747,7 @@ async def list_cases_due_for_destruction(
     return await repository.list_due_for_destruction(session)
 
 
-@app.get("/cases/{case_id}", response_model=CaseOut)
+@app.get("/cases/{case_id}", openapi_extra=PUBLIC, response_model=CaseOut)
 async def get_case(
     case_id: str,
     x_dms_principal: str = Header(default=""),
@@ -792,7 +797,11 @@ async def add_case_document(
     return await _resolve_reference(session, case, reference)
 
 
-@app.delete("/cases/{case_id}/documents/{document_id}", response_model=CaseDocumentReferenceOut)
+@app.delete(
+    "/cases/{case_id}/documents/{document_id}",
+    openapi_extra=BETA,
+    response_model=CaseDocumentReferenceOut,
+)
 async def remove_case_document(
     case_id: str,
     document_id: str,
@@ -823,7 +832,11 @@ async def remove_case_document(
     return await _resolve_reference(session, case, reference)
 
 
-@app.get("/cases/{case_id}/documents", response_model=list[CaseDocumentReferenceOut])
+@app.get(
+    "/cases/{case_id}/documents",
+    openapi_extra=PUBLIC,
+    response_model=list[CaseDocumentReferenceOut],
+)
 async def list_case_documents(
     case_id: str,
     x_dms_principal: str = Header(default=""),

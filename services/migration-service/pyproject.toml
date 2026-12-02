@@ -1,6 +1,6 @@
 [project]
 name = "migration-service"
-version = "1.0.1"
+version = "1.0.2"
 description = "Migration/Transfer Service: Sperren-Kopieren-Verifizieren-Freigabe-Loeschung zwischen zwei DMS-Installationen (Konzept 7.2, P12-S2)"
 requires-python = ">=3.12"
 dependencies = [

@@ -525,3 +525,97 @@ async def test_integration_client_gets_its_own_bucket_and_limit(
     assert calls[0] == ("integration-client:fv-bauamt", _integration_rate_limit(300))
     assert calls[1] == ("user-123", None)
     assert _integration_rate_limit("x") is None and _integration_rate_limit(0) is None
+
+
+def _fake_contract():
+    return {
+        "openapi": "3.1.0",
+        "info": {"title": "OG Doc API", "version": "9.9.9", "description": "Test"},
+        "paths": {
+            "/api/document-service/documents/{document_id}": {
+                "get": {
+                    "tags": ["document-service"],
+                    "x-stability": "public",
+                    "deprecated": True,
+                    "x-deprecated-since": "2027-01-01",
+                    "x-sunset": "2027-07-01",
+                    "parameters": [
+                        {
+                            "name": "document_id",
+                            "in": "path",
+                            "required": True,
+                            "schema": {"type": "string"},
+                        }
+                    ],
+                    "responses": {
+                        "200": {
+                            "description": "OK",
+                            "content": {
+                                "application/json": {
+                                    "schema": {"$ref": "#/components/schemas/DocumentService.Doc"}
+                                }
+                            },
+                        }
+                    },
+                }
+            }
+        },
+        "components": {
+            "schemas": {
+                "DocumentService.Doc": {
+                    "type": "object",
+                    "properties": {"id": {"type": "string"}},
+                    "required": ["id"],
+                }
+            }
+        },
+    }
+
+
+def test_published_contract_docs_and_deprecation_headers(
+    monkeypatch, jwks, issuer, audience, make_token
+):
+    """P105-S29 (ADR 0287 Decision 2): the contract and its reference are
+    public; a deprecated operation's responses carry Deprecation/Sunset."""
+    from gateway_service import contract as api_contract
+    from gateway_service import main as gw_main
+
+    fake = _fake_contract()
+    monkeypatch.setattr(
+        gw_main,
+        "_contract_cache",
+        {"contract": fake, "deprecations": api_contract.deprecations(fake)},
+    )
+    with TestClient(app) as client:
+        spec = client.get("/api/openapi.json")
+        assert spec.status_code == 200 and spec.json()["info"]["version"] == "9.9.9"
+        docs = client.get("/api/docs")
+        assert docs.status_code == 200
+        assert '<html lang="de">' in docs.text
+        assert "GET /api/document-service/documents/{document_id}" in docs.text
+        assert "abgekündigt seit 2027-01-01, entfällt am 2027-07-01" in docs.text
+        assert 'href="#schema-DocumentService.Doc"' in docs.text
+        assert 'role="group" aria-label="Tabelle, waagerecht scrollbar" tabindex="0"' in docs.text
+        assert docs.text.count("<div") == docs.text.count("</div>")
+
+    headers = api_contract.deprecation_headers(
+        api_contract.deprecations(fake), "GET", "/api/document-service/documents/abc"
+    )
+    assert headers["Deprecation"] == "@1798761600"
+    assert headers["Sunset"] == "Thu, 01 Jul 2027 00:00:00 GMT"
+    assert 'rel="deprecation"' in headers["Link"]
+    assert (
+        api_contract.deprecation_headers(
+            api_contract.deprecations(fake), "POST", "/api/document-service/documents/abc"
+        )
+        == {}
+    )
+
+
+def test_published_contract_missing_is_404(monkeypatch):
+    from gateway_service import main as gw_main
+
+    monkeypatch.setattr(gw_main, "_contract_cache", {"contract": None, "deprecations": []})
+    with TestClient(app) as client:
+        assert client.get("/api/openapi.json").status_code == 404
+        assert "nicht enthalten" in client.get("/api/docs").text

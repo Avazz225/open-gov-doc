@@ -1,6 +1,6 @@
 [project]
 name = "cmis-connector"
-version = "1.0.1"
+version = "1.0.2"
 description = "CMIS-Referenz-Connector (Konzept 3.3, P12-S4): macht folder-service/document-service über eine selbst implementierte CMIS 1.1 Browser Binding ansprechbar (kein Python-CMIS-Server verfügbar, siehe ADR 0036)"
 requires-python = ">=3.12"
 dependencies = [

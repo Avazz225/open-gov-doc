@@ -279,7 +279,9 @@ async def publish_event(
     await app.state.event_bus.publish(event_type, event.to_bytes())
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("storage-service"), lifespan=lifespan
+)
 setup_observability(app, settings)
 
 # Max upload size (Phase 61 Session 2, ADR 0187) - `upload_object`/

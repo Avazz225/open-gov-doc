@@ -14,6 +14,7 @@ import httpx
 from dms_common import configure_logging
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
+from dms_common.version import component_version
 from dms_db_base import build_engine, make_session_factory
 from dms_metrics_client import (
     SensorConfigClient,
@@ -253,7 +254,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("engine.dispose", engine.dispose())
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name,
+    version=component_version("federation-hub-service"),
+    lifespan=lifespan,
+)
 setup_observability(app, settings)
 
 # Sensor concept (10.1, Phase 40 Session 4): must run at module level,

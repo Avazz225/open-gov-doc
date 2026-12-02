@@ -311,6 +311,20 @@ if [ "$RUN_RUFF" -eq 1 ]; then
   fi
 fi
 
+# The published API contract (P105-S29, ADR 0287): current with the code, and
+# no breaking change to a public operation against the last release. A static
+# check like ruff, so it runs (and is skipped) with it.
+CONTRACT_STATUS="übersprungen"
+if [ "$RUN_RUFF" -eq 1 ]; then
+  echo "==> API-Vertrag"
+  if uv run python "$REPO_ROOT/scripts/api-contract.py" check >"$LOG_DIR/api-contract.log" 2>&1; then
+    CONTRACT_STATUS="$(tail -1 "$LOG_DIR/api-contract.log")"
+  else
+    CONTRACT_STATUS="FAIL (siehe $LOG_DIR/api-contract.log)"
+    OVERALL_OK=1
+  fi
+fi
+
 CLEANUP_STATUS="übersprungen"
 if [ "$CLEANUP" -eq 1 ]; then
   echo "==> Testreste wegräumen (seit $RUN_STARTED_AT)"
@@ -336,6 +350,7 @@ for service in "${SERVICES[@]}"; do
 done
 echo "---------------------------------------------------------"
 printf "%-24s %s\n" "ruff" "$RUFF_STATUS"
+printf "%-24s %s\n" "API-Vertrag" "$CONTRACT_STATUS"
 printf "%-24s %s\n" "Testreste" "$CLEANUP_STATUS"
 echo "==========================================================="
 echo "Logs: $LOG_DIR/"

@@ -28,6 +28,14 @@ This project is built across many individual work sessions (see [`IMPLEMENTATION
      changes a criterion's status; it has no „offen" entry (since P105-S26). Then
      `npm run generate` in `tools/a11y-check` (statement and self-assessment), and
      `scripts/build-help-pdf.sh` when `docs/help/` changed.
+9. The published API contract ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md)),
+   since P105-S29, for every session that touches an endpoint:
+   - an operation other systems may rely on is marked `openapi_extra=PUBLIC` (or `BETA`), never by
+     accident: marking is a promise;
+   - a change to a public operation follows [`docs/api/stability.md`](docs/api/stability.md)
+     (compatible, or deprecated first);
+   - `uv run python scripts/api-contract.py build` and the updated `docs/api/og-doc-api.json`
+     committed; the regression's `API-Vertrag` line is green.
 
 **Pitfall in the Docker smoke test**: `docker compose up -d` does **not** automatically rebuild an already-existing image, even if the code has changed. After code changes to a service, always explicitly run `docker compose build <service>` (or `up -d --build`) before the smoke test, or you will inadvertently test the old state.
 

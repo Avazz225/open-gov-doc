@@ -140,7 +140,9 @@ async def _reminder_poll_loop() -> None:
         await asyncio.sleep(settings.reminder_poll_interval_seconds)
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("favorite-service"), lifespan=lifespan
+)
 setup_observability(app, settings)
 
 # Sensor concept (10.1, full rollout): must run at module level, right

@@ -1,6 +1,6 @@
 [project]
 name = "signature-service"
-version = "1.0.1"
+version = "1.0.2"
 description = "Signature Service: eIDAS-konforme elektronische Signatur (SES/AES/QES), Broker vor externen QTSPs (Konzept 3.10, P6-S7)"
 requires-python = ">=3.12"
 dependencies = [

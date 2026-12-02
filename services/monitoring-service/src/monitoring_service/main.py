@@ -347,7 +347,9 @@ async def _log_level_loop() -> None:
             logger.exception("log_level_tick_failed")
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("monitoring-service"), lifespan=lifespan
+)
 setup_observability(app, settings)
 
 

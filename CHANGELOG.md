@@ -22,6 +22,13 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Published API contract** (P105-S29, ADR 0287) — gateway-service and the services:
+  - `GET /api/openapi.json` (OpenAPI 3.1) and a readable reference at `/api/docs` list the operations
+    Fachverfahren may rely on, marked public or beta;
+  - a stability rule (`docs/api/stability.md`): no incompatible change to a public operation within a
+    major version, deprecation announced by `Deprecation`/`Sunset` headers at least two minor releases
+    ahead;
+  - every service reports its own version in its API description.
 - **Fachverfahren-Anbindungen** (P105-S28, [ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md)) —
   auth-service, permission-service, gateway-service, config-service, admin-ui, CLI:
   - a Fachverfahren signs in as its own OAuth 2.0 client (client credentials) with a secret shown

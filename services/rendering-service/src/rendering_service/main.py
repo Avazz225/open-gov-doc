@@ -216,7 +216,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("engine.dispose", engine.dispose())
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("rendering-service"), lifespan=lifespan
+)
 setup_observability(app, settings)
 
 # Max upload size (Phase 61 Session 2, ADR 0187) - the several render/

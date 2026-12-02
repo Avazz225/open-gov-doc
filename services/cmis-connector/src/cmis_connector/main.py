@@ -479,7 +479,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     _auth_client.close()
 
 
-app = FastAPI(title=settings.service_name, lifespan=lifespan)
+app = FastAPI(
+    title=settings.service_name, version=component_version("cmis-connector"), lifespan=lifespan
+)
 setup_observability(app, settings)
 register_exception_handlers(app)
 
