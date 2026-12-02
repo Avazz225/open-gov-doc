@@ -70,7 +70,13 @@ export function LicenseStatusView() {
       ) : status && !status.installed ? (
         <p className="italic opacity-70">{t("license.notInstalled")}</p>
       ) : status ? (
-        <div className="dms-scroll-x">
+        <div
+          className="dms-scroll-x"
+          // P105-S21 (WCAG 2.1.1): a scrolling box is reachable and named.
+          role="group"
+          aria-label={t("common.scrollRegion")}
+          tabIndex={0}
+        >
           <table className="data-table" style={{ marginBottom: "1rem" }}>
             <tbody>
               <tr>
@@ -130,7 +136,11 @@ export function LicenseStatusView() {
           placeholder={t("license.uploadPlaceholder")}
         />
         <div className="flex gap-2">
-          <button type="submit" className={primaryBtn} disabled={isUploading || !licenseToken.trim()}>
+          <button
+            type="submit"
+            className={primaryBtn}
+            disabled={isUploading || !licenseToken.trim()}
+          >
             {isUploading ? t("common.loading") : t("license.uploadButton")}
           </button>
         </div>
@@ -141,7 +151,9 @@ export function LicenseStatusView() {
           {error}
         </p>
       )}
-      {uploadedAt !== null && !error && <p className="text-sm opacity-80">{t("license.uploaded")}</p>}
+      {uploadedAt !== null && !error && (
+        <p className="text-sm opacity-80">{t("license.uploaded")}</p>
+      )}
     </div>
   );
 }

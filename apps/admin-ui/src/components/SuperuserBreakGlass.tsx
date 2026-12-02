@@ -121,7 +121,11 @@ export function SuperuserBreakGlass() {
   return (
     <div className="superuser-breakglass">
       <p className="text-sm opacity-80">{t("superuser.hint")}</p>
-      {error && <p className="text-danger">{error}</p>}
+      {error && (
+        <p className="text-danger" role="alert">
+          {error}
+        </p>
+      )}
 
       <section>
         <h2>{t("superuser.statusTitle")}</h2>
@@ -130,7 +134,10 @@ export function SuperuserBreakGlass() {
             {status?.active ? t("superuser.statusActive") : t("superuser.statusInactive")}
           </strong>
           {status?.active && status.expires_at && (
-            <> — {t("superuser.expiresAt")}: {status.expires_at}</>
+            <>
+              {" "}
+              — {t("superuser.expiresAt")}: {status.expires_at}
+            </>
           )}
         </p>
       </section>
@@ -170,7 +177,9 @@ export function SuperuserBreakGlass() {
             {maintenance?.active ? t("notShutdown.statusActive") : t("notShutdown.statusInactive")}
           </strong>
           {maintenance?.active && maintenance.triggered_by && (
-            <> — {t("notShutdown.triggeredBy")}: <PrincipalName value={maintenance.triggered_by} />
+            <>
+              {" "}
+              — {t("notShutdown.triggeredBy")}: <PrincipalName value={maintenance.triggered_by} />
             </>
           )}
         </p>
@@ -187,7 +196,7 @@ export function SuperuserBreakGlass() {
             <button type="button" onClick={handleTriggerShutdown} className={primaryBtn}>
               {t("notShutdown.triggerButton")}
             </button>
-            {shutdownResult && <p>{t(`notShutdown.result.${shutdownResult}`)}</p>}
+            {shutdownResult && <p role="status">{t(`notShutdown.result.${shutdownResult}`)}</p>}
           </div>
         )}
         {maintenance?.active && status?.active && status.principal_id === user?.sub && (

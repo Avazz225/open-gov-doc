@@ -737,7 +737,13 @@ function RolloutsSection({
                     )}
                   </span>
                 </div>
-                <div className="dms-scroll-x mt-2">
+                <div
+                  className="dms-scroll-x mt-2"
+                  // P105-S21 (WCAG 2.1.1): a scrolling box is reachable and named.
+                  role="group"
+                  aria-label={t("common.scrollRegion")}
+                  tabIndex={0}
+                >
                   <table className="data-table">
                     <thead>
                       <tr>

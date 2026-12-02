@@ -177,13 +177,16 @@ export function AuditTraceSettings() {
           aria-label={t("auditTraceSettings.addOverrideLabel")}
           onSubmit={handleAddOverride}
         >
-          <input
-            placeholder={t("auditTraceSettings.rolePlaceholder")}
-            value={newRole}
-            onChange={(e) => setNewRole(e.target.value)}
-            required
-            className={fieldInput}
-          />
+          <label>
+            {t("auditTraceSettings.rolePlaceholder")}
+            <input
+              placeholder={t("auditTraceSettings.rolePlaceholder")}
+              value={newRole}
+              onChange={(e) => setNewRole(e.target.value)}
+              required
+              className={fieldInput}
+            />
+          </label>
           <select
             value={newRoleViewed}
             onChange={(e) => setNewRoleViewed(e.target.value as TriState)}

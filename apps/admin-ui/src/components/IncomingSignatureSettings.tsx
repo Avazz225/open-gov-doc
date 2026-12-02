@@ -411,7 +411,13 @@ function TrustAnchorsSection() {
         {t("incomingSignatures.anchorsHeading")}
       </h2>
       <p className="text-sm opacity-80">{t("incomingSignatures.anchorsHint")}</p>
-      <div className="dms-scroll-x">
+      <div
+        className="dms-scroll-x"
+        // P105-S21 (WCAG 2.1.1): a scrolling box is reachable and named.
+        role="group"
+        aria-label={t("common.scrollRegion")}
+        tabIndex={0}
+      >
         <table className="data-table">
           <thead>
             <tr>
@@ -555,7 +561,11 @@ function BackfillSection() {
         {t("incomingSignatures.backfillHeading")}
       </h2>
       <p className="text-sm opacity-80">{t("incomingSignatures.backfillHint")}</p>
-      <form className="flex flex-col gap-2" onSubmit={handleStart} aria-label={t("incomingSignatures.backfillHeading")}>
+      <form
+        className="flex flex-col gap-2"
+        onSubmit={handleStart}
+        aria-label={t("incomingSignatures.backfillHeading")}
+      >
         <div className="flex flex-wrap gap-3">
           <label className="flex flex-col gap-1 text-sm">
             {t("incomingSignatures.backfillFrom")}
@@ -596,7 +606,9 @@ function BackfillSection() {
         </label>
         <div>
           <button type="submit" className={primaryBtn} disabled={running || noCriteria}>
-            {running ? t("incomingSignatures.backfillRunning") : t("incomingSignatures.backfillStart")}
+            {running
+              ? t("incomingSignatures.backfillRunning")
+              : t("incomingSignatures.backfillStart")}
           </button>
         </div>
       </form>

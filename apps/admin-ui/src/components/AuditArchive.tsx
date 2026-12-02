@@ -272,7 +272,13 @@ export function AuditArchive() {
         {status && status.segments.length === 0 ? (
           <p className="text-sm">{t("auditArchive.noSegments")}</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div
+            className="overflow-x-auto"
+            // P105-S21 (WCAG 2.1.1): a scrolling box is reachable and named.
+            role="group"
+            aria-label={t("common.scrollRegion")}
+            tabIndex={0}
+          >
             <table className="w-full border-collapse text-sm" id="audit-segments">
               <thead>
                 <tr className="text-left">
@@ -333,7 +339,13 @@ export function AuditArchive() {
           </button>
         </form>
         {restores.length > 0 && (
-          <div className="overflow-x-auto">
+          <div
+            className="overflow-x-auto"
+            // P105-S21 (WCAG 2.1.1): a scrolling box is reachable and named.
+            role="group"
+            aria-label={t("common.scrollRegion")}
+            tabIndex={0}
+          >
             <table className="w-full border-collapse text-sm" id="audit-restores">
               <thead>
                 <tr className="text-left">

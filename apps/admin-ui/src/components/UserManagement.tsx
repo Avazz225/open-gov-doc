@@ -832,7 +832,7 @@ export function UserManagement() {
           </button>
         </form>
         {chainLookupResult && (
-          <p>
+          <p role="status">
             {chainLookupResult.supervisor_ids.length === 0
               ? t("orgHierarchy.chainLookupEmpty", { principalId: chainLookupResult.principal_id })
               : t("orgHierarchy.chainLookupResult", {

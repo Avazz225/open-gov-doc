@@ -990,8 +990,18 @@ criterion in [`criteria.json`](../accessibility/criteria.json). The browser chec
   - **Fleet management:** the token row wraps at 320 px.
   - **Contrast** of the status badges, through the shared tokens: `--dms-success`, `--dms-danger` in
     light and dark, `--dms-warn`.
-- **Known, for P105-S21:** a 17 px horizontal scroll on the reports page at 320 px
-  (`docs/accessibility/known-findings.json`).
+- **Audit (P105-S21),** checked with an account holding every admin role (45 pages):
+  - **Shell:** skip link, `<header>`, `<main id="main">`, page title „<Seite> – OG Doc Administration";
+    a global `:focus-visible` ring and reduced motion;
+  - **Labels:** visible labels where a placeholder was the only label (audit trace override, forensic
+    trace filters, report filters); the deletion-reason field is named;
+  - **Messages:** the break-glass error in `role="alert"`; short results (shutdown, supervisor chain,
+    preservation „gespeichert") in `role="status"`;
+  - **Scroll containers:** the 14 horizontally scrolling table boxes are focusable, named groups;
+  - **Reflow at 320 px:** headings break long compounds („Dokumentenaufkommen" pushed the reports page
+    17 px wide); the deletion-reason, query-console and other rows wrap;
+  - **Target size:** radios and checkboxes 16 px with 4 px margin (the structure page's were 13 px);
+  - **Contrast:** primary buttons through the darker accent.
 
 ## Tests
 

@@ -171,7 +171,13 @@ export function StorageGuard() {
         <p className="italic opacity-70">{t("storageGuard.unreachable")}</p>
       ) : (
         <>
-          <div className="dms-scroll-x">
+          <div
+            className="dms-scroll-x"
+            // P105-S21 (WCAG 2.1.1): a scrolling box is reachable and named.
+            role="group"
+            aria-label={t("common.scrollRegion")}
+            tabIndex={0}
+          >
             <table className="data-table" style={{ marginBottom: "1rem" }}>
               <thead>
                 <tr>
@@ -190,7 +196,9 @@ export function StorageGuard() {
                   <tr key={entry.target_id}>
                     <td>{entry.target_id}</td>
                     <td>{entry.device_id ?? t("storageGuard.deviceIdUnknown")}</td>
-                    <td className="whitespace-nowrap">{entry.verified_at ? new Date(entry.verified_at).toLocaleString() : "-"}</td>
+                    <td className="whitespace-nowrap">
+                      {entry.verified_at ? new Date(entry.verified_at).toLocaleString() : "-"}
+                    </td>
                     <td>
                       <span className={`badge ${entry.pending_copies > 0 ? "down" : "ok"}`}>
                         {entry.pending_copies > 0
@@ -251,7 +259,9 @@ export function StorageGuard() {
               </tbody>
             </table>
           </div>
-          {statusEntries.length === 0 && <p className="italic opacity-70">{t("storageGuard.empty")}</p>}
+          {statusEntries.length === 0 && (
+            <p className="italic opacity-70">{t("storageGuard.empty")}</p>
+          )}
 
           <form onSubmit={handleSubmit}>
             <label className="checkbox-label">
@@ -277,7 +287,9 @@ export function StorageGuard() {
           {error}
         </p>
       )}
-      {savedAt !== null && !error && <p className="text-sm opacity-80">{t("storageGuard.saved")}</p>}
+      {savedAt !== null && !error && (
+        <p className="text-sm opacity-80">{t("storageGuard.saved")}</p>
+      )}
     </div>
   );
 }

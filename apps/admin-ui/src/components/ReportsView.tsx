@@ -147,12 +147,15 @@ function DocumentVolumeSection({ token }: { token: string }) {
             <option value="month">{t("reports.groupByMonth")}</option>
           </select>
         </label>
-        <input
-          placeholder={t("reports.filterFolderId")}
-          value={folderId}
-          onChange={(e) => setFolderId(e.target.value)}
-          className={fieldInput}
-        />
+        <label>
+          {t("reports.filterFolderId")}
+          <input
+            placeholder={t("reports.filterFolderId")}
+            value={folderId}
+            onChange={(e) => setFolderId(e.target.value)}
+            className={fieldInput}
+          />
+        </label>
       </div>
       <div className="flex flex-wrap items-center gap-3 mt-3">
         <button type="button" onClick={load} className={secondaryBtn}>
@@ -377,12 +380,15 @@ function UserActivitySection({ token }: { token: string }) {
           above (P81-S2) - keeps the reload/export buttons off the same
           wrapped row as the actor filter at narrow widths. */}
       <div className="flex flex-wrap items-end gap-3">
-        <input
-          placeholder={t("reports.filterActor")}
-          value={actor}
-          onChange={(e) => setActor(e.target.value)}
-          className={fieldInput}
-        />
+        <label>
+          {t("reports.filterActor")}
+          <input
+            placeholder={t("reports.filterActor")}
+            value={actor}
+            onChange={(e) => setActor(e.target.value)}
+            className={fieldInput}
+          />
+        </label>
       </div>
       <div className="flex flex-wrap items-center gap-3 mt-3">
         <button type="button" onClick={load} className={secondaryBtn}>

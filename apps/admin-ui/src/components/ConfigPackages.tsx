@@ -232,7 +232,8 @@ export function ConfigPackages() {
                 <h3>{configDoc.manifest.name}</h3>
                 <p className="text-sm opacity-80">
                   {t("configPackages.manifestVersion")}: {configDoc.manifest.version} ·{" "}
-                  {t("configPackages.manifestCompatibility")}: {configDoc.manifest.compatibility_range}
+                  {t("configPackages.manifestCompatibility")}:{" "}
+                  {configDoc.manifest.compatibility_range}
                 </p>
                 {configDoc.manifest.description && <p>{configDoc.manifest.description}</p>}
                 {(configDoc.manifest.origin || configDoc.manifest.license) && (
@@ -266,7 +267,12 @@ export function ConfigPackages() {
               >
                 {t("configPackages.preview")}
               </button>
-              <button type="button" onClick={handleApply} disabled={isImporting} className={primaryBtn}>
+              <button
+                type="button"
+                onClick={handleApply}
+                disabled={isImporting}
+                className={primaryBtn}
+              >
                 {t("configPackages.apply")}
               </button>
             </div>
@@ -299,7 +305,13 @@ export function ConfigPackages() {
       {importResult && importResult.result && (
         <div className="rounded-lg border border-border p-4 mb-6">
           <h2>{t("configPackages.applyResultTitle")}</h2>
-          <div className="dms-scroll-x">
+          <div
+            className="dms-scroll-x"
+            // P105-S21 (WCAG 2.1.1): a scrolling box is reachable and named.
+            role="group"
+            aria-label={t("common.scrollRegion")}
+            tabIndex={0}
+          >
             <table className="data-table">
               <thead>
                 <tr>

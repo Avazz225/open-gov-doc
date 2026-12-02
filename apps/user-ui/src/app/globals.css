@@ -1936,3 +1936,19 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Long German compounds („Dokumentenaufkommen") in headings at 320 px
+   (WCAG 1.4.10, P105-S21): hyphenate where the browser can, else break. */
+:is(h1, h2, h3, h4, h5, h6) {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+/* Target size (WCAG 2.5.8, P105-S21): radios and checkboxes are 16 px with
+   4 px of space around them, so each has a 24 px target circle. */
+input[type="radio"],
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 4px;
+}

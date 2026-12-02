@@ -129,7 +129,13 @@ export function LogLevelSettings({ canManage }: { canManage: boolean }) {
           {data.settings.length === 0 ? (
             <p className="text-sm opacity-80">{t("sensors.logLevels.none")}</p>
           ) : (
-            <div className="overflow-x-auto">
+            <div
+              className="overflow-x-auto"
+              // P105-S21 (WCAG 2.1.1): a scrolling box is reachable and named.
+              role="group"
+              aria-label={t("common.scrollRegion")}
+              tabIndex={0}
+            >
               <table className="w-full border-collapse text-sm">
                 <thead>
                   <tr className="text-left">

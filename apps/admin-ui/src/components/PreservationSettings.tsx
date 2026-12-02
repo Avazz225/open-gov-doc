@@ -367,7 +367,11 @@ export function PreservationSettings() {
               <button type="button" className={secondaryBtn} disabled={busy} onClick={test}>
                 {t("preservation.test")}
               </button>
-              {saved && <span className="text-sm text-success">{t("preservation.saved")}</span>}
+              {saved && (
+                <span className="text-sm text-success" role="status">
+                  {t("preservation.saved")}
+                </span>
+              )}
             </div>
             {(testResult || config.last_test_at) && (
               <p

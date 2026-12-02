@@ -418,7 +418,7 @@ function ManipulationSection() {
           )}
         </p>
         {!modeStatus?.active ? (
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             <label>
               {t("queryConsole.schutzschalterDurationLabel")}
               <input

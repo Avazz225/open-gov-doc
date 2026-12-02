@@ -83,7 +83,9 @@
   --dms-fg: #1a1a1a;
   --dms-border: rgba(128, 128, 128, 0.25);
   --dms-hover-bg: rgba(128, 128, 128, 0.12);
-  --dms-accent: #2563eb;
+  /* P105-S21 (ADR 0286): #1d4ed8 instead of #2563eb, so white text on a
+     primary button keeps 4.5:1 also at its 90 % hover opacity (WCAG 1.4.3). */
+  --dms-accent: #1d4ed8;
   --dms-accent-bg: rgba(37, 99, 235, 0.15);
   --dms-accent-bg-strong: rgba(37, 99, 235, 0.5);
   /* Text color for content placed ON TOP of a solid `--dms-accent` fill
@@ -139,7 +141,9 @@
   --dms-fg: #1a1a1a;
   --dms-border: rgba(128, 128, 128, 0.25);
   --dms-hover-bg: rgba(128, 128, 128, 0.12);
-  --dms-accent: #2563eb;
+  /* P105-S21 (ADR 0286): #1d4ed8 instead of #2563eb, so white text on a
+     primary button keeps 4.5:1 also at its 90 % hover opacity (WCAG 1.4.3). */
+  --dms-accent: #1d4ed8;
   --dms-accent-bg: rgba(37, 99, 235, 0.15);
   --dms-accent-bg-strong: rgba(37, 99, 235, 0.5);
   --dms-accent-fg: #ffffff;

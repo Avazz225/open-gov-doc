@@ -170,11 +170,13 @@
 
 .deletion-reason-catalog-add {
   display: flex;
+  flex-wrap: wrap; /* P105-S21: field and button wrap at 320 px (WCAG 1.4.10) */
   gap: var(--dms-space-2);
 }
 
 .deletion-reason-catalog-add input {
-  flex: 1;
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 
 /* Every .data-table sits in a .dms-scroll-x wrapper (P83-S12, ADR 0238
@@ -497,4 +499,64 @@
 
 .storage-quota-field {
   white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------------
+   Accessibility patterns (P105-S21, ADR 0286, docs/accessibility/patterns.md)
+   ------------------------------------------------------------------------ */
+
+/* Skip link (WCAG 2.4.1): off screen until it has focus. */
+.skip-link {
+  position: absolute;
+  left: var(--dms-space-2);
+  top: -10rem;
+  z-index: 10002;
+  padding: var(--dms-space-2) var(--dms-space-3);
+  border-radius: var(--dms-radius-md);
+  background: var(--dms-accent);
+  color: var(--dms-accent-fg);
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-link:focus {
+  top: var(--dms-space-2);
+}
+
+/* Focus indicator (2.4.7, 1.4.11): one ring for every focusable element under
+   keyboard focus, stronger than the tinted focus:ring utilities. The selector
+   list outranks a single utility class such as `outline-none`. */
+:is(a, button, input, select, textarea, summary, [tabindex], [contenteditable="true"]):focus-visible {
+  outline: 2px solid var(--dms-accent);
+  outline-offset: 2px;
+}
+:is(input, select, textarea):focus-visible {
+  outline-offset: -1px;
+}
+
+/* Reduced motion: transitions and animations collapse to an instant change. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Long German compounds („Dokumentenaufkommen") in headings at 320 px
+   (WCAG 1.4.10, P105-S21): hyphenate where the browser can, else break. */
+:is(h1, h2, h3, h4, h5, h6) {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+/* Target size (WCAG 2.5.8, P105-S21): radios and checkboxes are 16 px with
+   4 px of space around them, so each has a 24 px target circle. */
+input[type="radio"],
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 4px;
 }

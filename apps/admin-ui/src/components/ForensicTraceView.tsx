@@ -119,18 +119,24 @@ export function ForensicTraceView() {
               the action buttons their own row at every width, not just when
               there happens to be enough space left over. */}
           <div className="flex flex-wrap items-end gap-3">
-            <input
-              placeholder={t("forensicTrace.filterActor")}
-              value={actor}
-              onChange={(e) => setActor(e.target.value)}
-              className={fieldInput}
-            />
-            <input
-              placeholder={t("forensicTrace.filterSubject")}
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              className={fieldInput}
-            />
+            <label>
+              {t("forensicTrace.filterActor")}
+              <input
+                placeholder={t("forensicTrace.filterActor")}
+                value={actor}
+                onChange={(e) => setActor(e.target.value)}
+                className={fieldInput}
+              />
+            </label>
+            <label>
+              {t("forensicTrace.filterSubject")}
+              <input
+                placeholder={t("forensicTrace.filterSubject")}
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                className={fieldInput}
+              />
+            </label>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value as ForensicTraceCategory | "")}

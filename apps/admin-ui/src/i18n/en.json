@@ -16,7 +16,8 @@
     "no": "No",
     "actionError": "Action failed",
     "cancel": "Cancel",
-    "saveError": "Saving failed"
+    "saveError": "Saving failed",
+    "scrollRegion": "Table, scrolls horizontally"
   },
   "theme": {
     "label": "Theme",
@@ -2445,5 +2446,9 @@
       "received": "received",
       "confirmed": "confirmed"
     }
+  },
+  "a11y": {
+    "skipToContent": "Skip to content",
+    "adminSuffix": "Administration"
   }
 }

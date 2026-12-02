@@ -44,7 +44,9 @@ export function ConformityReportPanel({
         listObjectTypes(accessToken),
       ]);
       setReport(loaded);
-      setTypes(objectTypes.filter((ot) => ot.applies_to === (kind === "folders" ? "folder" : "document")));
+      setTypes(
+        objectTypes.filter((ot) => ot.applies_to === (kind === "folders" ? "folder" : "document"))
+      );
       setSelected(new Set());
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("common.loadError"));
@@ -114,7 +116,8 @@ export function ConformityReportPanel({
                   missing: report.counts.missing_required,
                   unknown: report.counts.unknown_type,
                 })}
-            {report.truncated && ` ${t("structure.reportTruncated", { shown: report.items.length })}`}
+            {report.truncated &&
+              ` ${t("structure.reportTruncated", { shown: report.items.length })}`}
           </p>
           {report.items.length > 0 && (
             <>
@@ -145,8 +148,15 @@ export function ConformityReportPanel({
                 </button>
               </div>
               {result && (
-                <div className="mt-2 text-sm" role="status" aria-label={t("structure.retypeResult")}>
-                  {t("structure.retypeDone", { updated: result.updated.length, failed: result.failed.length })}
+                <div
+                  className="mt-2 text-sm"
+                  role="status"
+                  aria-label={t("structure.retypeResult")}
+                >
+                  {t("structure.retypeDone", {
+                    updated: result.updated.length,
+                    failed: result.failed.length,
+                  })}
                   {result.failed.length > 0 && (
                     <ul className="mb-0 mt-1">
                       {result.failed.map((f) => (
@@ -158,7 +168,13 @@ export function ConformityReportPanel({
                   )}
                 </div>
               )}
-              <div className="dms-scroll-x mt-2 max-h-[28rem] overflow-y-auto">
+              <div
+                className="dms-scroll-x mt-2 max-h-[28rem] overflow-y-auto"
+                // P105-S21 (WCAG 2.1.1): a scrolling box is reachable and named.
+                role="group"
+                aria-label={t("common.scrollRegion")}
+                tabIndex={0}
+              >
                 <table className="data-table">
                   <thead>
                     <tr>
@@ -188,7 +204,8 @@ export function ConformityReportPanel({
                           <td>
                             {item.problems.map((p, i) => (
                               <div key={i}>
-                                <strong>{t(`structure.problem.${p.kind}`)}:</strong> {p.messages.join(" ")}
+                                <strong>{t(`structure.problem.${p.kind}`)}:</strong>{" "}
+                                {p.messages.join(" ")}
                               </div>
                             ))}
                           </td>

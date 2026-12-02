@@ -16,7 +16,8 @@
     "no": "Nein",
     "actionError": "Aktion fehlgeschlagen",
     "cancel": "Abbrechen",
-    "saveError": "Speichern fehlgeschlagen"
+    "saveError": "Speichern fehlgeschlagen",
+    "scrollRegion": "Tabelle, waagerecht scrollbar"
   },
   "theme": {
     "label": "Design",
@@ -2445,5 +2446,9 @@
       "received": "empfangen",
       "confirmed": "bestätigt"
     }
+  },
+  "a11y": {
+    "skipToContent": "Zum Inhalt springen",
+    "adminSuffix": "Administration"
   }
 }

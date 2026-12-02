@@ -198,6 +198,7 @@ function RetentionSection({
                 value={state.newReasonInput}
                 onChange={(e) => setState((prev) => ({ ...prev, newReasonInput: e.target.value }))}
                 placeholder={t("retentionSettings.deletionReasonCatalogAddPlaceholder")}
+                aria-label={t("retentionSettings.deletionReasonCatalogAddPlaceholder")}
                 className={fieldInput}
               />
               <button

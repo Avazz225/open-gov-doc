@@ -66,6 +66,9 @@ criterion and app in [`criteria.json`](criteria.json) says so, and the session t
   - complementary panes are `<aside>` with a name;
   - no content outside landmarks except the skip link.
 - **Page title** (2.4.2): `<title>` names the page and the app („Aussonderung – OG Doc Administration").
+- **Built in admin-ui (P105-S21):**
+  - skip link, `<header>` and `<main id="main">` in `AdminShell`;
+  - title „<Seite> – <Produkt> Administration"; Next's route announcer reads it on navigation.
 - **Built in user-ui (P105-S19):**
   - the skip link and `<main id="main" tabIndex={-1}>` in `DocumentWorkspace`;
   - `<header>` around the title and the account menu;
@@ -135,6 +138,8 @@ criterion and app in [`criteria.json`](criteria.json) says so, and the session t
   - text 4.5:1, large text 3:1;
   - UI parts and focus indicators 3:1 against their surroundings;
   - in all three themes, including text on its own tinted badge background inside a hovered button.
+- **Changes in P105-S21:** `--dms-accent` #2563eb → #1d4ed8 in light. White text on a primary button
+  was 4.3:1 at its 90 % hover opacity, now 5.5:1.
 - **Changes in P105-S18:**
   - `--dms-danger` #b91c1c → #991b1b;
   - `--dms-warn` #a16207 → #854d0e;
@@ -144,12 +149,18 @@ criterion and app in [`criteria.json`](criteria.json) says so, and the session t
 ## Size, motion, reflow
 
 - **Target size (2.5.8):** controls are at least 24 × 24 px, or have that much space around them. Icon
-  buttons in dense lists keep 24 px.
+  buttons in dense lists keep 24 px. Radios and checkboxes are 16 px with 4 px margin (global rule in
+  user-ui and admin-ui since P105-S21).
 - **Reduced motion:** under `@media (prefers-reduced-motion: reduce)`, transitions and animations are
   turned off or shortened to a fade. The login illustrations show a still frame. user-ui since
   P105-S19: one global rule collapsing animation and transition durations.
 - **Reflow (1.4.10):** no horizontal page scroll at 320 px (ADR 0238's patterns). Wide data tables
   scroll inside their own focusable, named container (`BoundedList`), which is allowed.
+  - **Scroll containers:** every horizontally scrolling box (`.dms-scroll-x`, `overflow-x-auto`) is
+    `role="group"` with a name and `tabIndex={0}`, so it is reachable and scrollable by keyboard (axe
+    `scrollable-region-focusable`; admin-ui since P105-S21).
+  - **Rows of fields and buttons** wrap (`flex-wrap`).
+  - **Headings** break long German compounds (`overflow-wrap: break-word; hyphens: auto`).
 - **Text spacing (1.4.12):** no fixed heights on text containers; text may wrap.
 
 ## Images and icons

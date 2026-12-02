@@ -123,7 +123,13 @@ export function WorkflowInstances() {
       ) : instances.length === 0 ? (
         <p className="italic opacity-70">{t("workflowInstances.empty")}</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div
+          className="overflow-x-auto"
+          // P105-S21 (WCAG 2.1.1): a scrolling box is reachable and named.
+          role="group"
+          aria-label={t("common.scrollRegion")}
+          tabIndex={0}
+        >
           <table className="data-table">
             <thead>
               <tr>

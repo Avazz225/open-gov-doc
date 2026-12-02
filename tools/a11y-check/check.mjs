@@ -305,7 +305,8 @@ async function textSpacingProbe(page) {
       if (el.closest('[aria-hidden="true"]')) continue; // decorative, e.g. the login illustration
       const box = el.getBoundingClientRect();
       if (box.width <= 2 || box.height <= 2) continue; // visually hidden on purpose (sr-only)
-      if (s.textOverflow === "ellipsis") continue; // deliberate truncation with the full text elsewhere
+      // Deliberate truncation (ellipsis, line clamp) with the full text elsewhere.
+      if (s.textOverflow === "ellipsis" || (s.webkitLineClamp && s.webkitLineClamp !== "none")) continue;
       if (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2) {
         clipped.push(`${el.tagName.toLowerCase()}.${String(el.className).split(" ").slice(0, 2).join(".")} "${el.textContent.trim().slice(0, 30)}"`);
       }

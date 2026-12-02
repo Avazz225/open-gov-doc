@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { useI18n } from "@/i18n";
+import { useBranding } from "@/lib/branding-context";
 import { AccountMenu } from "./AccountMenu";
 import { AdminSidebar } from "./AdminSidebar";
 import { InstallationSwitcher } from "./InstallationSwitcher";
@@ -40,11 +41,22 @@ export function AdminShell({ title, children }: { title: string; children: React
     setNavOpen(false);
   }, [pathname]);
 
+  // P105-S21 (ADR 0286, WCAG 2.4.2): the page title names the page; Next's
+  // route announcer reads it out on client-side navigation.
+  const { productName } = useBranding();
+  useEffect(() => {
+    document.title = `${title} – ${productName ?? "OG Doc"} ${t("a11y.adminSuffix")}`;
+  }, [title, productName, t]);
+
   return (
     <div className="flex min-h-screen flex-col">
+      {/* Skip link (2.4.1): the first focusable element, visible on focus. */}
+      <a href="#main" className="skip-link">
+        {t("a11y.skipToContent")}
+      </a>
       <MaintenanceBanner />
       <LicenseStatusBanner />
-      <div className="flex items-center gap-3 border-b border-border px-4 py-2 md:gap-4 md:px-6 md:py-3">
+      <header className="flex items-center gap-3 border-b border-border px-4 py-2 md:gap-4 md:px-6 md:py-3">
         <button
           ref={menuButtonRef}
           type="button"
@@ -57,12 +69,17 @@ export function AdminShell({ title, children }: { title: string; children: React
         </button>
         <h1 className="min-w-0 flex-1 truncate max-md:text-xl">{title}</h1>
         <AccountMenu leading={(touch) => <InstallationSwitcher touch={touch} />} />
-      </div>
+      </header>
       <div className="flex min-h-0 flex-1">
         <div className="hidden md:flex">
           <AdminSidebar />
         </div>
-        <main ref={mainRef} className="max-w-[1100px] flex-1 min-w-0 p-4 md:p-6">
+        <main
+          ref={mainRef}
+          id="main"
+          tabIndex={-1}
+          className="max-w-[1100px] flex-1 min-w-0 p-4 outline-none md:p-6"
+        >
           <PageOutlineInline items={outline.items} activeId={outline.activeId} />
           {children}
         </main>

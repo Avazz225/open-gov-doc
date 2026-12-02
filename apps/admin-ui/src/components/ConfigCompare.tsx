@@ -38,13 +38,25 @@ function formatDeltaValue(value: unknown): string {
 // only the frontend never rendered it, showing item NAMES only. A native
 // <details>/<summary> per item needs no extra expand-state, the standard
 // "click to reveal a table" idiom.
-function DifferingItem({ name, fields }: { name: string; fields: Record<string, { base: unknown; compare: unknown }> }) {
+function DifferingItem({
+  name,
+  fields,
+}: {
+  name: string;
+  fields: Record<string, { base: unknown; compare: unknown }>;
+}) {
   const { t } = useI18n();
   const fieldNames = Object.keys(fields);
   return (
     <details>
       <summary>{name}</summary>
-      <div className="dms-scroll-x">
+      <div
+        className="dms-scroll-x"
+        // P105-S21 (WCAG 2.1.1): a scrolling box is reachable and named.
+        role="group"
+        aria-label={t("common.scrollRegion")}
+        tabIndex={0}
+      >
         <table className="data-table">
           <thead>
             <tr>
