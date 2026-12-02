@@ -648,3 +648,66 @@ calls itself certified. A self-assessment is input for the independent test, not
   - **Result:** 0 failures on both pages in all six apps.
   - **Fixed along the way:** the login pages' `<main>` was a flex row, so the link row sat beside the
     card. At 320 px that made migration-console's login 14 px too wide.
+
+## Built in P105-S26 — test environment, self-assessment, close
+
+- **Test environment** (Decision 6): compose profile `a11y-demo`, the one-shot `a11y-demo-seed`
+  (`infra/a11y-demo/seed.py`, standard library only, through the gateway like any client; idempotent).
+  - **Roles:** „Demo: Lesen", „Demo: Bearbeiten" (with annotate) and „Demo: Vorgänge", granted on the
+    demo folder only.
+  - **Accounts:** `demo.sachbearbeitung`, `demo.lesen`, `demo.pruefung`, and `demo.verwaltung` with
+    every domain-admin role.
+  - **Content:** the folder „Barrierefreiheit-Demo" with subfolders, a PDF in two versions with an
+    annotation, text and PDF documents, the process „Demo: Prüfung und Freigabe" and a case waiting at
+    „Antrag prüfen"; the statement's contact if none is set.
+  - **Creating the folder:** `demo.verwaltung` creates it through a grant on the root that is
+    withdrawn right after.
+  - **Four-eyes:** with approval on for role assignments the seed stops and names what waits.
+  - **Coverage:** `demo.verwaltung` replaces the temporary grants on users-admin for the full browser
+    check; it covers every admin page.
+- **Self-assessment:** `generate.mjs` also writes `docs/accessibility/selbstbewertung.md`, with an
+  overview per target, the matrix of every criterion and target, every evidence or reason, and the EN
+  clauses.
+- **Test guide:** `docs/accessibility/pruefanleitung.md` (German) covers setup, accounts, assistive
+  technology (NVDA, JAWS, Orca, Word), the tasks per app, keys, known limitations and how to report.
+- **Operator guide:** `docs/operations/accessibility.md` covers the statement's operator part,
+  publication, feedback, session length, the demo and its removal, the check, and regenerating.
+- **Skill:** recipe 22 (statement contact through the `accessibility_config` category, and how to
+  answer „ist OG Doc barrierefrei?" without claiming a certificate), scenario T20, and the packages
+  reference.
+- **Catalogue complete:** no criterion or clause is „offen" any more.
+  - **Counts per app:** user-ui and admin-ui 48 met, 1 partly; reviewer-ui, migration-console and
+    office-addin 47 met, 2 partly; process-designer 45 met, 4 partly; PDFs 16 met, 1 partly, 39 not
+    applicable (not interactive).
+  - **Partly:**
+    - 2.2.1, everywhere: the session ends after Keycloak's „SSO Session Max" (10 h default) without a
+      warning; operators can set 20 h or more;
+    - 2.4.5 in the four small apps: one way to three or four views;
+    - the process designer's 3.1.2 and 4.1.2 (rare English fields, unnamed SVG elements; the list
+      view is the alternative);
+    - reflow of PDFs depends on the viewer;
+    - EN 11.8.2, 11.8.4 and 11.8.5 (uploaded content and templates aren't checked) and 12.2.x
+      (support is the operator's).
+  - The statement in every app follows from it. It still says „teilweise vereinbar".
+- **Fixed for the assessment:**
+  - **1.4.11:** text fields, selects and text areas had a boundary of about 1.3:1
+    (`--dms-border`). The new `--dms-control-border` (#767676 light, 4.5:1; #8b8f96 dark, 5.5:1;
+    white in high contrast) applies in all six apps.
+  - **2.4.5 in admin-ui:** „Seite suchen" above the sidebar filters every page the account may open,
+    across collapsed groups, and announces the count.
+  - **Help PDFs:** a link relative to the app (`/barrierefreiheit/`) led nowhere in the PDF. The PDF
+    keeps its text only, so the PDFs have no interactive content.
+  - **Office-addin login and all login pages:** the help links sit under the card (S25).
+- **Not software (unchanged, Consequences):** the independent test, publishing the statement, the
+  feedback process, re-testing per release.
+- **Checks:**
+  - **Browser check:** the full `a11y-check` with `demo.verwaltung` covered 91 views of all six apps
+    with 0 failures. Its 7 hints were judged by screenshot: the known dockview split view under text
+    spacing, the BPMN canvas SVG, and a transparent dmn-js drag icon over two header buttons, whose
+    focus stays visible.
+  - **Live:** the seed ran four times. The first run created everything; the reruns created nothing,
+    one of them after the debris cleanup; with the statement emptied it set the contact. The demo
+    accounts see the folder, the case and, as `demo.pruefung`, the task „Antrag prüfen".
+  - **Regression:** 33 services, 3,812 tests green, ruff green.
+- **Candidate 4 closed.** What remains is organisational: the independent test, the operator's
+  publication and feedback process.

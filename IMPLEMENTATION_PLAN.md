@@ -6550,6 +6550,20 @@ reward integration, migration, identity and evidence more than single features.
     - catalogue: 3.2.6, EN 12.1.1, 12.1.2 met.
 - **P105-S26 — Test environment and close.** Profile `a11y-demo`, German test guide, self-assessment,
   full `a11y-check`, operator docs, skill recipe, full regression; candidate 4 closed.
+  - ✅ **Result** (ADR 0286, "Built in P105-S26"):
+    - compose profile `a11y-demo` (`infra/a11y-demo/seed.py`): four demo accounts, three demo roles on
+      the demo folder only, folders, a PDF in two versions with an annotation, a review process with a
+      waiting case; idempotent;
+    - catalogue complete (no „offen"); `docs/accessibility/selbstbewertung.md` generated from it;
+      German test guide `pruefanleitung.md`; operator guide `docs/operations/accessibility.md`; skill
+      recipe 22 and scenario T20;
+    - fixed for the assessment: input borders at 3:1 in all six apps (1.4.11), „Seite suchen" in
+      admin-ui (2.4.5), the dead link in the help PDFs;
+    - full `a11y-check` with `demo.verwaltung` over 91 views of all six apps: 0 failures, 7 hints
+      judged (known dockview split view, canvas SVG, a transparent dmn-js drag icon);
+    - full regression: 33 services, 3,812 tests green, ruff green; vitest user-ui 397, admin-ui 482,
+      reviewer-ui 73, migration-console 31, process-designer 70, office-addin 25; the demo data survives
+      the debris cleanup. **Candidate 4 closed.**
 
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk

@@ -15,35 +15,37 @@ Diese Anwendung ist wegen der folgenden Unvereinbarkeiten **teilweise vereinbar*
 
 ### Arbeitsoberfläche
 
-- 40 von 56 Kriterien sind noch nicht abschließend geprüft; eine unabhängige Prüfung steht aus.
+- **2.2.1 Zeiteinteilung anpassbar:** Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md).
 
 ### Administration
 
-- 41 von 56 Kriterien sind noch nicht abschließend geprüft; eine unabhängige Prüfung steht aus.
+- **2.2.1 Zeiteinteilung anpassbar:** Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md).
 
 ### Prüf- und Freigabeoberfläche
 
-- **4.1.2 Name, Rolle, Wert:** Aktiver Reiter mit aria-current, Scroll-Behälter benannt (P105-S22); vollständige Prüfung von Namen/Rollen im Accessibility-Baum folgt mit der Testumgebung (P105-S26).
-- 43 von 56 Kriterien sind noch nicht abschließend geprüft; eine unabhängige Prüfung steht aus.
+- **2.2.1 Zeiteinteilung anpassbar:** Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md).
+- **2.4.5 Verschiedene Methoden:** Die wenigen Ansichten (drei bis vier) sind über die Hauptnavigation auf jeder Seite erreichbar; ein zweiter Weg (Suche, Übersicht) fehlt.
 
 ### Migrationskonsole
 
-- **4.1.2 Name, Rolle, Wert:** Aktiver Reiter mit aria-current, Scroll-Behälter benannt (P105-S22); vollständige Prüfung von Namen/Rollen im Accessibility-Baum folgt mit der Testumgebung (P105-S26).
-- 43 von 56 Kriterien sind noch nicht abschließend geprüft; eine unabhängige Prüfung steht aus.
+- **2.2.1 Zeiteinteilung anpassbar:** Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md).
+- **2.4.5 Verschiedene Methoden:** Die wenigen Ansichten (drei bis vier) sind über die Hauptnavigation auf jeder Seite erreichbar; ein zweiter Weg (Suche, Übersicht) fehlt.
 
 ### Prozess-Designer
 
+- **2.2.1 Zeiteinteilung anpassbar:** Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md).
+- **2.4.5 Verschiedene Methoden:** Die wenigen Ansichten (drei bis vier) sind über die Hauptnavigation auf jeder Seite erreichbar; ein zweiter Weg (Suche, Übersicht) fehlt.
 - **3.1.2 Sprache von Teilen:** bpmn-js, Eigenschaftenbereich und dmn-js sprechen über ein Übersetzungsmodul Deutsch (Palette, Kontext-Pad, Auswahlmenüs, Gruppen, häufige Felder, DMN-Tabelle); seltene Felder und Titel bleiben englisch (z. B. „Move Input“).
 - **4.1.2 Name, Rolle, Wert:** Zeichenfläche mit role=application, Namen „BPMN-Zeichenfläche“ und Tastaturhinweis; Ansichtsumschalter und Reiter mit aria-pressed; verschachtelte Knöpfe in Links entfernt. Die Elemente im SVG selbst haben keine eigenen Namen: dafür steht die Listenansicht (P105-S23).
-- 40 von 56 Kriterien sind noch nicht abschließend geprüft; eine unabhängige Prüfung steht aus.
 
 ### Office-Add-in
 
-- 46 von 56 Kriterien sind noch nicht abschließend geprüft; eine unabhängige Prüfung steht aus.
+- **2.2.1 Zeiteinteilung anpassbar:** Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md).
+- **2.4.5 Verschiedene Methoden:** Die wenigen Ansichten (drei bis vier) sind über die Hauptnavigation auf jeder Seite erreichbar; ein zweiter Weg (Suche, Übersicht) fehlt.
 
 ### Von OG Doc erzeugte PDF-Dokumente (EN 301 549 Kapitel 10)
 
-- 45 von 56 Kriterien sind noch nicht abschließend geprüft; eine unabhängige Prüfung steht aus.
+- **1.4.10 Umfließen:** Die PDFs sind getaggt; Betrachter mit Umfließen-Ansicht (z. B. „Umfließen“/Lesemodus) stellen sie einspaltig dar. Nicht mit allen Betrachtern geprüft.
 
 ## Erstellung dieser Erklärung
 

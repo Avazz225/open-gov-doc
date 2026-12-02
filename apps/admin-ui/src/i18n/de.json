@@ -45,6 +45,9 @@
   },
   "nav": {
     "ariaLabel": "Admin-Bereiche",
+    "searchLabel": "Seite suchen",
+    "searchNone": "Keine Seite gefunden.",
+    "searchCount": "{count} Seite(n) gefunden",
     "groupManagement": "Verwaltung",
     "groupInstallations": "Installationen",
     "groupProcessing": "Verarbeitung",

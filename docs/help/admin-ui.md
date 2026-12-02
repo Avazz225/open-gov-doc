@@ -6,6 +6,7 @@ Die Administration richtet OG Doc ein: Nutzende und Rollen, Objekttypen, Aufbewa
 
 - **Kopfzeile:** Seitentitel und Kontomenü (Installation, Sprache, Darstellung, Abmelden).
 - **Seitenleiste** links mit den Bereichen; unter 768 px Breite öffnet sie sich über den Menüknopf als Schublade.
+- **Seite suchen** oben in der Seitenleiste: Namen eintippen, die passenden Seiten erscheinen als Liste, ihre Anzahl wird angesagt.
 - **Inhalt** mit einer Gliederung „Auf dieser Seite“.
 
 ## Bedienung mit der Tastatur

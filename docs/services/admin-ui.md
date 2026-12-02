@@ -1008,6 +1008,11 @@ criterion in [`criteria.json`](../accessibility/criteria.json). The browser chec
   are linked under the login form and in the account menu. Shared components in `libs/dms-a11y`.
 - **Page titles (P105-S25):** `usePageTitle` (`libs/dms-a11y`) keeps the page title; the layout's
   metadata `<title>` had put the bare app name back after hydration since the titles were added.
+- **„Seite suchen" (P105-S26, WCAG 2.4.5):** a search field above the sidebar lists every page the
+  account may open whose name contains the text, across groups (collapsed ones too), and announces the
+  count; a second way besides the grouped navigation (`admin-sidebar.test.tsx`).
+- **Field borders (P105-S26, WCAG 1.4.11):** inputs, selects and text areas use
+  `--dms-control-border` (3:1 or more), in all six apps.
 - **Settings page „Barrierefreiheit" (P105-S25)** under Compliance (`/accessibility-settings/`,
   `admin.object_config`): publishing body, feedback e-mail and/or form URL (one is required),
   conciliation body and URL, date of the last review; saved to registry-service's

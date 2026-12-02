@@ -106,6 +106,7 @@ only if the admin wants one, then follow the workflow above.
 | Migration from a legacy system: file share, xdomea, CMIS; test run, delta ("Altbestand übernehmen") | `recipes/19-import.md` |
 | AD/LDAP directory, locked accounts, AD groups with rights, SAML/ADFS sign-in, Windows sign-in (Kerberos) | `recipes/20-directory-sso.md` |
 | Aussonderung to the archive: set up, run, „Lauf hängt"; Abgabe to another authority; xdomea conformity | `recipes/21-aussonderung.md` |
+| Accessibility statement: feedback contact, conciliation body; "Ist OG Doc barrierefrei?" | `recipes/22-accessibility.md` |
 | "Warum sieht X den Ordner Y (nicht)?" | `recipes/d1-permission.md` |
 | "Was ist fehlgeschlagen?" | `recipes/d2-failures.md` |
 | "Welche Alarme sind aktiv?" | `recipes/d3-alerts.md` |

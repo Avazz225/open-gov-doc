@@ -72,6 +72,53 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S26, test environment and the close of candidate 4
+([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S26").
+**Candidate 4 (accessibility to EN 301 549 / WCAG 2.1 AA) is closed.** Next: the next Phase 105
+candidate from the product work list (multi-tenancy, integration surface for Fachverfahren, operations
+hardening, …), to be scoped with the user.
+
+**What changed:**
+- **Test environment:**
+  - compose profile `a11y-demo`; run `docker compose --profile a11y-demo run --rm a11y-demo-seed`
+    (`infra/a11y-demo/seed.py`, idempotent);
+  - accounts `demo.sachbearbeitung`, `demo.lesen`, `demo.pruefung` and `demo.verwaltung` (all admin
+    roles); roles „Demo: …" on the demo folder only;
+  - content: the folder „Barrierefreiheit-Demo", a PDF in two versions with an annotation, the process
+    „Demo: Prüfung und Freigabe" with a waiting case; the statement's contact if empty.
+- **Catalogue complete** (no „offen"). Partly:
+  - 2.2.1 session maximum without warning (all apps);
+  - 2.4.5 in the four small apps;
+  - process-designer 3.1.2/4.1.2;
+  - PDF reflow;
+  - EN 11.8.2/11.8.4/11.8.5 and 12.2.x.
+- **Generated self-assessment** `docs/accessibility/selbstbewertung.md`; German test guide
+  `pruefanleitung.md`; operator guide `docs/operations/accessibility.md`; skill recipe 22, scenario T20,
+  the packages reference.
+- **Fixed:**
+  - input, select and text-area borders at 3:1 in all six apps (`--dms-control-border`, 1.4.11);
+  - „Seite suchen" above the admin-ui sidebar (2.4.5);
+  - the dead relative link in the help PDFs.
+- **CONTRIBUTING:** DoD item 8 says the catalogue stays without „offen" and the generated files stay
+  current.
+
+**Checks:**
+- **Browser check:** the full `a11y-check` with `demo.verwaltung` over 91 views of all six apps found
+  0 failures. All 7 hints were judged by screenshot: the dockview split view, the canvas SVG, and the
+  dmn-js drag icon over a visible focus.
+- **Full regression:** 33 services, 3,812 tests green, ruff green.
+- **Vitest:** user-ui 397, admin-ui 482 (+1 page search), reviewer-ui 73, migration-console 31,
+  process-designer 70, office-addin 25. tsc and eslint green; generator and catalogue tests 8.
+- **Live seed:**
+  - created everything on the first run;
+  - the reruns created nothing, also after the regression's debris cleanup;
+  - with the statement emptied, it set the contact;
+  - `demo.pruefung` sees „Antrag prüfen" in reviewer-ui; `demo.sachbearbeitung` sees the documents.
+- **Live UI:** field borders and the page search checked in light and dark.
+- **Left in the dev stack:** the demo environment (the test environment itself). The operator guide
+  says how to remove it.
+- No `graphify update` (the plan continues with further Phase 105 candidates).
+
 **Last completed:** P105-S25, help, statement, feedback
 ([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S25").
 **Next: P105-S26**, test environment and close:

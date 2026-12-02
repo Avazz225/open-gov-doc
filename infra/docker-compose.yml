@@ -239,6 +239,30 @@ services:
     networks:
       - dms-net
 
+  # P105-S26 (ADR 0286 Decision 6): the accessibility test environment -
+  # demo accounts per role and realistic content (folders, a PDF with two
+  # versions, an annotation, a review process with a waiting case) for
+  # buyers and the independent BITV/EN 301 549 test. One-shot and
+  # idempotent, against the running stack:
+  #   docker compose --profile a11y-demo run --rm a11y-demo-seed
+  # Test data only. Guide: docs/accessibility/pruefanleitung.md.
+  a11y-demo-seed:
+    image: python:3.12-slim
+    profiles: ["a11y-demo"]
+    restart: "no"
+    command: ["python", "-I", "/seed.py"]
+    environment:
+      GATEWAY_URL: http://gateway-service:8000
+      A11Y_DEMO_ADMIN_USER: ${A11Y_DEMO_ADMIN_USER:-users-admin}
+      A11Y_DEMO_ADMIN_PASSWORD: ${A11Y_DEMO_ADMIN_PASSWORD:-users-admin}
+      A11Y_DEMO_PASSWORD: ${A11Y_DEMO_PASSWORD:-Demo-1234!}
+    volumes:
+      - ./a11y-demo/seed.py:/seed.py:ro
+    depends_on:
+      - gateway-service
+    networks:
+      - dms-net
+
   keycloak:
     image: quay.io/keycloak/keycloak:25.0
     restart: "no"

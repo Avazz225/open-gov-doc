@@ -44,43 +44,75 @@ export const STATEMENT: {
   },
   "perApp": {
     "user-ui": {
-      "partly": [],
-      "open": 40,
-      "met": 11,
-      "notApplicable": 5
+      "partly": [
+        {
+          "id": "2.2.1",
+          "title": "Zeiteinteilung anpassbar",
+          "note": "Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md)."
+        }
+      ],
+      "open": 0,
+      "met": 48,
+      "notApplicable": 7
     },
     "admin-ui": {
-      "partly": [],
-      "open": 41,
-      "met": 10,
-      "notApplicable": 5
+      "partly": [
+        {
+          "id": "2.2.1",
+          "title": "Zeiteinteilung anpassbar",
+          "note": "Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md)."
+        }
+      ],
+      "open": 0,
+      "met": 48,
+      "notApplicable": 7
     },
     "reviewer-ui": {
       "partly": [
         {
-          "id": "4.1.2",
-          "title": "Name, Rolle, Wert",
-          "note": "Aktiver Reiter mit aria-current, Scroll-Behälter benannt (P105-S22); vollständige Prüfung von Namen/Rollen im Accessibility-Baum folgt mit der Testumgebung (P105-S26)."
+          "id": "2.2.1",
+          "title": "Zeiteinteilung anpassbar",
+          "note": "Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md)."
+        },
+        {
+          "id": "2.4.5",
+          "title": "Verschiedene Methoden",
+          "note": "Die wenigen Ansichten (drei bis vier) sind über die Hauptnavigation auf jeder Seite erreichbar; ein zweiter Weg (Suche, Übersicht) fehlt."
         }
       ],
-      "open": 43,
-      "met": 7,
-      "notApplicable": 5
+      "open": 0,
+      "met": 47,
+      "notApplicable": 7
     },
     "migration-console": {
       "partly": [
         {
-          "id": "4.1.2",
-          "title": "Name, Rolle, Wert",
-          "note": "Aktiver Reiter mit aria-current, Scroll-Behälter benannt (P105-S22); vollständige Prüfung von Namen/Rollen im Accessibility-Baum folgt mit der Testumgebung (P105-S26)."
+          "id": "2.2.1",
+          "title": "Zeiteinteilung anpassbar",
+          "note": "Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md)."
+        },
+        {
+          "id": "2.4.5",
+          "title": "Verschiedene Methoden",
+          "note": "Die wenigen Ansichten (drei bis vier) sind über die Hauptnavigation auf jeder Seite erreichbar; ein zweiter Weg (Suche, Übersicht) fehlt."
         }
       ],
-      "open": 43,
-      "met": 7,
-      "notApplicable": 5
+      "open": 0,
+      "met": 47,
+      "notApplicable": 7
     },
     "process-designer": {
       "partly": [
+        {
+          "id": "2.2.1",
+          "title": "Zeiteinteilung anpassbar",
+          "note": "Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md)."
+        },
+        {
+          "id": "2.4.5",
+          "title": "Verschiedene Methoden",
+          "note": "Die wenigen Ansichten (drei bis vier) sind über die Hauptnavigation auf jeder Seite erreichbar; ein zweiter Weg (Suche, Übersicht) fehlt."
+        },
         {
           "id": "3.1.2",
           "title": "Sprache von Teilen",
@@ -92,21 +124,38 @@ export const STATEMENT: {
           "note": "Zeichenfläche mit role=application, Namen „BPMN-Zeichenfläche“ und Tastaturhinweis; Ansichtsumschalter und Reiter mit aria-pressed; verschachtelte Knöpfe in Links entfernt. Die Elemente im SVG selbst haben keine eigenen Namen: dafür steht die Listenansicht (P105-S23)."
         }
       ],
-      "open": 40,
-      "met": 9,
-      "notApplicable": 5
+      "open": 0,
+      "met": 45,
+      "notApplicable": 7
     },
     "office-addin": {
-      "partly": [],
-      "open": 46,
-      "met": 5,
-      "notApplicable": 5
+      "partly": [
+        {
+          "id": "2.2.1",
+          "title": "Zeiteinteilung anpassbar",
+          "note": "Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md)."
+        },
+        {
+          "id": "2.4.5",
+          "title": "Verschiedene Methoden",
+          "note": "Die wenigen Ansichten (drei bis vier) sind über die Hauptnavigation auf jeder Seite erreichbar; ein zweiter Weg (Suche, Übersicht) fehlt."
+        }
+      ],
+      "open": 0,
+      "met": 47,
+      "notApplicable": 7
     },
     "pdf": {
-      "partly": [],
-      "open": 45,
-      "met": 6,
-      "notApplicable": 5
+      "partly": [
+        {
+          "id": "1.4.10",
+          "title": "Umfließen",
+          "note": "Die PDFs sind getaggt; Betrachter mit Umfließen-Ansicht (z. B. „Umfließen“/Lesemodus) stellen sie einspaltig dar. Nicht mit allen Betrachtern geprüft."
+        }
+      ],
+      "open": 0,
+      "met": 16,
+      "notApplicable": 39
     }
   }
 };

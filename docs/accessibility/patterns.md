@@ -65,6 +65,8 @@ criterion and app in [`criteria.json`](criteria.json) says so, and the session t
   - one `<header>` (`banner`), `<nav>` with a name per navigation, one `<main>`;
   - complementary panes are `<aside>` with a name;
   - no content outside landmarks except the skip link.
+- **Several ways** (2.4.5): an app with many pages offers a second way besides its navigation
+  (admin-ui: „Seite suchen" above the sidebar, P105-S26).
 - **Page title** (2.4.2): `<title>` names the page and the app („Aussonderung – OG Doc Administration").
 - **Built in admin-ui (P105-S21):**
   - skip link, `<header>` and `<main id="main">` in `AdminShell`;
@@ -149,6 +151,13 @@ criterion and app in [`criteria.json`](criteria.json) says so, and the session t
   - `--dms-warn` #a16207 → #854d0e;
   - the illustrations' `--ss-text` #7a7a7d → #6b6b70.
 - **Colour never alone** (1.4.1, ADR 0119): a state always also has text or a symbol with a name.
+
+## Control boundaries (1.4.11)
+
+- Text fields, selects and text areas show their boundary in `--dms-control-border` (#767676 light,
+  #8b8f96 dark, white in high contrast), at least 3:1 against the background. The rule is in every
+  app's global CSS and wins over `border-border`. Don't give an input a lighter border.
+- `--dms-border` (about 1.3:1) stays for dividers and cards, which identify nothing on their own.
 
 ## Size, motion, reflow
 

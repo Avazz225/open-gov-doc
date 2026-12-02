@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
-import { markdown } from "../generate.mjs";
+import { markdown, selfAssessmentMarkdown } from "../generate.mjs";
 
 test("headings with ids, lists, tables with header cells, keys and links", () => {
   const html = markdown(
@@ -27,4 +27,31 @@ test("everything is escaped; only safe link targets become links", () => {
 
 test("the generated statement and help are up to date", () => {
   execFileSync(process.execPath, [new URL("../generate.mjs", import.meta.url).pathname, "--check"]);
+});
+
+test("the self-assessment lists every criterion per target with its evidence (P105-S26)", () => {
+  const catalogue = {
+    standard: "Maßstab",
+    targets: { a: "App A", pdf: "PDF" },
+    criteria: [
+      {
+        id: "1.1.1",
+        title: "Nicht-Text-Inhalt",
+        level: "A",
+        en301549: "9.1.1.1",
+        en301549_documents: "10.1.1.1",
+        targets: {
+          a: { status: "erfüllt", evidence: "Alt-Texte | geprüft" },
+          pdf: { status: "teilweise", note: "nur Figuren" },
+        },
+      },
+    ],
+    clauses: [{ id: "5.2", title: "Aktivierung", status: "offen" }],
+  };
+  const md = selfAssessmentMarkdown(catalogue);
+  assert.match(md, /\| App A \| 1 \| 0 \| 0 \| 0 \|/);
+  assert.match(md, /\| 1\.1\.1 Nicht-Text-Inhalt \| A \| ✓ erfüllt \| ◐ teilweise \|/);
+  assert.match(md, /- \*\*App A\*\* – ✓ erfüllt: Alt-Texte \\\| geprüft/);
+  assert.match(md, /EN 301 549 9\.1\.1\.1 \/ 10\.1\.1\.1/);
+  assert.match(md, /- \*\*5\.2 Aktivierung\*\* – \? offen/);
 });

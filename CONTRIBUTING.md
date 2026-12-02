@@ -25,7 +25,9 @@ This project is built across many individual work sessions (see [`IMPLEMENTATION
    - `scripts/a11y-check.sh --app <app>` against the rebuilt stack shows no failure; its probes are
      looked at;
    - [`docs/accessibility/criteria.json`](docs/accessibility/criteria.json) is updated where the session
-     changes a criterion's status.
+     changes a criterion's status; it has no „offen" entry (since P105-S26). Then
+     `npm run generate` in `tools/a11y-check` (statement and self-assessment), and
+     `scripts/build-help-pdf.sh` when `docs/help/` changed.
 
 **Pitfall in the Docker smoke test**: `docker compose up -d` does **not** automatically rebuild an already-existing image, even if the code has changed. After code changes to a service, always explicitly run `docker compose build <service>` (or `up -d --build`) before the smoke test, or you will inadvertently test the old state.
 

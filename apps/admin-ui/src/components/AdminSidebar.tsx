@@ -299,6 +299,9 @@ export function AdminSidebar({ variant = "column" }: { variant?: "column" | "dra
   const { permissions, accessToken } = useAuth();
   const hints = useLicenseHints(accessToken);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  // P105-S26 (ADR 0286, WCAG 2.4.5): a second way to every page besides the
+  // grouped navigation - a search over the page names, across all groups.
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     setCollapsed(loadCollapsedGroups());
@@ -326,42 +329,103 @@ export function AdminSidebar({ variant = "column" }: { variant?: "column" | "dra
       }
       aria-label={t("nav.ariaLabel")}
     >
-      {GROUPS.map((group) => {
-        const groupItems = visibleItems(group.items, permissions);
-        if (groupItems.length === 0) return null;
-        const isCollapsed = Boolean(collapsed[group.id]);
-        return (
-          <div className="mb-2" key={group.id}>
-            <button
-              type="button"
-              className={`block w-full cursor-pointer border-0 bg-transparent px-1 py-2 text-left font-semibold text-fg opacity-85${
-                isDrawer ? " min-h-10" : ""
-              }`}
-              aria-expanded={!isCollapsed}
-              onClick={() => toggleGroup(group.id)}
-            >
-              <span aria-hidden="true">{isCollapsed ? "▸" : "▾"}</span> {t(group.labelKey)}
-            </button>
-            {!isCollapsed && (
-              <ul className="m-0 list-none py-0 pr-0 pl-4">
-                {groupItems.map((item) => (
-                  <li className="my-[0.15rem]" key={item.href}>
-                    <Link href={item.href} className={linkClass(pathname === item.href)}>
-                      {t(item.labelKey)}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        );
-      })}
+      <div className="mb-3" role="search">
+        <label className="flex flex-col gap-1 text-sm">
+          {t("nav.searchLabel")}
+          <input
+            type="search"
+            className="box-border w-full min-w-0 rounded-md border border-border bg-bg px-2 py-1 text-sm text-fg"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+      </div>
+      {query.trim() ? (
+        <SearchResults
+          items={GROUPS.flatMap((group) => visibleItems(group.items, permissions))}
+          query={query}
+          linkClass={linkClass}
+          pathname={pathname}
+        />
+      ) : (
+        GROUPS.map((group) => {
+          const groupItems = visibleItems(group.items, permissions);
+          if (groupItems.length === 0) return null;
+          const isCollapsed = Boolean(collapsed[group.id]);
+          return (
+            <div className="mb-2" key={group.id}>
+              <button
+                type="button"
+                className={`block w-full cursor-pointer border-0 bg-transparent px-1 py-2 text-left font-semibold text-fg opacity-85${
+                  isDrawer ? " min-h-10" : ""
+                }`}
+                aria-expanded={!isCollapsed}
+                onClick={() => toggleGroup(group.id)}
+              >
+                <span aria-hidden="true">{isCollapsed ? "▸" : "▾"}</span> {t(group.labelKey)}
+              </button>
+              {!isCollapsed && (
+                <ul className="m-0 list-none py-0 pr-0 pl-4">
+                  {groupItems.map((item) => (
+                    <li className="my-[0.15rem]" key={item.href}>
+                      <Link href={item.href} className={linkClass(pathname === item.href)}>
+                        {t(item.labelKey)}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })
+      )}
       <UpgradeHintsGroup
         hints={hints}
         canOpenLicense={permissions.includes("admin.license")}
         rowSize={rowSize}
       />
     </nav>
+  );
+}
+
+// The page search's results (P105-S26): every page the account may open whose
+// name contains the query, as one flat list; the count is announced.
+function SearchResults({
+  items,
+  query,
+  linkClass,
+  pathname,
+}: {
+  items: NavItem[];
+  query: string;
+  linkClass: (active: boolean) => string;
+  pathname: string | null;
+}) {
+  const { t } = useI18n();
+  const needle = query.trim().toLocaleLowerCase("de");
+  const seen = new Set<string>();
+  const matches = items.filter((item) => {
+    if (seen.has(item.href)) return false;
+    seen.add(item.href);
+    return t(item.labelKey).toLocaleLowerCase("de").includes(needle);
+  });
+  return (
+    <div className="mb-2">
+      <p className="m-0 px-1 py-1 text-sm" role="status">
+        {matches.length === 0
+          ? t("nav.searchNone")
+          : t("nav.searchCount", { count: String(matches.length) })}
+      </p>
+      <ul className="m-0 list-none p-0">
+        {matches.map((item) => (
+          <li className="my-[0.15rem]" key={item.href}>
+            <Link href={item.href} className={linkClass(pathname === item.href)}>
+              {t(item.labelKey)}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

@@ -565,6 +565,13 @@ input[type="checkbox"] {
   margin: 4px;
 }
 
+/* P105-S26 (ADR 0286, WCAG 1.4.11): text fields, selects and text areas
+   show their boundary at 3:1 (--dms-control-border). Specific enough to win
+   over the utility class border-border. */
+:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="file"], [type="color"]), select, textarea) {
+  border-color: var(--dms-control-border);
+}
+
 /* Scrolling boxes contain their absolute children (P105-S21, WCAG 1.4.10):
    an sr-only header text in a wide table otherwise widens the whole page. */
 .overflow-x-auto,

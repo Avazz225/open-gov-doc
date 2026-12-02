@@ -131,4 +131,26 @@ describe("AdminSidebar", () => {
 
     expect(screen.getByText("Team-Arbeitsbereiche")).toBeInTheDocument();
   });
+
+  // P105-S26 (ADR 0286, WCAG 2.4.5): a second way to every page.
+  it("finds pages by name across groups, even collapsed ones, and announces the count", () => {
+    renderSidebar();
+    fireEvent.click(screen.getByText("Verwaltung"));
+    expect(screen.queryByText("Objekttypen")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Seite suchen" }), {
+      target: { value: "objekt" },
+    });
+
+    expect(screen.getByRole("link", { name: "Objekttypen" }).getAttribute("href")).toMatch(
+      /^\/object-types\/?$/
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("1 Seite(n) gefunden");
+    expect(screen.queryByText("Registry")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Seite suchen" }), {
+      target: { value: "gibt es nicht" },
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Keine Seite gefunden.");
+  });
 });

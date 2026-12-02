@@ -22,6 +22,13 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Accessibility test environment and self-assessment** (P105-S26, ADR 0286):
+  - compose profile `a11y-demo`: demo accounts per role and realistic content (folders, a document with
+    versions and an annotation, a review process with a waiting case) for buyers and test bodies;
+  - a German test guide (`docs/accessibility/pruefanleitung.md`) and the self-assessment of every WCAG
+    criterion per app (`docs/accessibility/selbstbewertung.md`);
+  - operator guide `docs/operations/accessibility.md`.
+- **admin-ui „Seite suchen"** (P105-S26) — find any admin page by name above the sidebar.
 - **Help and accessibility statement in every app** (P105-S25, ADR 0286) — registry-service 1.1.0,
   reviewer-ui, process-designer, office-addin 1.1.0:
   - „Hilfe" (`/hilfe/`) in each of the six apps: its layout, keyboard use, screen readers, display and
@@ -248,6 +255,12 @@ versions per [SemVer](https://semver.org/).
   product attributes say „OG Doc".
 
 ### Fixed
+
+- **Input field borders hard to see** (P105-S26) — all six apps: text fields, selects and text areas
+  now show their border with enough contrast (WCAG 1.4.11).
+
+- **Dead link in the help PDFs** (P105-S26) — the link to the „Barrierefreiheit" page pointed nowhere
+  inside the PDF; the PDF keeps the text.
 
 - **Page titles reset to the app name** (P105-S25) — user-ui, admin-ui, reviewer-ui,
   migration-console, process-designer: the titles naming the page or view (since P105-S19) were put

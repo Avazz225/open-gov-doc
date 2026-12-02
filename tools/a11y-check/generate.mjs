@@ -1,8 +1,10 @@
-// Generates the accessibility statement and the in-app help (P105-S25,
-// ADR 0286 Decision 5) from their sources in the repository:
+// Generates the accessibility statement, the self-assessment and the in-app
+// help (P105-S25/S26, ADR 0286 Decisions 5 and 6) from their sources:
 // - docs/accessibility/criteria.json -> libs/dms-a11y/statement.generated.ts
-//   (what every app's „Barrierefreiheit" page shows) and
-//   docs/accessibility/erklaerung.md (the template for operators);
+//   (what every app's „Barrierefreiheit" page shows),
+//   docs/accessibility/erklaerung.md (the template for operators) and
+//   docs/accessibility/selbstbewertung.md (every criterion per app with its
+//   evidence or reason);
 // - docs/help/<app>.md -> libs/dms-a11y/help.generated.ts (HTML per app) and
 //   libs/dms-a11y/help-html/<app>.html (the source of the tagged help PDF).
 //
@@ -196,6 +198,72 @@ function statementMarkdown(data) {
   return lines.join("\n");
 }
 
+// --- The self-assessment (P105-S26) ----------------------------------------
+
+const MARK = { erfüllt: "✓ erfüllt", teilweise: "◐ teilweise", nicht_anwendbar: "– n. a.", offen: "? offen" };
+
+export function selfAssessmentMarkdown(catalogue) {
+  const targets = Object.entries(catalogue.targets);
+  const cell = (t) => (t ? MARK[t.status] : MARK.offen);
+  const esc = (text) => String(text ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ");
+  const lines = [
+    "# Selbstbewertung der Barrierefreiheit – OG Doc",
+    "",
+    "> Erzeugt aus `docs/accessibility/criteria.json` (`tools/a11y-check/generate.mjs`). Nicht von Hand",
+    "> ändern.",
+    "",
+    `**Maßstab:** ${catalogue.standard}.`,
+    "",
+    "**Art der Bewertung:** Selbstbewertung des Herstellers. Grundlage sind die automatisierte Prüfung im",
+    "Browser (`scripts/a11y-check.sh`: axe-core in drei Darstellungen und zwei Breiten, Tastaturgang,",
+    "Umfließen, Zoom, Textabstand, verdeckter Fokus), Komponententests und die Durchsicht nach",
+    "Prüfschritten. Sie ersetzt keine unabhängige Prüfung nach BITV bzw. EN 301 549; eine Prüfung mit",
+    "Screenreadern (NVDA, JAWS, Orca) gehört zu dieser unabhängigen Prüfung",
+    "(`docs/accessibility/pruefanleitung.md`).",
+    "",
+    "## Übersicht",
+    "",
+  ];
+  const summary = targets.map(([id, label]) => {
+    const counts = { erfüllt: 0, teilweise: 0, nicht_anwendbar: 0, offen: 0 };
+    for (const c of catalogue.criteria) counts[(c.targets[id] ?? { status: "offen" }).status]++;
+    return `| ${label} | ${counts.erfüllt} | ${counts.teilweise} | ${counts.nicht_anwendbar} | ${counts.offen} |`;
+  });
+  lines.push(
+    "| Bereich | erfüllt | teilweise | nicht anwendbar | offen |",
+    "|---|---|---|---|---|",
+    ...summary,
+    "",
+    "## Kriterien je Bereich",
+    "",
+    `| Kriterium | Stufe | ${targets.map(([, label]) => label).join(" | ")} |`,
+    `|---|---|${targets.map(() => "---").join("|")}|`
+  );
+  for (const c of catalogue.criteria) {
+    lines.push(
+      `| ${c.id} ${esc(c.title)} | ${c.level} | ${targets.map(([id]) => cell(c.targets[id])).join(" | ")} |`
+    );
+  }
+  lines.push("", "## Nachweise und Begründungen", "");
+  for (const c of catalogue.criteria) {
+    lines.push(
+      `### ${c.id} ${c.title} (Stufe ${c.level}, EN 301 549 ${c.en301549}${c.en301549_documents ? ` / ${c.en301549_documents}` : ""})`,
+      ""
+    );
+    for (const [id, label] of targets) {
+      const t = c.targets[id] ?? { status: "offen" };
+      lines.push(`- **${label}** – ${MARK[t.status]}: ${esc(t.evidence ?? t.note ?? "")}`);
+    }
+    lines.push("");
+  }
+  lines.push("## Weitere Anforderungen der EN 301 549", "");
+  for (const cl of catalogue.clauses) {
+    lines.push(`- **${cl.id} ${cl.title}** – ${MARK[cl.status]}: ${esc(cl.evidence ?? cl.note ?? "")}`);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
 // --- The help ---------------------------------------------------------------
 
 function helpData() {
@@ -229,6 +297,10 @@ function run() {
 const statement = statementData();
 outputs.set(path.join(LIB, "statement.generated.ts"), statementModule(statement));
 outputs.set(path.join(ROOT, "docs/accessibility/erklaerung.md"), statementMarkdown(statement));
+outputs.set(
+  path.join(ROOT, "docs/accessibility/selbstbewertung.md"),
+  selfAssessmentMarkdown(JSON.parse(fs.readFileSync(path.join(ROOT, "docs/accessibility/criteria.json"), "utf8")))
+);
 const help = helpData();
 outputs.set(
   path.join(LIB, "help.generated.ts"),
@@ -240,7 +312,10 @@ outputs.set(
     `export const HELP: Record<HelpAppId, { title: string; html: string }> = ${JSON.stringify(help, null, 2)};\n`
 );
 for (const [app, page] of Object.entries(help)) {
-  outputs.set(path.join(LIB, "help-html", `${app}.html`), helpHtmlPage(page.title, page.html));
+  // A link relative to the app (e.g. /barrierefreiheit/) leads nowhere in the
+  // PDF: the PDF keeps its text only (P105-S26). Absolute links stay.
+  const pdfHtml = page.html.replace(/<a href="\/[^"]*">([^<]*)<\/a>/g, "$1");
+  outputs.set(path.join(LIB, "help-html", `${app}.html`), helpHtmlPage(page.title, pdfHtml));
 }
 
 let stale = 0;

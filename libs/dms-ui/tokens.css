@@ -82,6 +82,10 @@
   --dms-bg: #ffffff;
   --dms-fg: #1a1a1a;
   --dms-border: rgba(128, 128, 128, 0.25);
+  /* P105-S26 (ADR 0286, WCAG 1.4.11): the boundary of text fields, selects
+     and text areas needs 3:1 against the background; --dms-border reaches
+     about 1.3:1. #767676 gives 4.5:1 on white. */
+  --dms-control-border: #767676;
   --dms-hover-bg: rgba(128, 128, 128, 0.12);
   /* P105-S21 (ADR 0286): #1d4ed8 instead of #2563eb, so white text on a
      primary button keeps 4.5:1 also at its 90 % hover opacity (WCAG 1.4.3). */
@@ -120,6 +124,7 @@
     --dms-bg: #16181c;
     --dms-fg: #e8e8e8;
     --dms-border: rgba(200, 200, 200, 0.2);
+  --dms-control-border: #8b8f96;
     --dms-hover-bg: rgba(200, 200, 200, 0.15);
     --dms-accent: #60a5fa;
     --dms-accent-bg: rgba(96, 165, 250, 0.2);
@@ -140,6 +145,7 @@
   --dms-bg: #ffffff;
   --dms-fg: #1a1a1a;
   --dms-border: rgba(128, 128, 128, 0.25);
+  --dms-control-border: #767676;
   --dms-hover-bg: rgba(128, 128, 128, 0.12);
   /* P105-S21 (ADR 0286): #1d4ed8 instead of #2563eb, so white text on a
      primary button keeps 4.5:1 also at its 90 % hover opacity (WCAG 1.4.3). */
@@ -162,6 +168,7 @@
   --dms-bg: #16181c;
   --dms-fg: #e8e8e8;
   --dms-border: rgba(200, 200, 200, 0.2);
+  --dms-control-border: #8b8f96;
   --dms-hover-bg: rgba(200, 200, 200, 0.15);
   --dms-accent: #60a5fa;
   --dms-accent-bg: rgba(96, 165, 250, 0.2);
@@ -188,6 +195,7 @@
   --dms-bg: #000000;
   --dms-fg: #ffffff;
   --dms-border: #ffffff;
+  --dms-control-border: #ffffff;
   --dms-hover-bg: #333333;
   --dms-accent: #ffff00;
   --dms-accent-bg: #000000;

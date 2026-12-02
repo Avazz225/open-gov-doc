@@ -28,6 +28,7 @@
 | `realm_roles` | Keycloak realm roles | name |
 | `ad_group_mappings` | AD group → role mappings | mapping |
 | `branding_config` | product name, colour, logo | singleton |
+| `accessibility_config` | the accessibility statement's publisher, feedback contact, conciliation body, review date | singleton |
 | `deletion_reason_catalogs` | deletion reasons (additive merge) | singleton |
 | `org_units` | groups marked as org units | name |
 | `org_unit_role_links` | role for every member of an org unit | org unit |

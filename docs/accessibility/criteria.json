@@ -43,6 +43,30 @@
     "pdf": {
      "status": "erfüllt",
      "evidence": "Bilder in erzeugten PDFs (die Codes des Trennblatts) sind Figure mit Alternativtext; pdf_accessibility_issues ohne Befund (P105-S24)."
+    },
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Bilder mit Alternativtext, Symbole neben Text aria-hidden, Symbolknöpfe benannt, Illustrationen als ein Bild mit Beschreibung (patterns.md); axe-Regeln image-alt, svg-img-alt, role-img-alt: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Bilder mit Alternativtext, Symbole neben Text aria-hidden, Symbolknöpfe benannt, Illustrationen als ein Bild mit Beschreibung (patterns.md); axe-Regeln image-alt, svg-img-alt, role-img-alt: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Bilder mit Alternativtext, Symbole neben Text aria-hidden, Symbolknöpfe benannt, Illustrationen als ein Bild mit Beschreibung (patterns.md); axe-Regeln image-alt, svg-img-alt, role-img-alt: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Bilder mit Alternativtext, Symbole neben Text aria-hidden, Symbolknöpfe benannt, Illustrationen als ein Bild mit Beschreibung (patterns.md); axe-Regeln image-alt, svg-img-alt, role-img-alt: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Bilder mit Alternativtext, Symbole neben Text aria-hidden, Symbolknöpfe benannt, Illustrationen als ein Bild mit Beschreibung (patterns.md); axe-Regeln image-alt, svg-img-alt, role-img-alt: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Bilder mit Alternativtext, Symbole neben Text aria-hidden, Symbolknöpfe benannt, Illustrationen als ein Bild mit Beschreibung (patterns.md); axe-Regeln image-alt, svg-img-alt, role-img-alt: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
     }
    }
   },
@@ -266,6 +290,30 @@
     "pdf": {
      "status": "erfüllt",
      "evidence": "Erzeugte PDFs (Verlaufsblatt, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, aus Office/Text umgewandelte Dokumente) sind getaggt: Überschrift, Absatz, Tabelle mit TH/TD, Abbildung; beim Export werden die Strukturbäume zusammengeführt (P105-S24; test_tagged_pdf.py, Live-Prüfung)."
+    },
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Landmarken, Überschriftenhierarchie, Tabellen mit Kopfzellen, Listen und Feldbeschriftungen im Code (P105-S19–S23); axe: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Landmarken, Überschriftenhierarchie, Tabellen mit Kopfzellen, Listen und Feldbeschriftungen im Code (P105-S19–S23); axe: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Landmarken, Überschriftenhierarchie, Tabellen mit Kopfzellen, Listen und Feldbeschriftungen im Code (P105-S19–S23); axe: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Landmarken, Überschriftenhierarchie, Tabellen mit Kopfzellen, Listen und Feldbeschriftungen im Code (P105-S19–S23); axe: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Landmarken, Überschriftenhierarchie, Tabellen mit Kopfzellen, Listen und Feldbeschriftungen im Code (P105-S19–S23); axe: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Landmarken, Überschriftenhierarchie, Tabellen mit Kopfzellen, Listen und Feldbeschriftungen im Code (P105-S19–S23); axe: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
     }
    }
   },
@@ -284,6 +332,30 @@
     "pdf": {
      "status": "erfüllt",
      "evidence": "Lesereihenfolge = Strukturbaum in Seitenreihenfolge; Seitenzahlen und Stempel sind Artefakte (/Artifact BMC … EMC) (P105-S24)."
+    },
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Die DOM-Reihenfolge entspricht der sichtbaren; der Tastaturgang des a11y-check zeichnet die Fokusfolge je Ansicht auf (P105-S26) und folgt dem Lesefluss."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Die DOM-Reihenfolge entspricht der sichtbaren; der Tastaturgang des a11y-check zeichnet die Fokusfolge je Ansicht auf (P105-S26) und folgt dem Lesefluss."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Die DOM-Reihenfolge entspricht der sichtbaren; der Tastaturgang des a11y-check zeichnet die Fokusfolge je Ansicht auf (P105-S26) und folgt dem Lesefluss."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Die DOM-Reihenfolge entspricht der sichtbaren; der Tastaturgang des a11y-check zeichnet die Fokusfolge je Ansicht auf (P105-S26) und folgt dem Lesefluss."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Die DOM-Reihenfolge entspricht der sichtbaren; der Tastaturgang des a11y-check zeichnet die Fokusfolge je Ansicht auf (P105-S26) und folgt dem Lesefluss."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Die DOM-Reihenfolge entspricht der sichtbaren; der Tastaturgang des a11y-check zeichnet die Fokusfolge je Ansicht auf (P105-S26) und folgt dem Lesefluss."
     }
    }
   },
@@ -297,7 +369,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Anweisungen und Hilfe nennen Bedienelemente beim Namen, nicht nur nach Form, Farbe oder Lage (Durchsicht der Hilfetexte und Hinweise, P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Anweisungen und Hilfe nennen Bedienelemente beim Namen, nicht nur nach Form, Farbe oder Lage (Durchsicht der Hilfetexte und Hinweise, P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Anweisungen und Hilfe nennen Bedienelemente beim Namen, nicht nur nach Form, Farbe oder Lage (Durchsicht der Hilfetexte und Hinweise, P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Anweisungen und Hilfe nennen Bedienelemente beim Namen, nicht nur nach Form, Farbe oder Lage (Durchsicht der Hilfetexte und Hinweise, P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Anweisungen und Hilfe nennen Bedienelemente beim Namen, nicht nur nach Form, Farbe oder Lage (Durchsicht der Hilfetexte und Hinweise, P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Anweisungen und Hilfe nennen Bedienelemente beim Namen, nicht nur nach Form, Farbe oder Lage (Durchsicht der Hilfetexte und Hinweise, P105-S26)."
+    },
+    "pdf": {
+     "status": "erfüllt",
+     "evidence": "Die erzeugten PDFs enthalten keine Anweisungen, die nur auf Form, Lage oder Farbe verweisen (P105-S26)."
+    }
+   }
   },
   {
    "id": "1.3.4",
@@ -309,7 +410,36 @@
    "checks": [
     "visual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Festlegung der Bildschirmausrichtung; geprüft hochkant (320×720, 390 px) und quer (700×450, 1400×900) im a11y-check (P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Festlegung der Bildschirmausrichtung; geprüft hochkant (320×720, 390 px) und quer (700×450, 1400×900) im a11y-check (P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Festlegung der Bildschirmausrichtung; geprüft hochkant (320×720, 390 px) und quer (700×450, 1400×900) im a11y-check (P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Keine Festlegung der Bildschirmausrichtung; geprüft hochkant (320×720, 390 px) und quer (700×450, 1400×900) im a11y-check (P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Keine Festlegung der Bildschirmausrichtung; geprüft hochkant (320×720, 390 px) und quer (700×450, 1400×900) im a11y-check (P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Keine Festlegung der Bildschirmausrichtung; geprüft hochkant (320×720, 390 px) und quer (700×450, 1400×900) im a11y-check (P105-S26)."
+    },
+    "pdf": {
+     "status": "erfüllt",
+     "evidence": "Die PDFs legen keine Ausrichtung fest; Seiten im Hochformat, der Betrachter dreht frei (P105-S26)."
+    }
+   }
   },
   {
    "id": "1.3.5",
@@ -322,7 +452,36 @@
     "axe",
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Felder zu den eigenen Daten der angemeldeten Person tragen autocomplete: Anmeldung username/current-password, Kennwortwechsel new-password (Durchsicht P105-S26). Andere Formulare erfassen Daten Dritter oder fachliche Werte."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Felder zu den eigenen Daten der angemeldeten Person tragen autocomplete: Anmeldung username/current-password, Kennwortwechsel new-password (Durchsicht P105-S26). Andere Formulare erfassen Daten Dritter oder fachliche Werte."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Felder zu den eigenen Daten der angemeldeten Person tragen autocomplete: Anmeldung username/current-password, Kennwortwechsel new-password (Durchsicht P105-S26). Andere Formulare erfassen Daten Dritter oder fachliche Werte."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Felder zu den eigenen Daten der angemeldeten Person tragen autocomplete: Anmeldung username/current-password, Kennwortwechsel new-password (Durchsicht P105-S26). Andere Formulare erfassen Daten Dritter oder fachliche Werte."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Felder zu den eigenen Daten der angemeldeten Person tragen autocomplete: Anmeldung username/current-password, Kennwortwechsel new-password (Durchsicht P105-S26). Andere Formulare erfassen Daten Dritter oder fachliche Werte."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Felder zu den eigenen Daten der angemeldeten Person tragen autocomplete: Anmeldung username/current-password, Kennwortwechsel new-password (Durchsicht P105-S26). Andere Formulare erfassen Daten Dritter oder fachliche Werte."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "1.4.1",
@@ -335,7 +494,36 @@
     "axe",
     "visual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Zustände stehen als Text (Statusbadges, „wartet auf Freigabe“, Fehlermeldungen), Pflichtangaben und Fehler nicht nur farbig; Links im Fließtext unterscheidbar (axe link-in-text-block: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Zustände stehen als Text (Statusbadges, „wartet auf Freigabe“, Fehlermeldungen), Pflichtangaben und Fehler nicht nur farbig; Links im Fließtext unterscheidbar (axe link-in-text-block: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Zustände stehen als Text (Statusbadges, „wartet auf Freigabe“, Fehlermeldungen), Pflichtangaben und Fehler nicht nur farbig; Links im Fließtext unterscheidbar (axe link-in-text-block: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Zustände stehen als Text (Statusbadges, „wartet auf Freigabe“, Fehlermeldungen), Pflichtangaben und Fehler nicht nur farbig; Links im Fließtext unterscheidbar (axe link-in-text-block: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Zustände stehen als Text (Statusbadges, „wartet auf Freigabe“, Fehlermeldungen), Pflichtangaben und Fehler nicht nur farbig; Links im Fließtext unterscheidbar (axe link-in-text-block: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Zustände stehen als Text (Statusbadges, „wartet auf Freigabe“, Fehlermeldungen), Pflichtangaben und Fehler nicht nur farbig; Links im Fließtext unterscheidbar (axe link-in-text-block: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund)."
+    },
+    "pdf": {
+     "status": "erfüllt",
+     "evidence": "Die PDFs vermitteln nichts nur über Farbe: Tabellenköpfe sind Kopfzellen, Hinweise Text (P105-S24)."
+    }
+   }
   },
   {
    "id": "1.4.2",
@@ -347,7 +535,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc spielt keine Audioinhalte automatisch ab."
+    },
+    "admin-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc spielt keine Audioinhalte automatisch ab."
+    },
+    "reviewer-ui": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc spielt keine Audioinhalte automatisch ab."
+    },
+    "migration-console": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc spielt keine Audioinhalte automatisch ab."
+    },
+    "process-designer": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc spielt keine Audioinhalte automatisch ab."
+    },
+    "office-addin": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc spielt keine Audioinhalte automatisch ab."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "OG Doc spielt keine Audioinhalte automatisch ab."
+    }
+   }
   },
   {
    "id": "1.4.3",
@@ -379,6 +596,14 @@
     "pdf": {
      "status": "erfüllt",
      "evidence": "Erzeugte PDFs: schwarzer/dunkelgrauer Text auf Weiß, Tabellenkopf Weiß auf #333333 (12,6:1) (P105-S24)."
+    },
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Kontraste über die gemeinsamen Farbtokens (dunkleres Akzentblau, Status-, Warn- und Fehlerfarben, P105-S18/S21); axe color-contrast in hell, dunkel und kontrastreich: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Kontraste über die gemeinsamen Farbtokens; axe color-contrast: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
     }
    }
   },
@@ -392,7 +617,36 @@
    "checks": [
     "zoom"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Text lässt sich mit dem Browser-Zoom auf 200 % vergrößern ohne Verlust von Inhalt oder Funktion: Zoom-Probe (700×450 entspricht 200 % von 1400×900) im a11y-check ohne waagerechtes Scrollen (P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Text lässt sich mit dem Browser-Zoom auf 200 % vergrößern ohne Verlust von Inhalt oder Funktion: Zoom-Probe (700×450 entspricht 200 % von 1400×900) im a11y-check ohne waagerechtes Scrollen (P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Text lässt sich mit dem Browser-Zoom auf 200 % vergrößern ohne Verlust von Inhalt oder Funktion: Zoom-Probe (700×450 entspricht 200 % von 1400×900) im a11y-check ohne waagerechtes Scrollen (P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Text lässt sich mit dem Browser-Zoom auf 200 % vergrößern ohne Verlust von Inhalt oder Funktion: Zoom-Probe (700×450 entspricht 200 % von 1400×900) im a11y-check ohne waagerechtes Scrollen (P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Text lässt sich mit dem Browser-Zoom auf 200 % vergrößern ohne Verlust von Inhalt oder Funktion: Zoom-Probe (700×450 entspricht 200 % von 1400×900) im a11y-check ohne waagerechtes Scrollen (P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Text lässt sich mit dem Browser-Zoom auf 200 % vergrößern ohne Verlust von Inhalt oder Funktion: Zoom-Probe (700×450 entspricht 200 % von 1400×900) im a11y-check ohne waagerechtes Scrollen (P105-S26)."
+    },
+    "pdf": {
+     "status": "erfüllt",
+     "evidence": "Text ist echter Text (keine Bilder), der PDF-Betrachter vergrößert verlustfrei (P105-S24)."
+    }
+   }
   },
   {
    "id": "1.4.5",
@@ -404,7 +658,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Text ist Text; Bilder von Text kommen nur im Logo der Installation vor (Ausnahme Logo) (Durchsicht P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Text ist Text; Bilder von Text kommen nur im Logo der Installation vor (Ausnahme Logo) (Durchsicht P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Text ist Text; Bilder von Text kommen nur im Logo der Installation vor (Ausnahme Logo) (Durchsicht P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Text ist Text; Bilder von Text kommen nur im Logo der Installation vor (Ausnahme Logo) (Durchsicht P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Text ist Text; Bilder von Text kommen nur im Logo der Installation vor (Ausnahme Logo) (Durchsicht P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Text ist Text; Bilder von Text kommen nur im Logo der Installation vor (Ausnahme Logo) (Durchsicht P105-S26)."
+    },
+    "pdf": {
+     "status": "erfüllt",
+     "evidence": "Alle Texte sind Text; das Trennblatt enthält QR- und Strichcode als Figuren mit Alternativtext, keine Textbilder (P105-S24)."
+    }
+   }
   },
   {
    "id": "1.4.10",
@@ -436,6 +719,14 @@
     "office-addin": {
      "status": "erfüllt",
      "evidence": "Aufgabenbereich bei 320 px ohne waagerechtes Scrollen (a11y-check, P105-S22)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Seiten und Listenansicht ohne waagerechtes Scrollen bei 320 px (a11y-check P105-S23/S26); die BPMN-Zeichenfläche ist zweidimensionaler Inhalt (Ausnahme), ihre Alternative „Ablauf als Liste“ fließt um."
+    },
+    "pdf": {
+     "status": "teilweise",
+     "note": "Die PDFs sind getaggt; Betrachter mit Umfließen-Ansicht (z. B. „Umfließen“/Lesemodus) stellen sie einspaltig dar. Nicht mit allen Betrachtern geprüft."
     }
    }
   },
@@ -449,7 +740,36 @@
    "checks": [
     "visual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Rahmen von Textfeldern, Auswahllisten und Textbereichen mit 3:1 über --dms-control-border (#767676 hell, #8b8f96 dunkel, weiß im kontrastreichen Modus; neu in P105-S26, vorher etwa 1,3:1); Fokusring im Akzentblau ≥ 3:1; Kontrollkästchen und Optionsfelder in Systemdarstellung (Durchsicht P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Rahmen von Textfeldern, Auswahllisten und Textbereichen mit 3:1 über --dms-control-border (#767676 hell, #8b8f96 dunkel, weiß im kontrastreichen Modus; neu in P105-S26, vorher etwa 1,3:1); Fokusring im Akzentblau ≥ 3:1; Kontrollkästchen und Optionsfelder in Systemdarstellung (Durchsicht P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Rahmen von Textfeldern, Auswahllisten und Textbereichen mit 3:1 über --dms-control-border (#767676 hell, #8b8f96 dunkel, weiß im kontrastreichen Modus; neu in P105-S26, vorher etwa 1,3:1); Fokusring im Akzentblau ≥ 3:1; Kontrollkästchen und Optionsfelder in Systemdarstellung (Durchsicht P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Rahmen von Textfeldern, Auswahllisten und Textbereichen mit 3:1 über --dms-control-border (#767676 hell, #8b8f96 dunkel, weiß im kontrastreichen Modus; neu in P105-S26, vorher etwa 1,3:1); Fokusring im Akzentblau ≥ 3:1; Kontrollkästchen und Optionsfelder in Systemdarstellung (Durchsicht P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Rahmen von Textfeldern, Auswahllisten und Textbereichen mit 3:1 über --dms-control-border (#767676 hell, #8b8f96 dunkel, weiß im kontrastreichen Modus; neu in P105-S26, vorher etwa 1,3:1); Fokusring im Akzentblau ≥ 3:1; Kontrollkästchen und Optionsfelder in Systemdarstellung (Durchsicht P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Rahmen von Textfeldern, Auswahllisten und Textbereichen mit 3:1 über --dms-control-border (#767676 hell, #8b8f96 dunkel, weiß im kontrastreichen Modus; neu in P105-S26, vorher etwa 1,3:1); Fokusring im Akzentblau ≥ 3:1; Kontrollkästchen und Optionsfelder in Systemdarstellung (Durchsicht P105-S26)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Keine Bedienelemente; die Codes des Trennblatts sind maschinenlesbar und haben Alternativtext (P105-S24)."
+    }
+   }
   },
   {
    "id": "1.4.12",
@@ -461,7 +781,36 @@
    "checks": [
     "text-spacing"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Textabstand-Probe des a11y-check (Zeilenhöhe 1,5, Buchstaben 0,12, Wörter 0,16, Absätze 2) in allen Ansichten; ihr einziger Hinweis, die dockview-Teilansicht des Explorers, ist per Screenshot geprüft: die Liste scrollt in ihrem Bereich, nichts wird abgeschnitten (P105-S20, erneut P105-S26). Überschriften brechen um (P105-S21)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Textabstand-Probe des a11y-check (Zeilenhöhe 1,5, Buchstaben 0,12, Wörter 0,16, Absätze 2) ohne abgeschnittenen Text in allen Ansichten (P105-S26); Überschriften brechen um (P105-S21)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Textabstand-Probe des a11y-check (Zeilenhöhe 1,5, Buchstaben 0,12, Wörter 0,16, Absätze 2) ohne abgeschnittenen Text in allen Ansichten (P105-S26); Überschriften brechen um (P105-S21)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Textabstand-Probe des a11y-check (Zeilenhöhe 1,5, Buchstaben 0,12, Wörter 0,16, Absätze 2) ohne abgeschnittenen Text in allen Ansichten (P105-S26); Überschriften brechen um (P105-S21)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Textabstand-Probe des a11y-check in allen Ansichten; ihr einziger Hinweis betrifft die BPMN-Zeichenfläche (SVG, ein Bild des Prozesses), deren Textalternative die Listenansicht ist, die die Probe ohne Hinweis besteht (P105-S23/S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Textabstand-Probe des a11y-check (Zeilenhöhe 1,5, Buchstaben 0,12, Wörter 0,16, Absätze 2) ohne abgeschnittenen Text in allen Ansichten (P105-S26); Überschriften brechen um (P105-S21)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "PDF erlaubt keine Änderung der Textabstände durch Nutzende (EN 301 549 10.1.4.12, Anmerkung)."
+    }
+   }
   },
   {
    "id": "1.4.13",
@@ -473,7 +822,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine eigenen Tooltips oder Hover-Einblendungen: Hinweise über das title-Attribut (vom Browser gesteuert), Menüs öffnen per Klick oder Taste und schließen mit Escape (P105-S19)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine eigenen Tooltips oder Hover-Einblendungen: Hinweise über das title-Attribut (vom Browser gesteuert), Menüs öffnen per Klick oder Taste und schließen mit Escape (P105-S19)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine eigenen Tooltips oder Hover-Einblendungen: Hinweise über das title-Attribut (vom Browser gesteuert), Menüs öffnen per Klick oder Taste und schließen mit Escape (P105-S19)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Keine eigenen Tooltips oder Hover-Einblendungen: Hinweise über das title-Attribut (vom Browser gesteuert), Menüs öffnen per Klick oder Taste und schließen mit Escape (P105-S19)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Keine eigenen Tooltips oder Hover-Einblendungen: Hinweise über das title-Attribut (vom Browser gesteuert), Menüs öffnen per Klick oder Taste und schließen mit Escape (P105-S19)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Keine eigenen Tooltips oder Hover-Einblendungen: Hinweise über das title-Attribut (vom Browser gesteuert), Menüs öffnen per Klick oder Taste und schließen mit Escape (P105-S19)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "2.1.1",
@@ -494,6 +872,26 @@
     "process-designer": {
      "status": "erfüllt",
      "evidence": "Konforme Alternative zur BPMN-Zeichenfläche: Ansicht „Ablauf als Liste“ legt Schritte an, benennt, verbindet, trennt und löscht sie und öffnet den Eigenschaftenbereich, auf demselben Modell (WCAG-Konformitätsanforderung 1). Die Zeichenfläche selbst: Strg+F, E, R, Entf, Pfeile, Strg+Z (P105-S23; process-list-view.test.tsx, Live-Durchlauf)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Alle Funktionen per Tastatur; der Tastaturgang erreicht jedes Bedienelement aller Ansichten (a11y-check P105-S21/S22/S26); keine Funktion verlangt Ziehen ohne Alternative."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Alle Funktionen per Tastatur; der Tastaturgang erreicht jedes Bedienelement aller Ansichten (a11y-check P105-S21/S22/S26); keine Funktion verlangt Ziehen ohne Alternative."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Alle Funktionen per Tastatur; der Tastaturgang erreicht jedes Bedienelement aller Ansichten (a11y-check P105-S21/S22/S26); keine Funktion verlangt Ziehen ohne Alternative."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Alle Funktionen per Tastatur; der Tastaturgang erreicht jedes Bedienelement aller Ansichten (a11y-check P105-S21/S22/S26); keine Funktion verlangt Ziehen ohne Alternative."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
     }
    }
   },
@@ -515,6 +913,26 @@
     "admin-ui": {
      "status": "erfüllt",
      "evidence": "Schublade (NavDrawer) mit Escape und Fokus-Rückgabe; native Bestätigungsdialoge; Tastaturgang über 45 Seiten ohne Falle (P105-S21)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Tastaturfalle: der Tastaturgang erkennt Fallen und findet keine (a11y-check P105-S26); Dialoge halten den Fokus nur, solange sie offen sind, und geben ihn mit Escape zurück."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Keine Tastaturfalle: der Tastaturgang erkennt Fallen und findet keine (a11y-check P105-S26); Dialoge halten den Fokus nur, solange sie offen sind, und geben ihn mit Escape zurück."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Keine Tastaturfalle: der Tastaturgang erkennt Fallen und findet keine (a11y-check P105-S26); Dialoge halten den Fokus nur, solange sie offen sind, und geben ihn mit Escape zurück."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Keine Tastaturfalle: der Tastaturgang erkennt Fallen und findet keine (a11y-check P105-S26); Dialoge halten den Fokus nur, solange sie offen sind, und geben ihn mit Escape zurück."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
     }
    }
   },
@@ -532,6 +950,30 @@
     "process-designer": {
      "status": "erfüllt",
      "evidence": "Die Einzeltasten der Zeichenfläche (S, L, H, C, E, R) wirken nur, solange die Zeichenfläche den Fokus hat (diagram-js bindet die Tastatur an den fokussierten Canvas) (P105-S23)."
+    },
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Tastenkürzel aus einzelnen Zeichentasten (Durchsicht aller keydown-Behandlungen, P105-S26); Kürzel nutzen Strg/Alt, Entf, Escape, Pfeile."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Tastenkürzel aus einzelnen Zeichentasten (Durchsicht aller keydown-Behandlungen, P105-S26); Kürzel nutzen Strg/Alt, Entf, Escape, Pfeile."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Tastenkürzel aus einzelnen Zeichentasten (Durchsicht aller keydown-Behandlungen, P105-S26); Kürzel nutzen Strg/Alt, Entf, Escape, Pfeile."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Keine Tastenkürzel aus einzelnen Zeichentasten (Durchsicht aller keydown-Behandlungen, P105-S26); Kürzel nutzen Strg/Alt, Entf, Escape, Pfeile."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Keine Tastenkürzel aus einzelnen Zeichentasten (Durchsicht aller keydown-Behandlungen, P105-S26); Kürzel nutzen Strg/Alt, Entf, Escape, Pfeile."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
     }
    }
   },
@@ -545,7 +987,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "teilweise",
+     "note": "Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md)."
+    },
+    "admin-ui": {
+     "status": "teilweise",
+     "note": "Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md)."
+    },
+    "reviewer-ui": {
+     "status": "teilweise",
+     "note": "Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md)."
+    },
+    "migration-console": {
+     "status": "teilweise",
+     "note": "Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md)."
+    },
+    "process-designer": {
+     "status": "teilweise",
+     "note": "Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md)."
+    },
+    "office-addin": {
+     "status": "teilweise",
+     "note": "Die Anmeldung wird im Hintergrund verlängert, solange die Seite offen ist; nach der Höchstdauer der Sitzung (Keycloak „SSO Session Max“, Standard 10 Stunden) ist eine neue Anmeldung nötig, ohne Vorwarnung. Betreiber können die Höchstdauer auf mindestens 20 Stunden setzen (docs/operations/accessibility.md)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "2.2.2",
@@ -557,7 +1028,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Laufbänder oder Animationen; selbst aktualisiert werden nur Fortschritt und Zustand laufender Aufträge (Importläufe, Transfers, Archivierung), die dafür wesentlich sind; reduzierte Bewegung wird beachtet (Durchsicht P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Laufbänder oder Animationen; selbst aktualisiert werden nur Fortschritt und Zustand laufender Aufträge (Importläufe, Transfers, Archivierung), die dafür wesentlich sind; reduzierte Bewegung wird beachtet (Durchsicht P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Laufbänder oder Animationen; selbst aktualisiert werden nur Fortschritt und Zustand laufender Aufträge (Importläufe, Transfers, Archivierung), die dafür wesentlich sind; reduzierte Bewegung wird beachtet (Durchsicht P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Keine Laufbänder oder Animationen; selbst aktualisiert werden nur Fortschritt und Zustand laufender Aufträge (Importläufe, Transfers, Archivierung), die dafür wesentlich sind; reduzierte Bewegung wird beachtet (Durchsicht P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Keine Laufbänder oder Animationen; selbst aktualisiert werden nur Fortschritt und Zustand laufender Aufträge (Importläufe, Transfers, Archivierung), die dafür wesentlich sind; reduzierte Bewegung wird beachtet (Durchsicht P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Keine Laufbänder oder Animationen; selbst aktualisiert werden nur Fortschritt und Zustand laufender Aufträge (Importläufe, Transfers, Archivierung), die dafür wesentlich sind; reduzierte Bewegung wird beachtet (Durchsicht P105-S26)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "2.3.1",
@@ -569,7 +1069,36 @@
    "checks": [
     "visual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine blinkenden oder blitzenden Inhalte (Durchsicht P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine blinkenden oder blitzenden Inhalte (Durchsicht P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine blinkenden oder blitzenden Inhalte (Durchsicht P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Keine blinkenden oder blitzenden Inhalte (Durchsicht P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Keine blinkenden oder blitzenden Inhalte (Durchsicht P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Keine blinkenden oder blitzenden Inhalte (Durchsicht P105-S26)."
+    },
+    "pdf": {
+     "status": "erfüllt",
+     "evidence": "Statische Seiten ohne Blitzen (P105-S24)."
+    }
+   }
   },
   {
    "id": "2.4.1",
@@ -602,6 +1131,14 @@
     "process-designer": {
      "status": "erfüllt",
      "evidence": "Sprunglink in RequireAuth zu <main id=\"main\"> auf jeder Seite; Landmarks header/main (P105-S23)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Kopf- und Hauptbereich als Landmarken (header, main, P105-S22); der Aufgabenbereich hat keine wiederholten Navigationsblöcke vor dem Inhalt."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Einzelne Dokumente ohne wiederholte Blöcke (EN 301 549 10.2.4.1: nicht anwendbar)."
     }
    }
   },
@@ -656,7 +1193,36 @@
    "checks": [
     "keyboard"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Fokusfolge folgt Lese- und Bedienreihenfolge (Tastaturgang je Ansicht, a11y-check P105-S26); Dialoge setzen den Fokus hinein und geben ihn zurück (ModalDialog, P105-S18/S19)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Fokusfolge folgt Lese- und Bedienreihenfolge (Tastaturgang je Ansicht, a11y-check P105-S26); Dialoge setzen den Fokus hinein und geben ihn zurück (ModalDialog, P105-S18/S19)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Fokusfolge folgt Lese- und Bedienreihenfolge (Tastaturgang je Ansicht, a11y-check P105-S26); Dialoge setzen den Fokus hinein und geben ihn zurück (ModalDialog, P105-S18/S19)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Fokusfolge folgt Lese- und Bedienreihenfolge (Tastaturgang je Ansicht, a11y-check P105-S26); Dialoge setzen den Fokus hinein und geben ihn zurück (ModalDialog, P105-S18/S19)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Fokusfolge folgt Lese- und Bedienreihenfolge (Tastaturgang je Ansicht, a11y-check P105-S26); Dialoge setzen den Fokus hinein und geben ihn zurück (ModalDialog, P105-S18/S19)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Fokusfolge folgt Lese- und Bedienreihenfolge (Tastaturgang je Ansicht, a11y-check P105-S26); Dialoge setzen den Fokus hinein und geben ihn zurück (ModalDialog, P105-S18/S19)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "2.4.4",
@@ -669,7 +1235,36 @@
     "axe",
     "snapshot"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Links tragen ihr Ziel im Text oder im Namen; axe link-name: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Links tragen ihr Ziel im Text oder im Namen; axe link-name: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Links tragen ihr Ziel im Text oder im Namen; axe link-name: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Links tragen ihr Ziel im Text oder im Namen; axe link-name: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Links tragen ihr Ziel im Text oder im Namen; axe link-name: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Links tragen ihr Ziel im Text oder im Namen; axe link-name: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "2.4.5",
@@ -681,7 +1276,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Mehrere Wege zu Ordnern und Dokumenten: Ordnerbaum und Pfadleiste, Suche, Favoriten, Wiedervorlagen, Seitenleiste der Bereiche."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Zwei Wege zu jeder Seite: die gruppierte Seitenleiste und „Seite suchen“ darüber (neu in P105-S26, admin-sidebar.test.tsx)."
+    },
+    "reviewer-ui": {
+     "status": "teilweise",
+     "note": "Die wenigen Ansichten (drei bis vier) sind über die Hauptnavigation auf jeder Seite erreichbar; ein zweiter Weg (Suche, Übersicht) fehlt."
+    },
+    "migration-console": {
+     "status": "teilweise",
+     "note": "Die wenigen Ansichten (drei bis vier) sind über die Hauptnavigation auf jeder Seite erreichbar; ein zweiter Weg (Suche, Übersicht) fehlt."
+    },
+    "process-designer": {
+     "status": "teilweise",
+     "note": "Die wenigen Ansichten (drei bis vier) sind über die Hauptnavigation auf jeder Seite erreichbar; ein zweiter Weg (Suche, Übersicht) fehlt."
+    },
+    "office-addin": {
+     "status": "teilweise",
+     "note": "Die wenigen Ansichten (drei bis vier) sind über die Hauptnavigation auf jeder Seite erreichbar; ein zweiter Weg (Suche, Übersicht) fehlt."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Einzelne Dokumente, keine Menge von Seiten."
+    }
+   }
   },
   {
    "id": "2.4.6",
@@ -694,7 +1318,36 @@
     "snapshot",
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Überschriften benennen ihren Abschnitt, Beschriftungen ihr Feld; Seitentitel je Ansicht (Durchsicht P105-S19–S23, P105-S25)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Überschriften benennen ihren Abschnitt, Beschriftungen ihr Feld; Seitentitel je Ansicht (Durchsicht P105-S19–S23, P105-S25)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Überschriften benennen ihren Abschnitt, Beschriftungen ihr Feld; Seitentitel je Ansicht (Durchsicht P105-S19–S23, P105-S25)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Überschriften benennen ihren Abschnitt, Beschriftungen ihr Feld; Seitentitel je Ansicht (Durchsicht P105-S19–S23, P105-S25)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Überschriften benennen ihren Abschnitt, Beschriftungen ihr Feld; Seitentitel je Ansicht (Durchsicht P105-S19–S23, P105-S25)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Überschriften benennen ihren Abschnitt, Beschriftungen ihr Feld; Seitentitel je Ansicht (Durchsicht P105-S19–S23, P105-S25)."
+    },
+    "pdf": {
+     "status": "erfüllt",
+     "evidence": "Überschriften benennen Seite und Tabelle („Exportverlauf: …“, „Inhaltsverzeichnis“), Spaltenköpfe ihre Spalte (P105-S24)."
+    }
+   }
   },
   {
    "id": "2.4.7",
@@ -730,6 +1383,10 @@
     "process-designer": {
      "status": "erfüllt",
      "evidence": "Globale :focus-visible-Regel inkl. bearbeitbarer Felder (contenteditable, role=textbox) und der Zeichenfläche; Tastaturgang ohne Befund (P105-S23)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
     }
    }
   },
@@ -743,7 +1400,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Mehrfinger- oder Pfadgesten; Bereiche zeichnen hat eine Formular-Alternative (P105-S20)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Mehrfinger- oder Pfadgesten; Bereiche zeichnen hat eine Formular-Alternative (P105-S20)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Mehrfinger- oder Pfadgesten; Bereiche zeichnen hat eine Formular-Alternative (P105-S20)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Keine Mehrfinger- oder Pfadgesten; Bereiche zeichnen hat eine Formular-Alternative (P105-S20)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Keine Mehrfinger- oder Pfadgesten; Bereiche zeichnen hat eine Formular-Alternative (P105-S20)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Keine Mehrfinger- oder Pfadgesten; Bereiche zeichnen hat eine Formular-Alternative (P105-S20)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "2.5.2",
@@ -755,7 +1441,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Aktionen lösen beim Loslassen aus (click); Mausdruck startet nur Ziehen oder Zeichnen, das beim Loslassen endet und mit Escape abbricht (Durchsicht P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Aktionen lösen beim Loslassen aus (click); Mausdruck startet nur Ziehen oder Zeichnen, das beim Loslassen endet und mit Escape abbricht (Durchsicht P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Aktionen lösen beim Loslassen aus (click); Mausdruck startet nur Ziehen oder Zeichnen, das beim Loslassen endet und mit Escape abbricht (Durchsicht P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Aktionen lösen beim Loslassen aus (click); Mausdruck startet nur Ziehen oder Zeichnen, das beim Loslassen endet und mit Escape abbricht (Durchsicht P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Aktionen lösen beim Loslassen aus (click); Mausdruck startet nur Ziehen oder Zeichnen, das beim Loslassen endet und mit Escape abbricht (Durchsicht P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Aktionen lösen beim Loslassen aus (click); Mausdruck startet nur Ziehen oder Zeichnen, das beim Loslassen endet und mit Escape abbricht (Durchsicht P105-S26)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "2.5.3",
@@ -768,7 +1483,36 @@
     "axe",
     "snapshot"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Bedienelemente mit sichtbarem Text tragen diesen Text als Namen; aria-label nur bei Symbolknöpfen ohne sichtbaren Text (Durchsicht P105-S19–S23)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Bedienelemente mit sichtbarem Text tragen diesen Text als Namen; aria-label nur bei Symbolknöpfen ohne sichtbaren Text (Durchsicht P105-S19–S23)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Bedienelemente mit sichtbarem Text tragen diesen Text als Namen; aria-label nur bei Symbolknöpfen ohne sichtbaren Text (Durchsicht P105-S19–S23)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Bedienelemente mit sichtbarem Text tragen diesen Text als Namen; aria-label nur bei Symbolknöpfen ohne sichtbaren Text (Durchsicht P105-S19–S23)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Bedienelemente mit sichtbarem Text tragen diesen Text als Namen; aria-label nur bei Symbolknöpfen ohne sichtbaren Text (Durchsicht P105-S19–S23)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Bedienelemente mit sichtbarem Text tragen diesen Text als Namen; aria-label nur bei Symbolknöpfen ohne sichtbaren Text (Durchsicht P105-S19–S23)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "2.5.4",
@@ -780,7 +1524,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "nicht_anwendbar",
+     "note": "Keine Funktion wird durch Bewegen oder Schütteln des Geräts ausgelöst."
+    },
+    "admin-ui": {
+     "status": "nicht_anwendbar",
+     "note": "Keine Funktion wird durch Bewegen oder Schütteln des Geräts ausgelöst."
+    },
+    "reviewer-ui": {
+     "status": "nicht_anwendbar",
+     "note": "Keine Funktion wird durch Bewegen oder Schütteln des Geräts ausgelöst."
+    },
+    "migration-console": {
+     "status": "nicht_anwendbar",
+     "note": "Keine Funktion wird durch Bewegen oder Schütteln des Geräts ausgelöst."
+    },
+    "process-designer": {
+     "status": "nicht_anwendbar",
+     "note": "Keine Funktion wird durch Bewegen oder Schütteln des Geräts ausgelöst."
+    },
+    "office-addin": {
+     "status": "nicht_anwendbar",
+     "note": "Keine Funktion wird durch Bewegen oder Schütteln des Geräts ausgelöst."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Keine Funktion wird durch Bewegen oder Schütteln des Geräts ausgelöst."
+    }
+   }
   },
   {
    "id": "3.1.1",
@@ -841,6 +1614,26 @@
     "process-designer": {
      "status": "teilweise",
      "note": "bpmn-js, Eigenschaftenbereich und dmn-js sprechen über ein Übersetzungsmodul Deutsch (Palette, Kontext-Pad, Auswahlmenüs, Gruppen, häufige Felder, DMN-Tabelle); seltene Felder und Titel bleiben englisch (z. B. „Move Input“)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Die Oberfläche ist durchgehend deutsch; Fachbegriffe, Eigennamen und technische Bezeichner sind ausgenommen. Erklärung und Hilfe tragen lang=\"de\" (P105-S25)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Die Oberfläche ist durchgehend deutsch; Fachbegriffe, Eigennamen und technische Bezeichner sind ausgenommen. Erklärung und Hilfe tragen lang=\"de\" (P105-S25)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Die Oberfläche ist durchgehend deutsch; Fachbegriffe, Eigennamen und technische Bezeichner sind ausgenommen. Erklärung und Hilfe tragen lang=\"de\" (P105-S25)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Die Oberfläche ist durchgehend deutsch; Fachbegriffe, Eigennamen und technische Bezeichner sind ausgenommen. Erklärung und Hilfe tragen lang=\"de\" (P105-S25)."
+    },
+    "pdf": {
+     "status": "erfüllt",
+     "evidence": "Dokumentsprache /Lang de-DE; Serienbriefe behalten die Sprache ihrer Vorlage (P105-S24)."
     }
    }
   },
@@ -854,7 +1647,36 @@
    "checks": [
     "keyboard"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Fokus allein ändert keinen Kontext: der Tastaturgang bleibt auf derselben Seite, kein Fenster öffnet sich (a11y-check P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Fokus allein ändert keinen Kontext: der Tastaturgang bleibt auf derselben Seite, kein Fenster öffnet sich (a11y-check P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Fokus allein ändert keinen Kontext: der Tastaturgang bleibt auf derselben Seite, kein Fenster öffnet sich (a11y-check P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Fokus allein ändert keinen Kontext: der Tastaturgang bleibt auf derselben Seite, kein Fenster öffnet sich (a11y-check P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Fokus allein ändert keinen Kontext: der Tastaturgang bleibt auf derselben Seite, kein Fenster öffnet sich (a11y-check P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Fokus allein ändert keinen Kontext: der Tastaturgang bleibt auf derselben Seite, kein Fenster öffnet sich (a11y-check P105-S26)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "3.2.2",
@@ -866,7 +1688,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Eingaben ändern keinen Kontext ohne Ankündigung: Formulare senden erst mit ihrem Knopf; Sprache und Darstellung im Kontomenü wechseln die Darstellung derselben Seite (Durchsicht P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Eingaben ändern keinen Kontext ohne Ankündigung: Formulare senden erst mit ihrem Knopf; Sprache und Darstellung im Kontomenü wechseln die Darstellung derselben Seite (Durchsicht P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Eingaben ändern keinen Kontext ohne Ankündigung: Formulare senden erst mit ihrem Knopf; Sprache und Darstellung im Kontomenü wechseln die Darstellung derselben Seite (Durchsicht P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Eingaben ändern keinen Kontext ohne Ankündigung: Formulare senden erst mit ihrem Knopf; Sprache und Darstellung im Kontomenü wechseln die Darstellung derselben Seite (Durchsicht P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Eingaben ändern keinen Kontext ohne Ankündigung: Formulare senden erst mit ihrem Knopf; Sprache und Darstellung im Kontomenü wechseln die Darstellung derselben Seite (Durchsicht P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Eingaben ändern keinen Kontext ohne Ankündigung: Formulare senden erst mit ihrem Knopf; Sprache und Darstellung im Kontomenü wechseln die Darstellung derselben Seite (Durchsicht P105-S26)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "3.2.3",
@@ -878,7 +1729,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Kopfzeile, Navigation und Kontomenü stehen in jeder Ansicht an derselben Stelle und in derselben Reihenfolge (Shell je App, P105-S19–S22)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Kopfzeile, Navigation und Kontomenü stehen in jeder Ansicht an derselben Stelle und in derselben Reihenfolge (Shell je App, P105-S19–S22)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Kopfzeile, Navigation und Kontomenü stehen in jeder Ansicht an derselben Stelle und in derselben Reihenfolge (Shell je App, P105-S19–S22)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Kopfzeile, Navigation und Kontomenü stehen in jeder Ansicht an derselben Stelle und in derselben Reihenfolge (Shell je App, P105-S19–S22)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Kopfzeile, Navigation und Kontomenü stehen in jeder Ansicht an derselben Stelle und in derselben Reihenfolge (Shell je App, P105-S19–S22)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Kopfzeile, Navigation und Kontomenü stehen in jeder Ansicht an derselben Stelle und in derselben Reihenfolge (Shell je App, P105-S19–S22)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Einzelne Dokumente ohne Navigation."
+    }
+   }
   },
   {
    "id": "3.2.4",
@@ -890,7 +1770,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Gleiche Funktionen heißen überall gleich (Hochladen, Speichern, Abbrechen, Schließen) und haben dieselben Symbole (Durchsicht P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Gleiche Funktionen heißen überall gleich (Hochladen, Speichern, Abbrechen, Schließen) und haben dieselben Symbole (Durchsicht P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Gleiche Funktionen heißen überall gleich (Hochladen, Speichern, Abbrechen, Schließen) und haben dieselben Symbole (Durchsicht P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Gleiche Funktionen heißen überall gleich (Hochladen, Speichern, Abbrechen, Schließen) und haben dieselben Symbole (Durchsicht P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Gleiche Funktionen heißen überall gleich (Hochladen, Speichern, Abbrechen, Schließen) und haben dieselben Symbole (Durchsicht P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Gleiche Funktionen heißen überall gleich (Hochladen, Speichern, Abbrechen, Schließen) und haben dieselben Symbole (Durchsicht P105-S26)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Keine Bedienelemente."
+    }
+   }
   },
   {
    "id": "3.3.1",
@@ -903,7 +1812,36 @@
     "manual",
     "snapshot"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Fehler werden als Text am Formular gemeldet (role=alert) und nennen das Feld; ungültige Felder bleiben ausgefüllt (P105-S20–S22)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Fehler werden als Text am Formular gemeldet (role=alert) und nennen das Feld; ungültige Felder bleiben ausgefüllt (P105-S20–S22)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Fehler werden als Text am Formular gemeldet (role=alert) und nennen das Feld; ungültige Felder bleiben ausgefüllt (P105-S20–S22)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Fehler werden als Text am Formular gemeldet (role=alert) und nennen das Feld; ungültige Felder bleiben ausgefüllt (P105-S20–S22)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Fehler werden als Text am Formular gemeldet (role=alert) und nennen das Feld; ungültige Felder bleiben ausgefüllt (P105-S20–S22)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Fehler werden als Text am Formular gemeldet (role=alert) und nennen das Feld; ungültige Felder bleiben ausgefüllt (P105-S20–S22)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "3.3.2",
@@ -920,6 +1858,30 @@
     "admin-ui": {
      "status": "erfüllt",
      "evidence": "Sichtbare Beschriftung für jedes Feld; die Felder mit Platzhalter als einziger Beschriftung (Audit-Override, Forensik- und Berichtsfilter) haben jetzt Labels (P105-S21)."
+    },
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Jedes Feld hat eine sichtbare Beschriftung (P105-S20–S22); axe label: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Jedes Feld hat eine sichtbare Beschriftung (P105-S20–S22); axe label: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Jedes Feld hat eine sichtbare Beschriftung (P105-S20–S22); axe label: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Jedes Feld hat eine sichtbare Beschriftung (P105-S20–S22); axe label: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Jedes Feld hat eine sichtbare Beschriftung (P105-S20–S22); axe label: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
     }
    }
   },
@@ -933,7 +1895,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Fehlermeldungen sagen, was zu tun ist (z. B. „Bitte E-Mail oder Kontaktformular angeben.“, Formatbeispiele bei Datum und Kennzeichen), Meldungen des Servers werden im Wortlaut gezeigt (Durchsicht P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Fehlermeldungen sagen, was zu tun ist (z. B. „Bitte E-Mail oder Kontaktformular angeben.“, Formatbeispiele bei Datum und Kennzeichen), Meldungen des Servers werden im Wortlaut gezeigt (Durchsicht P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Fehlermeldungen sagen, was zu tun ist (z. B. „Bitte E-Mail oder Kontaktformular angeben.“, Formatbeispiele bei Datum und Kennzeichen), Meldungen des Servers werden im Wortlaut gezeigt (Durchsicht P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Fehlermeldungen sagen, was zu tun ist (z. B. „Bitte E-Mail oder Kontaktformular angeben.“, Formatbeispiele bei Datum und Kennzeichen), Meldungen des Servers werden im Wortlaut gezeigt (Durchsicht P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Fehlermeldungen sagen, was zu tun ist (z. B. „Bitte E-Mail oder Kontaktformular angeben.“, Formatbeispiele bei Datum und Kennzeichen), Meldungen des Servers werden im Wortlaut gezeigt (Durchsicht P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Fehlermeldungen sagen, was zu tun ist (z. B. „Bitte E-Mail oder Kontaktformular angeben.“, Formatbeispiele bei Datum und Kennzeichen), Meldungen des Servers werden im Wortlaut gezeigt (Durchsicht P105-S26)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "3.3.4",
@@ -945,7 +1936,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Löschen geht in den Papierkorb und ist umkehrbar oder wird bestätigt; sensible Änderungen der Verwaltung laufen auf Wunsch über das Vier-Augen-Prinzip; endgültige Löschung nur nach Bestätigung (Durchsicht P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Löschen geht in den Papierkorb und ist umkehrbar oder wird bestätigt; sensible Änderungen der Verwaltung laufen auf Wunsch über das Vier-Augen-Prinzip; endgültige Löschung nur nach Bestätigung (Durchsicht P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Löschen geht in den Papierkorb und ist umkehrbar oder wird bestätigt; sensible Änderungen der Verwaltung laufen auf Wunsch über das Vier-Augen-Prinzip; endgültige Löschung nur nach Bestätigung (Durchsicht P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Löschen geht in den Papierkorb und ist umkehrbar oder wird bestätigt; sensible Änderungen der Verwaltung laufen auf Wunsch über das Vier-Augen-Prinzip; endgültige Löschung nur nach Bestätigung (Durchsicht P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Löschen geht in den Papierkorb und ist umkehrbar oder wird bestätigt; sensible Änderungen der Verwaltung laufen auf Wunsch über das Vier-Augen-Prinzip; endgültige Löschung nur nach Bestätigung (Durchsicht P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Löschen geht in den Papierkorb und ist umkehrbar oder wird bestätigt; sensible Änderungen der Verwaltung laufen auf Wunsch über das Vier-Augen-Prinzip; endgültige Löschung nur nach Bestätigung (Durchsicht P105-S26)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "4.1.1",
@@ -957,7 +1977,36 @@
    "checks": [
     "axe"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Seit der Korrektur von WCAG 2.1 (2023) gilt 4.1.1 für HTML als erfüllt; in WCAG 2.2 entfallen. React erzeugt wohlgeformtes Markup; axe-Regeln zu doppelten IDs ohne Befund (a11y-check P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Seit der Korrektur von WCAG 2.1 (2023) gilt 4.1.1 für HTML als erfüllt; in WCAG 2.2 entfallen. React erzeugt wohlgeformtes Markup; axe-Regeln zu doppelten IDs ohne Befund (a11y-check P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Seit der Korrektur von WCAG 2.1 (2023) gilt 4.1.1 für HTML als erfüllt; in WCAG 2.2 entfallen. React erzeugt wohlgeformtes Markup; axe-Regeln zu doppelten IDs ohne Befund (a11y-check P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Seit der Korrektur von WCAG 2.1 (2023) gilt 4.1.1 für HTML als erfüllt; in WCAG 2.2 entfallen. React erzeugt wohlgeformtes Markup; axe-Regeln zu doppelten IDs ohne Befund (a11y-check P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Seit der Korrektur von WCAG 2.1 (2023) gilt 4.1.1 für HTML als erfüllt; in WCAG 2.2 entfallen. React erzeugt wohlgeformtes Markup; axe-Regeln zu doppelten IDs ohne Befund (a11y-check P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Seit der Korrektur von WCAG 2.1 (2023) gilt 4.1.1 für HTML als erfüllt; in WCAG 2.2 entfallen. React erzeugt wohlgeformtes Markup; axe-Regeln zu doppelten IDs ohne Befund (a11y-check P105-S26)."
+    },
+    "pdf": {
+     "status": "erfüllt",
+     "evidence": "Gültige, getaggte PDF-Struktur aus LibreOffice; pypdf liest sie fehlerfrei (P105-S24)."
+    }
+   }
   },
   {
    "id": "4.1.2",
@@ -972,16 +2021,32 @@
    ],
    "targets": {
     "reviewer-ui": {
-     "status": "teilweise",
-     "note": "Aktiver Reiter mit aria-current, Scroll-Behälter benannt (P105-S22); vollständige Prüfung von Namen/Rollen im Accessibility-Baum folgt mit der Testumgebung (P105-S26)."
+     "status": "erfüllt",
+     "evidence": "Aktiver Reiter mit aria-current, Scroll-Behälter benannt (P105-S22); Namen, Rollen und Zustände über native Elemente oder ARIA; axe ARIA- und Namensregeln im a11y-check P105-S26 über alle Ansichten ohne Befund (Konto mit allen Rollen, Testumgebung a11y-demo)."
     },
     "migration-console": {
-     "status": "teilweise",
-     "note": "Aktiver Reiter mit aria-current, Scroll-Behälter benannt (P105-S22); vollständige Prüfung von Namen/Rollen im Accessibility-Baum folgt mit der Testumgebung (P105-S26)."
+     "status": "erfüllt",
+     "evidence": "Aktiver Reiter mit aria-current, Scroll-Behälter benannt (P105-S22); Namen, Rollen und Zustände über native Elemente oder ARIA; axe ARIA- und Namensregeln im a11y-check P105-S26 über alle Ansichten ohne Befund (Konto mit allen Rollen, Testumgebung a11y-demo)."
     },
     "process-designer": {
      "status": "teilweise",
      "note": "Zeichenfläche mit role=application, Namen „BPMN-Zeichenfläche“ und Tastaturhinweis; Ansichtsumschalter und Reiter mit aria-pressed; verschachtelte Knöpfe in Links entfernt. Die Elemente im SVG selbst haben keine eigenen Namen: dafür steht die Listenansicht (P105-S23)."
+    },
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Namen, Rollen und Zustände über native Elemente oder ARIA (aria-expanded, aria-pressed, aria-current, aria-selected), in den Komponententests geprüft; axe ARIA- und Namensregeln: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Namen, Rollen und Zustände über native Elemente oder ARIA (aria-expanded, aria-pressed, aria-current, aria-selected), in den Komponententests geprüft; axe ARIA- und Namensregeln: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Namen, Rollen und Zustände über native Elemente oder ARIA (aria-expanded, aria-pressed, aria-current, aria-selected), in den Komponententests geprüft; axe ARIA- und Namensregeln: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
     }
    }
   },
@@ -1000,6 +2065,30 @@
     "user-ui": {
      "status": "erfüllt",
      "evidence": "Ansichtswechsel, Suchergebnis (Anzahl bzw. „Keine Treffer“) und Laden über role=status; alle Fehlermeldungen nach Aktionen mit role=alert (Durchsicht aller {…Error && …}-Stellen, P105-S20); Live-Regionen sind vor ihrem Text vorhanden."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Erfolgs- und Fortschrittsmeldungen in role=status, Fehler in role=alert; die Live-Regionen bestehen vor ihrem Text (P105-S21/S22, Durchsicht P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Erfolgs- und Fortschrittsmeldungen in role=status, Fehler in role=alert; die Live-Regionen bestehen vor ihrem Text (P105-S21/S22, Durchsicht P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Erfolgs- und Fortschrittsmeldungen in role=status, Fehler in role=alert; die Live-Regionen bestehen vor ihrem Text (P105-S21/S22, Durchsicht P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Erfolgs- und Fortschrittsmeldungen in role=status, Fehler in role=alert; die Live-Regionen bestehen vor ihrem Text (P105-S21/S22, Durchsicht P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Erfolgs- und Fortschrittsmeldungen in role=status, Fehler in role=alert; die Live-Regionen bestehen vor ihrem Text (P105-S21/S22, Durchsicht P105-S26)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
     }
    }
   },
@@ -1013,7 +2102,36 @@
    "checks": [
     "keyboard"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Fokus-verdeckt-Probe des a11y-check: kein fokussiertes Element ganz von Kopfzeile, Bannern oder Schubladen verdeckt (P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Fokus-verdeckt-Probe des a11y-check: kein fokussiertes Element ganz von Kopfzeile, Bannern oder Schubladen verdeckt (P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Fokus-verdeckt-Probe des a11y-check: kein fokussiertes Element ganz von Kopfzeile, Bannern oder Schubladen verdeckt (P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Fokus-verdeckt-Probe des a11y-check: kein fokussiertes Element ganz von Kopfzeile, Bannern oder Schubladen verdeckt (P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Fokus-verdeckt-Probe des a11y-check: zwei Hinweise in der DMN-Tabelle („Eingabe/Ausgabe bearbeiten“) per Screenshot geprüft: der Knopf ist mit Fokusring vollständig sichtbar, die Probe trifft ein durchsichtiges Ziehsymbol von dmn-js darüber (P105-S26). Sonst kein Hinweis."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Fokus-verdeckt-Probe des a11y-check: kein fokussiertes Element ganz von Kopfzeile, Bannern oder Schubladen verdeckt (P105-S26)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "2.5.7",
@@ -1033,6 +2151,26 @@
     "process-designer": {
      "status": "erfüllt",
      "evidence": "Anlegen und Verbinden ohne Ziehen in „Ablauf als Liste“; das Verschieben von Formen auf der Zeichenfläche ändert nur die Darstellung. DMN-Spalten lassen sich über das Kontextmenü ausschneiden und einfügen (P105-S23)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Funktion verlangt Ziehen (Durchsicht P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Keine Funktion verlangt Ziehen (Durchsicht P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Keine Funktion verlangt Ziehen (Durchsicht P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Keine Funktion verlangt Ziehen (Durchsicht P105-S26)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
     }
    }
   },
@@ -1051,6 +2189,30 @@
     "admin-ui": {
      "status": "erfüllt",
      "evidence": "Radios und Checkboxen 16 px mit 4 px Abstand; axe target-size über 45 Seiten ohne Befund (P105-S21)."
+    },
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Zielgröße mindestens 24 px oder ausreichender Abstand: Symbolknöpfe 36 px, Kontrollkästchen 16 px mit 4 px Rand (P105-S21); axe target-size: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Zielgröße mindestens 24 px oder ausreichender Abstand: Symbolknöpfe 36 px, Kontrollkästchen 16 px mit 4 px Rand (P105-S21); axe target-size: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Zielgröße mindestens 24 px oder ausreichender Abstand: Symbolknöpfe 36 px, Kontrollkästchen 16 px mit 4 px Rand (P105-S21); axe target-size: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Zielgröße mindestens 24 px oder ausreichender Abstand: Symbolknöpfe 36 px, Kontrollkästchen 16 px mit 4 px Rand (P105-S21); axe target-size: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Zielgröße mindestens 24 px oder ausreichender Abstand: Symbolknöpfe 36 px, Kontrollkästchen 16 px mit 4 px Rand (P105-S21); axe target-size: a11y-check P105-S26 über alle Ansichten aller Apps ohne Befund."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
     }
    }
   },
@@ -1088,6 +2250,10 @@
     "office-addin": {
      "status": "erfüllt",
      "evidence": "„Hilfe“ und „Barrierefreiheit“ stehen in jeder Ansicht an derselben Stelle (unten im Aufgabenbereich; beide Seiten öffnen auch ohne Word); Seiten /hilfe/ und /barrierefreiheit/ (P105-S25)."
+    },
+    "pdf": {
+     "status": "erfüllt",
+     "evidence": "Die Hilfe-PDF verweist wie die Seite auf die Erklärung zur Barrierefreiheit; die übrigen PDFs enthalten keine Hilfe (P105-S25)."
     }
    }
   },
@@ -1101,7 +2267,36 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Kein Ablauf fragt dieselbe Angabe zweimal ab; mehrschrittige Abläufe (Hochladen, Paketimport, Aussonderung) übernehmen Eingaben aus dem vorigen Schritt (Durchsicht P105-S26)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Kein Ablauf fragt dieselbe Angabe zweimal ab; mehrschrittige Abläufe (Hochladen, Paketimport, Aussonderung) übernehmen Eingaben aus dem vorigen Schritt (Durchsicht P105-S26)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Kein Ablauf fragt dieselbe Angabe zweimal ab; mehrschrittige Abläufe (Hochladen, Paketimport, Aussonderung) übernehmen Eingaben aus dem vorigen Schritt (Durchsicht P105-S26)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Kein Ablauf fragt dieselbe Angabe zweimal ab; mehrschrittige Abläufe (Hochladen, Paketimport, Aussonderung) übernehmen Eingaben aus dem vorigen Schritt (Durchsicht P105-S26)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Kein Ablauf fragt dieselbe Angabe zweimal ab; mehrschrittige Abläufe (Hochladen, Paketimport, Aussonderung) übernehmen Eingaben aus dem vorigen Schritt (Durchsicht P105-S26)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Kein Ablauf fragt dieselbe Angabe zweimal ab; mehrschrittige Abläufe (Hochladen, Paketimport, Aussonderung) übernehmen Eingaben aus dem vorigen Schritt (Durchsicht P105-S26)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   },
   {
    "id": "3.3.8",
@@ -1113,14 +2308,44 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Anmeldung mit Kennwort ohne kognitiven Test: Einfügen und Kennwortmanager möglich (autocomplete username/current-password); alternativ SSO bzw. Kerberos ohne Eingabe (P105-S8–S11)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "Anmeldung mit Kennwort ohne kognitiven Test: Einfügen und Kennwortmanager möglich (autocomplete username/current-password); alternativ SSO bzw. Kerberos ohne Eingabe (P105-S8–S11)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Anmeldung mit Kennwort ohne kognitiven Test: Einfügen und Kennwortmanager möglich (autocomplete username/current-password); alternativ SSO bzw. Kerberos ohne Eingabe (P105-S8–S11)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Anmeldung mit Kennwort ohne kognitiven Test: Einfügen und Kennwortmanager möglich (autocomplete username/current-password); alternativ SSO bzw. Kerberos ohne Eingabe (P105-S8–S11)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Anmeldung mit Kennwort ohne kognitiven Test: Einfügen und Kennwortmanager möglich (autocomplete username/current-password); alternativ SSO bzw. Kerberos ohne Eingabe (P105-S8–S11)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Anmeldung mit Kennwort ohne kognitiven Test: Einfügen und Kennwortmanager möglich (autocomplete username/current-password); alternativ SSO bzw. Kerberos ohne Eingabe (P105-S8–S11)."
+    },
+    "pdf": {
+     "status": "nicht_anwendbar",
+     "note": "Die von OG Doc erzeugten PDFs (Exportverlauf, Inhaltsverzeichnis, Trennblatt, Berichte, Serienbriefe, Hilfe) sind nicht interaktiv: keine Bedienelemente, Formularfelder oder Verweise (P105-S24/S26)."
+    }
+   }
   }
  ],
  "clauses": [
   {
    "id": "5.2",
    "title": "Aktivierung von Barrierefreiheitsfunktionen",
-   "status": "offen"
+   "status": "erfüllt",
+   "evidence": "Die Barrierefreiheitsfunktionen sind ohne Hilfsmittel erreichbar: Darstellung hell, dunkel, kontrastreich und Sprache im Kontomenü; Zoom über den Browser; Hilfe und Erklärung ohne Anmeldung (P105-S19/S25)."
   },
   {
    "id": "5.3",
@@ -1131,7 +2356,8 @@
   {
    "id": "5.4",
    "title": "Erhalt von Barrierefreiheitsinformationen bei der Konvertierung",
-   "status": "offen"
+   "status": "erfüllt",
+   "evidence": "Konvertierungen erhalten Barrierefreiheitsinformationen: Office- und Textdokumente werden getaggt in PDF umgewandelt, Exporte führen den Strukturbaum des Dokuments mit dem Verlaufsblatt zusammen (P105-S24)."
   },
   {
    "id": "5.9",
@@ -1142,32 +2368,38 @@
   {
    "id": "11.7",
    "title": "Nutzerpräferenzen",
-   "status": "offen"
+   "status": "erfüllt",
+   "evidence": "OG Doc folgt den Einstellungen von System und Browser: Farbschema (prefers-color-scheme), reduzierte Bewegung, Schriftgröße und Zoom, Sprache des Office-Hosts (P105-S19, ADR 0167)."
   },
   {
    "id": "11.8.1",
    "title": "Inhaltstechnologie",
-   "status": "offen"
+   "status": "erfüllt",
+   "evidence": "Was OG Doc selbst erzeugt, ist barrierefrei auszeichenbar: getaggte PDFs mit Sprache, Titel und Struktur (P105-S24)."
   },
   {
    "id": "11.8.2",
    "title": "Barrierefreie Inhaltserstellung",
-   "status": "offen"
+   "status": "teilweise",
+   "note": "Serienbriefe und Umwandlungen werden getaggt; hochgeladene Dokumente bleiben Inhalte der Nutzenden. OG Doc weist beim Export auf nicht getaggte PDF-Dateien hin, prüft aber deren Inhalt nicht."
   },
   {
    "id": "11.8.3",
    "title": "Erhalt von Barrierefreiheitsinformationen bei Transformationen",
-   "status": "offen"
+   "status": "erfüllt",
+   "evidence": "Umwandlungen und Exporte erhalten die Auszeichnung: getaggte Umwandlung, zusammengeführter Strukturbaum, Seitenzahlen und Stempel als Artefakte (P105-S24)."
   },
   {
    "id": "11.8.4",
    "title": "Reparaturhilfe",
-   "status": "offen"
+   "status": "teilweise",
+   "note": "Beim Export eines nicht getaggten PDF erscheint ein Hinweis (ADR 0119); eine Reparaturhilfe für Dokumentinhalte gibt es nicht."
   },
   {
    "id": "11.8.5",
    "title": "Vorlagen",
-   "status": "offen"
+   "status": "teilweise",
+   "note": "Serienbriefvorlagen stammen vom Betreiber; OG Doc taggt das Ergebnis, prüft die Vorlage selbst aber nicht auf Barrierefreiheit."
   },
   {
    "id": "12.1.1",
@@ -1184,20 +2416,20 @@
   {
    "id": "12.2.2",
    "title": "Informationen zu Barrierefreiheits- und Kompatibilitätsmerkmalen (Support)",
-   "status": "offen",
-   "note": "Support leistet der Betreiber bzw. Hersteller organisatorisch; die Rückmeldestelle steht in der Erklärung (P105-S25), die Betreiberdokumentation folgt in P105-S26."
+   "status": "teilweise",
+   "note": "Für den Support liegen Hilfe, Erklärung und Betreiberdokumentation vor (docs/operations/accessibility.md); der Supportprozess selbst (Erreichbarkeit, barrierefreie Kommunikation) ist Sache des Betreibers."
   },
   {
    "id": "12.2.3",
    "title": "Effektive Kommunikation (Support)",
-   "status": "offen",
-   "note": "Support leistet der Betreiber bzw. Hersteller organisatorisch; die Rückmeldestelle steht in der Erklärung (P105-S25), die Betreiberdokumentation folgt in P105-S26."
+   "status": "teilweise",
+   "note": "Für den Support liegen Hilfe, Erklärung und Betreiberdokumentation vor (docs/operations/accessibility.md); der Supportprozess selbst (Erreichbarkeit, barrierefreie Kommunikation) ist Sache des Betreibers."
   },
   {
    "id": "12.2.4",
    "title": "Barrierefreie Dokumentation (Support)",
-   "status": "offen",
-   "note": "Support leistet der Betreiber bzw. Hersteller organisatorisch; die Rückmeldestelle steht in der Erklärung (P105-S25), die Betreiberdokumentation folgt in P105-S26."
+   "status": "teilweise",
+   "note": "Für den Support liegen Hilfe, Erklärung und Betreiberdokumentation vor (docs/operations/accessibility.md); der Supportprozess selbst (Erreichbarkeit, barrierefreie Kommunikation) ist Sache des Betreibers."
   }
  ]
 }
