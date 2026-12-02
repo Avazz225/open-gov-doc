@@ -814,6 +814,21 @@ async def get_lock(session: AsyncSession, document_id: str) -> DocumentLock | No
     return await session.get(DocumentLock, document_id)
 
 
+async def list_locked_by(session: AsyncSession, principal: str) -> list[Document]:
+    """The live documents a principal holds an active lock on (P105-S30,
+    CMIS getCheckedOutDocs)."""
+    now = datetime.now(UTC)
+    rows = await session.execute(
+        select(Document)
+        .join(DocumentLock, DocumentLock.document_id == Document.id)
+        .where(DocumentLock.locked_by == principal)
+        .where(DocumentLock.expires_at > now)
+        .where(Document.deleted_at.is_(None))
+        .order_by(Document.title)
+    )
+    return list(rows.scalars())
+
+
 def _is_active(lock: DocumentLock, now: datetime) -> bool:
     return lock.expires_at > now
 

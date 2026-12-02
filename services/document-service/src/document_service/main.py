@@ -2614,6 +2614,23 @@ async def list_document_versions(
     ]
 
 
+@app.get("/documents/checked-out", response_model=list[DocumentOut])
+async def list_checked_out_documents(
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> list[DocumentOut]:
+    """The caller's own checked-out (locked) documents (P105-S30, CMIS
+    getCheckedOutDocs), still filtered by read right. Registered before
+    `/documents/{document_id}` like `/documents/by-kennzeichen`."""
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="X-DMS-Principal fehlt")
+    candidates = await repository.list_locked_by(session, x_dms_principal)
+    if not candidates:
+        return []
+    allowed = await _readable_documents(x_dms_principal, [document.id for document in candidates])
+    return [document for document in candidates if allowed.get(document.id, False)]
+
+
 @app.get("/documents/by-kennzeichen", openapi_extra=PUBLIC, response_model=list[DocumentOut])
 async def list_documents_by_kennzeichen(
     value: str,

@@ -1,11 +1,11 @@
 """CMIS 1.1 Browser Binding (chapter 5 of the OASIS CMIS 1.1 specification) -
 implemented by hand, since no maintained Python CMIS *server* library
-exists (see ADR 0036). Deliberately covers only a partial scope (~14
-endpoints: repositoryInfo/children/object/content for reading, createDocument/
-createFolder/update/move/delete/deleteTree/setContent/checkOut/
-cancelCheckOut/checkIn for writing) - comparable in scope to the
-WebDAV core method set from P12-S1, but without a `wsgidav` equivalent to
-lean on. See docs/services/cmis-connector.md for details/scope rationale."""
+exists (see ADR 0036). Since P105-S30 (ADR 0287 Decision 3) it covers
+navigation completely (children with paging, descendants, folderTree,
+parents, the checked-out list), the version series (getAllVersions, version
+objects `<id>;<n>`, latest version, check-in with properties or without
+content), allowable actions and renditions. Types, properties, query, ACL
+and the change log follow in S31/S32. See docs/services/cmis-connector.md."""
 
 import asyncio
 import logging
@@ -20,6 +20,7 @@ from dms_connector_sdk import (
     ConnectorDescriptor,
     DmsTreeClient,
     LockConflictError,
+    LoginVerifier,
     PathNotFoundError,
 )
 from dms_metrics_client import (
@@ -32,10 +33,17 @@ from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
-from cmis_connector.auth import BasicAuthClient, parse_basic_auth
+from cmis_connector.auth import parse_basic_auth
+from cmis_connector.backend import Backend
 from cmis_connector.errors import CmisError, register_exception_handlers
 from cmis_connector.license_client import LicenseStatusClient
-from cmis_connector.properties import CMIS_VERSION_SUPPORTED, document_properties, folder_properties
+from cmis_connector.properties import (
+    CMIS_VERSION_SUPPORTED,
+    allowable_actions,
+    document_properties,
+    folder_properties,
+    split_object_id,
+)
 from cmis_connector.resolve import ResolvedObject, compute_folder_path, resolve_object
 from cmis_connector.settings import Settings
 
@@ -60,7 +68,12 @@ _license_client = LicenseStatusClient(
     settings.service_name,
     settings.license_status_cache_ttl_seconds,
 )
-_auth_client = BasicAuthClient(settings.auth_service_base_url)
+_auth_client = LoginVerifier(settings.auth_service_base_url)
+_backend = Backend(
+    document_service_base_url=settings.document_service_base_url,
+    permission_service_base_url=settings.permission_service_base_url,
+    rendering_service_base_url=settings.rendering_service_base_url,
+)
 
 
 def _check_license(action: str) -> None:
@@ -78,10 +91,14 @@ def _check_license(action: str) -> None:
 
 
 def require_actor(credentials: tuple[str, str] = Depends(parse_basic_auth)) -> str:
+    """The signed-in principal's id (P105-S30): rights, teamspaces and the
+    machine-client exclusion from „everyone" are keyed by it, not by the
+    username a client sends."""
     username, password = credentials
-    if not _auth_client.verify(username, password):
+    principal = _auth_client.verify(username, password)
+    if principal is None:
         raise HTTPException(status_code=403, detail="Ungültige Anmeldedaten")
-    return username
+    return principal
 
 
 def _require_repository(repository_id: str) -> None:
@@ -106,14 +123,15 @@ def _repository_info() -> dict:
         "capabilities": {
             "capabilityContentStreamUpdatability": "anytime",
             "capabilityChanges": "none",
-            "capabilityRenditions": "none",
-            "capabilityGetDescendants": False,
-            "capabilityGetFolderTree": False,
+            "capabilityRenditions": "read",
+            "capabilityGetDescendants": True,
+            "capabilityGetFolderTree": True,
             "capabilityMultifiling": False,
             "capabilityUnfiling": False,
             "capabilityVersionSpecificFiling": False,
             "capabilityPWCSearchable": False,
             "capabilityPWCUpdatable": True,
+            "capabilityOrderBy": "none",
             "capabilityAllVersionsSearchable": False,
             "capabilityQuery": "none",
             "capabilityJoin": "none",
@@ -122,69 +140,301 @@ def _repository_info() -> dict:
     }
 
 
-def _folder_envelope(folder, *, actor: str) -> dict:
-    return {
+def _truthy(value: str | None) -> bool:
+    return (value or "").strip().lower() == "true"
+
+
+def _folder_envelope(folder, *, actor: str, with_actions: bool = False) -> dict:
+    envelope = {
         "succinctProperties": folder_properties(
             folder, path=compute_folder_path(_tree, folder, x_dms_principal=actor)
         )
     }
+    if with_actions:
+        envelope["allowableActions"] = allowable_actions(
+            "folder",
+            _backend.effective_permissions(actor, folder.id),
+            is_root=folder.id == _tree.root_folder_id,
+        )
+    return envelope
 
 
-def _document_envelope(document, *, actor: str) -> dict:
+def _document_envelope(
+    document, *, actor: str, version: dict | None = None, with_actions: bool = False
+) -> dict:
     lock = _tree.get_lock(document.id, x_dms_principal=actor)
-    return {
+    envelope = {
         "succinctProperties": document_properties(
             document,
             is_checked_out=lock is not None,
             checked_out_by=lock.locked_by if lock else None,
+            version=version,
         )
     }
+    if with_actions:
+        latest = version is None or version["version_number"] == document.current_version_number
+        envelope["allowableActions"] = allowable_actions(
+            "document",
+            _backend.effective_permissions(actor, document.id),
+            latest=latest,
+            checked_out=lock is not None,
+            checked_out_by_me=lock is not None and lock.locked_by == actor,
+        )
+    return envelope
 
 
-def _object_envelope_for(resolved: ResolvedObject, *, actor: str) -> dict:
+def _object_envelope_for(resolved: ResolvedObject, *, actor: str, with_actions=False) -> dict:
     if resolved.kind == "folder":
-        return _folder_envelope(resolved.folder, actor=actor)
-    return _document_envelope(resolved.document, actor=actor)
+        return _folder_envelope(resolved.folder, actor=actor, with_actions=with_actions)
+    return _document_envelope(resolved.document, actor=actor, with_actions=with_actions)
 
 
 # --- Reading (GET, cmisselector) -----------------------------------------
+
+
+def _page(items: list, params) -> tuple[list, bool]:
+    """`maxItems`/`skipCount` (2.2.1.1): a window on the full list."""
+    try:
+        skip = max(0, int(params.get("skipCount") or 0))
+        max_items = params.get("maxItems")
+        limit = int(max_items) if max_items not in (None, "") else None
+    except ValueError as exc:
+        raise CmisError("invalidArgument", "maxItems/skipCount müssen Zahlen sein") from exc
+    window = items[skip:] if limit is None else items[skip : skip + max(0, limit)]
+    return window, skip + len(window) < len(items)
 
 
 def _default_selector(resolved: ResolvedObject) -> str:
     return "children" if resolved.kind == "folder" else "content"
 
 
-def _get_children(resolved: ResolvedObject, *, actor: str) -> dict:
+def _require_folder(resolved: ResolvedObject, selector: str) -> None:
     if resolved.kind != "folder":
-        raise CmisError("invalidArgument", "cmisselector=children ist nur für Ordner gültig")
-    folders, documents = _tree.list_children(resolved.folder.id, x_dms_principal=actor)
-    objects = [{"object": _folder_envelope(f, actor=actor)} for f in folders]
-    objects += [{"object": _document_envelope(d, actor=actor)} for d in documents]
-    return {"objects": objects, "hasMoreItems": False, "numItems": len(objects)}
+        raise CmisError("invalidArgument", f"cmisselector={selector} ist nur für Ordner gültig")
 
 
-def _get_content(resolved: ResolvedObject, *, actor: str) -> Response:
+def _require_document(resolved: ResolvedObject, selector: str) -> None:
     if resolved.kind != "document":
-        raise CmisError("invalidArgument", "cmisselector=content ist nur für Dokumente gültig")
+        raise CmisError("invalidArgument", f"cmisselector={selector} ist nur für Dokumente gültig")
+
+
+def _get_children(resolved: ResolvedObject, params, *, actor: str) -> dict:
+    _require_folder(resolved, "children")
+    with_actions = _truthy(params.get("includeAllowableActions"))
+    folders, documents = _tree.list_children(resolved.folder.id, x_dms_principal=actor)
+    items = [("folder", f) for f in folders] + [("document", d) for d in documents]
+    window, has_more = _page(items, params)
+    objects = []
+    for kind, node in window:
+        if kind == "folder":
+            envelope = _folder_envelope(node, actor=actor, with_actions=with_actions)
+            segment = node.name
+        else:
+            envelope = _document_envelope(node, actor=actor, with_actions=with_actions)
+            segment = node.title
+        objects.append({"object": envelope, "pathSegment": segment})
+    return {"objects": objects, "hasMoreItems": has_more, "numItems": len(items)}
+
+
+def _tree_of(folder, *, actor: str, depth: int, folders_only: bool, budget: list[int]) -> list:
+    """getDescendants/getFolderTree (2.2.3.2/2.2.3.3) as the Browser
+    Binding's nested `objectInFolderContainer` list."""
+    if depth == 0 or budget[0] <= 0:
+        return []
+    subfolders, documents = _tree.list_children(folder.id, x_dms_principal=actor)
+    result = []
+    for child in subfolders:
+        if budget[0] <= 0:
+            break
+        budget[0] -= 1
+        result.append(
+            {
+                "object": {
+                    "object": _folder_envelope(child, actor=actor),
+                    "pathSegment": child.name,
+                },
+                "children": _tree_of(
+                    child, actor=actor, depth=depth - 1, folders_only=folders_only, budget=budget
+                ),
+            }
+        )
+    if not folders_only:
+        for document in documents:
+            if budget[0] <= 0:
+                break
+            budget[0] -= 1
+            result.append(
+                {
+                    "object": {
+                        "object": _document_envelope(document, actor=actor),
+                        "pathSegment": document.title,
+                    }
+                }
+            )
+    return result
+
+
+def _get_tree(resolved: ResolvedObject, params, *, actor: str, folders_only: bool) -> list:
+    _require_folder(resolved, "foldertree" if folders_only else "descendants")
+    try:
+        depth = int(params.get("depth") or 2)
+    except ValueError as exc:
+        raise CmisError("invalidArgument", "depth muss eine Zahl sein") from exc
+    if depth == 0 or depth < -1:
+        raise CmisError("invalidArgument", "depth muss -1 oder mindestens 1 sein")
+    limit = settings.cmis_max_tree_depth
+    depth = limit if depth == -1 else min(depth, limit)
+    return _tree_of(
+        resolved.folder,
+        actor=actor,
+        depth=depth,
+        folders_only=folders_only,
+        budget=[settings.cmis_max_tree_objects],
+    )
+
+
+def _get_parents(resolved: ResolvedObject, *, actor: str) -> list:
+    """getObjectParents (2.2.3.5): the one parent folder (OG Doc files every
+    object once), with the object's name in it."""
+    if resolved.kind == "folder":
+        if resolved.folder.id == _tree.root_folder_id or resolved.folder.parent_id is None:
+            return []
+        parent = _tree.get_folder(resolved.folder.parent_id, x_dms_principal=actor)
+        segment = resolved.folder.name
+    else:
+        if not resolved.document.folder_id:
+            return []
+        parent = _tree.get_folder(resolved.document.folder_id, x_dms_principal=actor)
+        segment = resolved.document.title
+    return [{"object": _folder_envelope(parent, actor=actor), "relativePathSegment": segment}]
+
+
+def _get_folder_parent(resolved: ResolvedObject, *, actor: str) -> dict:
+    """getFolderParent (2.2.3.4); the root has none."""
+    _require_folder(resolved, "parent")
+    if resolved.folder.id == _tree.root_folder_id or resolved.folder.parent_id is None:
+        raise CmisError("invalidArgument", "Der Wurzelordner hat keinen übergeordneten Ordner")
+    return _folder_envelope(
+        _tree.get_folder(resolved.folder.parent_id, x_dms_principal=actor), actor=actor
+    )
+
+
+def _get_versions(resolved: ResolvedObject, *, actor: str) -> list:
+    """getAllVersions (2.2.7.6): newest first; the latest keeps the plain id."""
+    _require_document(resolved, "versions")
+    document = resolved.document
+    return [
+        _document_envelope(document, actor=actor, version=version)
+        for version in _backend.versions(document.id, actor)
+    ]
+
+
+def _version_of(resolved: ResolvedObject, number: int, actor: str) -> dict | None:
+    """The version body for an object id `<document>;<n>`; None for the latest."""
+    _require_document(resolved, "object")
+    if number == resolved.document.current_version_number:
+        return None
+    for version in _backend.versions(resolved.document.id, actor):
+        if version["version_number"] == number:
+            return version
+    raise CmisError("objectNotFound", f"Version {number} gibt es nicht")
+
+
+def _renditions(resolved: ResolvedObject, version: dict | None, *, actor: str) -> list:
+    """getRenditions (2.2.4.10): the PDF and image renditions
+    rendering-service made for the version."""
+    _require_document(resolved, "renditions")
+    number = version["version_number"] if version else resolved.document.current_version_number
+    return [
+        {
+            "streamId": rendition["id"],
+            "mimetype": rendition["target_content_type"],
+            "length": rendition["size_bytes"],
+            "kind": "cmis:thumbnail"
+            if rendition["target_content_type"].startswith("image/")
+            else "pdf",
+            "title": rendition["target_filename"],
+        }
+        for rendition in _backend.renditions(resolved.document.id, number, actor)
+    ]
+
+
+def _get_content(resolved: ResolvedObject, version: dict | None, params, *, actor: str) -> Response:
+    _require_document(resolved, "content")
+    stream_id = params.get("streamId")
+    if stream_id:
+        allowed = {r["streamId"] for r in _renditions(resolved, version, actor=actor)}
+        if stream_id not in allowed:
+            raise CmisError("objectNotFound", f"Keine Rendition {stream_id!r} für dieses Objekt")
+        content, media_type = _backend.rendition_content(stream_id, actor)
+        return Response(content=content, media_type=media_type)
+    if version is not None:
+        content, media_type = _backend.version_content(
+            resolved.document.id, version["version_number"], actor
+        )
+        return Response(content=content, media_type=media_type)
     content = _tree.read_document_content(resolved.document.id, x_dms_principal=actor)
     media_type = resolved.document.content_type or "application/octet-stream"
     return Response(content=content, media_type=media_type)
 
 
-def _handle_read(
-    repository_id: str, path: str, cmisselector: str | None, object_id: str | None, actor: str
-):
+def _handle_read(repository_id: str, path: str, params, actor: str):
     _check_license("read")
     _require_repository(repository_id)
+    object_id = params.get("objectId")
+    version_number = None
+    if object_id:
+        object_id, version_number = split_object_id(object_id)
     resolved = resolve_object(_tree, path=path, object_id=object_id, x_dms_principal=actor)
-    selector = (cmisselector or _default_selector(resolved)).lower()
+    version = _version_of(resolved, version_number, actor) if version_number else None
+    if (params.get("returnVersion") or "").lower() in ("latest", "latestmajor"):
+        version = None  # getObjectOfLatestVersion (2.2.7.4)
+    selector = (params.get("cmisselector") or _default_selector(resolved)).lower()
+    with_actions = _truthy(params.get("includeAllowableActions"))
     if selector == "children":
-        return _get_children(resolved, actor=actor)
+        return _get_children(resolved, params, actor=actor)
+    if selector in ("descendants", "foldertree"):
+        return _get_tree(resolved, params, actor=actor, folders_only=selector == "foldertree")
+    if selector == "parents":
+        return _get_parents(resolved, actor=actor)
+    if selector == "parent":
+        return _get_folder_parent(resolved, actor=actor)
     if selector == "object":
-        return _object_envelope_for(resolved, actor=actor)
+        if resolved.kind == "document":
+            return _document_envelope(
+                resolved.document, actor=actor, version=version, with_actions=with_actions
+            )
+        return _object_envelope_for(resolved, actor=actor, with_actions=with_actions)
+    if selector == "versions":
+        return _get_versions(resolved, actor=actor)
+    if selector == "allowableactions":
+        envelope = (
+            _document_envelope(resolved.document, actor=actor, version=version, with_actions=True)
+            if resolved.kind == "document"
+            else _folder_envelope(resolved.folder, actor=actor, with_actions=True)
+        )
+        return envelope["allowableActions"]
+    if selector == "renditions":
+        return _renditions(resolved, version, actor=actor)
     if selector == "content":
-        return _get_content(resolved, actor=actor)
+        return _get_content(resolved, version, params, actor=actor)
     raise CmisError("notSupported", f"cmisselector {selector!r} wird nicht unterstützt")
+
+
+def _get_checked_out(params, *, actor: str) -> dict:
+    """getCheckedOutDocs (2.2.3.6): the caller's own checked-out documents."""
+    documents = []
+    for body in _backend.checked_out(actor):
+        try:
+            documents.append(_tree.get_document(body["id"], x_dms_principal=actor))
+        except PathNotFoundError:
+            continue
+    window, has_more = _page(documents, params)
+    return {
+        "objects": [{"object": _document_envelope(d, actor=actor)} for d in window],
+        "hasMoreItems": has_more,
+        "numItems": len(documents),
+    }
 
 
 # --- Writing (POST, cmisaction) ---------------------------------------
@@ -359,32 +609,36 @@ def _do_cancel_check_out(target: ResolvedObject, form, actor: str) -> tuple[dict
 
 
 def _do_check_in(target: ResolvedObject, form, actor: str) -> tuple[dict, int]:
+    """checkIn (2.2.7.3) with optional content and properties (P105-S30).
+    Without new content the current content becomes the next version, so
+    the series still gains a version, as CMIS expects; `cmis:name` renames.
+    Releases the lock in any case."""
     if target.kind != "document":
         raise CmisError("invalidArgument", "checkIn ist nur für Dokumente gültig")
     upload = form.get("content")
-    if upload is None or isinstance(upload, str):
-        # Deliberate limitation: `document-service`'s version endpoint requires
-        # a file for every version (`UploadFile = File(...)`) - a
-        # contentless checkin (metadata/comment only) is therefore not
-        # possible in this reference implementation.
-        raise CmisError(
-            "invalidArgument",
-            "checkIn ohne neuen Inhalt wird nicht unterstützt (document-service "
-            "verlangt Dateiinhalt je Version)",
-        )
     comment = form.get("checkinComment")
+    new_name = _extract_property(form, "cmis:name")
+    document = target.document
     try:
+        if upload is None or isinstance(upload, str):
+            content = _tree.read_document_content(document.id, x_dms_principal=actor)
+            content_type = document.content_type
+        else:
+            content = upload.file.read()
+            content_type = upload.content_type
         document = _tree.write_document(
-            folder_id=target.document.folder_id,
-            filename=target.document.title,
-            content=upload.file.read(),
-            content_type=upload.content_type,
+            folder_id=document.folder_id,
+            filename=document.title,
+            content=content,
+            content_type=content_type,
             created_by=actor,
-            existing_document_id=target.document.id,
-            expected_base_version_number=target.document.current_version_number,
+            existing_document_id=document.id,
+            expected_base_version_number=document.current_version_number,
             comment=comment if isinstance(comment, str) else None,
             x_dms_principal=actor,
         )
+        if new_name and new_name != document.title:
+            document = _tree.move_document(document.id, new_title=new_name, x_dms_principal=actor)
     finally:
         _tree.release_lock(target.document.id, released_by=actor, x_dms_principal=actor)
     return _document_envelope(document, actor=actor), 201
@@ -408,7 +662,16 @@ def _dispatch_write(
     handler, path: str, object_id: str | None, form, actor: str
 ) -> tuple[dict, int]:
     _check_license("write")
+    version_number = None
+    if object_id:
+        object_id, version_number = split_object_id(object_id)
     target = resolve_object(_tree, path=path, object_id=object_id, x_dms_principal=actor)
+    if (
+        version_number is not None
+        and target.kind == "document"
+        and version_number != target.document.current_version_number
+    ):
+        raise CmisError("versioning", "Eine ältere Version kann nicht geändert werden")
     return handler(target, form, actor)
 
 
@@ -475,6 +738,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if registration:
         await bounded_shutdown_step("registration.stop", registration.stop())
     _tree.close()
+    _backend.close()
     _license_client.close()
     _auth_client.close()
 
@@ -513,32 +777,28 @@ def get_repositories(actor: str = Depends(require_actor)) -> dict:
 
 @app.get("/browser/{repository_id}")
 def get_repository(
-    repository_id: str, cmisselector: str | None = None, actor: str = Depends(require_actor)
+    repository_id: str, request: Request, actor: str = Depends(require_actor)
 ) -> dict:
     _check_license("read")
     _require_repository(repository_id)
+    selector = (request.query_params.get("cmisselector") or "repositoryinfo").lower()
+    if selector == "checkedout":
+        return _get_checked_out(request.query_params, actor=actor)
+    if selector != "repositoryinfo":
+        raise CmisError("notSupported", f"cmisselector {selector!r} wird nicht unterstützt")
     return _repository_info()
 
 
 @app.get("/browser/{repository_id}/root")
-def get_root_object(
-    repository_id: str,
-    cmisselector: str | None = None,
-    objectId: str | None = None,
-    actor: str = Depends(require_actor),
-):
-    return _handle_read(repository_id, "", cmisselector, objectId, actor)
+def get_root_object(repository_id: str, request: Request, actor: str = Depends(require_actor)):
+    return _handle_read(repository_id, "", request.query_params, actor)
 
 
 @app.get("/browser/{repository_id}/root/{path:path}")
 def get_object_by_path(
-    repository_id: str,
-    path: str,
-    cmisselector: str | None = None,
-    objectId: str | None = None,
-    actor: str = Depends(require_actor),
+    repository_id: str, path: str, request: Request, actor: str = Depends(require_actor)
 ):
-    return _handle_read(repository_id, path, cmisselector, objectId, actor)
+    return _handle_read(repository_id, path, request.query_params, actor)
 
 
 @app.post("/browser/{repository_id}/root")

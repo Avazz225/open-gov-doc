@@ -46,31 +46,62 @@ def folder_properties(folder: TreeFolder, *, path: str) -> dict:
     }
 
 
+VERSION_SEPARATOR = ";"
+
+
+def version_object_id(document_id: str, version_number: int) -> str:
+    """An older version's object id (P105-S30): `<document id>;<number>`. The
+    latest version keeps the plain document id, as before."""
+    return f"{document_id}{VERSION_SEPARATOR}{version_number}"
+
+
+def split_object_id(object_id: str) -> tuple[str, int | None]:
+    base, sep, number = object_id.partition(VERSION_SEPARATOR)
+    if sep and number.isdigit():
+        return base, int(number)
+    return object_id, None
+
+
 def document_properties(
-    document: TreeDocument, *, is_checked_out: bool, checked_out_by: str | None
+    document: TreeDocument,
+    *,
+    is_checked_out: bool,
+    checked_out_by: str | None,
+    version: dict | None = None,
 ) -> dict:
+    """The document as CMIS object. With `version` (a `DocumentVersionOut`
+    body) the object is that version of the series (P105-S30): its own id,
+    label, author, date, size and comment; `cmis:isLatestVersion` tells
+    which one is current."""
+    latest = version is None or version["version_number"] == document.current_version_number
+    number = version["version_number"] if version else document.current_version_number
+    object_id = document.id if latest else version_object_id(document.id, number)
+    created_at = datetime.fromisoformat(version["created_at"]) if version else document.updated_at
     return {
-        "cmis:objectId": document.id,
+        "cmis:objectId": object_id,
         "cmis:objectTypeId": "cmis:document",
         "cmis:baseTypeId": "cmis:document",
         "cmis:name": document.title,
         "cmis:createdBy": document.created_by,
         "cmis:creationDate": _to_cmis_datetime(document.created_at),
-        "cmis:lastModifiedBy": document.created_by,
-        "cmis:lastModificationDate": _to_cmis_datetime(document.updated_at),
+        "cmis:lastModifiedBy": version["created_by"] if version else document.created_by,
+        "cmis:lastModificationDate": _to_cmis_datetime(created_at),
         "cmis:changeToken": None,
-        "cmis:contentStreamLength": document.size_bytes,
-        "cmis:contentStreamMimeType": document.content_type,
-        "cmis:contentStreamFileName": document.title,
-        "cmis:versionLabel": str(document.current_version_number),
-        # `document-service`'s checkin history always returns the respective
-        # latest version (no concept of non-current, simultaneously
-        # visible versions) - hence always `true`, see
-        # docs/services/cmis-connector.md "Deliberate Limitations".
-        "cmis:isLatestVersion": True,
+        "cmis:contentStreamLength": version["size_bytes"] if version else document.size_bytes,
+        "cmis:contentStreamMimeType": (
+            version["content_type"] if version else document.content_type
+        ),
+        "cmis:contentStreamFileName": (version["filename"] if version else document.title),
+        "cmis:contentStreamId": None,
+        "cmis:versionSeriesId": document.id,
+        "cmis:versionLabel": str(number),
+        "cmis:checkinComment": version.get("comment") if version else None,
+        # Every OG Doc version is a full version (no minor/major split).
+        "cmis:isLatestVersion": latest,
         "cmis:isMajorVersion": True,
-        "cmis:isLatestMajorVersion": True,
-        "cmis:isImmutable": False,
+        "cmis:isLatestMajorVersion": latest,
+        # An older version can't be changed (only the series' latest can).
+        "cmis:isImmutable": not latest,
         "cmis:isPrivateWorkingCopy": False,
         "cmis:isVersionSeriesCheckedOut": is_checked_out,
         "cmis:versionSeriesCheckedOutBy": checked_out_by,
@@ -78,3 +109,85 @@ def document_properties(
         # working copy ID is deliberately identical to the original document ID.
         "cmis:versionSeriesCheckedOutId": document.id if is_checked_out else None,
     }
+
+
+_ALL_ACTIONS = (
+    "canDeleteObject",
+    "canUpdateProperties",
+    "canGetFolderTree",
+    "canGetProperties",
+    "canGetObjectRelationships",
+    "canGetObjectParents",
+    "canGetFolderParent",
+    "canGetDescendants",
+    "canMoveObject",
+    "canDeleteContentStream",
+    "canCheckOut",
+    "canCancelCheckOut",
+    "canCheckIn",
+    "canSetContentStream",
+    "canGetAllVersions",
+    "canAddObjectToFolder",
+    "canRemoveObjectFromFolder",
+    "canGetContentStream",
+    "canApplyPolicy",
+    "canGetAppliedPolicies",
+    "canRemovePolicy",
+    "canGetChildren",
+    "canCreateDocument",
+    "canCreateFolder",
+    "canCreateRelationship",
+    "canCreateItem",
+    "canDeleteTree",
+    "canGetRenditions",
+    "canGetACL",
+    "canApplyACL",
+)
+
+
+def allowable_actions(
+    kind: str,
+    permissions: set[str],
+    *,
+    is_root: bool = False,
+    latest: bool = True,
+    checked_out: bool = False,
+    checked_out_by_me: bool = False,
+) -> dict:
+    """CMIS allowable actions (2.2.1.2.2.6) from OG Doc's effective
+    permissions on the object (P105-S30). Policies, relationships,
+    multi-filing and ACL writing are not supported, so always false."""
+    granted: set[str] = set()
+    if kind == "folder":
+        if "folder.read" in permissions:
+            granted |= {
+                "canGetProperties",
+                "canGetChildren",
+                "canGetDescendants",
+                "canGetFolderTree",
+                "canGetObjectParents",
+            }
+            if not is_root:
+                granted.add("canGetFolderParent")
+        if "folder.write" in permissions:
+            granted |= {"canCreateDocument", "canCreateFolder"}
+            if not is_root:
+                granted |= {"canUpdateProperties", "canMoveObject"}
+        if "folder.delete" in permissions and not is_root:
+            granted |= {"canDeleteObject", "canDeleteTree"}
+    else:
+        if "document.read" in permissions:
+            granted |= {
+                "canGetProperties",
+                "canGetContentStream",
+                "canGetAllVersions",
+                "canGetObjectParents",
+                "canGetRenditions",
+            }
+        if "document.write" in permissions and latest:
+            granted |= {"canUpdateProperties", "canMoveObject", "canDeleteObject"}
+            if not checked_out:
+                granted |= {"canCheckOut", "canSetContentStream"}
+            if checked_out_by_me:
+                granted |= {"canCheckIn", "canCancelCheckOut", "canSetContentStream"}
+    return {action: action in granted for action in _ALL_ACTIONS}

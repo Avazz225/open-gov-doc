@@ -22,6 +22,10 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **CMIS navigation and versions** (P105-S30, ADR 0287) — cmis-connector 1.1.0: subtrees and folder
+  trees, parents, paging, the list of checked-out documents, every version of a document with its
+  content, check-in without new content, the actions a client may take on an object, and PDF
+  renditions.
 - **Published API contract** (P105-S29, ADR 0287) — gateway-service and the services:
   - `GET /api/openapi.json` (OpenAPI 3.1) and a readable reference at `/api/docs` list the operations
     Fachverfahren may rely on, marked public or beta;
@@ -271,6 +275,12 @@ versions per [SemVer](https://semver.org/).
   product attributes say „OG Doc".
 
 ### Fixed
+
+- **Rights through CMIS and WebDAV** (P105-S30) — cmis-connector, webdav-connector: signed-in
+  clients were checked under their username instead of their account id. A person's own role
+  assignments and team areas didn't count there, and a Fachverfahren connection got the open default
+  rights; now every right applies as in the apps. Refusals answer as CMIS errors instead of a server
+  error.
 
 - **Input field borders hard to see** (P105-S26) — all six apps: text fields, selects and text areas
   now show their border with enough contrast (WCAG 1.4.11).

@@ -1,6 +1,6 @@
 [project]
 name = "webdav-connector"
-version = "1.0.2"
+version = "1.0.3"
 description = "WebDAV-Referenz-Connector (Konzept 3.3, P12-S1): macht folder-service/document-service über WebDAV ansprechbar (Windows-Explorer/macOS-Finder/Word)"
 requires-python = ">=3.12"
 dependencies = [

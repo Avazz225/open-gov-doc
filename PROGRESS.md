@@ -72,6 +72,38 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S30, CMIS I
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S30").
+**Next: P105-S31**, CMIS II:
+- object types as CMIS types (typeChildren/typeDescendants/typeDefinition);
+- attributes as property definitions;
+- properties on create, update and check-in; bulkUpdateProperties.
+
+**What changed:**
+- **Security fix:** cmis-connector and webdav-connector used the HTTP Basic username as principal.
+  - Through CMIS/WebDAV a person's own role assignments and teamspaces didn't apply, and a
+    Fachverfahren client got „everyone"'s rights (S28's least privilege bypassed).
+  - Now `dms_connector_sdk.LoginVerifier` (new) returns the token's `sub`, with successful sign-ins
+    cached for 60 s.
+  - Backend refusals are CMIS errors instead of 500.
+- **cmis-connector 1.1.0:**
+  - paging, descendants/folderTree, parents/parent, checked-out list;
+  - getAllVersions with version objects `<id>;<n>` and returnVersion=latest;
+  - check-in with `cmis:name` and without content;
+  - allowable actions from effective permissions; renditions with stream by `streamId`;
+  - repositoryInfo capabilities updated;
+  - compose/Helm get the addresses of permission-service and rendering-service.
+- **document-service:** `GET /documents/checked-out`.
+- **Versions:** webdav-connector 1.0.3, dms-connector-sdk 1.1.0.
+
+**Checks:**
+- **Suites:** cmis-connector 25 (+8), webdav-connector 19, document-service 521, dms-connector-sdk 21;
+  ruff green.
+- **Live:** a client without a role gets 403 `permissionDenied` through CMIS for reading and
+  creating; with „Demo: Lesen" it lists the demo folder and its actions show read only. Probe
+  clients deleted.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S29, API contract
 ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S29").
 **Next: P105-S30**, CMIS I:

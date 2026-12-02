@@ -8,6 +8,14 @@ class Settings(BaseServiceSettings):
     folder_service_base_url: str = "http://localhost:8008"
     auth_service_base_url: str = "http://localhost:8003"
     monitoring_service_base_url: str = "http://localhost:8026"
+    # P105-S30 (ADR 0287): allowable actions and renditions.
+    permission_service_base_url: str = "http://localhost:8004"
+    rendering_service_base_url: str = "http://localhost:8010"
+
+    # getDescendants/getFolderTree (P105-S30): `depth=-1` means "all", but a
+    # tree is never walked deeper or wider than this.
+    cmis_max_tree_depth: int = 10
+    cmis_max_tree_objects: int = 5000
 
     # Konzept-3.2a-Lizenzvermittlung (P9-S2-Muster), gleiches Verhalten wie
     # `webdav-connector`: Poll-Intervall des Lizenzstatus-Caches gegen

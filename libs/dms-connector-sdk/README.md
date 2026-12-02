@@ -62,3 +62,11 @@ binding instead of a library — see ADR 0036 for why no maintained Python CMIS 
 exists), and `services/migration-service/` for a third consumer (P12-S2, reads the
 source installation via this lib and uses the same lib again on the target installation to
 actually create what it received).
+
+## `LoginVerifier` (P105-S30, ADR 0287)
+
+HTTP Basic sign-in for connectors: `verify(username, password)` checks the credentials against
+auth-service's `POST /login` and returns the **principal id** (the issued token's `sub`), or `None`.
+Rights, teamspaces and the machine-client exclusion from „everyone" are keyed by that id, never by
+the username. Successful sign-ins are cached for 60 s (keyed by a hash of the credentials). Used by
+cmis-connector and webdav-connector.

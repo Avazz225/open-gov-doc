@@ -6603,6 +6603,13 @@ reward integration, migration, identity and evidence more than single features.
     - docstrings kept out of the published contract (found live).
 - **P105-S30 — CMIS I.** descendants, folderTree, parents, checked-out list, paging, getAllVersions,
   latest version, check-in with properties, allowableActions, renditions.
+  - ✅ **Result** (ADR 0287, "Built in P105-S30"):
+    - security fix: cmis- and webdav-connector pass the principal id (token `sub`) instead of the Basic
+      username (`dms_connector_sdk.LoginVerifier`); a person's own rights now apply through CMIS/WebDAV,
+      and a machine client no longer gets „everyone"'s rights there;
+    - navigation complete with paging, version series with `<id>;<n>` objects, contentless check-in
+      with properties, checked-out list (document-service `GET /documents/checked-out`), allowable
+      actions from effective permissions, renditions; backend refusals as CMIS errors.
 - **P105-S31 — CMIS II.** Object types as CMIS types, attributes as property definitions, properties on
   create/update/check-in, bulkUpdateProperties.
 - **P105-S32 — CMIS III.** CMIS QL subset on search, getACL, getContentChanges from the audit trail,

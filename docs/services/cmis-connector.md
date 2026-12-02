@@ -25,10 +25,10 @@ OpenCMIS) is Java-only, with no Python equivalent. See ADR 0036 for details/reas
 | Category | Implemented | Deliberately not implemented |
 |---|---|---|
 | Repository | `repositoryInfo` (service URL + repository URL) | Multi-repository (always exactly one repository, `default`), `typeChildren`/`typeDescendants`/`typeDefinition` (no CMIS type system for custom object types) |
-| Navigation | `children`, `object` (by id or path) | `descendants`, `folderTree`, `parent(s)`, checked-out list |
-| Reading objects | `content` (content stream) | `renditions`, `allowableActions`, `relationships`, `policies`, `acl` |
+| Navigation | `children` (paging `maxItems`/`skipCount`, `pathSegment`, `includeAllowableActions`), `object` (by id or path, `returnVersion=latest`), since **P105-S30** `descendants`/`folderTree` (`depth`, -1 = all up to `cmis_max_tree_depth`/`_objects`), `parents`, `parent`, `checkedout` (repository URL) | — |
+| Reading objects | `content` (also of a version, or a rendition by `streamId`), since P105-S30 `allowableActions`, `renditions` | `relationships`, `policies`, `acl` (ACL read follows in S32) |
 | Writing objects | `createDocument`, `createFolder`, `update` (only `cmis:name`), `move`, `delete`, `deleteTree`, `setContent` | `createDocumentFromSource`, `createRelationship`/`createPolicy`/`createItem`, `appendContent`, `deleteContent`, `addObjectToFolder`/`removeObjectFromFolder`, `applyPolicy`/`applyACL`, `bulkUpdate` |
-| Versioning | `checkOut`, `cancelCheckOut`, `checkIn` (always with new content) | Full version history/`getAllVersions`, contentless checkin |
+| Versioning | `checkOut`, `cancelCheckOut`, `checkIn`; since P105-S30 `versions` (getAllVersions, newest first), version objects `<id>;<n>`, `checkIn` without content and with `cmis:name` | Minor versions (every OG Doc version is major), a separate PWC object |
 | Search | — | CMIS query language (`query` selector/action) — Concept 3.7/ADR 0012 relies on Postgres FTS for actual full-text search anyway, not CMIS SQL |
 
 Roughly 14 endpoints in total (repositoryInfo/children/object/content for reads, the ten named
@@ -202,6 +202,35 @@ grant. Fixed at the database level; see `docs/services/permission-service.md`'s 
 Synchronization" section and ADR 0149's updated Consequences for the full mechanism. `17`/`17` tests
 passing again (was 16 passed/1 failed).
 
+## Navigation, versions, actions, renditions (P105-S30, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
+
+- **The actor is the principal id** (security fix): `require_actor` used to return the Basic
+  username, and every call went to folder-/document-service with it.
+  - **Consequence:** rights keyed by the Keycloak `sub` never applied: a person's own role assignments
+    and teamspaces were ignored, and a Fachverfahren client got „everyone"'s rights despite P105-S28.
+  - **Fix:** `dms_connector_sdk.LoginVerifier` returns the token's `sub` and caches successful
+    sign-ins for 60 s.
+  - **Errors:** a refusal of the service behind is now a CMIS error (`permissionDenied`,
+    `objectNotFound`, `constraint`) instead of a 500.
+- **Version series:**
+  - the latest version keeps the plain document id, older ones are `<document id>;<n>`;
+  - `cmis:versionSeriesId` is the document id;
+  - an older version is immutable (`versioning` 409 on any write);
+  - its content comes from `document-service`'s `/versions/{n}/content`.
+- **Allowable actions:** from permission-service's effective permissions on the object.
+  - `folder.read` → get children/descendants/tree/parents; `folder.write` → create, update, move;
+    `folder.delete` → delete, delete tree;
+  - `document.read` → content, versions, renditions; `document.write` → update, move, delete,
+    check-out, or check-in/cancel when checked out by the caller;
+  - policies, relationships, multi-filing and ACL writing are always false.
+- **Renditions:** `rendering-service`'s ready renditions of the version — `pdf` or `cmis:thumbnail`;
+  `streamId` is the rendition id.
+- **Checked-out list:** `document-service` `GET /documents/checked-out` (the caller's own locks,
+  read-filtered).
+- **Configuration:** `DMS_PERMISSION_SERVICE_BASE_URL`, `DMS_RENDERING_SERVICE_BASE_URL`,
+  `cmis_max_tree_depth` (10), `cmis_max_tree_objects` (5000).
+- **Tests:** `test_cmis_navigation_versions.py` (8).
+
 ## Deliberate limitations
 
 - **No GUI client verification** — tested via direct HTTP calls (raw browser-binding
@@ -211,8 +240,8 @@ passing again (was 16 passed/1 failed).
   property definitions, see "Only `cmis:name`..." above.
 - **No CMIS query** — per ADR 0012, full-text search runs via Postgres FTS
   (`search-service`) anyway, not via CMIS SQL.
-- **Contentless checkin not possible** — `document-service`'s versions endpoint requires
-  a file for every version.
+- ~~**Contentless checkin not possible**~~ — since P105-S30 a check-in without content
+  re-files the current content as the next version.
 
 ## Filing Structure (P91-S2a, [ADR 0255](../adr/0255-enforced-filing-structure.md))
 

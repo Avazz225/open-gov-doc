@@ -1,6 +1,7 @@
 import logging
 
 import httpx
+from dms_connector_sdk import LoginVerifier
 from wsgidav.dc.base_dc import BaseDomainController
 
 logger = logging.getLogger(__name__)
@@ -23,7 +24,9 @@ class DmsAuthDomainController(BaseDomainController):
 
     def __init__(self, wsgidav_app, config) -> None:
         super().__init__(wsgidav_app, config)
-        self._auth_client = httpx.Client(base_url=config["dms_auth_service_base_url"], timeout=10.0)
+        # P105-S30: checks the password and returns the principal id, the
+        # identity rights are keyed by (not the username).
+        self._login = LoginVerifier(config["dms_auth_service_base_url"])
         # Office direct editing (post-roadmap feature): a dedicated,
         # synchronous client against document-service, direct (east-west,
         # no gateway) - the same call path that `DmsTreeClient` already
@@ -88,14 +91,8 @@ class DmsAuthDomainController(BaseDomainController):
             environ["dms.webdav_edit_token_document_id"] = document_id
             return True
 
-        try:
-            response = self._auth_client.post(
-                "/login", json={"username": user_name, "password": password}
-            )
-        except httpx.HTTPError:
-            logger.warning("webdav_auth_backend_unreachable")
+        principal = self._login.verify(user_name, password)
+        if principal is None:
             return False
-        if response.status_code != 200:
-            return False
-        environ["wsgidav.auth.user_name"] = user_name
+        environ["wsgidav.auth.user_name"] = principal
         return True

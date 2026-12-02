@@ -10,6 +10,7 @@ from dms_connector_sdk.dms_tree_client import (
     TreeFolder,
     TreeLock,
 )
+from dms_connector_sdk.login import LoginVerifier, principal_from_token
 
 __all__ = [
     "ConnectorCapability",
@@ -18,9 +19,11 @@ __all__ = [
     "HiddenChildrenError",
     "LockConflictError",
     "LockNotHeldError",
+    "LoginVerifier",
     "PathNotFoundError",
     "StructureRuleError",
     "TreeDocument",
     "TreeFolder",
     "TreeLock",
+    "principal_from_token",
 ]

@@ -434,3 +434,39 @@ messages.
     1400/320 px, light and dark. The first 320 px run had a 637 px page and unfocusable scroll
     tables; both are fixed.
   - The document-service OpenAPI through the gateway reports 1.1.0.
+
+## Built in P105-S30 — CMIS I: navigation, versions, actions, renditions
+
+- **Security fix first: the connectors' actor is the principal id.**
+  - **Before:** cmis- and webdav-connector passed the HTTP Basic **username** as `X-DMS-Principal`.
+    Rights, teamspaces and the machine-principal register are keyed by the Keycloak `sub`. So through
+    CMIS/WebDAV a person's own role assignments didn't apply, and a Fachverfahren client got
+    „everyone"'s full rights, bypassing S28's least privilege.
+  - **Found:** while planning this session; S28's live check had looked only at the first listed
+    object.
+  - **Fix:** `dms_connector_sdk.LoginVerifier` reads the `sub` of the token auth-service issues and
+    caches successful sign-ins for 60 s.
+  - **Errors:** a backend refusal is now a CMIS error (`permissionDenied`, `objectNotFound`,
+    `constraint`) instead of a 500.
+  - **Live:** a client without a role gets 403 on the root; with „Demo: Lesen" it lists the demo
+    folder and its allowable actions show read only.
+- **Navigation:**
+  - `children` with `maxItems`/`skipCount`, `pathSegment` and `includeAllowableActions`;
+  - `descendants`/`folderTree` with `depth` (-1 = all, capped at 10 levels / 5000 objects);
+  - `parents`, `parent` (the root has none), `checkedout` on the repository URL (document-service
+    `GET /documents/checked-out`, new).
+- **Version series:**
+  - `versions` (getAllVersions, newest first); older versions as objects `<id>;<n>` with their own
+    label, author, date, size, comment and content; the latest keeps the plain id;
+  - `cmis:versionSeriesId`, `returnVersion=latest`;
+  - writes to an older version answer `versioning`.
+  - **Check-in:** with properties (`cmis:name`) and without content (the current content becomes the
+    next version).
+- **Allowable actions:** mapped from permission-service's effective permissions per object.
+- **Renditions:** rendering-service's ready renditions (`pdf`, `cmis:thumbnail`), streamed by
+  `streamId`.
+- **repositoryInfo:** `capabilityGetDescendants`/`GetFolderTree` true, `capabilityRenditions` read.
+- **Checks:**
+  - **Suites:** cmis-connector 25 (+8), webdav-connector 19, document-service 521,
+    dms-connector-sdk 21 (+2).
+  - **Live:** the machine client through CMIS, as above.
