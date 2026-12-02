@@ -14,8 +14,11 @@ members = ["libs/*", "services/*", "tools/*"]
 # added - unnoticed because no session between P48-S1 and P50-S1 needed to
 # run a backend Python test). `libs/dms-showcase` (Phase 83 Session 2,
 # ADR 0237: vendored React kit + illustrations, no Python) is excluded for the
-# same reason - caught before it broke anything this time.
-exclude = ["libs/dms-ui", "libs/dms-showcase"]
+# same reason - caught before it broke anything this time. `tools/a11y-check`
+# (P105-S18, ADR 0286: the Node/Playwright accessibility check) too - it broke
+# `uv sync` from P105-S18 until P105-S24, when the first Python test run since
+# then found it.
+exclude = ["libs/dms-ui", "libs/dms-showcase", "tools/a11y-check"]
 
 [tool.uv]
 package = false

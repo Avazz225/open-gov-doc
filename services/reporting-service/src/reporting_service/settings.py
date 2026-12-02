@@ -24,6 +24,9 @@ class Settings(BaseServiceSettings):
     # self-registration, unreachable for an email recipient from outside).
     # Same principle as `NEXT_PUBLIC_GATEWAY_BASE_URL` in the frontend apps.
     gateway_base_url: str = "http://localhost:8009"
+    # P105-S24 (ADR 0286): PDF reports as tagged PDFs via rendering-service;
+    # without it (or when it fails) the untagged reportlab PDF is used.
+    rendering_service_base_url: str = "http://localhost:8010"
 
     # Monitoring-service base URL for sensor config polling (10.1, generic
     # per-request HTTP metrics sensor rollout).

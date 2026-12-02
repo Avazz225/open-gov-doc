@@ -114,3 +114,13 @@ Registers itself with the registry on startup (`libs/dms-registry-client`), iden
 - ~~No row-level RBAC result filtering like `query-service`'s `filtering.py`~~ — **fixed in Post-Roadmap Phase 36 Session 3**, see "Row-Level RBAC Filtering" above.
 - ~~**Unbounded per-request fan-out to `document-service` can exhaust the shared connection pool at scale**~~ (found via live verification in Post-Roadmap Phase 36 Session 3, not by the test suite) — **moot since Post-Roadmap Phase 39 Session 4** ([ADR 0154](../adr/0154-document-per-document-resource-case-list-filtering-org-hierarchy-case-scope.md)): `filtering.py`'s `_resolve_resource_ids` no longer calls `document-service` at all (a document's own `subject` is now directly its `resource_id`, no `get_document()` lookup needed) — the fan-out that could exhaust the connection pool has been eliminated entirely, not merely bounded. `query-service`'s identical, mirrored pattern was fixed the same way in the same session (see `docs/services/query-service.md`), so the P40-S2 plan item to add bounded concurrency or lower `/forensic-trace`'s default `limit` for this specific risk no longer applies to either service - it was a side effect of the now-removed resolution step, not the batching/limit itself.
 - **Anomaly thresholds only configurable via env variables** — no Admin UI editor for these (the same pattern as other poll intervals in this system); a future need for admin-side adjustment without a restart would be a separate change.
+
+## Tagged PDF reports (P105-S24, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
+
+- **PDF reports** (scheduled, `…/export?format=pdf`, forensic trace) go to rendering-service's
+  `POST /render/report-table` (`DMS_RENDERING_SERVICE_BASE_URL`). They come back as tagged German PDFs:
+  heading, table with header cells, language, title.
+- **German labels:** titles and column labels in German (`reports.REPORT_TITLES`, `COLUMN_LABELS`).
+- **Fallback:** the untagged reportlab PDF if rendering-service is not configured or fails.
+- **CSV:** keeps its technical column names.
+

@@ -7,6 +7,8 @@ from pypdf import PdfReader, PdfWriter
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+from rendering_service.tagged_pdf import mark_artifact
+
 # Output stamping (3.7, extended Post-Roadmap Phase 31 Session 6, ADR 0117):
 # originally a fixed diagonal text-only overlay only, now also QR/Code128
 # barcode stamps, and configurable positioning for all three stamp types.
@@ -110,6 +112,8 @@ def add_stamp(
         )
         stamp.drawImage(image_reader, x, y, width=stamp_width, height=stamp_height, mask="auto")
 
+    # P105-S24: a stamp on a (possibly tagged) page is an artifact (PDF/UA 7.1).
+    mark_artifact(stamp)
     stamp.save()
     overlay_buffer.seek(0)
     overlay_page = PdfReader(overlay_buffer).pages[0]

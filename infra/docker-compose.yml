@@ -1263,6 +1263,9 @@ services:
       DMS_STORAGE_SERVICE_BASE_URL: http://storage-service:8000
       DMS_NOTIFICATION_SERVICE_BASE_URL: http://notification-service:8000
       DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000
+      # P105-S24 (ADR 0286): PDF reports as tagged PDFs; without it the
+      # untagged reportlab PDF is used.
+      DMS_RENDERING_SERVICE_BASE_URL: http://rendering-service:8000
       DMS_AUTH_SERVICE_BASE_URL: http://auth-service:8000
       # License utilization report (5.4a, Phase 45 Session 1) - deferred
       # since P7-S2b purely because license-service didn't exist yet.

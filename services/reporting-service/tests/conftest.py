@@ -43,3 +43,12 @@ async def session(engine):
     factory = make_session_factory(engine)
     async with factory() as s:
         yield s
+
+
+@pytest.fixture(autouse=True)
+def _no_rendering_service(monkeypatch):
+    """P105-S24: PDF reports go to rendering-service for a tagged PDF; tests
+    don't reach out to a live one (test_reports.py checks the call itself)."""
+    from reporting_service import main
+
+    monkeypatch.setattr(main.settings, "rendering_service_base_url", None)

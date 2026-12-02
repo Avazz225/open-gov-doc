@@ -270,7 +270,10 @@ async def _generate_report(
 
     if format == "csv":
         return reports.to_csv(headers, rows), "text/csv"
-    return reports.to_pdf(report_type, headers, rows), "application/pdf"
+    pdf = await reports.to_tagged_pdf(
+        settings.rendering_service_base_url, principal_id, report_type, headers, rows
+    )
+    return pdf, "application/pdf"
 
 
 def _parse_dt(value: str | None) -> datetime | None:
@@ -888,6 +891,7 @@ async def export_forensic_trace(
     ]
     if format == "csv":
         return Response(content=reports.to_csv(headers, rows), media_type="text/csv")
-    return Response(
-        content=reports.to_pdf("forensic_trace", headers, rows), media_type="application/pdf"
+    pdf = await reports.to_tagged_pdf(
+        settings.rendering_service_base_url, x_dms_principal, "forensic_trace", headers, rows
     )
+    return Response(content=pdf, media_type="application/pdf")

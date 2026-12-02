@@ -427,6 +427,28 @@ None yet — follows in Phase 11.
 - Verified live against the real stack via the API gateway: upload → automatic thumbnail generation → download of the rendition (correctly downscaled real PNG) → `rendering.completed` visible in the audit trail, hash chain still intact. Since P5-S3, additionally: PDF with a text layer uploaded → OCR Service produces a `native_text_layer` result → rendering-service automatically produces a `substitute_text` rendition with exactly the same full text. Since P7-S3, additionally: a `.txt` file and a real `.docx` file (generated via `python-docx`) converted live via `soffice --headless` into a valid PDF/A-tagged PDF.
 - Since P7-S3, additionally `_libreoffice.py` tests (binary path resolution incl. the failure case of a missing binary via `monkeypatch` on `_BINARY_CANDIDATES`) as well as extended `PdfArchiveRenderer` tests for image/office formats.
 
+
+## Tagged PDFs for what OG Doc generates (P105-S24, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
+
+`tagged_pdf.py` writes generated pages as semantic HTML and converts them with LibreOffice (`UseTaggedPDF`,
+`DisplayPDFDocumentTitle`, no bookmarks). `finalize` then sets `/Lang`, the shown title and `/MarkInfo`.
+- **Pages:**
+  - the export history sheet and the folder export's table of contents, both German;
+  - the separator sheet (codes as figures with alternative text, the Code 128 drawn with PIL);
+  - reports via **`POST /render/report-table`** (`{title, headers, rows}`, `rendering.read`). Cells are
+    escaped; there is no endpoint taking HTML.
+- **Fallback:** each page falls back to its reportlab version if LibreOffice fails, untagged as before.
+- **Office conversions:** `convert_via_libreoffice` tags PDF/A output by default (`tagged=True`) and runs
+  soffice in `DMS_LIBREOFFICE_LOCALE` (default `de_DE.UTF-8`, the default document language; it was en-US).
+  Form letters are titled after their template and keep their language.
+- **Exports:**
+  - **Merging:** a tagged history sheet is merged with the document's structure tree
+    (`_merge_struct_trees`);
+  - **Language and title:** the document's `/Lang` is kept, and the export gets its title (folder export:
+    „Ordnerexport");
+  - **Artifacts:** the page numbers („Seite i von n") and stamps are marked as artifacts.
+- **Still an approximation:** `pdf_accessibility_issues` is a heuristic, not veraPDF (ADR 0236).
+
 ## Open Points
 
 - **Image-based/scanned documents**: served since P5-S3 via the follow-up effect (text) — a real image rendition (thumbnail) for scanned/image-based PDFs still does not originate in rendering-service itself, only as OCR's own page image (see `docs/services/ocr-service.md`).

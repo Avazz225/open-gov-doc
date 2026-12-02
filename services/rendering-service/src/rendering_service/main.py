@@ -21,10 +21,11 @@ from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rendering_service import form_letter, metrics, repository
+from rendering_service import form_letter, metrics, repository, tagged_pdf
 from rendering_service.annotations_pdf import add_annotations
 from rendering_service.consumer import start_consuming, start_consuming_ocr
 from rendering_service.document_client import DocumentServiceClient
@@ -36,6 +37,9 @@ from rendering_service.export_pdf import (
     is_tagged_pdf,
     pdf_accessibility_issues,
     render_history_pdf,
+)
+from rendering_service.export_pdf import (
+    _render_toc_pdf as render_toc_pdf,
 )
 from rendering_service.models import Base, Rendition
 from rendering_service.ocr_client import OcrServiceClient
@@ -49,7 +53,7 @@ from rendering_service.redaction import (
 from rendering_service.renderers._libreoffice import ConversionError, convert_via_libreoffice
 from rendering_service.renderers.pdf_archive import PdfArchiveRenderer
 from rendering_service.schemas import ExportHistoryEntryIn, RenditionOut
-from rendering_service.separator_sheet import separator_sheet_pdf
+from rendering_service.separator_sheet import separator_codes_png, separator_sheet_pdf
 from rendering_service.settings import Settings
 from rendering_service.storage_client import StorageClient
 from rendering_service.watermark import add_stamp
@@ -477,12 +481,48 @@ async def render_watermark(
     return Response(content=stamped, media_type="application/pdf")
 
 
+class ReportTableIn(BaseModel):
+    """A report table for `/render/report-table` (P105-S24). Structured on
+    purpose: rendering-service builds and escapes the HTML itself, so no
+    caller can hand LibreOffice markup that loads anything."""
+
+    title: str = Field(min_length=1, max_length=300)
+    headers: list[str] = Field(min_length=1, max_length=30)
+    rows: list[list[str]] = Field(default_factory=list, max_length=50000)
+
+
+@app.post("/render/report-table")
+async def render_report_table(
+    payload: ReportTableIn, x_dms_principal: str = Header(default="")
+) -> Response:
+    """A report as a tagged German PDF (P105-S24, ADR 0286): heading and a
+    table with header cells, via LibreOffice. reporting-service falls back
+    to its own untagged PDF if this fails."""
+    await _require_rendering_permission(x_dms_principal, access_type="read")
+    if any(len(row) != len(payload.headers) for row in payload.rows):
+        raise HTTPException(
+            status_code=422, detail="Jede Zeile braucht so viele Zellen wie Spalten"
+        )
+    try:
+        pdf = await tagged_pdf.report_pdf(payload.title, payload.headers, payload.rows)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"PDF-Erzeugung fehlgeschlagen: {exc}") from exc
+    return Response(content=pdf, media_type="application/pdf")
+
+
 @app.get("/render/separator-sheet")
 async def render_separator_sheet(x_dms_principal: str = Header(default="")) -> Response:
     """The separator sheet for batch scanning (P103-S2b, ADR 0281), to print."""
     await _require_rendering_permission(x_dms_principal, access_type="read")
+    # P105-S24: tagged (heading, codes as figures with alternative text); the
+    # reportlab sheet if LibreOffice fails. Both carry the same two codes.
+    try:
+        sheet = await tagged_pdf.separator_sheet(*separator_codes_png())
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Tagged separator sheet failed, using the untagged one: %s", exc)
+        sheet = separator_sheet_pdf()
     return Response(
-        content=separator_sheet_pdf(),
+        content=sheet,
         media_type="application/pdf",
         headers={"Content-Disposition": 'inline; filename="trennblatt.pdf"'},
     )
@@ -653,20 +693,37 @@ async def render_export_document(
             status_code=400, detail=f"PDF-Konvertierung fehlgeschlagen: {exc}"
         ) from exc
 
-    history_pdf = render_history_pdf(
-        title,
-        [
-            ExportHistoryEntry(happened_at=e.happened_at, actor=e.actor, action=e.action)
-            for e in entries_in
-        ],
-    )
+    history_entries = [
+        ExportHistoryEntry(happened_at=e.happened_at, actor=e.actor, action=e.action)
+        for e in entries_in
+    ]
+    # P105-S24 (ADR 0286): the history sheet as a tagged German PDF; the old
+    # untagged reportlab sheet if LibreOffice fails, so the export still works.
+    try:
+        history_pdf = await tagged_pdf.history_pdf(title, history_entries)
+    except Exception as exc:  # noqa: BLE001 - any LibreOffice failure falls back
+        logger.warning("Tagged history sheet failed, using the untagged one: %s", exc)
+        history_pdf = render_history_pdf(title, history_entries)
     # P102-S3 (ADR 0275 Decision 6): annotations onto the document's own
     # pages, before the history pages shift the numbering.
     document_pdf = add_annotations(converted.data, annotation_entries)
     export_pdf = build_document_export(
-        document_pdf=document_pdf, history_pdf=history_pdf, history_position=history_position
+        document_pdf=document_pdf,
+        history_pdf=history_pdf,
+        history_position=history_position,
+        title=title,
     )
     return Response(content=export_pdf, media_type="application/pdf")
+
+
+async def _tagged_toc(entries_with_offsets: list[tuple[str, int]]) -> bytes:
+    """The folder export's table of contents, tagged (P105-S24); the untagged
+    reportlab one if LibreOffice fails."""
+    try:
+        return await tagged_pdf.toc_pdf(entries_with_offsets)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Tagged table of contents failed, using the untagged one: %s", exc)
+        return render_toc_pdf(entries_with_offsets)
 
 
 @app.post("/render/export/folder")
@@ -694,7 +751,7 @@ async def render_export_folder(
         for title, file in zip(titles, files, strict=True)
     ]
     try:
-        combined = build_folder_export(entries)
+        combined = await build_folder_export(entries, render_toc=_tagged_toc)
     except Exception as exc:
         raise HTTPException(
             status_code=400, detail=f"Ordner-Export konnte nicht zusammengeführt werden: {exc}"
@@ -765,4 +822,27 @@ async def render_form_letter(
         pdf = await convert_via_libreoffice(rendered.docx, filename="brief.docx")
     except ConversionError as exc:
         raise HTTPException(status_code=502, detail=f"PDF-Erzeugung fehlgeschlagen: {exc}") from exc
+    # P105-S24 (ADR 0286): LibreOffice tags the letter; it gets a title (the
+    # template's own, else its file name) shown in the window, and keeps its
+    # language.
+    pdf = tagged_pdf.finalize(pdf, title=_letter_title(rendered.docx, file.filename), lang=None)
     return Response(content=pdf, media_type="application/pdf", headers=headers)
+
+
+def _letter_title(docx: bytes, filename: str | None) -> str:
+    """The template's core-properties title, else its file name without the
+    extension, else „Serienbrief"."""
+    import io
+    import re
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(docx)) as archive:
+            core = archive.read("docProps/core.xml").decode("utf-8", errors="replace")
+        match = re.search(r"<dc:title>([^<]+)</dc:title>", core)
+        if match and match.group(1).strip():
+            return match.group(1).strip()
+    except (KeyError, zipfile.BadZipFile):
+        pass
+    stem = (filename or "").rsplit("/", 1)[-1].rsplit(".", 1)[0].strip()
+    return stem or "Serienbrief"

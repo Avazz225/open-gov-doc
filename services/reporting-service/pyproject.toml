@@ -1,6 +1,6 @@
 [project]
 name = "reporting-service"
-version = "1.0.1"
+version = "1.1.0"
 description = "Standardberichte (Dokumentenaufkommen, offene Workflow-Aufgaben, Speicherverbrauch, Nutzeraktivitaet), CSV/PDF-Export, planbarer Versand (Konzept 5.4a)"
 requires-python = ">=3.12"
 dependencies = [

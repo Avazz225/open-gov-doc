@@ -529,3 +529,51 @@ calls itself certified. A self-assessment is input for the independent test, not
     judged probes.
   - **Control run after the focus-rule change:** user-ui, reviewer-ui, migration-console and office-addin
     0 failures (26 views); admin-ui quick run 0.
+
+## Built in P105-S24 — generated PDFs
+
+- **How to tag:** LibreOffice, not a new library (Decision 6, no JVM per ADR 0236).
+  - **Source:** semantic HTML (heading, paragraphs, tables with `<th scope="col">`, images with `alt`) is
+    converted with `UseTaggedPDF` and `DisplayPDFDocumentTitle`.
+  - **Result:** in the container this gives Document/H1/P/Table/TR/TH/TD/Figure.
+  - **`tagged_pdf.finalize`** then sets `/Lang`, the shown title and `/MarkInfo`.
+  - **Not exposed:** generic HTML conversion isn't offered as an endpoint. LibreOffice's HTML import
+    could load what markup points at, so rendering-service builds and escapes all HTML itself.
+- **The pages, now tagged and German** (`tagged_pdf.py`):
+  - the export history sheet (it was English: „Export history", „Timestamp");
+  - the folder export's table of contents (was „Table of contents");
+  - the separator sheet: heading, the QR code and the Code 128 as figures with alternative text. The
+    Code 128 is drawn with PIL from reportlab's bar decomposition, since reportlab's raster renderer
+    isn't installed. ocr-service still reads both codes;
+  - reports through the new `POST /render/report-table` (title, columns, rows; cells escaped), with
+    German titles and column labels. CSV keeps its technical column names.
+- **Fallback:** each page falls back to its old reportlab version if LibreOffice fails, so an export,
+  sheet or report never breaks over it. That page is then untagged, as before.
+- **Office conversions** (renditions, form letters) are now tagged by default. A letter gets its
+  template's title (core properties, else file name) and keeps its language.
+- **Exports:**
+  - **Merging:** a tagged history sheet is merged with the document's structure tree through
+    `_merge_struct_trees` (as in the folder export, ADR 0158); an untagged one takes the old
+    `clone_from` path;
+  - **Language and title:** the document's `/Lang` is kept (German otherwise), and the export gets the
+    document's title, the folder export „Ordnerexport";
+  - **Footer and stamps:** page numbers read „Seite i von n" (was „Page i/n") and are artifacts, like
+    stamps (`/Artifact BMC … EMC`, PDF/UA 7.1).
+- **Two findings along the way:**
+  - **Bookmarks:** LibreOffice turns headings into bookmarks. Generated pages export without them, so a
+    folder export's bookmarks stay one per document; converted documents keep theirs.
+  - **Language:** soffice ran in the container's „C" locale, so every document without its own
+    language came out en-US. `DMS_LIBREOFFICE_LOCALE` (default `de_DE.UTF-8`) now sets the default.
+- **uv workspace:** `tools/a11y-check` (Node, from S18) matched the `tools/*` member glob and broke
+  `uv sync`, and with it `scripts/run-tests.sh`, until this first Python run since then. It is excluded
+  now, like `libs/dms-ui`.
+- **Compose/Helm:** reporting-service gets `DMS_RENDERING_SERVICE_BASE_URL` and rendering-service among
+  its dependencies.
+- **Catalogue (pdf):** 1.1.1, 1.3.1, 1.3.2, 1.4.3, 2.4.2, 3.1.1 met.
+- **Checks:**
+  - **New tests:** rendering-service (tagged sheets, merge, artifacts, report endpoint, letter tags);
+    reporting-service (the call with German labels and the fallback).
+  - **Suites:** rendering 140, reporting 83.
+  - **Live, every generated PDF:** separator sheet, report (directly and through reporting-service),
+    document export with history, folder export, letter path. All tagged, `pdf_accessibility_issues`
+    without findings, `/Lang` de-DE, titled; ocr-service reads both separator codes.

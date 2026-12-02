@@ -6527,6 +6527,14 @@ reward integration, migration, identity and evidence more than single features.
     - live by keyboard with the real bpmn-js; browser check 0 failures.
 - **P105-S24 — Generated PDFs.** Tagged history sheet, separator sheet, reports; form letters tagged by
   LibreOffice; stamps as artifacts.
+  - ✅ **Result** (ADR 0286, "Built in P105-S24"):
+    - history sheet, table of contents, separator sheet and reports as tagged German PDFs through
+      semantic HTML and LibreOffice (`tagged_pdf.py`, `POST /render/report-table`), reportlab as the
+      fallback;
+    - office conversions and form letters tagged and titled; exports merge both structure trees; page
+      numbers and stamps are artifacts;
+    - LibreOffice locale de_DE (was en-US); the uv workspace excludes `tools/a11y-check`;
+    - live: every generated PDF tagged, German, titled, without findings.
 - **P105-S25 — Help, statement, feedback.** HTML help from Markdown, tagged help PDF, the
   „Barrierefreiheit" page with the feedback contact, the statement generated from the catalogue, Keycloak
   theme check.

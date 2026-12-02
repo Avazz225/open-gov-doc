@@ -472,7 +472,7 @@ def test_render_export_document_merges_document_and_history():
     reader = PdfReader(BytesIO(response.content))
     assert len(reader.pages) == 3  # 2 document pages + 1 history page
     assert "alice" in reader.pages[2].extract_text()
-    assert "Page 1/3" in reader.pages[0].extract_text()
+    assert "Seite 1 von 3" in reader.pages[0].extract_text()
 
 
 def test_render_export_document_rejects_invalid_history_position():

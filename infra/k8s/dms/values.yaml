@@ -772,6 +772,8 @@ services:
       - storage-service
       - notification-service
       - permission-service
+      # P105-S24 (ADR 0286): tagged PDF reports via /render/report-table.
+      - rendering-service
     env: {}
 
   archival-service:

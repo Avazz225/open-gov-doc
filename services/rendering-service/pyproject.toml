@@ -1,6 +1,6 @@
 [project]
 name = "rendering-service"
-version = "1.0.1"
+version = "1.1.0"
 description = "Rendering/Preview + Ersatzdarstellungen: Thumbnails, PDF/A, Wasserzeichen (Konzept 3.7/2.4)"
 requires-python = ">=3.12"
 dependencies = [

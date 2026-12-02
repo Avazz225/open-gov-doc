@@ -22,6 +22,12 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Accessible PDFs from OG Doc** (P105-S24, ADR 0286) — rendering-service 1.1.0, reporting-service 1.1.0:
+  - the export history sheet, the folder export's table of contents, the batch-scan separator sheet,
+    PDF reports and form letters are tagged PDFs with headings and table structure, a language and a
+    title; documents converted from Office or text files are tagged too;
+  - the history sheet, table of contents, page numbers and PDF reports are in German;
+  - exports keep the structure of a tagged document together with the history sheet.
 - **Process designer without a mouse** (P105-S23, ADR 0286):
   - a second view „Ablauf als Liste" builds and changes a process with the keyboard: add, rename,
     connect, remove steps, open their properties; it changes the same diagram;
@@ -231,6 +237,10 @@ versions per [SemVer](https://semver.org/).
   product attributes say „OG Doc".
 
 ### Fixed
+
+- **Test runs broken by the accessibility tool's folder** (P105-S24) — the Node tool `tools/a11y-check`
+  (P105-S18) matched the uv workspace's `tools/*` glob and made `uv sync` and `scripts/run-tests.sh`
+  fail; it is excluded now.
 
 - **Aussonderung messages in the exchange folder with manual transport** (P105-S15) — archival-service:
   outgoing messages were also written to the exchange folder's `ausgang/` when the transport was set to

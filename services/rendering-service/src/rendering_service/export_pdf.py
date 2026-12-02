@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from io import BytesIO
@@ -12,12 +12,15 @@ from pypdf.generic import (
     NameObject,
     NumberObject,
     PdfObject,
+    TextStringObject,
 )
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from rendering_service.tagged_pdf import mark_artifact
 
 # PDF export with export history and combined folder export (post-roadmap
 # Phase 28, ADR 0107). Two-pass pipeline:
@@ -156,19 +159,19 @@ def render_history_pdf(document_title: str, entries: list[ExportHistoryEntry]) -
     doc = SimpleDocTemplate(buffer, pagesize=A4)
     styles = getSampleStyleSheet()
     elements = [
-        Paragraph(f"Export history: {document_title}", styles["Heading1"]),
+        Paragraph(f"Exportverlauf: {document_title}", styles["Heading1"]),
         Spacer(1, 12),
     ]
     if entries:
-        rows = [["Timestamp", "Actor", "Action"]] + [
-            [entry.happened_at.strftime("%Y-%m-%d %H:%M:%S UTC"), entry.actor or "-", entry.action]
+        rows = [["Zeitpunkt", "Person", "Aktion"]] + [
+            [entry.happened_at.strftime("%d.%m.%Y %H:%M UTC"), entry.actor or "–", entry.action]
             for entry in entries
         ]
         table = Table(rows, hAlign="LEFT")
         table.setStyle(_TABLE_STYLE)
         elements.append(table)
     else:
-        elements.append(Paragraph("No export history recorded yet.", styles["Normal"]))
+        elements.append(Paragraph("Noch kein Export verzeichnet.", styles["Normal"]))
     doc.build(elements)
     return buffer.getvalue()
 
@@ -185,6 +188,8 @@ def _stamp_footer(data: bytes, *, label_for_page: Callable[[int, int], str], y: 
         stamp.setFont("Helvetica", 8)
         stamp.setFillColorRGB(0.3, 0.3, 0.3)
         stamp.drawRightString(width - 24, y, label_for_page(index, page_count))
+        # P105-S24: page numbers are an artifact, not content (PDF/UA 7.1).
+        mark_artifact(stamp)
         stamp.save()
         overlay_buffer.seek(0)
         overlay_page = PdfReader(overlay_buffer).pages[0]
@@ -195,7 +200,7 @@ def _stamp_footer(data: bytes, *, label_for_page: Callable[[int, int], str], y: 
 
 
 def build_document_export(
-    *, document_pdf: bytes, history_pdf: bytes, history_position: str
+    *, document_pdf: bytes, history_pdf: bytes, history_position: str, title: str | None = None
 ) -> bytes:
     """Pass A - see module docstring. `history_position` is `"before"` or
     `"after"` (document-service's `ExportConfig`/per-request override,
@@ -216,15 +221,40 @@ def build_document_export(
     cannot produce a structure tree) - only the document's own tags, if
     any, are ever at stake here."""
     reader = PdfReader(BytesIO(document_pdf))
-    writer = PdfWriter(clone_from=reader)
-    if history_position == "before":
-        writer.merge(0, BytesIO(history_pdf))
+    history_reader = PdfReader(BytesIO(history_pdf))
+    if is_tagged_pdf(history_pdf):
+        # P105-S24: the history sheet is tagged now, so both structure trees
+        # are merged (as the folder export does since ADR 0158), in page
+        # order; the document's language is kept, German otherwise.
+        writer = PdfWriter()
+        sources: list[tuple[PdfReader, list[PdfObject]]] = []
+        order = (
+            [history_reader, reader] if history_position == "before" else [reader, history_reader]
+        )
+        for source in order:
+            start = len(writer.pages)
+            writer.append(source)
+            sources.append((source, list(writer.pages[start : start + len(source.pages)])))
+        _merge_struct_trees(writer, sources)
+        lang = reader.trailer["/Root"].get("/Lang") or TextStringObject("de-DE")
+        writer._root_object[NameObject("/Lang")] = TextStringObject(str(lang))
+        doc_title = title or (reader.metadata.title if reader.metadata else None)
+        if doc_title:
+            # PDF/UA: a title, shown in the window instead of the file name.
+            writer.add_metadata({"/Title": doc_title})
+            writer._root_object[NameObject("/ViewerPreferences")] = DictionaryObject(
+                {NameObject("/DisplayDocTitle"): BooleanObject(True)}
+            )
     else:
-        writer.append(BytesIO(history_pdf))
+        writer = PdfWriter(clone_from=reader)
+        if history_position == "before":
+            writer.merge(0, BytesIO(history_pdf))
+        else:
+            writer.append(BytesIO(history_pdf))
     buffer = BytesIO()
     writer.write(buffer)
     merged = buffer.getvalue()
-    return _stamp_footer(merged, label_for_page=lambda i, n: f"Page {i + 1}/{n}", y=16)
+    return _stamp_footer(merged, label_for_page=lambda i, n: f"Seite {i + 1} von {n}", y=16)
 
 
 @dataclass
@@ -237,8 +267,10 @@ def _render_toc_pdf(entries_with_offsets: list[tuple[str, int]]) -> bytes:
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4)
     styles = getSampleStyleSheet()
-    elements = [Paragraph("Table of contents", styles["Heading1"]), Spacer(1, 12)]
-    rows = [["Document", "Page"]] + [[title, str(offset)] for title, offset in entries_with_offsets]
+    elements = [Paragraph("Inhaltsverzeichnis", styles["Heading1"]), Spacer(1, 12)]
+    rows = [["Dokument", "Seite"]] + [
+        [title, str(offset)] for title, offset in entries_with_offsets
+    ]
     table = Table(rows, hAlign="LEFT")
     table.setStyle(_TABLE_STYLE)
     elements.append(table)
@@ -392,7 +424,15 @@ def _merge_struct_trees(
         )
 
 
-def build_folder_export(entries: list[FolderExportEntry]) -> bytes:
+async def _reportlab_toc(entries_with_offsets: list[tuple[str, int]]) -> bytes:
+    return _render_toc_pdf(entries_with_offsets)
+
+
+async def build_folder_export(
+    entries: list[FolderExportEntry],
+    render_toc: Callable[[list[tuple[str, int]]], Awaitable[bytes]] = _reportlab_toc,
+    title: str = "Ordnerexport",
+) -> bytes:
     """Pass B - see module docstring. Each entry's `export_pdf` is expected
     to already be the output of `build_document_export` (Pass A already
     applied). Document order in `entries` is the caller's responsibility
@@ -413,7 +453,7 @@ def build_folder_export(entries: list[FolderExportEntry]) -> bytes:
     # columns), not on the offsets it will end up displaying - render a
     # throwaway probe first purely to learn how many pages the real TOC
     # will occupy before the first document.
-    toc_probe = _render_toc_pdf([(entry.title, 0) for entry in entries])
+    toc_probe = await render_toc([(entry.title, 0) for entry in entries])
     toc_page_count = len(PdfReader(BytesIO(toc_probe)).pages)
 
     offsets = []
@@ -422,7 +462,7 @@ def build_folder_export(entries: list[FolderExportEntry]) -> bytes:
         offsets.append(running)
         running += count
 
-    toc_pdf = _render_toc_pdf(
+    toc_pdf = await render_toc(
         [(entry.title, offset) for entry, offset in zip(entries, offsets, strict=True)]
     )
 
@@ -447,4 +487,16 @@ def build_folder_export(entries: list[FolderExportEntry]) -> bytes:
     buffer = BytesIO()
     writer.write(buffer)
     combined = buffer.getvalue()
-    return _stamp_footer(combined, label_for_page=lambda i, n: f"Page {i + 1}/{n} (overall)", y=28)
+    # P105-S24: language, title and its display for the combined export.
+    if "/Lang" not in writer._root_object:
+        writer._root_object[NameObject("/Lang")] = TextStringObject("de-DE")
+    writer.add_metadata({"/Title": title})
+    writer._root_object[NameObject("/ViewerPreferences")] = DictionaryObject(
+        {NameObject("/DisplayDocTitle"): BooleanObject(True)}
+    )
+    buffer = BytesIO()
+    writer.write(buffer)
+    combined = buffer.getvalue()
+    return _stamp_footer(
+        combined, label_for_page=lambda i, n: f"Seite {i + 1} von {n} (gesamt)", y=28
+    )

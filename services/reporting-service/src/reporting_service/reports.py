@@ -1,8 +1,10 @@
 import csv
 import io
+import logging
 from collections import Counter
 from datetime import datetime
 
+import httpx
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
@@ -22,6 +24,8 @@ from reporting_service.schemas import (
     StorageUsageEntry,
     UserActivityEntry,
 )
+
+logger = logging.getLogger(__name__)
 
 
 async def document_volume(
@@ -149,3 +153,70 @@ def to_pdf(title: str, headers: list[str], rows: list[list[str]]) -> bytes:
     )
     doc.build([table])
     return buffer.getvalue()
+
+
+# P105-S24 (ADR 0286): German titles and column labels for the PDF reports
+# (CSV keeps its technical column names, which tools read).
+REPORT_TITLES = {
+    "document_volume": "Dokumentenaufkommen",
+    "open_workflow_tasks": "Offene Workflow-Aufgaben",
+    "storage_usage": "Speicherbelegung",
+    "license_utilization": "Lizenzauslastung",
+    "user_activity": "Nutzeraktivität",
+    "forensic_trace": "Forensische Spur",
+}
+COLUMN_LABELS = {
+    "period": "Zeitraum",
+    "folder_id": "Ordner",
+    "count": "Anzahl",
+    "instance_id": "Instanz",
+    "process_definition_id": "Prozessdefinition",
+    "business_key": "Geschäftsschlüssel",
+    "task_id": "Aufgabe",
+    "task_name": "Aufgabenname",
+    "lane": "Bahn",
+    "backend": "Speicher",
+    "object_count": "Objekte",
+    "total_size_bytes": "Größe (Byte)",
+    "dimension": "Kennzahl",
+    "limit": "Grenze",
+    "current": "Aktuell",
+    "exceeded": "Überschritten",
+    "actor": "Akteur",
+    "event_type": "Aktionstyp",
+    "occurred_at": "Zeitpunkt",
+    "category": "Kategorie",
+    "service_name": "Dienst",
+    "subject": "Objekt",
+    "payload": "Daten",
+}
+
+
+def pdf_labels(report_type: str, headers: list[str]) -> tuple[str, list[str]]:
+    return REPORT_TITLES.get(report_type, report_type), [COLUMN_LABELS.get(h, h) for h in headers]
+
+
+async def to_tagged_pdf(
+    rendering_base_url: str | None,
+    principal_id: str,
+    report_type: str,
+    headers: list[str],
+    rows: list[list[str]],
+) -> bytes:
+    """The report as a tagged German PDF from rendering-service
+    (`/render/report-table`); the untagged reportlab PDF when that isn't
+    configured or fails, so a report is never lost over it."""
+    title, labels = pdf_labels(report_type, headers)
+    if rendering_base_url:
+        try:
+            async with httpx.AsyncClient(base_url=rendering_base_url, timeout=120.0) as client:
+                response = await client.post(
+                    "/render/report-table",
+                    json={"title": title, "headers": labels, "rows": rows},
+                    headers={"X-DMS-Principal": principal_id},
+                )
+                response.raise_for_status()
+                return response.content
+        except httpx.HTTPError as exc:
+            logger.warning("Tagged report PDF failed, using the untagged one: %s", exc)
+    return to_pdf(title, labels, rows)

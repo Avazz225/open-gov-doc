@@ -72,6 +72,43 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S24, generated PDFs
+([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S24").
+**Next: P105-S25**, help, statement, feedback:
+- HTML help in the apps, keyboard chapters, the tagged help PDF;
+- the „Barrierefreiheit" page with the feedback contact;
+- the statement generated from the catalogue;
+- the Keycloak theme check.
+
+**What changed:**
+- **rendering-service 1.1.0, `tagged_pdf.py`:** semantic HTML through LibreOffice with tagged PDF, then
+  `/Lang`, shown title and `/MarkInfo`.
+  - **Pages:** history sheet and table of contents (both German now), separator sheet (codes as figures
+    with alt, Code 128 via PIL), reports via `POST /render/report-table`.
+  - **Fallback:** reportlab, untagged.
+- **Office conversions and form letters:** tagged by default; letters titled after the template.
+  LibreOffice runs in `DMS_LIBREOFFICE_LOCALE` (default de_DE; was en-US).
+- **Exports:**
+  - both structure trees merged; language kept, title set;
+  - „Seite i von n" (was „Page i/n");
+  - page numbers and stamps as artifacts.
+- **reporting-service 1.1.0:** PDF reports through rendering-service with German titles and column
+  labels; reportlab as the fallback. Compose env and Helm dependency added.
+- **uv workspace:** excludes `tools/a11y-check`. It had broken `uv sync` and `scripts/run-tests.sh` since
+  S18.
+- **Catalogue (pdf):** 1.1.1, 1.3.1, 1.3.2, 1.4.3, 2.4.2, 3.1.1 met.
+
+**Checks:**
+- rendering-service 140, reporting-service 83 (new tests for tagged sheets, merge, artifacts, report
+  endpoint, letter tags, report call and fallback); ruff green.
+- **Live, every generated PDF:** separator sheet, report (directly and through reporting-service),
+  document export, folder export, letter path. All tagged, no findings, de-DE, titled; ocr-service reads
+  both separator codes.
+- **Found and fixed live:**
+  - LibreOffice turned headings into bookmarks; generated pages now export without them;
+  - documents without their own language came out en-US.
+- No full regression (phase end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S23, process-designer
 ([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S23").
 **Next: P105-S24**, generated PDFs:

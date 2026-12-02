@@ -53,6 +53,13 @@ class _ProfilePool:
 
 _profiles = _ProfilePool(max(1, int(os.environ.get("DMS_LIBREOFFICE_PROFILES", "4"))))
 
+# P105-S24 (ADR 0286, WCAG 3.1.1): the locale soffice runs in. LibreOffice
+# takes it as the default language of documents that name none (a text file,
+# the generated HTML pages), and writes it as the PDF's `/Lang`; with the
+# container's "C" locale that was en-US. Documents with their own language
+# keep it.
+_LOCALE = os.environ.get("DMS_LIBREOFFICE_LOCALE", "de_DE.UTF-8")
+
 
 class ConversionError(Exception):
     pass
@@ -80,6 +87,8 @@ async def convert_via_libreoffice(
     pdf_a: bool = True,
     target: str = "pdf",
     infilter: str | None = None,
+    tagged: bool = True,
+    bookmarks: bool = True,
 ) -> bytes:
     """Converts any LibreOffice-readable document (Office formats, text,
     RTF, ...) to PDF via a `soffice --headless` subprocess (5.6, since
@@ -112,7 +121,20 @@ async def convert_via_libreoffice(
             # Form letters (P102-S5): an ODT template becomes DOCX first.
             convert_filter = "docx:MS Word 2007 XML"
         elif pdf_a:
-            convert_filter = 'pdf:writer_pdf_Export:{"SelectPdfVersion":{"type":"long","value":1}}'
+            # P105-S24 (ADR 0286): tagged PDF (structure tree from headings,
+            # lists, tables, image alternatives) and the document title in
+            # the window, on top of PDF/A-1b.
+            options = '"SelectPdfVersion":{"type":"long","value":"1"}'
+            if tagged:
+                options += (
+                    ',"UseTaggedPDF":{"type":"boolean","value":"true"}'
+                    ',"DisplayPDFDocumentTitle":{"type":"boolean","value":"true"}'
+                )
+            if not bookmarks:
+                # Generated pages (history sheet, table of contents) would
+                # otherwise add their headings to an export's own bookmarks.
+                options += ',"ExportBookmarks":{"type":"boolean","value":"false"}'
+            convert_filter = "pdf:writer_pdf_Export:{" + options + "}"
         else:
             convert_filter = "pdf"
 
@@ -170,6 +192,7 @@ async def _run_soffice(binary: str, args: list[str], filename: str) -> tuple[byt
             *args,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            env={**os.environ, "LANG": _LOCALE, "LC_ALL": _LOCALE},
         )
     except FileNotFoundError as exc:
         raise ConversionError(f"LibreOffice-Binary {binary!r} nicht ausführbar.") from exc

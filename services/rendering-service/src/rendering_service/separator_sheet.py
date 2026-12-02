@@ -63,3 +63,35 @@ def separator_sheet_pdf() -> bytes:
     pdf.showPage()
     pdf.save()
     return buffer.getvalue()
+
+
+def separator_codes_png() -> tuple[bytes, bytes]:
+    """The sheet's two codes as PNG images for the tagged version (P105-S24):
+    the QR code, and the Code 128 drawn from reportlab's own bar/space
+    decomposition (uppercase A-D = bars 1-4 modules, lowercase = spaces),
+    since reportlab's raster renderer isn't installed."""
+    from PIL import Image, ImageDraw
+
+    qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=10, border=2)
+    qr.add_data(SEPARATOR_TEXT)
+    qr.make(fit=True)
+    qr_buffer = io.BytesIO()
+    qr.make_image(fill_color="black", back_color="white").get_image().save(qr_buffer, format="PNG")
+
+    barcode = code128.Code128(SEPARATOR_TEXT_LINEAR)
+    barcode.validate()
+    barcode.encode()
+    barcode.decompose()
+    module, quiet, height = 4, 10, 140
+    widths = [(char.isupper(), "abcd".index(char.lower()) + 1) for char in barcode.decomposed]
+    total = sum(w for _, w in widths) + 2 * quiet
+    image = Image.new("L", (total * module, height), 255)
+    draw = ImageDraw.Draw(image)
+    x = quiet * module
+    for is_bar, width in widths:
+        if is_bar:
+            draw.rectangle([x, 0, x + width * module - 1, height - 1], fill=0)
+        x += width * module
+    bar_buffer = io.BytesIO()
+    image.save(bar_buffer, format="PNG")
+    return qr_buffer.getvalue(), bar_buffer.getvalue()

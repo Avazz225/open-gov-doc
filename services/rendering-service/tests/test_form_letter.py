@@ -154,6 +154,17 @@ def test_the_endpoints_render_pdf_and_docx(client):
     pdf = client.post("/render/form-letter", files=files, data={"values": json.dumps(VALUES)})
     assert pdf.status_code == 200, pdf.text
     assert pdf.content.startswith(b"%PDF")
+    # P105-S24 (ADR 0286): tagged by LibreOffice, titled after the template,
+    # with a language.
+    from io import BytesIO
+
+    from pypdf import PdfReader
+    from rendering_service.export_pdf import is_tagged_pdf
+
+    reader = PdfReader(BytesIO(pdf.content))
+    assert is_tagged_pdf(pdf.content)
+    assert reader.metadata.title == "brief"
+    assert reader.trailer["/Root"]["/Lang"]
 
     bad = client.post(
         "/render/form-letter",

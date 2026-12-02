@@ -161,3 +161,53 @@ def test_to_pdf_produces_nonempty_pdf_bytes():
 
     assert content.startswith(b"%PDF")
     assert len(content) > 100
+
+
+async def test_pdf_reports_are_tagged_by_rendering_service_with_german_labels(monkeypatch):
+    """P105-S24 (ADR 0286): the report goes to rendering-service's
+    /render/report-table with German title and column labels; on failure the
+    untagged reportlab PDF is returned."""
+    import httpx
+
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["path"] = request.url.path
+        seen["principal"] = request.headers.get("x-dms-principal")
+        seen["json"] = __import__("json").loads(request.content)
+        return httpx.Response(200, content=b"%PDF-tagged")
+
+    real_client = httpx.AsyncClient
+
+    def client(**kwargs):
+        return real_client(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr(reports.httpx, "AsyncClient", client)
+    pdf = await reports.to_tagged_pdf(
+        "http://rendering",
+        "reporting-service",
+        "user_activity",
+        ["actor", "count"],
+        [["anna", "3"]],
+    )
+    assert pdf == b"%PDF-tagged"
+    assert seen["path"] == "/render/report-table" and seen["principal"] == "reporting-service"
+    assert seen["json"] == {
+        "title": "Nutzeraktivität",
+        "headers": ["Akteur", "Anzahl"],
+        "rows": [["anna", "3"]],
+    }
+
+    def failing(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(502)
+
+    monkeypatch.setattr(
+        reports.httpx,
+        "AsyncClient",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(failing), **kwargs),
+    )
+    fallback = await reports.to_tagged_pdf(
+        "http://rendering", "x", "user_activity", ["actor"], [["anna"]]
+    )
+    assert fallback.startswith(b"%PDF") and fallback != b"%PDF-tagged"
+    assert await reports.to_tagged_pdf(None, "x", "storage_usage", ["backend"], [])
