@@ -63,7 +63,9 @@ def object_type_of(cmis_type_id: str) -> int | None:
         return None
     if cmis_type_id.startswith(PREFIX) and cmis_type_id[len(PREFIX) :].isdigit():
         return int(cmis_type_id[len(PREFIX) :])
-    raise CmisError("invalidArgument", f"Unbekannter Typ {cmis_type_id!r}")
+    # cmis:relationship, cmis:policy, cmis:item, cmis:secondary and anything
+    # else: no such type here (P105-S32, found by the TCK).
+    raise CmisError("objectNotFound", f"Unbekannter Typ {cmis_type_id!r}")
 
 
 # --- Property definitions -----------------------------------------------------
@@ -108,6 +110,8 @@ _COMMON = [
     ("cmis:lastModifiedBy", "Geändert von", "string", "readonly"),
     ("cmis:lastModificationDate", "Geändert am", "datetime", "readonly"),
     ("cmis:changeToken", "Änderungsmarke", "string", "readonly"),
+    ("cmis:description", "Beschreibung", "string", "readonly"),
+    ("cmis:secondaryObjectTypeIds", "Sekundärtypen", "id", "readonly"),
 ]
 _DOCUMENT = [
     ("cmis:isImmutable", "Unveränderlich", "boolean", "readonly"),
@@ -139,10 +143,15 @@ def _base_definitions(base: str, *, inherited: bool) -> dict:
         pid: _definition(pid, display, kind, updatability=upd, inherited=inherited)
         for pid, display, kind, upd in rows
     }
-    definitions["cmis:objectId"]["required"] = True
+    # Required as CMIS 1.1 defines it (2.1.4.3.3, 2.1.5.3.3), checked by the TCK.
+    definitions["cmis:objectTypeId"]["required"] = True
     definitions["cmis:name"]["required"] = True
+    multi = ["cmis:secondaryObjectTypeIds"]
     if base == "cmis:folder":
-        definitions["cmis:allowedChildObjectTypeIds"]["cardinality"] = "multi"
+        multi.append("cmis:allowedChildObjectTypeIds")
+    for pid in multi:
+        definitions[pid]["cardinality"] = "multi"
+        definitions[pid]["orderable"] = False
     return definitions
 
 
@@ -168,7 +177,8 @@ def _type_shell(type_id_: str, display: str, base: str, parent: str | None) -> d
         shell["parentId"] = parent
     if base == "cmis:document":
         shell["versionable"] = True
-        shell["contentStreamAllowed"] = "allowed"
+        # Every OG Doc document has content (P105-S32): clients send it.
+        shell["contentStreamAllowed"] = "required"
     return shell
 
 
@@ -310,9 +320,9 @@ class TypeRegistry:
     def close(self) -> None:
         self._client.close()
 
-    def all(self, principal: str) -> dict[int, dict]:
+    def all(self, principal: str, *, refresh: bool = False) -> dict[int, dict]:
         with self._lock:
-            if self._cached and self._cached[0] > time.monotonic():
+            if not refresh and self._cached and self._cached[0] > time.monotonic():
                 return self._cached[1]
         response = self._client.get("/object-types", headers={"X-DMS-Principal": principal})
         if response.status_code >= 400:
@@ -324,6 +334,9 @@ class TypeRegistry:
 
     def get(self, object_type_id: int, principal: str) -> dict:
         found = self.all(principal).get(object_type_id)
+        if found is None:
+            # A type created since the last read: load once more before 404.
+            found = self.all(principal, refresh=True).get(object_type_id)
         if found is None:
             raise CmisError("objectNotFound", f"Unbekannter Typ {type_id(object_type_id)!r}")
         return found

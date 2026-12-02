@@ -741,6 +741,14 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
         "Gruppenmitglieder-Abfrage (Service-zu-Service)",
         ["service.group_lookup"],
     ),
+    # P105-S32 (ADR 0287): cmis-connector's change log (getContentChanges)
+    # reads the audit trail under its own principal and passes on only what
+    # the caller may read. The connector assigns itself this role at start.
+    (
+        "service-change-log",
+        "Änderungsprotokoll für CMIS (Service-zu-Service)",
+        ["audit.read"],
+    ),
     # Phase 59 Session 5: `POST`/`DELETE /paired-installations` previously
     # had no permission check at all (only `license_gate`) - any licensed
     # caller could pair with an arbitrary, attacker-controlled installation.

@@ -172,8 +172,10 @@ def test_contentless_check_in_with_properties_and_checked_out_list(real_user):
 
     assert _post(real_user, cmisaction="checkOut", objectId=doc_id).status_code == 201
     listed = httpx.get(REPO, auth=real_user, params={"cmisselector": "checkedout"}, timeout=30.0)
-    ids = [o["object"]["succinctProperties"]["cmis:objectId"] for o in listed.json()["objects"]]
+    ids = [o["succinctProperties"]["cmis:objectId"] for o in listed.json()["objects"]]
     assert doc_id in ids
+    in_folder = _get(real_user, objectId=folder, cmisselector="checkedout").json()
+    assert [o["succinctProperties"]["cmis:objectId"] for o in in_folder["objects"]] == [doc_id]
 
     actions = _get(real_user, objectId=doc_id, cmisselector="allowableActions").json()
     assert actions["canCheckIn"] is True and actions["canCheckOut"] is False
@@ -195,7 +197,7 @@ def test_contentless_check_in_with_properties_and_checked_out_list(real_user):
     assert versions[0]["succinctProperties"]["cmis:checkinComment"] == "nur umbenannt"
 
     listed = httpx.get(REPO, auth=real_user, params={"cmisselector": "checkedout"}, timeout=30.0)
-    ids = [o["object"]["succinctProperties"]["cmis:objectId"] for o in listed.json()["objects"]]
+    ids = [o["succinctProperties"]["cmis:objectId"] for o in listed.json()["objects"]]
     assert doc_id not in ids
 
 

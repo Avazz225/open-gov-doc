@@ -611,6 +611,11 @@ access to its document.
 - **Consequence:** a machine client sees the root only with a right there; it addresses its folders by
   id (or through CMIS, which lists what it may read).
 
+## Seeded role `service-change-log` (P105-S32, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
+
+`audit.read` for cmis-connector's change log. The connector assigns it to its own principal at start
+(`principal_type=service`, at the root) and passes on only what the CMIS caller may read.
+
 ## Open Points
 
 - ~~Real, custom group membership continues to go unresolved~~ — **admin-defined groups with real membership resolution added in Post-Roadmap Phase 22 Session 2**, see "Admin-Creatable Groups" above. **Reworded during Phase 65+'s gap-analysis round** (the "planned as a standalone Phase 24 Session 2" framing was stale — that phase shipped long ago and was extended twice more, ADR 0153/ADR 0171): AD group → internal **role** mapping is real and live (since **P24-S2**, [ADR 0093](../adr/0093-ad-group-role-mapping-simple-1to1-scope-cut.md), extended by ADR 0153/0171), but it maps straight to roles, bypassing this service's own `Group`/`GroupMembership` model entirely — an AD group membership change does NOT automatically populate/sync an admin-defined `Group`'s membership here. That narrower gap remains genuinely open, no concrete trigger identified.

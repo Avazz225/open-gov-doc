@@ -8,6 +8,7 @@ CMIS path, needed for `cmis:path`, 2.1.5.3) this module walks the
 from dataclasses import dataclass
 from typing import Literal
 
+import httpx
 from dms_connector_sdk import DmsTreeClient, PathNotFoundError, TreeDocument, TreeFolder
 
 from cmis_connector.errors import CmisError
@@ -59,6 +60,17 @@ def resolve_by_id(
         document = tree.get_document(object_id, x_dms_principal=x_dms_principal)
     except PathNotFoundError as exc:
         raise CmisError("objectNotFound", f"Kein Objekt mit id {object_id!r}") from exc
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code != 403:
+            raise
+        # A document deleted with its folder has no permission node any more,
+        # so document-service refuses it for everyone (ADR 0149: fail
+        # closed). For CMIS it is gone; an unreadable document looks the
+        # same, which doesn't tell the caller it exists (P105-S32, TCK).
+        raise CmisError("objectNotFound", f"Kein Objekt mit id {object_id!r}") from exc
+    if document.deleted:
+        # A deleted (trashed) document is gone for CMIS (P105-S32, TCK).
+        raise CmisError("objectNotFound", f"Kein Objekt mit id {object_id!r}")
     parent = (
         tree.get_folder(document.folder_id, x_dms_principal=x_dms_principal)
         if document.folder_id

@@ -974,6 +974,8 @@ services:
       - permission-service
       - rendering-service
       - object-type-service
+      - search-service
+      - audit-service
     env: {}
 
   mail-connector:

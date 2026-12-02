@@ -6622,6 +6622,15 @@ reward integration, migration, identity and evidence more than single features.
       folder (`AttributeValidationError`).
 - **P105-S32 — CMIS III.** CMIS QL subset on search, getACL, getContentChanges from the audit trail,
   capabilities; `cmislib` tests, a TCK run in a throwaway container; `docs/cmis-conformity.md`.
+  - ✅ **Result** (ADR 0287, "Built in P105-S32"):
+    - CMIS QL subset (`query.py`) on search-service and the folder tree, exact evaluation in the
+      connector;
+    - read-only ACL from role assignments (`discover`, `onlyBasicPermissions`);
+    - change log from the audit trail (audit-service `GET /events?after_id=`, role
+      `service-change-log`);
+    - typed `properties`, request-based repositoryInfo URLs;
+    - cmislib scenario green, OpenCMIS TCK run with its findings fixed;
+      `docs/cmis-conformity.md` as the self-declaration.
 - **P105-S33 — integration-service and webhooks.** New service; subscriptions, permission-checked
   delivery, Standard Webhooks signatures, retries, delivery log; admin-ui, CLI.
 - **P105-S34 — OData.** OData v4 read-only: `$metadata` with object-type entity sets, query options,

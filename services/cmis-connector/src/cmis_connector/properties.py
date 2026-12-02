@@ -42,6 +42,8 @@ def folder_properties(folder: TreeFolder, *, path: str) -> dict:
         "cmis:lastModifiedBy": folder.created_by,
         "cmis:lastModificationDate": _to_cmis_datetime(folder.created_at),
         "cmis:changeToken": None,
+        "cmis:description": None,
+        "cmis:secondaryObjectTypeIds": [],
         "cmis:allowedChildObjectTypeIds": ["cmis:folder", "cmis:document"],
     }
 
@@ -87,6 +89,8 @@ def document_properties(
         "cmis:lastModifiedBy": version["created_by"] if version else document.created_by,
         "cmis:lastModificationDate": _to_cmis_datetime(created_at),
         "cmis:changeToken": None,
+        "cmis:description": None,
+        "cmis:secondaryObjectTypeIds": [],
         "cmis:contentStreamLength": version["size_bytes"] if version else document.size_bytes,
         "cmis:contentStreamMimeType": (
             version["content_type"] if version else document.content_type
@@ -170,7 +174,7 @@ def allowable_actions(
             if not is_root:
                 granted.add("canGetFolderParent")
         if "folder.write" in permissions:
-            granted |= {"canCreateDocument", "canCreateFolder"}
+            granted |= {"canCreateDocument", "canCreateFolder", "canGetACL"}
             if not is_root:
                 granted |= {"canUpdateProperties", "canMoveObject"}
         if "folder.delete" in permissions and not is_root:
@@ -184,6 +188,8 @@ def allowable_actions(
                 "canGetObjectParents",
                 "canGetRenditions",
             }
+        if "document.write" in permissions:
+            granted.add("canGetACL")
         if "document.write" in permissions and latest:
             granted |= {"canUpdateProperties", "canMoveObject", "canDeleteObject"}
             if not checked_out:

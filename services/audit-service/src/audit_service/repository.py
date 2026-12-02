@@ -219,6 +219,7 @@ async def list_events(
     event_type: str | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
+    after_id: int | None = None,
 ) -> list:
     """Filter API (5.4b, since P7-S2): ``event_type`` supports the same
     NATS wildcard notation as the subject configuration itself
@@ -228,7 +229,24 @@ async def list_events(
     which remains the delegate who actually performed the action.
 
     Since P101-S3b (ADR 0274) also the events of restored months, marked
-    ``archived``; newest first across both."""
+    ``archived``; newest first across both.
+
+    ``after_id`` (P105-S32, the CMIS change log): the live events after that
+    id, oldest first - a gap-free feed to page through by id."""
+    if after_id is not None:
+        live_after = _filtered(
+            AuditEvent,
+            actor=actor,
+            on_behalf_of=on_behalf_of,
+            subject=subject,
+            event_type=event_type,
+            since=since,
+            until=until,
+            archived=False,
+        ).where(AuditEvent.id > after_id)
+        feed = live_after.subquery()
+        result = await session.execute(select(feed).order_by(feed.c.id.asc()).limit(limit))
+        return list(result.all())
     filters = {
         "actor": actor,
         "on_behalf_of": on_behalf_of,

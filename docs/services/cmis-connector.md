@@ -29,7 +29,8 @@ OpenCMIS) is Java-only, with no Python equivalent. See ADR 0036 for details/reas
 | Reading objects | `content` (also of a version, or a rendition by `streamId`), since P105-S30 `allowableActions`, `renditions` | `relationships`, `policies`, `acl` (ACL read follows in S32) |
 | Writing objects | `createDocument`/`createFolder` (since P105-S31 with `cmis:objectTypeId` and `ogdoc:*` properties), `update` (`cmis:name` and the attributes), `move`, `delete`, `deleteTree`, `setContent`, `bulkUpdate` on the repository URL | `createDocumentFromSource`, `createRelationship`/`createPolicy`/`createItem`, `appendContent`, `deleteContent`, `addObjectToFolder`/`removeObjectFromFolder`, `applyPolicy`/`applyACL` |
 | Versioning | `checkOut`, `cancelCheckOut`, `checkIn`; since P105-S30 `versions` (getAllVersions, newest first), version objects `<id>;<n>`, `checkIn` without content and with `cmis:name` | Minor versions (every OG Doc version is major), a separate PWC object |
-| Search | — | CMIS query language (`query` selector/action) — Concept 3.7/ADR 0012 relies on Postgres FTS for actual full-text search anyway, not CMIS SQL |
+| Search | since **P105-S32** `query` (GET `cmisselector=query&q=`, POST `cmisaction=query`): the CMIS QL subset on search-service and the folder tree, see `docs/cmis-conformity.md` | JOIN, SCORE(), ANY, aliases, searchAllVersions |
+| Change log / ACL | since P105-S32 `contentChanges` (audit trail, `objectidsonly`), `acl` and `includeACL` (read-only, `discover`) | `applyACL` |
 
 Roughly 14 endpoints in total (repositoryInfo/children/object/content for reads, the ten named
 actions for writes) — comparable in scope to the WebDAV core method set from P12-S1, but without
@@ -254,15 +255,75 @@ passing again (was 16 passed/1 failed).
   `cmis_max_tree_depth` (10), `cmis_max_tree_objects` (5000).
 - **Tests:** `test_cmis_navigation_versions.py` (8).
 
+## Query, ACL, change log, real clients (P105-S32, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
+
+- **Query** (`query.py`): a hand-written tokenizer/parser for the subset in `docs/cmis-conformity.md`.
+  - **Documents:** candidates from search-service, permission-filtered, `object_type_id` for a typed
+    `FROM`. A top-level `CONTAINS` becomes `q`, a top-level `IN_FOLDER` becomes `folder_id`.
+  - **Folders:** candidates from the folder tree.
+  - **Exact result:** every other condition (`OR`, `NOT`, `LIKE`, `IN`, comparisons, `IN_TREE` via
+    folder-service's subtree ids) is evaluated in the connector. Results are built from the objects
+    themselves and reduced to the selected properties (plus id and types).
+  - **Limits:** `cmis_max_query_rows` (2000); search-service's own hard limit (about 300). A query
+    on folders without `IN_FOLDER`/`IN_TREE` walks the folder tree (dev stack: 244 folders, 8 s).
+- **ACL:**
+  - role assignments on the object and, while it inherits, on its parents (permission-service
+    `/resources`, `/role-assignments`), folder/document rights only;
+  - `cmis:read`/`write`/`all`; with `onlyBasicPermissions=false` also `ogdoc:<right>`;
+    `anyone` = „everyone";
+  - visible to principals with write on the object (`canGetACL`).
+- **Change log:**
+  - audit-service `GET /events?after_id=` (new, oldest first); the token is the event id;
+  - created/updated/deleted/security mapped from document, folder and role-assignment events; deleted
+    entries carry id and type only, the others only for readable objects;
+  - the connector reads the audit trail under its own principal with the seeded role
+    `service-change-log` (`audit.read`), which it assigns itself at start.
+- **repositoryInfo:**
+  - capabilities `Query=bothcombined`, `Changes=objectidsonly`, `ACL=discover`;
+  - `aclCapabilities`, `principalIdAnyone=anyone`, `latestChangeLogToken`, `changesOnType`;
+  - URLs built from the request (behind a proxy: `--proxy-headers`), never the internal address.
+- **Property forms:** typed `properties` and `succinctProperties` unless `succinct=true`; selector
+  `properties` (getProperties).
+- **Found with cmislib:**
+  - missing `changesOnType`;
+  - internal URLs in repositoryInfo;
+  - only succinct properties;
+  - the POST query control `q`;
+  - `includeACL`.
+- **Found with the OpenCMIS TCK:**
+  - `cmis:objectTypeId` required, `cmis:objectId` not; `cmis:description` and
+    `cmis:secondaryObjectTypeIds` (multi, empty) defined; multi-valued properties not orderable;
+  - unknown type ids (`cmis:relationship` …) are `objectNotFound`;
+  - `contentStreamAllowed=required` (every OG Doc document has content);
+  - ACL with `onlyBasicPermissions` (default true): only `cmis:*`, the `ogdoc:*` rights with `false`;
+  - `includeAllowableActions` applies to every object in the answer (request context), also parents,
+    trees and write results;
+  - content with its stored media type, no added charset;
+  - trashed documents are `objectNotFound` by id (SDK `TreeDocument.deleted`), so are documents
+    deleted with their folder (document-service refuses those with 403 for everyone) and documents
+    the caller can't read;
+  - the checked-out list is an object list without the `object` wrapper (5.2.3; wrong since S30);
+  - the property filter (`filter`) applies, the three ids always stay;
+  - `cmis:versionSeriesCheckedOutId` only for the account that checked out (others don't see the
+    original as their PWC);
+  - change log tokens are inclusive (the event named comes first; OpenCMIS pages that way); without
+    a token the log starts at the newest 10,000 audit events, not the whole trail; pages with more to
+    come carry at least two entries;
+  - createFolder/createDocument answer once the creator can read the new object (permission-service
+    learns of it from an event; up to 5 s, otherwise `cmis_create_not_yet_readable` in the log);
+  - a top-level `cmis:objectId = …`/`IN (…)` is looked up directly instead of scanning candidates
+    (the TCK asks once per object; 7 s → 20 ms).
+- **Configuration:** `DMS_SEARCH_SERVICE_BASE_URL`, `DMS_AUDIT_SERVICE_BASE_URL`.
+- **Tests:** `test_query_parser.py` (13, no services), `test_cmis_query_acl_changes.py` (live).
+
 ## Deliberate limitations
 
-- **No GUI client verification** — tested via direct HTTP calls (raw browser-binding
-  wire format, no mocking), not via a real CMIS desktop/office client (none
-  available in this environment) — same limitation already documented for `webdav-connector`.
-- **succinct properties only** (5.2.11) — no type-annotated `properties` objects with
-  property definitions, see "Only `cmis:name`..." above.
-- **No CMIS query** — per ADR 0012, full-text search runs via Postgres FTS
-  (`search-service`) anyway, not via CMIS SQL.
+- **Real clients** — since P105-S32 checked with Apache Chemistry cmislib
+  (`scripts/cmis-client-check.sh`) and the OpenCMIS TCK (`scripts/cmis-tck.sh`), see
+  `docs/cmis-conformity.md`. No GUI desktop client was run.
+- ~~**succinct properties only**~~ — since P105-S32 typed `properties` too (both unless
+  `succinct=true`).
+- ~~**No CMIS query**~~ — since P105-S32 the CMIS QL subset, see below.
 - ~~**Contentless checkin not possible**~~ — since P105-S30 a check-in without content
   re-files the current content as the next version.
 

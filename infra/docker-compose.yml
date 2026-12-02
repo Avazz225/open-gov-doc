@@ -1649,6 +1649,9 @@ services:
       DMS_RENDERING_SERVICE_BASE_URL: http://rendering-service:8000
       # P105-S31: object types as CMIS types.
       DMS_OBJECT_TYPE_SERVICE_BASE_URL: http://object-type-service:8000
+      # P105-S32: query (search), change log (audit), IN_TREE (folders).
+      DMS_SEARCH_SERVICE_BASE_URL: http://search-service:8000
+      DMS_AUDIT_SERVICE_BASE_URL: http://audit-service:8000
       # Sensor concept (10.1, full rollout) - monitoring-service itself does
       # NOT depend on cmis-connector (no depends_on here), same pattern as
       # registry-service above.

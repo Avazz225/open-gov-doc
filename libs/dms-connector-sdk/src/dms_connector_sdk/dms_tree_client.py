@@ -119,6 +119,8 @@ class TreeDocument:
     # Object type and attribute values (P105-S31, CMIS properties).
     object_type_id: int | None = None
     attributes: dict = field(default_factory=dict, hash=False, compare=False)
+    # In the trash (P105-S32): document-service still returns it by id.
+    deleted: bool = False
 
 
 @dataclass(frozen=True)
@@ -153,6 +155,7 @@ def _to_tree_document(body: dict, version: dict | None = None) -> TreeDocument:
         created_at=datetime.fromisoformat(body["created_at"]),
         object_type_id=body.get("object_type_id"),
         attributes=dict(body.get("attributes") or {}),
+        deleted=body.get("deleted_at") is not None,
     )
 
 

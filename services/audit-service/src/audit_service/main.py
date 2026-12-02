@@ -309,9 +309,12 @@ async def list_events(
     event_type: str | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
+    after_id: int | None = Query(default=None, ge=0),
     x_dms_principal: str = Header(default=""),
     session: AsyncSession = Depends(get_session),
 ) -> list[AuditEventOut]:
+    """`after_id` (P105-S32): the events after that id, oldest first, for a
+    change feed (the CMIS change log); without it newest first as before."""
     await _require_audit_permission(x_dms_principal)
     return await repository.list_events(
         session,
@@ -322,6 +325,7 @@ async def list_events(
         event_type=event_type,
         since=since,
         until=until,
+        after_id=after_id,
     )
 
 

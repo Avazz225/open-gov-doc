@@ -9,8 +9,11 @@ and the change log follow in S31/S32. See docs/services/cmis-connector.md."""
 
 import asyncio
 import logging
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
+from datetime import datetime
 
 import httpx
 from dms_common import configure_logging
@@ -34,18 +37,25 @@ from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 
+from cmis_connector import query as cmis_query
 from cmis_connector.auth import parse_basic_auth
 from cmis_connector.backend import Backend
 from cmis_connector.errors import CmisError, register_exception_handlers
 from cmis_connector.license_client import LicenseStatusClient
 from cmis_connector.properties import (
     CMIS_VERSION_SUPPORTED,
+    _to_cmis_datetime,
     allowable_actions,
     document_properties,
     folder_properties,
     split_object_id,
 )
-from cmis_connector.resolve import ResolvedObject, compute_folder_path, resolve_object
+from cmis_connector.resolve import (
+    ResolvedObject,
+    compute_folder_path,
+    resolve_by_id,
+    resolve_object,
+)
 from cmis_connector.settings import Settings
 from cmis_connector.types import (
     TypeRegistry,
@@ -82,6 +92,9 @@ _backend = Backend(
     document_service_base_url=settings.document_service_base_url,
     permission_service_base_url=settings.permission_service_base_url,
     rendering_service_base_url=settings.rendering_service_base_url,
+    search_service_base_url=settings.search_service_base_url,
+    folder_service_base_url=settings.folder_service_base_url,
+    audit_service_base_url=settings.audit_service_base_url,
 )
 
 
@@ -115,8 +128,10 @@ def _require_repository(repository_id: str) -> None:
         raise CmisError("objectNotFound", f"Unbekanntes Repository {repository_id!r}")
 
 
-def _repository_info() -> dict:
-    root_url = f"{settings.self_address}/browser/{settings.cmis_repository_id}/root"
+def _repository_info(base_url: str) -> dict:
+    """`base_url`: how the client reached the connector (P105-S32) - the URLs
+    in here are what a client calls next, so never the internal address."""
+    root_url = f"{base_url}/browser/{settings.cmis_repository_id}/root"
     return {
         "repositoryId": settings.cmis_repository_id,
         "repositoryName": "DMS",
@@ -126,12 +141,14 @@ def _repository_info() -> dict:
         "productVersion": component_version("cmis-connector"),
         "rootFolderId": settings.cmis_root_folder_id,
         "rootFolderUrl": root_url,
-        "repositoryUrl": f"{settings.self_address}/browser/{settings.cmis_repository_id}",
+        "repositoryUrl": f"{base_url}/browser/{settings.cmis_repository_id}",
         "cmisVersionSupported": CMIS_VERSION_SUPPORTED,
+        # Archived audit months aren't in the change feed (P105-S32).
         "changesIncomplete": True,
+        "changesOnType": ["cmis:document", "cmis:folder"],
         "capabilities": {
             "capabilityContentStreamUpdatability": "anytime",
-            "capabilityChanges": "none",
+            "capabilityChanges": "objectidsonly",
             "capabilityRenditions": "read",
             "capabilityGetDescendants": True,
             "capabilityGetFolderTree": True,
@@ -142,11 +159,34 @@ def _repository_info() -> dict:
             "capabilityPWCUpdatable": True,
             "capabilityOrderBy": "none",
             "capabilityAllVersionsSearchable": False,
-            "capabilityQuery": "none",
+            "capabilityQuery": "bothcombined",
             "capabilityJoin": "none",
-            "capabilityACL": "none",
+            "capabilityACL": "discover",
         },
+        "aclCapabilities": {
+            "supportedPermissions": "both",
+            "propagation": "propagate",
+            "permissions": [
+                {"permission": "cmis:read", "description": "Lesen"},
+                {"permission": "cmis:write", "description": "Schreiben"},
+                {"permission": "cmis:all", "description": "Lesen, Schreiben, Löschen"},
+            ],
+            "permissionMapping": [],
+        },
+        "principalIdAnonymous": "anonymous",
+        "principalIdAnyone": "anyone",
+        "latestChangeLogToken": str(_backend.latest_event_id() or 0),
     }
+
+
+# includeAllowableActions of the current request (P105-S32): OpenCMIS asks
+# for allowable actions on every call; every object in the answer then
+# carries them, also in trees, parents and lists.
+_WANT_ACTIONS: ContextVar[bool] = ContextVar("cmis_want_actions", default=False)
+
+
+def _basic_only(params) -> bool:
+    return (params.get("onlyBasicPermissions") or "true").lower() != "false"
 
 
 def _truthy(value: str | None) -> bool:
@@ -167,7 +207,8 @@ def _typed(properties: dict, node, actor: str) -> dict:
     return properties
 
 
-def _folder_envelope(folder, *, actor: str, with_actions: bool = False) -> dict:
+def _folder_envelope(folder, *, actor: str, with_actions: bool | None = None) -> dict:
+    with_actions = _WANT_ACTIONS.get() if with_actions is None else with_actions
     envelope = {
         "succinctProperties": _typed(
             folder_properties(
@@ -187,8 +228,9 @@ def _folder_envelope(folder, *, actor: str, with_actions: bool = False) -> dict:
 
 
 def _document_envelope(
-    document, *, actor: str, version: dict | None = None, with_actions: bool = False
+    document, *, actor: str, version: dict | None = None, with_actions: bool | None = None
 ) -> dict:
+    with_actions = _WANT_ACTIONS.get() if with_actions is None else with_actions
     lock = _tree.get_lock(document.id, x_dms_principal=actor)
     envelope = {
         "succinctProperties": _typed(
@@ -202,6 +244,11 @@ def _document_envelope(
             actor,
         )
     }
+    if lock is not None and lock.locked_by != actor:
+        # The working copy (= the original) belongs to whoever checked it
+        # out; others see the series as checked out, but no PWC id (2.1.13.5.1,
+        # P105-S32, TCK).
+        envelope["succinctProperties"]["cmis:versionSeriesCheckedOutId"] = None
     if with_actions:
         latest = version is None or version["version_number"] == document.current_version_number
         envelope["allowableActions"] = allowable_actions(
@@ -214,10 +261,77 @@ def _document_envelope(
     return envelope
 
 
-def _object_envelope_for(resolved: ResolvedObject, *, actor: str, with_actions=False) -> dict:
+def _object_envelope_for(resolved: ResolvedObject, *, actor: str, with_actions=None) -> dict:
     if resolved.kind == "folder":
         return _folder_envelope(resolved.folder, actor=actor, with_actions=with_actions)
     return _document_envelope(resolved.document, actor=actor, with_actions=with_actions)
+
+
+# --- Property representation (5.2.11) -----------------------------------------
+
+
+def _full_properties(props: dict, actor: str, cache: dict) -> dict:
+    """The full, typed representation of succinct properties: id, names,
+    type, cardinality and value, from the object's type definition."""
+    type_ref = props.get("cmis:objectTypeId") or props.get("cmis:baseTypeId") or "cmis:document"
+    if type_ref not in cache:
+        try:
+            cache[type_ref] = _types.definition(type_ref, actor)["propertyDefinitions"]
+        except CmisError:
+            cache[type_ref] = _types.definition(
+                props.get("cmis:baseTypeId") or "cmis:document", actor
+            )["propertyDefinitions"]
+    definitions = cache[type_ref]
+    full = {}
+    for pid, value in props.items():
+        definition = definitions.get(pid, {})
+        full[pid] = {
+            "id": pid,
+            "localName": definition.get("localName", pid.split(":", 1)[-1]),
+            "displayName": definition.get("displayName", pid),
+            "queryName": definition.get("queryName", pid),
+            "type": definition.get("propertyType", "string"),
+            "cardinality": definition.get("cardinality", "single"),
+            "value": value,
+        }
+    return full
+
+
+_ALWAYS_KEPT = {"cmis:objectId", "cmis:baseTypeId", "cmis:objectTypeId"}
+
+
+def _render(result, params, actor: str):
+    """CMIS returns typed `properties` unless the client asks for
+    `succinct=true` (5.2.11; OpenCMIS does, cmislib doesn't). Without it both
+    forms are sent, so either kind of client reads its own (P105-S32)."""
+    if isinstance(result, Response):
+        return result
+    succinct = (params.get("succinct") or "").lower() == "true"
+    raw_filter = (params.get("filter") or "").strip()
+    keep = None
+    if raw_filter and raw_filter != "*":
+        # The property filter (2.2.1.2.1); the ids every client needs stay.
+        keep = {p.strip() for p in raw_filter.split(",") if p.strip()} | _ALWAYS_KEPT
+    if succinct and keep is None:
+        return result
+    cache: dict = {}
+
+    def walk(node):
+        if isinstance(node, dict):
+            out = {k: walk(v) for k, v in node.items()}
+            if isinstance(node.get("succinctProperties"), dict):
+                props = node["succinctProperties"]
+                if keep is not None:
+                    props = {k: v for k, v in props.items() if k in keep}
+                    out["succinctProperties"] = props
+                if not succinct:
+                    out["properties"] = _full_properties(props, actor, cache)
+            return out
+        if isinstance(node, list):
+            return [walk(item) for item in node]
+        return node
+
+    return walk(result)
 
 
 # --- Reading (GET, cmisselector) -----------------------------------------
@@ -398,15 +512,22 @@ def _get_content(resolved: ResolvedObject, version: dict | None, params, *, acto
         if stream_id not in allowed:
             raise CmisError("objectNotFound", f"Keine Rendition {stream_id!r} für dieses Objekt")
         content, media_type = _backend.rendition_content(stream_id, actor)
-        return Response(content=content, media_type=media_type)
+        return _raw(content, media_type)
     if version is not None:
         content, media_type = _backend.version_content(
             resolved.document.id, version["version_number"], actor
         )
-        return Response(content=content, media_type=media_type)
+        # The version's stored type, as cmis:contentStreamMimeType says.
+        return _raw(content, version.get("content_type") or media_type)
     content = _tree.read_document_content(resolved.document.id, x_dms_principal=actor)
-    media_type = resolved.document.content_type or "application/octet-stream"
-    return Response(content=content, media_type=media_type)
+    return _raw(content, resolved.document.content_type or "application/octet-stream")
+
+
+def _raw(content: bytes, media_type: str) -> Response:
+    """The content with its media type as stored - Starlette would add a
+    charset to text types, which then differs from cmis:contentStreamMimeType
+    (P105-S32, TCK)."""
+    return Response(content=content, headers={"content-type": media_type})
 
 
 def _handle_read(repository_id: str, path: str, params, actor: str):
@@ -422,20 +543,43 @@ def _handle_read(repository_id: str, path: str, params, actor: str):
         version = None  # getObjectOfLatestVersion (2.2.7.4)
     selector = (params.get("cmisselector") or _default_selector(resolved)).lower()
     with_actions = _truthy(params.get("includeAllowableActions"))
+    _WANT_ACTIONS.set(with_actions)
     if selector == "children":
         return _get_children(resolved, params, actor=actor)
     if selector in ("descendants", "foldertree"):
         return _get_tree(resolved, params, actor=actor, folders_only=selector == "foldertree")
     if selector == "parents":
         return _get_parents(resolved, actor=actor)
+    if selector == "checkedout":
+        _require_folder(resolved, "checkedout")
+        return _get_checked_out(params, actor=actor, folder_id=resolved.folder.id)
     if selector == "parent":
         return _get_folder_parent(resolved, actor=actor)
     if selector == "object":
         if resolved.kind == "document":
-            return _document_envelope(
+            envelope = _document_envelope(
                 resolved.document, actor=actor, version=version, with_actions=with_actions
             )
-        return _object_envelope_for(resolved, actor=actor, with_actions=with_actions)
+        else:
+            envelope = _object_envelope_for(resolved, actor=actor, with_actions=with_actions)
+        if _truthy(params.get("includeACL")):
+            # includeACL (2.2.4.7): the ACL with the object, under the same
+            # rule as getACL.
+            acl = _get_acl(resolved, actor=actor, only_basic=_basic_only(params))
+            envelope["acl"] = acl
+            envelope["exactACL"] = acl["isExact"]
+        return envelope
+    if selector == "properties":
+        # getProperties (2.2.4.8): only the property map, in the form asked for.
+        envelope = (
+            _document_envelope(resolved.document, actor=actor, version=version)
+            if resolved.kind == "document"
+            else _folder_envelope(resolved.folder, actor=actor)
+        )
+        props = envelope["succinctProperties"]
+        if (params.get("succinct") or "").lower() == "true":
+            return props
+        return _full_properties(props, actor, {})
     if selector == "versions":
         return _get_versions(resolved, actor=actor)
     if selector == "allowableactions":
@@ -447,22 +591,29 @@ def _handle_read(repository_id: str, path: str, params, actor: str):
         return envelope["allowableActions"]
     if selector == "renditions":
         return _renditions(resolved, version, actor=actor)
+    if selector == "acl":
+        return _get_acl(resolved, actor=actor, only_basic=_basic_only(params))
     if selector == "content":
         return _get_content(resolved, version, params, actor=actor)
     raise CmisError("notSupported", f"cmisselector {selector!r} wird nicht unterstützt")
 
 
-def _get_checked_out(params, *, actor: str) -> dict:
-    """getCheckedOutDocs (2.2.3.6): the caller's own checked-out documents."""
+def _get_checked_out(params, *, actor: str, folder_id: str | None = None) -> dict:
+    """getCheckedOutDocs (2.2.3.6): the caller's own checked-out documents,
+    on a folder those directly in it."""
     documents = []
     for body in _backend.checked_out(actor):
+        if folder_id is not None and body.get("folder_id") != folder_id:
+            continue
         try:
             documents.append(_tree.get_document(body["id"], x_dms_principal=actor))
         except PathNotFoundError:
             continue
     window, has_more = _page(documents, params)
     return {
-        "objects": [{"object": _document_envelope(d, actor=actor)} for d in window],
+        # An object list (5.2.3), not an object-in-folder list: no "object"
+        # wrapper (P105-S32, found by the TCK).
+        "objects": [_document_envelope(d, actor=actor) for d in window],
         "hasMoreItems": has_more,
         "numItems": len(documents),
     }
@@ -563,7 +714,21 @@ def _do_create_document(target: ResolvedObject, form, actor: str) -> tuple[dict,
         object_type_id=object_type_id,
         attributes=attributes,
     )
+    _await_readable(document.id, "document.read", actor)
     return _document_envelope(document, actor=actor), 201
+
+
+def _await_readable(node_id: str, permission: str, actor: str, timeout: float = 5.0) -> None:
+    """permission-service learns of a new node from an event, a moment after
+    the create. A CMIS client reads the new object right away (OpenCMIS
+    does), so the create answers once the creator can read it (P105-S32,
+    TCK). Gives up quietly after `timeout`."""
+    deadline = time.monotonic() + timeout
+    while permission not in _backend.effective_permissions(actor, node_id):
+        if time.monotonic() >= deadline:
+            logger.warning("cmis_create_not_yet_readable", extra={"node_id": node_id})
+            return
+        time.sleep(0.1)
 
 
 def _do_create_folder(target: ResolvedObject, form, actor: str) -> tuple[dict, int]:
@@ -583,6 +748,7 @@ def _do_create_folder(target: ResolvedObject, form, actor: str) -> tuple[dict, i
         )
     except PathNotFoundError as exc:
         raise CmisError("objectNotFound", str(exc)) from exc
+    _await_readable(folder.id, "folder.read", actor)
     return _folder_envelope(folder, actor=actor), 201
 
 
@@ -755,6 +921,7 @@ def _dispatch_write(
     handler, path: str, object_id: str | None, form, actor: str
 ) -> tuple[dict, int]:
     _check_license("write")
+    _WANT_ACTIONS.set(_truthy(form.get("includeAllowableActions")) or _WANT_ACTIONS.get())
     version_number = None
     if object_id:
         object_id, version_number = split_object_id(object_id)
@@ -797,7 +964,10 @@ async def _handle_write(
     result, status_code = await asyncio.to_thread(
         _dispatch_write, handler, path, object_id, form, actor
     )
-    return JSONResponse(status_code=status_code, content=result)
+    rendered = await asyncio.to_thread(
+        _render, result, {k: v for k, v in form.items() if isinstance(v, str)}, actor
+    )
+    return JSONResponse(status_code=status_code, content=rendered)
 
 
 @asynccontextmanager
@@ -820,6 +990,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         capabilities=_DESCRIPTOR.as_capability_list(),
         sensors=http_sensor_declarations(),
     )
+
+    # P105-S32: the change log reads the audit trail under the connector's
+    # own principal (seeded role `service-change-log`).
+    for _attempt in range(5):
+        if await asyncio.to_thread(_backend.ensure_change_log_role):
+            break
+        await asyncio.sleep(2)
+    else:
+        logger.warning("cmis_change_log_role_missing")
 
     logger.info("cmis_connector_startup_completed")
     yield
@@ -864,9 +1043,391 @@ def get_metrics() -> Response:
 
 
 @app.get("/browser")
-def get_repositories(actor: str = Depends(require_actor)) -> dict:
+def get_repositories(request: Request, actor: str = Depends(require_actor)) -> dict:
     _check_license("read")
-    return {settings.cmis_repository_id: _repository_info()}
+    return {settings.cmis_repository_id: _repository_info(_base_url(request))}
+
+
+# --- Query (P105-S32) -------------------------------------------------------
+
+
+def _ms(value: str | None) -> int | None:
+    if not value:
+        return None
+    return _to_cmis_datetime(datetime.fromisoformat(value.replace("Z", "+00:00")))
+
+
+def _ids_in(top: list) -> list[str] | None:
+    for part in top:
+        if (
+            isinstance(part, cmis_query.Compare)
+            and part.prop == "cmis:objectId"
+            and part.op == "="
+            and isinstance(part.value, str)
+        ):
+            return [part.value]
+        if (
+            isinstance(part, cmis_query.InList)
+            and part.prop == "cmis:objectId"
+            and not part.negated
+        ):
+            return [v for v in part.values if isinstance(v, str)]
+    return None
+
+
+def _rows_by_id(ids: list[str], base: str, object_type_id: int | None, actor: str) -> list[dict]:
+    rows = []
+    for object_id in dict.fromkeys(ids):
+        try:
+            resolved = resolve_object(_tree, path="", object_id=object_id, x_dms_principal=actor)
+        except CmisError:
+            continue  # unknown, deleted or not readable: no match
+        if resolved.kind == "document" and base == "cmis:document":
+            document = resolved.document
+            if object_type_id is not None and document.object_type_id != object_type_id:
+                continue
+            rows.append(
+                _document_row(
+                    {
+                        "id": document.id,
+                        "title": document.title,
+                        "created_by": document.created_by,
+                        "created_at": document.created_at.isoformat(),
+                        "updated_at": document.updated_at.isoformat(),
+                        "current_version_number": document.current_version_number,
+                        "folder_id": document.folder_id,
+                        "object_type_id": document.object_type_id,
+                        "attributes": document.attributes,
+                    },
+                    actor,
+                )
+            )
+        elif resolved.kind == "folder" and base == "cmis:folder":
+            folder = resolved.folder
+            if object_type_id is not None and folder.object_type_id != object_type_id:
+                continue
+            rows.append(_folder_row(folder, actor))
+    return rows
+
+
+def _document_row(item: dict, actor: str) -> dict:
+    """The query values of a search-service result."""
+    row = {
+        "cmis:objectId": item["id"],
+        "cmis:baseTypeId": "cmis:document",
+        "cmis:objectTypeId": "cmis:document",
+        "cmis:name": item["title"],
+        "cmis:createdBy": item.get("created_by"),
+        "cmis:creationDate": _ms(item.get("created_at")),
+        "cmis:lastModifiedBy": item.get("created_by"),
+        "cmis:lastModificationDate": _ms(item.get("updated_at")),
+        "cmis:versionLabel": str(item.get("current_version_number")),
+        "cmis:isLatestVersion": True,
+        "cmis:isMajorVersion": True,
+        "cmis:versionSeriesId": item["id"],
+        "_parent": item.get("folder_id"),
+    }
+    if item.get("object_type_id") is not None:
+        try:
+            object_type = _types.get(item["object_type_id"], actor)
+        except CmisError:
+            return row
+        row["cmis:objectTypeId"] = type_id(item["object_type_id"])
+        row.update(attribute_properties(object_type, item.get("attributes") or {}))
+    return row
+
+
+def _folder_row(folder, actor: str) -> dict:
+    row = {
+        "cmis:objectId": folder.id,
+        "cmis:baseTypeId": "cmis:folder",
+        "cmis:objectTypeId": "cmis:folder",
+        "cmis:name": folder.name,
+        "cmis:parentId": folder.parent_id,
+        "cmis:createdBy": folder.created_by,
+        "cmis:creationDate": _to_cmis_datetime(folder.created_at),
+        "cmis:lastModifiedBy": folder.created_by,
+        "cmis:lastModificationDate": _to_cmis_datetime(folder.created_at),
+        "_parent": folder.parent_id,
+        "_node": folder,
+    }
+    return _typed(row, folder, actor)
+
+
+def _folders_below(folder_id: str, *, tree: bool, actor: str, cap: int) -> list:
+    root = _tree.get_folder(folder_id, x_dms_principal=actor)
+    found: list = []
+    pending = [root]
+    while pending and len(found) < cap:
+        current = pending.pop(0)
+        children, _ = _tree.list_children(current.id, x_dms_principal=actor)
+        found.extend(children)
+        if tree:
+            pending.extend(children)
+    return found[:cap]
+
+
+def _run_query(statement: str, params, actor: str) -> dict:
+    """query (2.2.6.1) on the CMIS QL subset (`query.py`)."""
+    if not statement.strip():
+        raise CmisError("invalidArgument", "Abfrage fehlt (q bzw. statement)")
+    if _truthy(params.get("searchAllVersions")):
+        raise CmisError("invalidArgument", "Nur die aktuelle Version ist durchsuchbar")
+    parsed = cmis_query.parse(statement)
+    definition = _types.definition(parsed.type_id, actor)
+    known = set(definition["propertyDefinitions"])
+    referenced = cmis_query.properties_used(parsed.where) | {p for p, _ in parsed.order_by}
+    referenced |= set(parsed.columns or [])
+    unknown = sorted(referenced - known)
+    if unknown:
+        raise CmisError("invalidArgument", f"Unbekannt für {parsed.type_id}: {', '.join(unknown)}")
+    if "cmis:path" in referenced - set(parsed.columns or []):
+        raise CmisError("invalidArgument", "cmis:path ist nicht abfragbar; IN_TREE benutzen")
+    object_type_id = object_type_of(parsed.type_id)
+    cap = settings.cmis_max_query_rows
+    top = cmis_query.top_level(parsed.where)
+    direct_folder = next(
+        (p.folder_id for p in top if isinstance(p, cmis_query.InFolder) and not p.tree), None
+    )
+    tree_folder = next(
+        (p.folder_id for p in top if isinstance(p, cmis_query.InFolder) and p.tree), None
+    )
+    subtrees: dict[str, set[str]] = {}
+
+    def in_folder(row: dict, folder_id: str, tree: bool) -> bool:
+        if not tree:
+            return row.get("_parent") == folder_id
+        if folder_id not in subtrees:
+            subtrees[folder_id] = _backend.subtree_ids(folder_id)
+        return row.get("_parent") in subtrees[folder_id]
+
+    by_id = _ids_in(top)
+    if by_id is not None:
+        # A top-level cmis:objectId = / IN: look the objects up directly
+        # instead of scanning every candidate (P105-S32, the TCK asks once
+        # per object).
+        rows = _rows_by_id(by_id, definition["baseId"], object_type_id, actor)
+        if not parsed.order_by:
+            parsed.order_by = [("cmis:name", False)]
+    elif definition["baseId"] == "cmis:document":
+        search_params: dict = {}
+        if object_type_id is not None:
+            search_params["object_type_id"] = object_type_id
+        contains = next((p.text for p in top if isinstance(p, cmis_query.Contains)), None)
+        if contains:
+            search_params["q"] = contains
+        if direct_folder:
+            search_params["folder_id"] = direct_folder
+        rows = [
+            _document_row(item, actor) for item in _backend.search(search_params, actor, cap=cap)
+        ]
+        if not parsed.order_by and not contains:
+            parsed.order_by = [("cmis:name", False)]
+    else:
+        if direct_folder or tree_folder:
+            folders = _folders_below(
+                direct_folder or tree_folder, tree=direct_folder is None, actor=actor, cap=cap
+            )
+        else:
+            folders = _folders_below(_tree.root_folder_id, tree=True, actor=actor, cap=cap)
+        if object_type_id is not None:
+            folders = [f for f in folders if f.object_type_id == object_type_id]
+        rows = [_folder_row(f, actor) for f in folders]
+        if not parsed.order_by:
+            parsed.order_by = [("cmis:name", False)]
+
+    matched = [
+        row
+        for row in rows
+        if cmis_query.evaluate(parsed.where, row, lambda f, t, r=row: in_folder(r, f, t))
+    ]
+    matched = cmis_query.sort_rows(matched, parsed.order_by)
+    window, has_more = _page(matched, params)
+    with_actions = _truthy(params.get("includeAllowableActions"))
+    results = []
+    for row in window:
+        if row["cmis:baseTypeId"] == "cmis:document":
+            try:
+                document = _tree.get_document(row["cmis:objectId"], x_dms_principal=actor)
+            except PathNotFoundError:
+                continue
+            envelope = _document_envelope(document, actor=actor, with_actions=with_actions)
+        else:
+            envelope = _folder_envelope(row["_node"], actor=actor, with_actions=with_actions)
+        if parsed.columns is not None:
+            keep = set(parsed.columns) | {"cmis:objectId", "cmis:baseTypeId", "cmis:objectTypeId"}
+            envelope["succinctProperties"] = {
+                k: v for k, v in envelope["succinctProperties"].items() if k in keep
+            }
+        results.append(envelope)
+    return {"results": results, "hasMoreItems": has_more, "numItems": len(matched)}
+
+
+# --- ACL (P105-S32) ------------------------------------------------------------
+
+_READ = {"folder.read", "document.read"}
+_WRITE = {"folder.write", "document.write"}
+
+
+def _get_acl(resolved: ResolvedObject, *, actor: str, only_basic: bool = True) -> dict:
+    """getACL (2.2.10.1): who holds which rights on the object, from the role
+    assignments on it and, while it inherits, on its folders. Only for
+    principals who may change the object."""
+    node_id = resolved.id
+    if not (_backend.effective_permissions(actor, node_id) & _WRITE):
+        raise CmisError("permissionDenied", "Die Rechte sieht, wer das Objekt ändern darf")
+    roles = _backend.roles()
+    collected: dict[tuple[str, bool], set[str]] = {}
+    current = _backend.resource(node_id)
+    if current is None and resolved.kind == "document" and resolved.document.folder_id:
+        current = _backend.resource(resolved.document.folder_id)
+    seen: set[str] = set()
+    while current is not None and current["resource_id"] not in seen:
+        seen.add(current["resource_id"])
+        direct = current["resource_id"] == node_id
+        for assignment in _backend.assignments_on(current["resource_id"]):
+            role = roles.get(assignment["role_id"])
+            if role is None:
+                continue
+            if assignment["principal_type"] == "group":
+                principal = (
+                    "anyone"
+                    if assignment["principal_id"] == "everyone"
+                    else f"group:{assignment['principal_id']}"
+                )
+            else:
+                principal = assignment["principal_id"]
+            # Only rights on folders and documents; admin capabilities that
+            # roles at the root also carry aren't rights on this object.
+            object_rights = {
+                p for p in role["permissions"] if p.startswith(("folder.", "document."))
+            }
+            if object_rights:
+                collected.setdefault((principal, direct), set()).update(object_rights)
+        if not current.get("inherit", True) or not current.get("parent_id"):
+            break
+        current = _backend.resource(current["parent_id"])
+    aces = []
+    for (principal, direct), permissions in sorted(collected.items()):
+        mapped = []
+        if permissions & _READ:
+            mapped.append("cmis:read")
+        if permissions & _WRITE:
+            mapped.append("cmis:write")
+        if permissions & _READ and permissions & _WRITE and "folder.delete" in permissions:
+            mapped.append("cmis:all")
+        if not only_basic:
+            # onlyBasicPermissions defaults to true (2.2.10.1); the OG Doc
+            # rights only on request (P105-S32, TCK).
+            mapped += sorted(f"ogdoc:{p}" for p in permissions)
+        if not mapped:
+            continue
+        aces.append(
+            {"principal": {"principalId": principal}, "permissions": mapped, "isDirect": direct}
+        )
+    return {"aces": aces, "isExact": True}
+
+
+# --- Change log (P105-S32) -------------------------------------------------------
+
+_CHANGE_TYPES = {
+    "document.created": ("created", "cmis:document"),
+    "folder.resource.created": ("created", "cmis:folder"),
+    "document.version.created": ("updated", "cmis:document"),
+    "document.metadata.updated": ("updated", "cmis:document"),
+    "document.resource.moved": ("updated", "cmis:document"),
+    "document.restored": ("updated", "cmis:document"),
+    "document.classification.changed": ("updated", "cmis:document"),
+    "folder.updated": ("updated", "cmis:folder"),
+    "folder.resource.moved": ("updated", "cmis:folder"),
+    "folder.restored": ("updated", "cmis:folder"),
+    "document.deleted": ("deleted", "cmis:document"),
+    "document.force_deleted": ("deleted", "cmis:document"),
+    "document.trash_purged": ("deleted", "cmis:document"),
+    "folder.trashed": ("deleted", "cmis:folder"),
+    "folder.force_deleted": ("deleted", "cmis:folder"),
+    "folder.trash_purged": ("deleted", "cmis:folder"),
+    "permission.role_assignment.created": ("security", None),
+    "permission.role_assignment.deleted": ("security", None),
+}
+
+
+def _change_entry(event: dict, actor: str, readable: dict[str, str | None]) -> dict | None:
+    mapped = _CHANGE_TYPES.get(event["event_type"])
+    if mapped is None:
+        return None
+    change_type, base = mapped
+    object_id = event.get("subject") or (event.get("payload") or {}).get("resource_id")
+    if not object_id or object_id == "root":
+        return None
+    if change_type != "deleted":
+        # Created, updated and security changes only for objects the caller
+        # can read now; deleted ones carry id and type only.
+        if object_id not in readable:
+            try:
+                resolved = resolve_by_id(_tree, object_id, x_dms_principal=actor)
+                readable[object_id] = (
+                    "cmis:folder" if resolved.kind == "folder" else "cmis:document"
+                )
+            except (CmisError, httpx.HTTPStatusError, PathNotFoundError):
+                readable[object_id] = None
+        base = readable[object_id]
+        if base is None:
+            return None
+    when = datetime.fromisoformat(str(event["occurred_at"]).replace("Z", "+00:00"))
+    return {
+        "succinctProperties": {"cmis:objectId": object_id, "cmis:objectTypeId": base},
+        "changeEventInfo": {"changeType": change_type, "changeTime": _to_cmis_datetime(when)},
+    }
+
+
+_CHANGE_LOG_WINDOW = 10_000
+
+
+def _content_changes(params, actor: str) -> dict:
+    """getContentChanges (2.2.6.2): the audit trail as change log; the token
+    is the audit event id."""
+    try:
+        # The token is inclusive: the event it names comes first (2.2.6.2;
+        # OpenCMIS pages by dropping that first entry, P105-S32, TCK).
+        token_param = params.get("changeLogToken")
+        after = max(0, int(token_param) - 1) if token_param else None
+        wanted = min(int(params.get("maxItems") or 100), 1000)
+    except ValueError as exc:
+        raise CmisError("invalidArgument", "changeLogToken/maxItems müssen Zahlen sein") from exc
+    collected: list[dict] = []
+    readable: dict[str, str | None] = {}
+    if after is None:
+        # Without a token: the newest events only (the log is declared
+        # incomplete, changesIncomplete), not the whole audit trail.
+        latest = _backend.latest_event_id() or 0
+        after = max(0, latest - _CHANGE_LOG_WINDOW)
+    # One visible entry beyond the page decides hasMoreItems: clients
+    # (OpenCMIS) trust it and fail on an empty next page (P105-S32, TCK).
+    last = after
+    last_entry: int | None = None
+    more = False
+    done = False
+    for _ in range(200):
+        events = _backend.events_after(last, 500)
+        for event in events:
+            entry = _change_entry(event, actor, readable)
+            if entry is not None and len(collected) >= wanted:
+                more = True
+                done = True
+                break
+            last = event["id"]
+            if entry is not None:
+                collected.append(entry)
+                last_entry = event["id"]
+        if done or len(events) < 500:
+            break
+    else:
+        more = True  # very long stretch without visible entries: carry on later
+    # With more to come, the next page starts at the last entry delivered
+    # (inclusive tokens); at the end, at the newest event scanned.
+    token = last_entry if more and last_entry is not None else last
+    return {"objects": collected, "hasMoreItems": more, "changeLogToken": str(token)}
 
 
 def _type_page(type_ids: list[str], params, actor: str) -> dict:
@@ -904,16 +1465,24 @@ def _type_descendants(params, actor: str) -> list:
     return level(root, depth)
 
 
-def _repository_selector(params, actor: str):
+def _base_url(request: Request) -> str:
+    return str(request.base_url).rstrip("/")
+
+
+def _repository_selector(params, actor: str, base_url: str):
     selector = (params.get("cmisselector") or "repositoryinfo").lower()
     if selector == "repositoryinfo":
-        return _repository_info()
+        return _repository_info(base_url)
     if selector == "checkedout":
         return _get_checked_out(params, actor=actor)
     if selector == "typechildren":
         return _type_page(_types.children_of(params.get("typeId") or None, actor), params, actor)
     if selector == "typedescendants":
         return _type_descendants(params, actor)
+    if selector == "query":
+        return _run_query(params.get("q") or params.get("statement") or "", params, actor)
+    if selector == "contentchanges":
+        return _content_changes(params, actor)
     if selector == "typedefinition":
         type_id_param = params.get("typeId")
         if not type_id_param:
@@ -926,7 +1495,11 @@ def _repository_selector(params, actor: str):
 def get_repository(repository_id: str, request: Request, actor: str = Depends(require_actor)):
     _check_license("read")
     _require_repository(repository_id)
-    return _repository_selector(request.query_params, actor)
+    return _render(
+        _repository_selector(request.query_params, actor, _base_url(request)),
+        request.query_params,
+        actor,
+    )
 
 
 def _bulk_update(form, actor: str) -> list:
@@ -961,6 +1534,18 @@ async def post_repository(
     _require_repository(repository_id)
     form = await request.form()
     action = str(form.get("cmisaction") or "").strip().lower()
+    if action == "query":
+        _check_license("read")
+        params = {k: v for k, v in form.items() if isinstance(v, str)}
+        return JSONResponse(
+            await asyncio.to_thread(
+                lambda: _render(
+                    _run_query(params.get("q") or params.get("statement") or "", params, actor),
+                    params,
+                    actor,
+                )
+            )
+        )
     if action != "bulkupdate":
         raise CmisError(
             "notSupported", f"cmisaction {action!r} am Repository wird nicht unterstützt"
@@ -970,14 +1555,20 @@ async def post_repository(
 
 @app.get("/browser/{repository_id}/root")
 def get_root_object(repository_id: str, request: Request, actor: str = Depends(require_actor)):
-    return _handle_read(repository_id, "", request.query_params, actor)
+    return _render(
+        _handle_read(repository_id, "", request.query_params, actor), request.query_params, actor
+    )
 
 
 @app.get("/browser/{repository_id}/root/{path:path}")
 def get_object_by_path(
     repository_id: str, path: str, request: Request, actor: str = Depends(require_actor)
 ):
-    return _handle_read(repository_id, path, request.query_params, actor)
+    return _render(
+        _handle_read(repository_id, path, request.query_params, actor),
+        request.query_params,
+        actor,
+    )
 
 
 @app.post("/browser/{repository_id}/root")

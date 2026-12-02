@@ -13,6 +13,11 @@ class Settings(BaseServiceSettings):
     rendering_service_base_url: str = "http://localhost:8010"
     # P105-S31: object types as CMIS types.
     object_type_service_base_url: str = "http://localhost:8007"
+    # P105-S32: query (search), the change log (audit) and IN_TREE.
+    search_service_base_url: str = "http://localhost:8011"
+    audit_service_base_url: str = "http://localhost:8002"
+    # A query never reads more candidate rows than this.
+    cmis_max_query_rows: int = 2000
 
     # getDescendants/getFolderTree (P105-S30): `depth=-1` means "all", but a
     # tree is never walked deeper or wider than this.

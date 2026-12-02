@@ -72,6 +72,50 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S32, CMIS III
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S32").
+**Next: P105-S33**, integration-service and webhooks:
+- new service; subscriptions, permission-checked delivery, Standard Webhooks signatures;
+- retries, delivery log; admin-ui, CLI.
+
+**What changed:**
+- **cmis-connector:**
+  - CMIS QL subset (`query.py`, hand-written parser) on search-service and the folder tree, exact
+    evaluation in the connector; a top-level `cmis:objectId` is looked up directly;
+  - getACL read-only (`discover`, `onlyBasicPermissions`), `includeACL`;
+  - getContentChanges from the audit trail (inclusive tokens, without a token the newest 10,000
+    events, `hasMoreItems` only with a real next entry);
+  - typed `properties` beside `succinctProperties`, property filter, selector `properties`;
+    repositoryInfo URLs from the request (`--proxy-headers`);
+  - **found with cmislib/TCK and fixed:**
+    - property/type definitions per CMIS 1.1, unknown types `objectNotFound`,
+      `contentStreamAllowed=required`;
+    - allowable actions on every object when asked, raw media type also for versions;
+    - trashed and unreadable documents `objectNotFound`, creates answer once the object is readable;
+    - checked-out list as an object list (wrong since S30), also per folder;
+    - PWC id only for the holder.
+- **audit-service:** `GET /events?after_id=` (oldest first).
+- **permission-service:** seeded role `service-change-log` (`audit.read`); the connector assigns it to
+  itself at start.
+- **dms-connector-sdk:** `TreeDocument.deleted`.
+- **Tools:** `scripts/cmis-client-check.sh` (cmislib, 16 steps), `scripts/cmis-tck.sh` (OpenCMIS TCK
+  in a throwaway Maven container); `docs/cmis-conformity.md` as the self-declaration with the TCK
+  result and known deviations (PWC = original, no minor versions, no aliases, paths not unique).
+
+**Checks:**
+- cmis-connector 45 (+17: 13 parser, 4 live), audit-service 58, permission-service 249,
+  dms-connector-sdk 21; ruff green; API contract unchanged (38 operations).
+- cmislib scenario 16/16.
+- **TCK:** Types, CRUD, Filing, Control, ACL and the query tests pass apart from the documented
+  deviations, see `docs/cmis-conformity.md`. The Basics group's root folder test takes 17 min on the
+  dev stack's 546 root objects, many of them same-named leftovers from other suites, and reports
+  ambiguous paths.
+- **Cleaned up:** probe folders, 35 TCK test folders (left when a test aborts) and 265 root leftovers
+  of the cmis-connector tests from today (`f-…`, `q-…`, `dokument-….txt`) removed; the dev stack's
+  root now holds 355 objects (546 before). `scripts/cleanup-test-debris.py` now knows `f-`/`q-` and
+  `cmistck…` folders.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S31, CMIS II
 ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S31").
 **Next: P105-S32**, CMIS III:

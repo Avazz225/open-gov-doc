@@ -130,6 +130,10 @@ def test_type_hierarchy_and_definitions(real_user, object_types):
     assert props["ogdoc:Groesse_der_Flaeche"]["displayName"] == "Größe der Fläche"
     assert props["ogdoc:Kennzeichen"]["updatability"] == "readonly"
     assert props["cmis:name"]["inherited"] is True
+    assert props["cmis:objectTypeId"]["required"] is True
+    assert props["cmis:objectId"]["required"] is False
+    assert props["cmis:secondaryObjectTypeIds"]["cardinality"] == "multi"
+    assert definition["contentStreamAllowed"] == "required"
 
     folder_def = _get(
         real_user, REPO, cmisselector="typeDefinition", typeId=f"ogdoc:{folder_type['id']}"
@@ -141,7 +145,7 @@ def test_type_hierarchy_and_definitions(real_user, object_types):
     assert all(n["children"] == [] for n in tree)
 
     assert _get(real_user, REPO, cmisselector="typeDefinition", typeId="ogdoc:0").status_code == 404
-    assert _get(real_user, REPO, cmisselector="typeDefinition", typeId="fremd:1").status_code == 400
+    assert _get(real_user, REPO, cmisselector="typeDefinition", typeId="fremd:1").status_code == 404
 
 
 def test_typed_create_update_check_in_and_bulk(real_user, object_types):

@@ -22,6 +22,12 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **CMIS query, ACL and change log** (P105-S32, ADR 0287) — cmis-connector, audit-service,
+  permission-service:
+  - Fachverfahren search with CMIS QL (conditions, `IN_FOLDER`/`IN_TREE`, full text with `CONTAINS`,
+    sorting, paging), read who holds which rights on an object, and follow changes since a token;
+  - properties also in the typed form; tested with cmislib and the OpenCMIS TCK, the result is in
+    `docs/cmis-conformity.md` (a self-declaration, no certification).
 - **CMIS object types and properties** (P105-S31, ADR 0287) — cmis-connector: OG Doc's object types
   appear as CMIS types with their attributes as properties; Fachverfahren create typed folders and
   documents with metadata, change it, check in with it and change many objects at once.
@@ -279,6 +285,12 @@ versions per [SemVer](https://semver.org/).
 
 ### Fixed
 
+- **CMIS details found by standard clients** (P105-S32) — cmis-connector: a document in the trash
+  could still be read by its id; the list of checked-out documents had the wrong shape for standard
+  clients; a newly created folder could be refused for a moment; the change log started at the
+  very first audit event; text content came with an added character set; repository
+  addresses pointed at internal hosts; some answers lacked the requested allowable actions; property
+  and type definitions differed from CMIS 1.1 in a few flags.
 - **Rights through CMIS and WebDAV** (P105-S30) — cmis-connector, webdav-connector: signed-in
   clients were checked under their username instead of their account id. A person's own role
   assignments and team areas didn't count there, and a Fachverfahren connection got the open default

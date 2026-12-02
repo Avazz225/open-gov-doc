@@ -497,3 +497,31 @@ messages.
   CMIS, multi-valued properties (OG Doc's attributes are single-valued).
 - **Checks:** cmis-connector 28 (+3, with object types made for the test), webdav-connector 19,
   migration-service 21, dms-connector-sdk 21; ruff green.
+
+## Built in P105-S32 — CMIS III: query, ACL, change log
+
+- **Query:** a hand-written CMIS QL parser (`query.py`) for the subset in `docs/cmis-conformity.md`.
+  - Document candidates come from search-service (permission-filtered; a top-level `CONTAINS` is its
+    query, a top-level `IN_FOLDER` its folder filter); folder candidates come from the folder tree.
+  - Every other condition is evaluated in the connector on the objects themselves, so results are exact
+    within the candidate limits (search-service's hard limit, `cmis_max_query_rows`).
+  - `JOIN`, `SCORE()`, `ANY`, aliases and `searchAllVersions` are `notSupported`/`invalidArgument`.
+- **ACL (read-only, `discover`):** role assignments on the object and, while it inherits, on its
+  folders; folder and document rights only; `cmis:read`/`write`/`all`, the OG Doc rights as `ogdoc:*`
+  with `onlyBasicPermissions=false`; „everyone" as `anyone`; visible to principals who may change the
+  object.
+- **Change log (`objectidsonly`):** from the audit trail. The token is the audit event id; audit-service
+  gained `GET /events?after_id=` (oldest first). The connector reads it under its own principal with
+  the seeded role `service-change-log` (`audit.read`), assigned at start. Deleted entries carry id and
+  type only, the others only for objects the caller may read; `changesIncomplete` because archived
+  audit months are left out.
+- **Interoperability:**
+  - typed `properties` beside `succinctProperties`; repositoryInfo URLs from the request (proxy
+    headers);
+  - cmislib (16-step scenario) passes;
+  - the OpenCMIS TCK runs in a throwaway container. Its findings were fixed: property definitions,
+    unknown types, `contentStreamAllowed=required`, `onlyBasicPermissions`, allowable actions on every
+    object, the raw media type, trashed documents gone by id. The remaining failures are documented
+    limitations in `docs/cmis-conformity.md`.
+- **Not done:** applyACL, relationships, policies, items, secondary types, type mutability, change
+  tokens, a separate PWC object.

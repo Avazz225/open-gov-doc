@@ -71,6 +71,10 @@ ROOT_FOLDER_RULES = [
     # P102-S7: document-service's storage-quota tests.
     (r"^Kontingent-[0-9a-f]{6}$", "alice"),
     (r"^Woanders$", "alice"),
+    # P105-S31/S32: cmis-connector's type and query tests; the OpenCMIS TCK's
+    # test folders (scripts/cmis-tck.sh) when a test aborts.
+    (rf"^(f|q)-{HEX8}$", None),
+    (r"^cmistck\d+$", None),
 ]
 ROLE_RULES = [
     r"^(export-test-role|redaction-test-role|share-link-test-role|webdav-edit-token-test-role"

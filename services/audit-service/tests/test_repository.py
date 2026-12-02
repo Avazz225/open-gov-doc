@@ -131,6 +131,19 @@ async def test_list_events_is_newest_first(session):
     assert [e.subject for e in events] == ["order-2", "order-1", "order-0"]
 
 
+async def test_list_events_after_id_is_oldest_first_and_gap_free(session):
+    """P105-S32: the CMIS change log pages through the events by id."""
+    for i in range(4):
+        await repository.append_event(session, make_event(subject=f"feed-{i}"))
+    all_events = await repository.list_events(session, limit=10)
+    first_id = min(e.id for e in all_events)
+
+    page = await repository.list_events(session, after_id=first_id, limit=2)
+    assert [e.subject for e in page] == ["feed-1", "feed-2"]
+    rest = await repository.list_events(session, after_id=page[-1].id, limit=10)
+    assert [e.subject for e in rest] == ["feed-3"]
+
+
 async def test_append_event_stores_actor(session):
     entry = await repository.append_event(session, make_event(actor="alice"))
 

@@ -22,4 +22,6 @@ LABEL org.opencontainers.image.title="cmis-connector" \
 
 WORKDIR /app/services/cmis-connector
 EXPOSE 8000
-CMD ["uv", "run", "uvicorn", "cmis_connector.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# P105-S32: repositoryInfo carries the URLs a client calls next, built from
+# the request; behind a reverse proxy, X-Forwarded-Proto/-Host give them.
+CMD ["uv", "run", "uvicorn", "cmis_connector.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

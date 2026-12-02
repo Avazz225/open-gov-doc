@@ -9,7 +9,7 @@
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/events?limit=100&actor=&on_behalf_of=&subject=&event_type=&since=&until=` | Recorded events, in **descending** chronological order (newest first, since P7-S2b — previously ascending, see below). All filters optional/combinable (5.4b, since P7-S2) — `actor`/`on_behalf_of` (since **P14-S11**, 4.4a)/`subject` exact match, `event_type` exact or NATS wildcard (`"document.>"`), `since`/`until` filters on `occurred_at` |
+| `GET` | `/events?limit=100&actor=&on_behalf_of=&subject=&event_type=&since=&until=` | Recorded events, in **descending** chronological order (newest first, since P7-S2b — previously ascending, see below). All filters optional/combinable (5.4b, since P7-S2) — `actor`/`on_behalf_of` (since **P14-S11**, 4.4a)/`subject` exact match, `event_type` exact or NATS wildcard (`"document.>"`), `since`/`until` filters on `occurred_at` | **Since P105-S32** `after_id`: the live events after that id, **oldest first** — a gap-free feed (the CMIS change log).
 | `GET` | `/events/verify` | Verifies the hash chain completely, reports `broken_at_id` on tampering |
 | `GET` | `/healthz` | Own health check |
 
