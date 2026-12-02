@@ -6459,6 +6459,36 @@ reward integration, migration, identity and evidence more than single features.
     - operator guide `docs/operations/xdomea-aussonderung.md`, skill recipe 21 and scenario T19;
     - full regression: 33 services, 3,801 tests green, ruff green; libraries and tools dms-xdomea 37, CLI 393, admin-ui vitest 479. The debris cleanup removed the usual test leftovers. **Candidate 3 closed.**
 
+**Candidate 4, accessibility to EN 301 549 / WCAG 2.1 AA
+([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md)):**
+- **P105-S17 — Scoping.** ✅ ADR 0286. User decisions:
+  - all six web apps fully, the process designer's BPMN canvas included;
+  - claim WCAG 2.1 AA (EN 301 549 v3.2.1) and meet WCAG 2.2's new A/AA criteria as well;
+  - HTML help inside the apps (user-ui and admin-ui as a short manual with a keyboard chapter), plus a
+    tagged PDF from the same source;
+  - PDFs OG Doc generates become tagged (language, title, reading order).
+  - Baseline (axe-core in Chromium, 30 views): only colour contrast, nested tab controls and unnamed
+    selects; the manual criteria are unchecked everywhere.
+- **P105-S18 — Harness and catalogue.** `scripts/a11y-check.sh` (Playwright + axe, themes, 1400/320,
+  keyboard walk, text spacing, zoom); the criteria catalogue with its test; `eslint-plugin-jsx-a11y`;
+  `docs/accessibility/patterns.md`; the baseline findings fixed.
+- **P105-S19 — user-ui I: shell and patterns.** Landmarks, skip link, focus, dialogs, live regions,
+  reduced motion, target size; icon rail, panes, document tabs, menus.
+- **P105-S20 — user-ui II: content.** Explorer/tree by keyboard with „Verschieben nach …", document view,
+  annotations and redaction by keyboard, upload, search, forms, errors; reflow, text spacing, zoom; share
+  page.
+- **P105-S21 — admin-ui.** Audit and fixes across all pages with the shared patterns.
+- **P105-S22 — reviewer-ui, migration-console, office-addin.**
+- **P105-S23 — process-designer.** bpmn-js keyboard, canvas labelling, properties panel, dmn-js, and the
+  „Ablauf als Liste" alternative view.
+- **P105-S24 — Generated PDFs.** Tagged history sheet, separator sheet, reports; form letters tagged by
+  LibreOffice; stamps as artifacts.
+- **P105-S25 — Help, statement, feedback.** HTML help from Markdown, tagged help PDF, the
+  „Barrierefreiheit" page with the feedback contact, the statement generated from the catalogue, Keycloak
+  theme check.
+- **P105-S26 — Test environment and close.** Profile `a11y-demo`, German test guide, self-assessment,
+  full `a11y-check`, operator docs, skill recipe, full regression; candidate 4 closed.
+
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk
    xdomea 3.x/4.0 packages and CMIS pull from a legacy DMS, keeping history and rights; test migrations

@@ -72,6 +72,67 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S17, accessibility: scoping. **Scoping, kein Feature**
+([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md)).
+**Next: P105-S18**, the accessibility harness (`scripts/a11y-check.sh`), the criteria catalogue, jsx-a11y
+lint and the baseline fixes.
+
+Phase 105, candidate 4 („Accessibility to EN 301 549 / WCAG 2.1 AA").
+
+**What exists (surveyed):**
+- **Earlier work:** passes of ADR 0119/0135 (colour never alone, high-contrast fixes, gender-neutral
+  wording), `jest-axe` in user-ui and admin-ui (ADR 0137, jsdom, contrast off), PDF/UA tags kept on
+  export (0136), a heuristic PDF check without veraPDF (0236), narrow-width patterns (0238).
+- **Themes and language:** light/dark/high-contrast in every app but office-addin (follows Office);
+  `<html lang>` follows the locale.
+- **Missing:**
+  - jsx-a11y lint;
+  - reduced motion;
+  - a consistent focus style;
+  - axe tests in reviewer-ui, migration-console, process-designer, office-addin;
+  - a keyboard concept, a manual audit, help pages, a statement, a feedback mechanism;
+  - generated PDFs (reportlab) untagged.
+- **Baseline:** axe-core in Chromium, WCAG 2.0/2.1 A/AA with contrast, 30 views across all apps. It
+  found:
+  - user-ui: contrast in the login illustration and the warn badge, nested-interactive on the document
+    tabs;
+  - admin-ui: contrast on `.badge.down` inside buttons, three unnamed selects in reports;
+  - reviewer-ui: contrast in the login illustration;
+  - the other apps: nothing.
+  axe covers about a third of the criteria; the manual ones are unchecked.
+
+**User decisions:**
+- **Scope:** all six web apps fully, the BPMN canvas included.
+- **Standard:** claim WCAG 2.1 AA / EN 301 549 v3.2.1, and meet WCAG 2.2's new A/AA criteria too.
+- **Help:** HTML help in the apps plus a tagged PDF from the same source.
+- **Generated PDFs:** tagged.
+
+**Decided in the scoping (ADR 0286):**
+- **Clauses:** EN 301 549 9 (web), 10 (generated PDFs, help PDF), 11.7/11.8 (preferences, authoring
+  output), 12 (documentation, feedback). The statement reads „teilweise vereinbar" until an independent
+  test.
+- **Checking:**
+  - a criteria catalogue as data with a completeness test;
+  - `scripts/a11y-check.sh` in a real browser: themes, 1400/320, keyboard walk, text spacing, zoom;
+  - accessibility snapshots for names and roles;
+  - jsx-a11y;
+  - shared patterns in `docs/accessibility/patterns.md`.
+- **Keyboard concept:** WAI-ARIA patterns, and a non-drag way for every drag (2.5.7).
+- **Process designer:** bpmn-js keyboard plus a conforming alternative view „Ablauf als Liste".
+- **Help, statement, feedback:**
+  - help as Markdown rendered into the apps, plus a tagged PDF;
+  - an EU-model statement generated from the catalogue;
+  - a „Barrierefreiheit" page with an operator-set feedback contact.
+- **Generated PDFs and testing:**
+  - generated PDFs tagged; the method is chosen in S24, without a JVM;
+  - compose profile `a11y-demo` with seeded data and a German test guide.
+- **Not decided:**
+  - WCAG 2.2 as the claim;
+  - uploaded documents beyond the warning;
+  - the LibreOffice extension's dialogs;
+  - mobile.
+- **Organisational:** the independent test report, publishing the statement, a feedback support process.
+
 **Last completed:** P105-S16, live rehearsal, conformity statement and the close of candidate 3
 ([ADR 0285](docs/adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md), „Built in P105-S16").
 **Candidate 3 (xdomea completion with a conformity statement) is closed.** Next: the next Phase 105
