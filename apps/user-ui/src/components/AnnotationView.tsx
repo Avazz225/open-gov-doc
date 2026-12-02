@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { focusOnMount } from "@/lib/focus";
+import { AreaForm, type PercentRect } from "./AreaForm";
 import {
   ANNOTATION_COLORS,
   ApiError,
@@ -86,6 +87,22 @@ function round(value: number): number {
 
 // Selected OCR words -> one rectangle per line, so a long marking stays
 // under the server's limit of 50 rectangles and reads as a line marker.
+// The word range of a typed phrase in the page's OCR words (P105-S20, the
+// keyboard way to highlight): case and punctuation are ignored, the first
+// match wins. null when the phrase isn't on the page.
+export function findPhrase(page: OcrPage, phrase: string): [number, number] | null {
+  const norm = (text: string) => text.toLocaleLowerCase("de").replace(/[^\p{L}\p{N}]+/gu, "");
+  const wanted = phrase.split(/\s+/).map(norm).filter(Boolean);
+  if (wanted.length === 0) return null;
+  const words = page.words.map((w) => norm(w.text));
+  for (let start = 0; start + wanted.length <= words.length; start++) {
+    if (wanted.every((token, i) => words[start + i] === token)) {
+      return [start, start + wanted.length - 1];
+    }
+  }
+  return null;
+}
+
 export function lineRects(page: OcrPage, from: number, to: number): AnnotationRect[] {
   const words = page.words.slice(Math.min(from, to), Math.max(from, to) + 1);
   const lines: { left: number; top: number; right: number; bottom: number }[] = [];
@@ -158,6 +175,11 @@ export function AnnotationView({
   const [busy, setBusy] = useState(false);
   const [dragStart, setDragStart] = useState<Point | null>(null);
   const [dragCurrent, setDragCurrent] = useState<Point | null>(null);
+  // P105-S20: an area or note entered by keyboard (AreaForm), shown as a
+  // preview, and the text typed for a keyboard highlight.
+  const [keyboardArea, setKeyboardArea] = useState<PercentRect | null>(null);
+  const [highlightText, setHighlightText] = useState("");
+  const [highlightError, setHighlightError] = useState<string | null>(null);
   const [wordFrom, setWordFrom] = useState<number | null>(null);
   const [wordTo, setWordTo] = useState<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -289,6 +311,8 @@ export function AnnotationView({
   }
 
   function chooseTool(next: Tool) {
+    setKeyboardArea(null);
+    setHighlightError(null);
     setTool(next);
     setDraft(null);
     setWordFrom(null);
@@ -400,14 +424,16 @@ export function AnnotationView({
 
   const drawing = tool !== "select";
   const previewArea =
-    dragStart && dragCurrent
-      ? {
-          x: Math.min(dragStart.x, dragCurrent.x),
-          y: Math.min(dragStart.y, dragCurrent.y),
-          w: Math.abs(dragCurrent.x - dragStart.x),
-          h: Math.abs(dragCurrent.y - dragStart.y),
-        }
-      : null;
+    !dragStart && keyboardArea
+      ? keyboardArea
+      : dragStart && dragCurrent
+        ? {
+            x: Math.min(dragStart.x, dragCurrent.x),
+            y: Math.min(dragStart.y, dragCurrent.y),
+            w: Math.abs(dragCurrent.x - dragStart.x),
+            h: Math.abs(dragCurrent.y - dragStart.y),
+          }
+        : null;
   const wordRange =
     wordFrom !== null && wordTo !== null
       ? [Math.min(wordFrom, wordTo), Math.max(wordFrom, wordTo)]
@@ -512,14 +538,85 @@ export function AnnotationView({
         </p>
       )}
 
+      {(tool === "area" || tool === "note") && (
+        <details className="anno-keyboard text-sm">
+          <summary>{t("annotations.keyboardSummary")}</summary>
+          <p className="text-sm opacity-80">{t("areaForm.keyboardHint")}</p>
+          <AreaForm
+            mode={tool === "area" ? "area" : "point"}
+            submitLabel={t(
+              tool === "area" ? "annotations.keyboardPlaceArea" : "annotations.keyboardPlaceNote"
+            )}
+            onPreview={setKeyboardArea}
+            onSubmit={(rect) => {
+              setKeyboardArea(null);
+              finish(
+                tool === "area" ? "area" : "note",
+                [{ x: round(rect.x), y: round(rect.y), w: round(rect.w), h: round(rect.h) }],
+                null
+              );
+            }}
+          />
+        </details>
+      )}
+      {tool === "highlight" && ocrPage && (
+        <form
+          className="anno-keyboard flex flex-wrap items-end gap-2 text-sm"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const range = findPhrase(ocrPage, highlightText);
+            if (!range) {
+              setHighlightError(t("annotations.keyboardHighlightNotFound"));
+              return;
+            }
+            setHighlightError(null);
+            const quote = ocrPage.words
+              .slice(range[0], range[1] + 1)
+              .map((w) => w.text)
+              .join(" ")
+              .slice(0, 2000);
+            finish("highlight", lineRects(ocrPage, range[0], range[1]), quote);
+            setHighlightText("");
+          }}
+        >
+          <label className="flex flex-col gap-1">
+            {t("annotations.keyboardHighlightLabel")}
+            <input
+              className="box-border w-64 max-w-full rounded-md border border-border bg-bg px-2 py-1 text-sm text-fg"
+              value={highlightText}
+              aria-invalid={highlightError ? true : undefined}
+              aria-describedby={highlightError ? "anno-highlight-error" : undefined}
+              onChange={(event) => setHighlightText(event.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            className="rounded-md border border-border bg-hover-bg px-3 py-1.5 text-sm text-fg hover:bg-accent-bg"
+          >
+            {t("annotations.keyboardHighlightSubmit")}
+          </button>
+          {highlightError && (
+            <p id="anno-highlight-error" className="m-0 w-full text-danger" role="alert">
+              {highlightError}
+            </p>
+          )}
+        </form>
+      )}
+
       <div className="anno-body">
         <div className="anno-page-column">
-          {pageError && <p className="italic opacity-70">{pageError}</p>}
+          {pageError && (
+            <p className="italic opacity-70" role="alert">
+              {pageError}
+            </p>
+          )}
           {!pageError && !imageUrl && <p className="italic opacity-70">{t("preview.loading")}</p>}
           {!pageError && imageUrl && (
             <div className="anno-page-frame">
-              {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer drawing; the keyboard mode follows in P105-S20 (ADR 0286 Decision 3) */}
+              {/* Pointer drawing; the keyboard way is the form above the page
+                  (P105-S20), so the surface is presentational. */}
               <div
+                role="presentation"
                 className={`anno-canvas anno-canvas-${tool}`}
                 style={{ width: `${ZOOMS[zoom] * 100}%` }}
                 onMouseDown={handleCanvasDown}
@@ -604,9 +701,9 @@ export function AnnotationView({
                 {tool === "highlight" && ocrPage && (
                   <div className="anno-words">
                     {ocrPage.words.map((word, index) => (
-                      // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer drawing; the keyboard mode follows in P105-S20 (ADR 0286 Decision 3)
                       <span
                         key={index}
+                        role="presentation"
                         className={`anno-word${wordRange && index >= wordRange[0] && index <= wordRange[1] ? " anno-word-picked" : ""}`}
                         style={{
                           left: `${(word.left / ocrPage.width) * 100}%`,

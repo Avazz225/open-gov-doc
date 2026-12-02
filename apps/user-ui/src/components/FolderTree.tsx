@@ -199,7 +199,8 @@ export function FolderTree({
         {node.folders.map((folder) => {
           const childPath = [...path, folder];
           const isExpanded = expanded.has(folder.id);
-          const classIcon = folder.object_type_id !== null ? folderIcons[folder.object_type_id] : null;
+          const classIcon =
+            folder.object_type_id !== null ? folderIcons[folder.object_type_id] : null;
           return (
             <li key={folder.id}>
               <span
@@ -210,13 +211,16 @@ export function FolderTree({
                 onDragStart={() => handleDragStart(folder.id, folderId)}
                 onDragEnd={handleDragEnd}
                 onDragOver={(e) => handleDragOver(e, folder.id, childPath)}
-                onDragLeave={() => setDragOverFolderId((prev) => (prev === folder.id ? null : prev))}
+                onDragLeave={() =>
+                  setDragOverFolderId((prev) => (prev === folder.id ? null : prev))
+                }
                 onDrop={(e) => handleDrop(e, folder.id, childPath)}
                 onContextMenu={(e) => onFolderContextMenu(e, folder)}
               >
                 <button
                   type="button"
                   className="tree-toggle"
+                  aria-expanded={isExpanded}
                   aria-label={
                     isExpanded
                       ? t("explorer.collapseFolder", { name: folder.name })
@@ -226,8 +230,14 @@ export function FolderTree({
                 >
                   <UiIcon icon={isExpanded ? ChevronDown : ChevronRight} />
                 </button>
-                <button type="button" className="entry-name" onClick={() => selectFolder(childPath)}>
-                  {favoriteKeys.has(`folder:${folder.id}`) && <FavoriteMarker label={t("favorites.markerLabel")} />}
+                <button
+                  type="button"
+                  className="entry-name"
+                  onClick={() => selectFolder(childPath)}
+                >
+                  {favoriteKeys.has(`folder:${folder.id}`) && (
+                    <FavoriteMarker label={t("favorites.markerLabel")} />
+                  )}
                   <FolderClassIcon icon={classIcon} />
                   <span>{folder.name}</span>
                 </button>
@@ -241,7 +251,9 @@ export function FolderTree({
             <span className="tree-row" onContextMenu={(e) => onDocumentContextMenu(e, doc)}>
               <span className="tree-toggle-spacer" aria-hidden="true" />
               <button type="button" className="entry-name" onClick={() => onOpenDocument(doc)}>
-                {favoriteKeys.has(`document:${doc.id}`) && <FavoriteMarker label={t("favorites.markerLabel")} />}
+                {favoriteKeys.has(`document:${doc.id}`) && (
+                  <FavoriteMarker label={t("favorites.markerLabel")} />
+                )}
                 <DocumentIcon />
                 <span>{formatDocumentTitle(doc, documentTypeById, kennzeichenShowByDefault)}</span>
               </button>
@@ -253,7 +265,8 @@ export function FolderTree({
   }
 
   return (
-    <div className="folder-tree" aria-label={t("explorer.treeLabel")}>
+    // P105-S20: a named landmark; aria-label isn't allowed on a plain div.
+    <nav className="folder-tree" aria-label={t("explorer.treeLabel")}>
       {error && (
         <p className="text-danger" role="alert">
           {error}
@@ -272,6 +285,6 @@ export function FolderTree({
         </button>
       </span>
       {renderChildren("root", [])}
-    </div>
+    </nav>
   );
 }

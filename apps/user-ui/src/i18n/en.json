@@ -245,7 +245,9 @@
     "regionEntry": "Page {page}",
     "submitAction": "Apply redaction",
     "submitting": "Applying redaction...",
-    "submitError": "Redaction failed"
+    "submitError": "Redaction failed",
+    "keyboardSummary": "Set an area without a mouse",
+    "addArea": "Add area"
   },
   "retention": {
     "heading": "Retention & deletion",
@@ -732,7 +734,8 @@
     "submit": "Search",
     "loading": "Searching...",
     "noResults": "No matches.",
-    "loadError": "Search failed."
+    "loadError": "Search failed.",
+    "resultCount": "{count} results"
   },
   "account": {
     "menuLabel": "Account: {name}"
@@ -970,7 +973,13 @@
     "close": "Back to preview",
     "exportWith": "Export with annotations",
     "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out"
+    "zoomOut": "Zoom out",
+    "keyboardSummary": "Place without a mouse",
+    "keyboardPlaceArea": "Create area",
+    "keyboardPlaceNote": "Create note",
+    "keyboardHighlightLabel": "Text to highlight (as it appears on the page)",
+    "keyboardHighlightSubmit": "Highlight",
+    "keyboardHighlightNotFound": "The text wasn't found on this page. Please check the spelling or enter a shorter part."
   },
   "computed": {
     "badge": "computed",
@@ -1116,5 +1125,52 @@
   "a11y": {
     "skipToContent": "Skip to content",
     "viewChanged": "View: {view}"
+  },
+  "dockview": {
+    "panelOpened": "{title} opened",
+    "panelClosed": "{title} closed",
+    "groupMaximized": "{title} maximized",
+    "groupRestored": "{title} restored",
+    "groupFloated": "{title} floated",
+    "groupDocked": "{title} docked",
+    "groupPoppedOut": "{title} opened in a new window",
+    "closeTab": "Close {title}",
+    "closeTabPlain": "Close",
+    "movePickTarget": "Moving {source}. Target {target}, {current} of {total}. Enter to choose where, Escape to cancel.",
+    "movePickEdge": "{where}. Arrows to change, Enter to confirm, Escape to go back.",
+    "moveCommitted": "{source} {where}.",
+    "moveCancelled": "Move cancelled.",
+    "moveNotAllowed": "That move is not allowed.",
+    "moveFloated": "{source} floated.",
+    "edgeCenter": "Tab into {target}",
+    "edgeSide": "Split {position} of {target}",
+    "committedCenter": "docked into {target}",
+    "committedSide": "split {position} of {target}",
+    "position": {
+      "left": "left",
+      "right": "right",
+      "top": "top",
+      "bottom": "bottom"
+    }
+  },
+  "moveFolder": {
+    "heading": "Move “{name}”",
+    "hint": "Choose the target folder: open a subfolder or go back along the path. The folder itself can't be chosen.",
+    "root": "Filing",
+    "path": "Path of the target folder",
+    "subfolders": "Subfolders",
+    "noSubfolders": "No subfolders.",
+    "moveHere": "Move to “{name}”",
+    "alreadyHere": "The folder is already here.",
+    "menu": "Move “{name}” to …"
+  },
+  "areaForm": {
+    "left": "Left (%)",
+    "top": "Top (%)",
+    "width": "Width (%)",
+    "height": "Height (%)",
+    "errorArea": "Please enter left, top, width and height in percent of the page (0–100); the area must lie on the page.",
+    "errorPoint": "Please enter left and top in percent of the page (0–98).",
+    "keyboardHint": "Without a mouse: enter values in percent of the page, measured from the top left corner. The area is shown as a preview."
   }
 }

@@ -607,6 +607,12 @@ body {
   pointer-events: none;
 }
 
+/* P105-S20: the area being entered by keyboard, before it is added. */
+.redaction-region-preview {
+  background: transparent;
+  border: 2px dashed var(--dms-danger);
+}
+
 .redaction-region-preview {
   background: rgba(185, 28, 28, 0.25);
 }

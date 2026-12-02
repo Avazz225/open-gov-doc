@@ -72,6 +72,34 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S20, user-ui content
+([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S20").
+**Next: P105-S21**, admin-ui:
+- audit and fixes with the shared patterns;
+- the reports reflow at 320 px;
+- the browser check with an account holding every admin role (`A11Y_USER`), so all pages are covered.
+
+**What changed:**
+- **dockview:** its announcements and keyboard-docking texts come from the i18n files
+  (`dockviewMessages`); before they were English.
+- **Moving and drawing without a pointer:**
+  - „Verschieben nach …" in a folder's context menu (`MoveFolderModal`): walk the tree with buttons;
+    the folder itself is not offered;
+  - redaction regions, annotation areas and notes through `AreaForm` (percent of the page, preview);
+  - highlights by typed text (`findPhrase` on the OCR words);
+  - the drawing surfaces are presentational, and the three lint exceptions are gone.
+- **Folder tree:** a named `<nav>`, toggles with `aria-expanded`.
+- **Messages:** search outcome announced; the two action errors without `role="alert"` fixed (all
+  others checked).
+- **Catalogue (user-ui):** 2.1.1, 2.5.7, 3.1.2, 4.1.3 met.
+- **Docs:** ADR 0286 addendum, patterns.md, user-ui.
+
+**Checks:**
+- user-ui vitest 393 (+7), lint without errors, tsc green.
+- **`scripts/a11y-check.sh --app user-ui`:** 0 failures. The 4 probes are the dockview split view under
+  text spacing, judged by a screenshot: no clipping, the panes scroll.
+- No full regression (phase end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S19, user-ui shell and patterns
 ([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S19").
 **Next: P105-S20**, user-ui content:

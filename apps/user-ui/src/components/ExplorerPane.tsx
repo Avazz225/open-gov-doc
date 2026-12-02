@@ -42,6 +42,7 @@ import { summaryForVersion, useIncomingSignatureSummaries } from "@/lib/incoming
 import { SignatureBadge } from "./SignatureBadge";
 import { BulkEditModal, type BulkEditItem } from "./BulkEditModal";
 import { ContextMenu, menuPosition, type ContextMenuItem } from "./ContextMenu";
+import { MoveFolderModal } from "./MoveFolderModal";
 import { FolderRetentionModal } from "./FolderRetentionModal";
 import { FormLetterModal } from "./FormLetterModal";
 import { FolderTree } from "./FolderTree";
@@ -139,6 +140,7 @@ export function ExplorerPane({
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [showUpload, setShowUpload] = useState(false);
+  const [moveTarget, setMoveTarget] = useState<Folder | null>(null);
   // Upload by right-click (P91-S4): into the folder the menu was opened on,
   // which need not be the one being shown.
   const [uploadTarget, setUploadTarget] = useState<{ id: string; name: string } | null>(null);
@@ -572,6 +574,11 @@ export function ExplorerPane({
         {
           label: t("explorer.uploadInto", { name: folder.name }),
           onSelect: () => setUploadTarget({ id: folder.id, name: folder.name }),
+        },
+        // P105-S20 (WCAG 2.5.7): moving without dragging.
+        {
+          label: t("moveFolder.menu", { name: folder.name }),
+          onSelect: () => setMoveTarget(folder),
         },
         {
           label: folderDeleteRequiresApproval
@@ -1176,6 +1183,14 @@ export function ExplorerPane({
           y={contextMenu.y}
           items={contextMenu.items}
           onClose={() => setContextMenu(null)}
+        />
+      )}
+      {moveTarget && (
+        <MoveFolderModal
+          token={token}
+          folder={moveTarget}
+          onMove={onMoveFolder}
+          onClose={() => setMoveTarget(null)}
         />
       )}
     </section>

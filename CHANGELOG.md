@@ -22,6 +22,12 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **user-ui without a mouse** (P105-S20, ADR 0286):
+  - folders can be moved with „Verschieben nach …" in their context menu instead of dragging;
+  - annotations (areas, notes, text highlights) and redaction areas can be placed by entering values or
+    the text to highlight;
+  - the workspace's screen-reader announcements are in the interface language; search results and
+    errors are announced.
 - **Keyboard and screen-reader basics in user-ui** (P105-S19, ADR 0286):
   - „Zum Inhalt springen" link, page landmarks, a page title naming the current view, and an
     announcement when the view changes;

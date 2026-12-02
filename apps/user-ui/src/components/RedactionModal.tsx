@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useI18n } from "@/i18n";
+import { AreaForm, type PercentRect } from "./AreaForm";
 import { ModalDialog } from "./ModalDialog";
 import {
   ApiError,
@@ -35,6 +36,7 @@ export function RedactionModal({
   const [regions, setRegions] = useState<RedactionRegion[]>([]);
   const [drawStart, setDrawStart] = useState<{ x: number; y: number } | null>(null);
   const [drawCurrent, setDrawCurrent] = useState<{ x: number; y: number } | null>(null);
+  const [keyboardPreview, setKeyboardPreview] = useState<PercentRect | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -174,8 +176,10 @@ export function RedactionModal({
       )}
 
       {imageUrl && (
-        // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer drawing; the keyboard mode follows in P105-S20 (ADR 0286 Decision 3)
+        // Drawing with the pointer is a convenience on top of the form below
+        // (P105-S20, WCAG 2.1.1/2.5.7), so the surface is presentational.
         <div
+          role="presentation"
           className="redaction-page-canvas"
           onMouseDown={handleMouseDown}
           onMouseMove={handleMouseMove}
@@ -187,6 +191,17 @@ export function RedactionModal({
             alt={t("redaction.pageAlt", { page: pageNumber })}
             draggable={false}
           />
+          {keyboardPreview && (
+            <div
+              className="redaction-region redaction-region-preview"
+              style={{
+                left: `${keyboardPreview.x}%`,
+                top: `${keyboardPreview.y}%`,
+                width: `${keyboardPreview.w}%`,
+                height: `${keyboardPreview.h}%`,
+              }}
+            />
+          )}
           {regionsOnCurrentPage.map((region, index) => (
             <div
               key={index}
@@ -211,6 +226,30 @@ export function RedactionModal({
             />
           )}
         </div>
+      )}
+
+      {imageUrl && (
+        <details className="mt-2 text-sm">
+          <summary>{t("redaction.keyboardSummary")}</summary>
+          <p className="text-sm opacity-80">{t("areaForm.keyboardHint")}</p>
+          <AreaForm
+            mode="area"
+            submitLabel={t("redaction.addArea")}
+            onPreview={setKeyboardPreview}
+            onSubmit={(rect) =>
+              setRegions((prev) => [
+                ...prev,
+                {
+                  page_number: pageNumber,
+                  x: rect.x / 100,
+                  y: rect.y / 100,
+                  width: rect.w / 100,
+                  height: rect.h / 100,
+                },
+              ])
+            }
+          />
+        </details>
       )}
 
       {regions.length > 0 && (

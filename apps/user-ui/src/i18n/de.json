@@ -245,7 +245,9 @@
     "regionEntry": "Seite {page}",
     "submitAction": "Schwärzung anwenden",
     "submitting": "Wende Schwärzung an...",
-    "submitError": "Schwärzung fehlgeschlagen"
+    "submitError": "Schwärzung fehlgeschlagen",
+    "keyboardSummary": "Bereich ohne Maus festlegen",
+    "addArea": "Bereich hinzufügen"
   },
   "retention": {
     "heading": "Aufbewahrung & Löschung",
@@ -732,7 +734,8 @@
     "submit": "Suchen",
     "loading": "Suche läuft...",
     "noResults": "Keine Treffer.",
-    "loadError": "Suche fehlgeschlagen."
+    "loadError": "Suche fehlgeschlagen.",
+    "resultCount": "{count} Treffer"
   },
   "account": {
     "menuLabel": "Konto: {name}"
@@ -970,7 +973,13 @@
     "close": "Zur Vorschau",
     "exportWith": "Exportieren mit Anmerkungen",
     "zoomIn": "Vergrößern",
-    "zoomOut": "Verkleinern"
+    "zoomOut": "Verkleinern",
+    "keyboardSummary": "Ohne Maus platzieren",
+    "keyboardPlaceArea": "Bereich anlegen",
+    "keyboardPlaceNote": "Notiz anlegen",
+    "keyboardHighlightLabel": "Text zum Hervorheben (wie er auf der Seite steht)",
+    "keyboardHighlightSubmit": "Hervorheben",
+    "keyboardHighlightNotFound": "Der Text wurde auf dieser Seite nicht gefunden. Bitte die Schreibweise prüfen oder einen kürzeren Ausschnitt eingeben."
   },
   "computed": {
     "badge": "berechnet",
@@ -1116,5 +1125,52 @@
   "a11y": {
     "skipToContent": "Zum Inhalt springen",
     "viewChanged": "Ansicht: {view}"
+  },
+  "dockview": {
+    "panelOpened": "{title} geöffnet",
+    "panelClosed": "{title} geschlossen",
+    "groupMaximized": "{title} maximiert",
+    "groupRestored": "{title} wiederhergestellt",
+    "groupFloated": "{title} schwebt",
+    "groupDocked": "{title} angedockt",
+    "groupPoppedOut": "{title} in einem neuen Fenster geöffnet",
+    "closeTab": "{title} schließen",
+    "closeTabPlain": "Schließen",
+    "movePickTarget": "{source} wird verschoben. Ziel {target}, {current} von {total}. Eingabe wählt die Stelle, Escape bricht ab.",
+    "movePickEdge": "{where}. Pfeiltasten ändern, Eingabe bestätigt, Escape geht zurück.",
+    "moveCommitted": "{source} {where}.",
+    "moveCancelled": "Verschieben abgebrochen.",
+    "moveNotAllowed": "Dieses Verschieben ist nicht möglich.",
+    "moveFloated": "{source} schwebt.",
+    "edgeCenter": "Als Reiter in {target}",
+    "edgeSide": "{position} von {target} teilen",
+    "committedCenter": "in {target} angedockt",
+    "committedSide": "{position} von {target} geteilt",
+    "position": {
+      "left": "links",
+      "right": "rechts",
+      "top": "oben",
+      "bottom": "unten"
+    }
+  },
+  "moveFolder": {
+    "heading": "„{name}“ verschieben",
+    "hint": "Zielordner wählen: in einen Unterordner wechseln oder über den Pfad zurückgehen. Der Ordner selbst kann nicht gewählt werden.",
+    "root": "Ablage",
+    "path": "Pfad des Zielordners",
+    "subfolders": "Unterordner",
+    "noSubfolders": "Keine Unterordner.",
+    "moveHere": "Nach „{name}“ verschieben",
+    "alreadyHere": "Der Ordner liegt bereits hier.",
+    "menu": "„{name}“ verschieben nach …"
+  },
+  "areaForm": {
+    "left": "Links (%)",
+    "top": "Oben (%)",
+    "width": "Breite (%)",
+    "height": "Höhe (%)",
+    "errorArea": "Bitte Links, Oben, Breite und Höhe in Prozent der Seite angeben (0–100); der Bereich muss ganz auf der Seite liegen.",
+    "errorPoint": "Bitte Links und Oben in Prozent der Seite angeben (0–98).",
+    "keyboardHint": "Ohne Maus: Werte in Prozent der Seite eingeben, gemessen von der linken oberen Ecke. Der Bereich erscheint als Vorschau."
   }
 }

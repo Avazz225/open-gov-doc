@@ -253,6 +253,36 @@ describe("AnnotationView (P102-S3, ADR 0275)", () => {
     });
   });
 
+  it("marks text and draws an area without a pointer (P105-S20)", async () => {
+    listOcrResultsMock.mockResolvedValue([{ status: "ready", pages: [OCR_PAGE] }]);
+    const user = userEvent.setup();
+    renderView(2);
+    await screen.findByAltText("Seite 1 von Vertrag.pdf");
+    const tool = screen.getByRole("button", { name: "Text markieren" });
+    await waitFor(() => expect(tool).toBeEnabled());
+    await user.click(tool);
+
+    await user.type(screen.getByLabelText(/Text zum Hervorheben/), "die FRIST");
+    await user.click(screen.getByRole("button", { name: "Hervorheben" }));
+    const composer = await screen.findByRole("form", { name: "Neue Markierung" });
+    expect(within(composer).getByText("Die Frist")).toBeInTheDocument();
+    await user.click(within(composer).getByRole("button", { name: "Abbrechen" }));
+
+    await user.type(screen.getByLabelText(/Text zum Hervorheben/), "nicht da");
+    await user.click(screen.getByRole("button", { name: "Hervorheben" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("nicht gefunden");
+
+    await user.click(screen.getByRole("button", { name: "Bereich" }));
+    await user.click(screen.getByText("Ohne Maus platzieren"));
+    await user.type(screen.getByLabelText("Links (%)"), "10");
+    await user.type(screen.getByLabelText("Oben (%)"), "20");
+    await user.type(screen.getByLabelText("Breite (%)"), "30");
+    await user.type(screen.getByLabelText("Höhe (%)"), "5");
+    await user.click(screen.getByRole("button", { name: "Bereich anlegen" }));
+    const areaComposer = await screen.findByRole("form", { name: "Neuer Bereich" });
+    expect(areaComposer).toBeInTheDocument();
+  });
+
   it("takes an older version's annotation over, replies and resolves", async () => {
     listAnnotationsMock.mockResolvedValue({
       items: [annotation({ id: "old", version_number: 1, body: "alt" })],

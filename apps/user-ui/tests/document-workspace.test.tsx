@@ -860,6 +860,24 @@ describe("DocumentWorkspace", () => {
       expect(screen.queryByLabelText("Vorschau: Rechnung.pdf")).not.toBeInTheDocument();
     });
 
+    it("announces opening a document in German (P105-S20)", async () => {
+      listChildFoldersMock.mockResolvedValue([]);
+      listDocumentsInFolderMock.mockResolvedValue([document1]);
+      listRenditionsMock.mockResolvedValue([]);
+
+      const user = userEvent.setup();
+      const { container } = renderWorkspace();
+      await user.click(await screen.findByText(/Rechnung.pdf/));
+      await waitFor(() =>
+        expect(
+          Array.from(container.querySelectorAll(".dv-live-region"))
+            .map((region) => region.textContent)
+            .join(" ")
+        ).toMatch(/geöffnet|geschlossen/)
+      );
+      expect(container.textContent).not.toMatch(/ (opened|closed)\b/);
+    });
+
     it("closes a document tab with the Delete key (P105-S18)", async () => {
       listChildFoldersMock.mockResolvedValue([]);
       listDocumentsInFolderMock.mockResolvedValue([document1]);

@@ -431,8 +431,8 @@
    ],
    "targets": {
     "user-ui": {
-     "status": "teilweise",
-     "note": "Anmerkungen und Schwärzungsbereiche lassen sich nur mit dem Zeiger zeichnen; der Tastaturmodus folgt in P105-S20 (ADR 0286 Entscheidung 3)."
+     "status": "erfüllt",
+     "evidence": "Alle Funktionen per Tastatur: Dialoge (ModalDialog), Menüs inkl. Kontextmenü über Menütaste/Umschalt+F10, Dokument-Reiter (Pfeile, Entf), Splitter (Pfeile), Ordner verschieben über „Verschieben nach …“, Anmerkungen und Schwärzungsbereiche über Werteformulare bzw. Texteingabe (P105-S18–S20; keyboard-alternatives.test.tsx, annotation-view.test.tsx)."
     }
    }
   },
@@ -701,8 +701,8 @@
    ],
    "targets": {
     "user-ui": {
-     "status": "teilweise",
-     "note": "dockview sagt Reiter-Ereignisse über seine eigene Live-Region auf Englisch an („Metadaten opened“); die Meldungen werden in P105-S20 übersetzt."
+     "status": "erfüllt",
+     "evidence": "dockviews eigene Ansagen (Live-Region, Tastatur-Andocken) über die i18n-Dateien in der Oberflächensprache (P105-S20; document-workspace.test.tsx, keyboard-alternatives.test.tsx)."
     }
    }
   },
@@ -842,8 +842,8 @@
    ],
    "targets": {
     "user-ui": {
-     "status": "teilweise",
-     "note": "Ansichtswechsel werden über eine Live-Region angesagt, Meldungen nutzen role=status/alert; die Durchsicht aller Inhaltsmeldungen folgt in P105-S20."
+     "status": "erfüllt",
+     "evidence": "Ansichtswechsel, Suchergebnis (Anzahl bzw. „Keine Treffer“) und Laden über role=status; alle Fehlermeldungen nach Aktionen mit role=alert (Durchsicht aller {…Error && …}-Stellen, P105-S20); Live-Regionen sind vor ihrem Text vorhanden."
     }
    }
   },
@@ -871,8 +871,8 @@
    ],
    "targets": {
     "user-ui": {
-     "status": "teilweise",
-     "note": "Verschieben im Explorer und Zeichnen von Bereichen brauchen bisher Ziehen; „Verschieben nach …“ und der Tastaturmodus folgen in P105-S20."
+     "status": "erfüllt",
+     "evidence": "Jedes Ziehen hat einen Weg ohne Ziehen: Ordner → „Verschieben nach …“; Zeichnen von Bereichen/Notizen/Markierungen → Formular bzw. Texteingabe; Splitter → Pfeiltasten; Dateien in den Upload ziehen → Dateiauswahl; Arbeitsbereich-Anordnung → „Standardanordnung“ und dockview-Tastatur (P105-S20)."
     },
     "process-designer": {
      "status": "teilweise",

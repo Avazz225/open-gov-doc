@@ -374,3 +374,39 @@ calls itself certified. A self-assessment is input for the independent test, not
   (reports reflow, S21). Its text-spacing probes now skip visually hidden elements. Two real probes
   remain for S20: dockview's own live region speaks English, and the explorer split view may clip
   under text spacing.
+
+## Built in P105-S20 — user-ui content
+
+- **dockview in German (3.1.2):** its live region and the keyboard-docking narration took English
+  defaults („Metadaten opened"). Its `messages` option now gets every string from the i18n files
+  (`dockviewMessages`, positions included).
+- **„Verschieben nach …" (2.5.7):**
+  - before, folders moved only by dragging in the explorer or the folder tree; documents can't be moved
+    in user-ui at all;
+  - the folder's context menu opens `MoveFolderModal`: walk the tree with buttons and move with „Nach
+    „X" verschieben";
+  - the folder itself is not offered; its current parent is disabled.
+- **Drawing without a pointer (2.1.1, 2.5.7)** — `AreaForm`, a form with left/top/width/height in percent
+  of the page, previewed on the page while valid:
+  - **redaction:** a disclosure „Bereich ohne Maus festlegen" adds a region;
+  - **annotations:**
+    - area and note place through the same form (a note by position only);
+    - **highlighting:** a typed phrase is searched in the page's OCR words (`findPhrase`: case and
+      punctuation ignored, first match) and marked with its quote.
+  - **The drawing surfaces** are now `role="presentation"`, a pointer convenience over the form. The
+    three tracked lint exceptions are gone.
+- **Folder tree:** a named `<nav>` (aria-label isn't allowed on a plain `div`); the toggles carry
+  `aria-expanded`.
+- **Messages (4.1.3):**
+  - all `{…Error && …}` spots checked; two lacked `role="alert"` (search, page loading);
+  - the search announces its outcome („3 Treffer", „Keine Treffer.") through status regions that exist
+    before their text.
+- **Judged:** the explorer split view under WCAG text spacing doesn't clip. The list scrolls inside its
+  pane, so the probe was a false alarm.
+- **Catalogue (user-ui):** 2.1.1, 2.5.7, 3.1.2 and 4.1.3 met.
+- **Checks:** user-ui vitest 393 (+7: AreaForm, findPhrase, MoveFolderModal, dockview texts, keyboard
+  highlight and area, German announcement); lint without errors, tsc green.
+  - **Browser check user-ui** (16 views, three themes, 320 px, Tab walk): 0 failures.
+  - **Probes:** 4, all the dockview split view under text spacing, judged by a screenshot as a false
+    alarm (the panes scroll inside, nothing is cut off).
+  - The skip link shows at the top left on focus.

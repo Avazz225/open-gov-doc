@@ -6495,6 +6495,12 @@ reward integration, migration, identity and evidence more than single features.
   under text spacing (probe); explorer/tree by keyboard with „Verschieben nach …", document view,
   annotations and redaction by keyboard, upload, search, forms, errors; reflow, text spacing, zoom; share
   page.
+  - ✅ **Result** (ADR 0286, "Built in P105-S20"):
+    - dockview's announcements German; „Verschieben nach …" for folders;
+    - annotations and redaction without a pointer (`AreaForm`, highlight by typed text); drawing
+      surfaces presentational, the three lint exceptions removed;
+    - folder tree as a named `<nav>`, search results announced, every action error in `role="alert"`;
+    - browser check user-ui 0 failures; vitest 393.
 - **P105-S21 — admin-ui.** Audit and fixes across all pages with the shared patterns.
 - **P105-S22 — reviewer-ui, migration-console, office-addin.**
 - **P105-S23 — process-designer.** bpmn-js keyboard, canvas labelling, properties panel, dmn-js, and the

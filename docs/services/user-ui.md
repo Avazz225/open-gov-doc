@@ -833,8 +833,13 @@ criterion in [`criteria.json`](../accessibility/criteria.json). The browser chec
   - the menu key and Shift+F10 open a row's menu below the row (`menuPosition`);
   - „Weitere Aktionen" announces its menu (`aria-haspopup`, `aria-expanded`);
   - the account menu is a disclosure (no `aria-haspopup`).
-- **Open for P105-S20:** drawing annotations and redaction areas is pointer-only, with three tracked
-  lint exceptions.
+- **Content (P105-S20):**
+  - dockview's announcements in the UI language (`dockviewMessages`);
+  - „Verschieben nach …" for folders (`MoveFolderModal`);
+  - annotations (area, note, highlight by typed text) and redaction regions without a pointer
+    (`AreaForm`, `findPhrase`);
+  - the folder tree as a named `<nav>` with `aria-expanded` toggles;
+  - search results announced; every action error in `role="alert"`.
 
 ## Tests
 

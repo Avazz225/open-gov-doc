@@ -52,9 +52,9 @@ export function SearchPane({
   const [objectTypeId, setObjectTypeId] = useState<string>("");
   const [layout, setLayout] = useState<LayoutData | null>(null);
   const [attrValues, setAttrValues] = useState<Record<string, string>>({});
-  const [attrRangeValues, setAttrRangeValues] = useState<Record<string, { gte: string; lte: string }>>(
-    {}
-  );
+  const [attrRangeValues, setAttrRangeValues] = useState<
+    Record<string, { gte: string; lte: string }>
+  >({});
   const [results, setResults] = useState<SearchResult[]>([]);
   const [hasSearched, setHasSearched] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -153,7 +153,9 @@ export function SearchPane({
           <LayoutFormFields
             layout={layout}
             renderField={(field) => {
-              const attribute = selectedObjectType.attributes.find((a) => a.name === field.attribute);
+              const attribute = selectedObjectType.attributes.find(
+                (a) => a.name === field.attribute
+              );
               const type = attribute?.type ?? "string";
               return RANGE_TYPES.has(type) ? (
                 <fieldset className="search-attr-range">
@@ -215,11 +217,25 @@ export function SearchPane({
         </button>
       </form>
 
-      {error && <p className="text-danger">{error}</p>}
-      {isLoading && <p className="italic opacity-70">{t("search.loading")}</p>}
-      {!isLoading && hasSearched && results.length === 0 && (
-        <p className="italic opacity-70">{t("search.noResults")}</p>
+      {error && (
+        <p className="text-danger" role="alert">
+          {error}
+        </p>
       )}
+      {/* P105-S20 (WCAG 4.1.3): the outcome of a search is announced without
+          moving focus. Both regions exist before their text changes. */}
+      <p className="italic opacity-70 empty:hidden" role="status">
+        {isLoading
+          ? t("search.loading")
+          : hasSearched && results.length === 0
+            ? t("search.noResults")
+            : ""}
+      </p>
+      <p className="sr-only" role="status">
+        {!isLoading && hasSearched && results.length > 0
+          ? t("search.resultCount", { count: results.length })
+          : ""}
+      </p>
 
       <ul className="search-results">
         {results.map((result) => (

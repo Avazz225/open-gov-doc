@@ -120,6 +120,11 @@ criterion and app in [`criteria.json`](criteria.json) says so, and the session t
   - arrow keys move by 16 px, Shift+arrow by 64 px.
 - **Every drag has another way** (2.5.7): a menu item „Verschieben nach …", „nach oben/unten" buttons,
   or a keyboard mode for drawing areas.
+- **Built in user-ui (P105-S20):**
+  - `MoveFolderModal` for folders;
+  - `AreaForm` (percent of the page, with a preview) for redaction regions, annotation areas and notes;
+  - a typed phrase for highlights.
+  - Drawing surfaces with such a form beside them are `role="presentation"`.
 - **Single-key shortcuts (2.1.4):** only active while their widget has focus, or they can be switched off
   in the settings.
 

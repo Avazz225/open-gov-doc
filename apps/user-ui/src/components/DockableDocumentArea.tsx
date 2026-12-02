@@ -16,6 +16,7 @@ import {
   DockviewApi,
   DockviewReact,
   DockviewReadyEvent,
+  type DockviewMessages,
   type DockviewTheme,
   type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
@@ -222,6 +223,42 @@ function DocumentTab({ api }: IDockviewPanelHeaderProps) {
   );
 }
 
+// dockview's own screen-reader texts (its live region and keyboard docking)
+// in the UI language (P105-S20, ADR 0286, WCAG 3.1.2): the defaults are
+// English and were spoken inside a German page.
+export function dockviewMessages(
+  t: (key: string, vars?: Record<string, string | number>) => string
+): DockviewMessages {
+  const k = (key: string, vars?: Record<string, string | number>) => t(`dockview.${key}`, vars);
+  const where = (position: string, target: string, kind: "edge" | "committed") =>
+    position === "center"
+      ? k(kind === "edge" ? "edgeCenter" : "committedCenter", { target })
+      : k(kind === "edge" ? "edgeSide" : "committedSide", {
+          target,
+          position: k(`position.${position}`),
+        });
+  return {
+    panelOpened: (title) => k("panelOpened", { title }),
+    panelClosed: (title) => k("panelClosed", { title }),
+    groupMaximized: (title) => k("groupMaximized", { title }),
+    groupRestored: (title) => k("groupRestored", { title }),
+    groupFloated: (title) => k("groupFloated", { title }),
+    groupDocked: (title) => k("groupDocked", { title }),
+    groupPoppedOut: (title) => k("groupPoppedOut", { title }),
+    closeTab: (title) => k("closeTab", { title }),
+    closeTabPlain: () => k("closeTabPlain"),
+    movePickTarget: (source, target, current, total) =>
+      k("movePickTarget", { source, target, current, total }),
+    movePickEdge: (position, target) =>
+      k("movePickEdge", { where: where(position, target, "edge") }),
+    moveCommitted: (source, target, position) =>
+      k("moveCommitted", { source, where: where(position, target, "committed") }),
+    moveCancelled: () => k("moveCancelled"),
+    moveNotAllowed: () => k("moveNotAllowed"),
+    moveFloated: (source) => k("moveFloated", { source }),
+  };
+}
+
 const PANEL_COMPONENTS = {
   explorer: ExplorerDockPanel,
   metadata: MetadataDockPanel,
@@ -410,6 +447,7 @@ export const DockableDocumentArea = forwardRef<
   } = props;
 
   const { t } = useI18n();
+  const messages = useMemo(() => dockviewMessages(t), [t]);
   const apiRef = useRef<DockviewApi | null>(null);
   const [activeDocumentId, setActiveDocumentId] = useState<string | null>(null);
 
@@ -811,6 +849,7 @@ export const DockableDocumentArea = forwardRef<
           <DockviewReact
             components={PANEL_COMPONENTS}
             defaultTabComponent={DocumentTab}
+            messages={messages}
             onReady={onReady}
             theme={DMS_DOCKVIEW_THEME}
           />
