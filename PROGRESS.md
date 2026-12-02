@@ -72,6 +72,83 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S19, user-ui shell and patterns
+([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S19").
+**Next: P105-S20**, user-ui content:
+- dockview's announcements in German;
+- the explorer split view under text spacing;
+- explorer and tree by keyboard with „Verschieben nach …";
+- annotations and redaction by keyboard;
+- forms, errors and messages.
+
+**What changed:**
+- **Shell:**
+  - skip link „Zum Inhalt springen", `<header>`, `<main id="main">`;
+  - page title per view and on the login page;
+  - a polite live region for view changes.
+- **CSS:** a global `:focus-visible` ring (2 px accent) and a reduced-motion rule.
+- **Menus:**
+  - `ContextMenu` with the WAI-ARIA menu pattern;
+  - the menu key/Shift+F10 open a row's menu below it (`menuPosition`);
+  - „Weitere Aktionen" with `aria-haspopup`; the account menu as a disclosure.
+- **Harness:**
+  - 240 s per view, the page replaced after a timeout;
+  - axe on the first 50 rows of long lists (a 35,000-node user list took 62 s per run);
+  - collapsed admin groups opened;
+  - text-spacing probe without visually hidden elements.
+- **Catalogue (user-ui):** 2.4.1, 2.4.2, 2.4.7, 2.1.2 met; 4.1.3 and 3.1.2 partly.
+- **Docs:** ADR 0286 addendum, patterns.md, user-ui.
+
+**Checks:**
+- user-ui vitest 386 (+3), lint without errors, tsc green.
+- **`scripts/a11y-check.sh`:**
+  - user-ui and admin-ui: 0 failures, 1 known (reports reflow, S21);
+  - user-ui quick run after the last build: 0.
+- **Found:** dockview's own live region announces in English („Metadaten opened"); moved to S20.
+- **Coverage:** admin pages need the account's capabilities; S21 runs with every admin role.
+- No full regression (phase end), no `graphify update` (end of the plan).
+
+**Last completed:** P105-S18, accessibility harness, catalogue, lint and baseline fixes
+([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S18").
+**Next: P105-S19**, user-ui shell and patterns.
+
+**What changed:**
+- **`scripts/a11y-check.sh`** (`tools/a11y-check`, Playwright 1.48, axe-core 4.13):
+  - every app's views;
+  - axe in light/dark/high contrast at 1400 px and light at 320 px;
+  - reflow at 320 px and 200 % zoom, a Tab walk (indicator incl. pseudo elements, visibility, traps);
+  - probes for covered focus and text spacing;
+  - report in `.test-results/a11y/`;
+  - known findings with their session in `docs/accessibility/known-findings.json`.
+- **`docs/accessibility/`:**
+  - `criteria.json`: 56 WCAG criteria, 15 EN clauses, 7 targets, with its test;
+  - `patterns.md`;
+  - `README.md`.
+- **Lint:** `eslint-plugin-jsx-a11y` recommended in all six apps; 46 findings fixed, three tracked
+  exceptions on user-ui's drawing surfaces (S20).
+- **user-ui:**
+  - `ModalDialog` for all nine modals (Escape, focus in and back, Tab trap); before, none closed on
+    Escape;
+  - own dockview tab (no nested button, Delete closes, 2 px focus ring);
+  - keyboard splitter, `focusOnMount` instead of `autoFocus`, named new-folder/rename fields;
+  - 24 px upload checkbox; the workspace switcher fits at 320 px.
+- **admin-ui:** labelled report schedule fields, wrapping rows on reports and fleet management.
+- **Colours (all apps):**
+  - `--dms-success` #166534;
+  - `--dms-danger` #991b1b (light) and #fca5a5 (dark);
+  - `--dms-warn` #854d0e;
+  - illustration text #6b6b70.
+- **CONTRIBUTING:** accessibility in the Definition of Done.
+- **Versions:** reviewer-ui, process-designer and office-addin 1.0.2; user-ui, admin-ui and
+  migration-console were already at 1.1.0.
+
+**Checks:**
+- lint without errors in six apps; tsc green; vitest user-ui 383, admin-ui 479; catalogue test 4.
+- **Browser check:**
+  - the first full run found 21 failures, real and tool artefacts;
+  - after the fixes: 0 in every app, the reports reflow known for S21.
+- No full regression (phase end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S17, accessibility: scoping. **Scoping, kein Feature**
 ([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md)).
 **Next: P105-S18**, the accessibility harness (`scripts/a11y-check.sh`), the criteria catalogue, jsx-a11y

@@ -34,7 +34,8 @@
       "olderFile": "Rechnung_März.pdf"
     },
     "or": "oder",
-    "viaIdp": "Anmelden über {name}"
+    "viaIdp": "Anmelden über {name}",
+    "pageTitle": "Anmeldung"
   },
   "share": {
     "heading": "Freigegebenes Dokument",
@@ -1111,5 +1112,9 @@
     "run": "Importlauf",
     "versionsHeading": "Versionen im Altsystem ({count})",
     "versionLine": "Version {number}: {date}, {author}"
+  },
+  "a11y": {
+    "skipToContent": "Zum Inhalt springen",
+    "viewChanged": "Ansicht: {view}"
   }
 }

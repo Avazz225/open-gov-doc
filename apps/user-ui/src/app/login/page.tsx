@@ -45,6 +45,11 @@ export default function LoginPage() {
   // SAML identity providers offered as „Anmelden über …" (P105-S10).
   const [idps, setIdps] = useState<SamlIdpPublic[]>([]);
 
+  // P105-S19 (WCAG 2.4.2): the page title names the page, not only the app.
+  useEffect(() => {
+    document.title = `${t("login.pageTitle")} – ${productName ?? t("meta.title")}`;
+  }, [productName, t]);
+
   useEffect(() => {
     if (!isLoading && user) {
       router.replace(sanitizeReturnTo(new URLSearchParams(window.location.search).get("returnTo")));

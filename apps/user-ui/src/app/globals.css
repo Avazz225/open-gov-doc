@@ -1881,3 +1881,52 @@ body {
   background: var(--dms-danger-bg);
   color: var(--dms-danger);
 }
+
+/* ------------------------------------------------------------------------
+   Accessibility patterns (P105-S19, ADR 0286, docs/accessibility/patterns.md)
+   ------------------------------------------------------------------------ */
+
+/* Skip link (WCAG 2.4.1): off screen until it has focus. */
+.skip-link {
+  position: absolute;
+  left: var(--dms-space-2);
+  top: -10rem;
+  z-index: 10002;
+  padding: var(--dms-space-2) var(--dms-space-3);
+  border-radius: var(--dms-radius-md);
+  background: var(--dms-accent);
+  color: var(--dms-accent-fg);
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-link:focus {
+  top: var(--dms-space-2);
+}
+
+/* Focus indicator (2.4.7, 1.4.11): one ring for every focusable element under
+   keyboard focus, stronger than the components' own focus:ring utilities
+   (whose tinted ring colour can fall below 3:1). The selector list outranks a
+   single utility class such as `outline-none`. */
+:is(a, button, input, select, textarea, summary, [tabindex], [contenteditable="true"]):not(
+    .dv-tab
+  ):focus-visible {
+  outline: 2px solid var(--dms-accent);
+  outline-offset: 2px;
+}
+/* Fields sit in tight rows; their ring goes inside the border. */
+:is(input, select, textarea):focus-visible {
+  outline-offset: -1px;
+}
+
+/* Reduced motion (2.3.3 good practice, ADR 0286): transitions and animations
+   collapse to an instant change. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

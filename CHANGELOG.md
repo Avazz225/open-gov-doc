@@ -22,6 +22,20 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Keyboard and screen-reader basics in user-ui** (P105-S19, ADR 0286):
+  - „Zum Inhalt springen" link, page landmarks, a page title naming the current view, and an
+    announcement when the view changes;
+  - a clear focus ring on every control; animations are turned off when the system asks for reduced
+    motion;
+  - context menus work with the arrow keys and open with the menu key or Shift+F10.
+- **Accessibility groundwork** (P105-S18, [ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
+  — all web apps:
+  - `scripts/a11y-check.sh` checks every app in a real browser: WCAG A/AA rules in all three themes,
+    reflow at 320 px, 200 % zoom, the keyboard focus order;
+  - a criteria catalogue for EN 301 549 / WCAG 2.1 AA (and 2.2) and patterns for building accessible UI;
+  - user-ui: every dialog closes on Escape, keeps the keyboard inside and returns focus to where it was
+    opened; document tabs close with the Delete key; the panel splitter moves with the arrow keys;
+  - stronger colour contrast for status badges in all apps; labelled fields in the report scheduling.
 - **xdomea conformity statement, final** (P105-S16, ADR 0285) — archival-service, CLI, docs:
   `docs/xdomea-conformity.md` is no longer a draft, and `GET /xdomea/conformity` / `dms xdomea conformity`
   give it as JSON for buyers' tooling. It is a self-declaration with no certification claim. Also new:

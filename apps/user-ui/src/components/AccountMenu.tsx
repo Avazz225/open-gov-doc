@@ -47,7 +47,6 @@ export function AccountMenu({ leading }: { leading?: (touch: boolean) => ReactNo
       <button
         ref={buttonRef}
         type="button"
-        aria-haspopup="true"
         aria-expanded={open}
         aria-controls={panelId}
         aria-label={t("account.menuLabel", { name: user?.username ?? "" })}
@@ -73,7 +72,10 @@ export function AccountMenu({ leading }: { leading?: (touch: boolean) => ReactNo
           className="absolute right-0 top-full z-50 mt-2 flex w-64 flex-col gap-3 rounded-lg border border-border bg-bg p-3 shadow-lg"
         >
           {user && (
-            <p className="m-0 truncate border-b border-border pb-2 font-semibold" title={user.username}>
+            <p
+              className="m-0 truncate border-b border-border pb-2 font-semibold"
+              title={user.username}
+            >
               {user.username}
             </p>
           )}

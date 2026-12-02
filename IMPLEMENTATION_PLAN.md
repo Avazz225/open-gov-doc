@@ -6472,9 +6472,27 @@ reward integration, migration, identity and evidence more than single features.
 - **P105-S18 — Harness and catalogue.** `scripts/a11y-check.sh` (Playwright + axe, themes, 1400/320,
   keyboard walk, text spacing, zoom); the criteria catalogue with its test; `eslint-plugin-jsx-a11y`;
   `docs/accessibility/patterns.md`; the baseline findings fixed.
+  - ✅ **Result** (ADR 0286, "Built in P105-S18"):
+    - `scripts/a11y-check.sh` (`tools/a11y-check`): axe in three themes at 1400/320 px, reflow, 200 %
+      zoom, Tab walk, text-spacing probe, known findings with their session;
+    - `docs/accessibility/criteria.json` (56 criteria, 15 EN clauses, 7 targets) with its test;
+      `patterns.md`; jsx-a11y recommended in all six apps (46 findings fixed);
+    - user-ui: `ModalDialog` for all nine modals (Escape, focus in/out, Tab trap), accessible document
+      tabs, keyboard splitter; admin-ui: labelled report fields, wrapping rows; contrast of the shared
+      status colours;
+    - browser check: 21 failures at first, 0 after the fixes (reports reflow known, S21).
 - **P105-S19 — user-ui I: shell and patterns.** Landmarks, skip link, focus, dialogs, live regions,
   reduced motion, target size; icon rail, panes, document tabs, menus.
-- **P105-S20 — user-ui II: content.** Explorer/tree by keyboard with „Verschieben nach …", document view,
+  - ✅ **Result** (ADR 0286, "Built in P105-S19"):
+    - skip link, `<header>`/`<main>`, page title per view and on login, live announcement of view
+      changes; global `:focus-visible` ring and reduced motion;
+    - `ContextMenu` with the menu pattern, opened by the menu key/Shift+F10 at the row; menu buttons
+      with `aria-haspopup`; the account menu as a disclosure;
+    - harness: limit per view, first 50 rows of long lists, collapsed groups opened;
+    - browser check user-ui/admin-ui 0 failures; dockview's English announcements and the split view
+      under text spacing moved to S20.
+- **P105-S20 — user-ui II: content.** dockview's announcements in German (3.1.2); the explorer split view
+  under text spacing (probe); explorer/tree by keyboard with „Verschieben nach …", document view,
   annotations and redaction by keyboard, upload, search, forms, errors; reflow, text spacing, zoom; share
   page.
 - **P105-S21 — admin-ui.** Audit and fixes across all pages with the shared patterns.

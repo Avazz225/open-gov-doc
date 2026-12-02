@@ -310,7 +310,11 @@ export function PreviewPane({
       // plain-text branch (raw, escaped markup instead of a rendered page).
       if (contentType === "text/html") {
         try {
-          const blob = await downloadDocumentVersion(accessToken, activeDocument.id, selectedVersion);
+          const blob = await downloadDocumentVersion(
+            accessToken,
+            activeDocument.id,
+            selectedVersion
+          );
           if (cancelled) return;
           const text = await blob.text();
           setHtmlContent(text);
@@ -335,7 +339,11 @@ export function PreviewPane({
 
       if (!isEinvoice && isTextPreviewable(contentType)) {
         try {
-          const blob = await downloadDocumentVersion(accessToken, activeDocument.id, selectedVersion);
+          const blob = await downloadDocumentVersion(
+            accessToken,
+            activeDocument.id,
+            selectedVersion
+          );
           if (cancelled) return;
           const text = await blob.text();
           setTextContent(
@@ -492,7 +500,11 @@ export function PreviewPane({
       // PDF without an OCR result previously showed no preview at all.
       if (contentType === "application/pdf") {
         try {
-          const blob = await downloadDocumentVersion(accessToken, activeDocument.id, selectedVersion);
+          const blob = await downloadDocumentVersion(
+            accessToken,
+            activeDocument.id,
+            selectedVersion
+          );
           if (cancelled) return;
           objectUrl = URL.createObjectURL(blob);
           setPdfUrl(objectUrl);
@@ -509,7 +521,11 @@ export function PreviewPane({
       // precedence).
       if (contentType?.startsWith("image/")) {
         try {
-          const blob = await downloadDocumentVersion(accessToken, activeDocument.id, selectedVersion);
+          const blob = await downloadDocumentVersion(
+            accessToken,
+            activeDocument.id,
+            selectedVersion
+          );
           if (cancelled) return;
           objectUrl = URL.createObjectURL(blob);
           setThumbnailUrl(objectUrl);
@@ -549,7 +565,12 @@ export function PreviewPane({
     async function loadPage() {
       if (!accessToken || !ocrResult) return;
       try {
-        const blob = await loadOcrOrThumbnailImage(accessToken, ocrResult, selectedPage, renditions);
+        const blob = await loadOcrOrThumbnailImage(
+          accessToken,
+          ocrResult,
+          selectedPage,
+          renditions
+        );
         if (cancelled) return;
         objectUrl = URL.createObjectURL(blob);
         setThumbnailUrl(objectUrl);
@@ -628,7 +649,11 @@ export function PreviewPane({
     setXdomeaExportError(null);
     setXdomeaExporting(true);
     try {
-      const blob = await exportDocumentXdomea(accessToken, activeDocument.id, xdomeaLeserName.trim());
+      const blob = await exportDocumentXdomea(
+        accessToken,
+        activeDocument.id,
+        xdomeaLeserName.trim()
+      );
       triggerBrowserDownload(blob, `${activeDocument.title}-abgabe.zip`);
       setXdomeaExportOpen(false);
       setXdomeaLeserName("");
@@ -773,7 +798,7 @@ export function PreviewPane({
               title={t("preview.versionConflictTooltip")}
               aria-label={`${t("preview.versionConflictBadge")}: ${t("preview.versionConflictTooltip")}`}
             >
-              <UiIcon icon={TriangleAlert} /> 
+              <UiIcon icon={TriangleAlert} />
               {t("preview.versionConflictBadge")}
             </span>
           )}
@@ -788,7 +813,7 @@ export function PreviewPane({
               title={t("preview.versionClassificationTooltip")}
               aria-label={`${t("classification.paneLabel")}: ${currentVersionMeta.classification_level}. ${t("preview.versionClassificationTooltip")}`}
             >
-              <UiIcon icon={Lock} /> 
+              <UiIcon icon={Lock} />
               {currentVersionMeta.classification_level}
             </span>
           )}
@@ -863,7 +888,8 @@ export function PreviewPane({
         </div>
       )}
 
-      {showPreview && previewKind === "image" &&
+      {showPreview &&
+        previewKind === "image" &&
         currentContentType?.startsWith("image/") &&
         ocrResult?.full_text && (
           <details className="ocr-text-extract" open>
@@ -950,7 +976,9 @@ export function PreviewPane({
         >
           {exporting ? t("preview.exporting") : t("preview.moreActions")} ▾
         </button>
-        {linkCopyMessage && <span className="text-sm opacity-80">{linkCopyMessage}</span>}
+        <span className="text-sm opacity-80" role="status">
+          {linkCopyMessage}
+        </span>
       </div>
       {actionsMenu && (
         <ContextMenu
@@ -967,10 +995,18 @@ export function PreviewPane({
             { label: t("preview.setReminder"), onSelect: () => setReminderOpen(true) },
             { label: t("formLetter.action"), onSelect: () => setFormLetterOpen(true) },
             { label: `${t("preview.xdomeaExport")} …`, onSelect: () => setXdomeaExportOpen(true) },
-            { label: `${t("preview.xjustizExport")} …`, onSelect: () => setXjustizExportOpen(true) },
+            {
+              label: `${t("preview.xjustizExport")} …`,
+              onSelect: () => setXjustizExportOpen(true),
+            },
             { label: t("preview.copyLink"), onSelect: handleCopyLink },
             ...(currentContentType === "application/pdf"
-              ? [{ label: `${t("redaction.openAction")} …`, onSelect: () => setShowRedactionModal(true) }]
+              ? [
+                  {
+                    label: `${t("redaction.openAction")} …`,
+                    onSelect: () => setShowRedactionModal(true),
+                  },
+                ]
               : []),
           ]}
         />
@@ -1044,7 +1080,11 @@ export function PreviewPane({
             >
               {xdomeaExporting ? t("preview.exporting") : t("preview.xdomeaExportSubmit")}
             </button>
-            <button type="button" className={secondaryBtn} onClick={() => setXdomeaExportOpen(false)}>
+            <button
+              type="button"
+              className={secondaryBtn}
+              onClick={() => setXdomeaExportOpen(false)}
+            >
               {t("common.cancel")}
             </button>
           </span>
@@ -1083,7 +1123,11 @@ export function PreviewPane({
             >
               {xjustizExporting ? t("preview.exporting") : t("preview.xjustizExportSubmit")}
             </button>
-            <button type="button" className={secondaryBtn} onClick={() => setXjustizExportOpen(false)}>
+            <button
+              type="button"
+              className={secondaryBtn}
+              onClick={() => setXjustizExportOpen(false)}
+            >
               {t("common.cancel")}
             </button>
           </span>

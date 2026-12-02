@@ -446,7 +446,12 @@
    "checks": [
     "keyboard"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Dialoge schließen mit Escape (ModalDialog), Menüs mit Escape/Tab, Datumsfelder lassen Tab weiter; Tastaturgang ohne Falle (P105-S18/S19)."
+    }
+   }
   },
   {
    "id": "2.1.4",
@@ -507,7 +512,12 @@
     "axe",
     "keyboard"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Sprunglink „Zum Inhalt springen“ als erstes fokussierbares Element zu <main id=\"main\">; Landmarks header (banner), nav (Icon-Leiste, Brotkrumen), main, aside (Anmerkungen) (P105-S19; document-workspace.test.tsx)."
+    }
+   }
   },
   {
    "id": "2.4.2",
@@ -519,7 +529,12 @@
    "checks": [
     "axe"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Seitentitel „<Ansicht> – <Produktname>“ je Ansicht und „Anmeldung – <Produktname>“ auf der Anmeldeseite (P105-S19; document-workspace.test.tsx)."
+    }
+   }
   },
   {
    "id": "2.4.3",
@@ -581,7 +596,12 @@
    "checks": [
     "keyboard"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "Globale :focus-visible-Regel (2 px Akzentfarbe) für alle fokussierbaren Elemente, Dokument-Reiter mit eigener 2-px-Linie; Tastaturgang in a11y-check ohne Befund in allen geprüften Ansichten (P105-S18/S19)."
+    }
+   }
   },
   {
    "id": "2.5.1",
@@ -679,7 +699,12 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "teilweise",
+     "note": "dockview sagt Reiter-Ereignisse über seine eigene Live-Region auf Englisch an („Metadaten opened“); die Meldungen werden in P105-S20 übersetzt."
+    }
+   }
   },
   {
    "id": "3.2.1",
@@ -815,7 +840,12 @@
     "snapshot",
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "teilweise",
+     "note": "Ansichtswechsel werden über eine Live-Region angesagt, Meldungen nutzen role=status/alert; die Durchsicht aller Inhaltsmeldungen folgt in P105-S20."
+    }
+   }
   },
   {
    "id": "2.4.11",

@@ -41,7 +41,7 @@ import { formatDocumentTitle } from "@/lib/kennzeichen";
 import { summaryForVersion, useIncomingSignatureSummaries } from "@/lib/incoming-signatures";
 import { SignatureBadge } from "./SignatureBadge";
 import { BulkEditModal, type BulkEditItem } from "./BulkEditModal";
-import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
+import { ContextMenu, menuPosition, type ContextMenuItem } from "./ContextMenu";
 import { FolderRetentionModal } from "./FolderRetentionModal";
 import { FormLetterModal } from "./FormLetterModal";
 import { FolderTree } from "./FolderTree";
@@ -567,8 +567,7 @@ export function ExplorerPane({
     event.preventDefault();
     const isFavorite = favoriteKeys.has(`folder:${folder.id}`);
     setContextMenu({
-      x: event.clientX,
-      y: event.clientY,
+      ...menuPosition(event),
       items: [
         {
           label: t("explorer.uploadInto", { name: folder.name }),
@@ -626,8 +625,7 @@ export function ExplorerPane({
     const name = formatDocumentTitle(doc, documentTypeById, kennzeichenShowByDefault);
     const isFavorite = favoriteKeys.has(`document:${doc.id}`);
     setContextMenu({
-      x: event.clientX,
-      y: event.clientY,
+      ...menuPosition(event),
       items: [
         // The preview's actions first (they open the document), then the
         // marking and sharing ones, deleting last.

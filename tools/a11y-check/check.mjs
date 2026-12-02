@@ -11,7 +11,7 @@
 // - a text-spacing probe (1.4.12): the WCAG spacing is injected and clipped
 //   text is listed.
 // Failures (axe, reflow, focus indicator, trap) set the exit code; probes are
-// listed for a person to judge.
+// listed for a person to judge. In long lists axe checks the first 50 rows.
 //
 // Usage: node check.mjs [--app user-ui ...] [--quick] [--out DIR] [--host localhost]
 //   --quick: light theme at 1400 px only, no walk and no probes.
@@ -29,6 +29,19 @@ const WIDE = { width: 1400, height: 900 };
 const NARROW = { width: 320, height: 720 };
 const ZOOM_200 = { width: 700, height: 450 };
 const MAX_TABS = 60;
+// A view that takes longer is recorded as a failure and the page is replaced
+// (a hung evaluate can't be cancelled otherwise).
+const VIEW_TIMEOUT_MS = 240000;
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`timeout after ${ms / 1000}s: ${label}`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -71,11 +84,11 @@ async function login(page, base) {
 // --- The views per app -----------------------------------------------------
 
 const userUiViews = async (page, base) => {
-  const views = [{ name: "login", go: async () => {}, anonymous: true }];
-  views.push({ name: "start", go: async () => { await page.goto(base); await settle(page); } });
+  const views = [{ name: "login", go: async (page) => {}, anonymous: true }];
+  views.push({ name: "start", go: async (page) => { await page.goto(base); await settle(page); } });
   views.push({
     name: "upload-dialog",
-    go: async () => {
+    go: async (page) => {
       await page.goto(base);
       await settle(page);
       await page.getByRole("button", { name: "Hochladen", exact: true }).first().click();
@@ -84,7 +97,7 @@ const userUiViews = async (page, base) => {
   });
   views.push({
     name: "document",
-    go: async () => {
+    go: async (page) => {
       await page.goto(base);
       await settle(page);
       const doc = page.locator('li[data-entry-kind="document"] .entry-name').first();
@@ -110,7 +123,7 @@ const userUiViews = async (page, base) => {
       `pane-${i}`;
     views.push({
       name: `pane:${label.replace(/\s*\(.*\)$/, "")}`,
-      go: async () => {
+      go: async (page) => {
         await page.goto(base);
         await settle(page);
         await page.getByRole("navigation").first().getByRole("button").nth(i).click();
@@ -122,20 +135,26 @@ const userUiViews = async (page, base) => {
 };
 
 const adminUiViews = async (page, base) => {
-  const views = [{ name: "login", go: async () => {}, anonymous: true }];
+  const views = [{ name: "login", go: async (page) => {}, anonymous: true }];
   await page.goto(base);
   await settle(page);
+  // Collapsed navigation groups hold no links; open them first. Pages the
+  // account lacks the capability for are not listed at all: for full
+  // coverage run with an account that has every admin role (A11Y_USER).
+  for (const toggle of await page.locator('nav button[aria-expanded="false"]').all()) {
+    await toggle.click().catch(() => {});
+  }
   const hrefs = await page.evaluate(() =>
     Array.from(new Set(Array.from(document.querySelectorAll("nav a[href^='/']")).map((a) => a.getAttribute("href"))))
   );
   for (const href of ["/", ...hrefs.filter((h) => h !== "/")]) {
-    views.push({ name: href, go: async () => { await page.goto(`${base}${href}`); await settle(page); } });
+    views.push({ name: href, go: async (page) => { await page.goto(`${base}${href}`); await settle(page); } });
   }
   return views;
 };
 
 const simpleViews = async (_page, base) => [
-  { name: "login", go: async () => {}, anonymous: true },
+  { name: "login", go: async (page) => {}, anonymous: true },
   { name: "start", go: async (page) => { await page.goto(base); await settle(page); } },
 ];
 
@@ -157,7 +176,12 @@ const APPS = {
 async function runAxe(page) {
   await page.addScriptTag({ content: AXE_SOURCE }).catch(() => {});
   return page.evaluate(async (tags) => {
-    const result = await window.axe.run(document, { runOnly: { type: "tag", values: tags } });
+    // Long lists repeat one row pattern; checking every row of a list with
+    // thousands of entries (the dev stack's test leftovers) takes minutes.
+    // Rows after the 50th are left out; the first 50 stand for the pattern.
+    const tail = "tbody > tr:nth-child(n+51), ul > li:nth-child(n+51), ol > li:nth-child(n+51)";
+    const context = document.querySelector(tail) ? { include: [["html"]], exclude: [[tail]] } : document;
+    const result = await window.axe.run(context, { runOnly: { type: "tag", values: tags } });
     return result.violations.map((v) => ({
       rule: v.id,
       impact: v.impact,
@@ -279,6 +303,8 @@ async function textSpacingProbe(page) {
       if (!["hidden", "clip"].includes(s.overflowX) && !["hidden", "clip"].includes(s.overflowY)) continue;
       if (!el.textContent?.trim() || el.children.length > 8) continue;
       if (el.closest('[aria-hidden="true"]')) continue; // decorative, e.g. the login illustration
+      const box = el.getBoundingClientRect();
+      if (box.width <= 2 || box.height <= 2) continue; // visually hidden on purpose (sr-only)
       if (s.textOverflow === "ellipsis") continue; // deliberate truncation with the full text elsewhere
       if (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2) {
         clipped.push(`${el.tagName.toLowerCase()}.${String(el.className).split(" ").slice(0, 2).join(".")} "${el.textContent.trim().slice(0, 30)}"`);
@@ -299,7 +325,7 @@ let probes = 0;
 for (const [app, conf] of Object.entries(APPS)) {
   if (selectedApps.length && !selectedApps.includes(app)) continue;
   const base = `http://${host}:${conf.port}`;
-  const page = await browser.newPage({ viewport: WIDE });
+  let page = await browser.newPage({ viewport: WIDE });
   const results = [];
   try {
     if (!conf.noLogin) {
@@ -307,7 +333,7 @@ for (const [app, conf] of Object.entries(APPS)) {
       await settle(page);
     }
     // The login view is checked before signing in; the others after.
-    const anonymousViews = conf.noLogin ? [] : [{ name: "login", go: async () => {} }];
+    const anonymousViews = conf.noLogin ? [] : [{ name: "login", go: async (page) => {} }];
     if (!conf.noLogin) await login(page, base);
     const views = (await conf.views(page, base)).filter((v) => !v.anonymous);
     const all = [...anonymousViews.map((v) => ({ ...v, anonymous: true })), ...views];
@@ -321,12 +347,23 @@ for (const [app, conf] of Object.entries(APPS)) {
           await checkVariants(anon, entry, view, true);
           await anon.close();
         } else {
-          await page.setViewportSize(WIDE);
-          await view.go(page);
-          await checkVariants(page, entry, view, false);
+          await withTimeout(
+            (async () => {
+              await page.setViewportSize(WIDE);
+              await view.go(page);
+              await checkVariants(page, entry, view, false);
+            })(),
+            VIEW_TIMEOUT_MS,
+            view.name
+          );
         }
       } catch (error) {
         entry.failures.push({ kind: "view-error", target: String(error).slice(0, 200) });
+        if (String(error).includes("timeout after")) {
+          await page.close().catch(() => {});
+          page = await browser.newPage({ viewport: WIDE });
+          if (!conf.noLogin) await login(page, base);
+        }
       }
       entry.known = [];
       entry.failures = entry.failures.filter((f) => {

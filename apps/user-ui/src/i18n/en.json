@@ -34,7 +34,8 @@
       "olderFile": "Invoice_March.pdf"
     },
     "or": "or",
-    "viaIdp": "Sign in with {name}"
+    "viaIdp": "Sign in with {name}",
+    "pageTitle": "Sign in"
   },
   "share": {
     "heading": "Shared document",
@@ -1111,5 +1112,9 @@
     "run": "Import run",
     "versionsHeading": "Versions in the legacy system ({count})",
     "versionLine": "Version {number}: {date}, {author}"
+  },
+  "a11y": {
+    "skipToContent": "Skip to content",
+    "viewChanged": "View: {view}"
   }
 }

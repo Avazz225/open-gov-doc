@@ -823,6 +823,16 @@ criterion in [`criteria.json`](../accessibility/criteria.json). The browser chec
 - **Smaller fixes:**
   - the upload's draft checkbox has a 24 px target;
   - the three workspace buttons fit at 320 px.
+- **Shell (P105-S19):**
+  - skip link „Zum Inhalt springen" to `<main id="main">`; `<header>` with the h1 and the account menu;
+  - page title per view („Suche – OG Doc") and on the login page („Anmeldung – OG Doc");
+  - a polite live region announces view changes („Ansicht: Suche");
+  - one global `:focus-visible` ring (2 px accent) and reduced motion.
+- **Menus (P105-S19):**
+  - `ContextMenu` follows the menu pattern (focus in, arrows, Home/End, Escape/Tab, focus back);
+  - the menu key and Shift+F10 open a row's menu below the row (`menuPosition`);
+  - „Weitere Aktionen" announces its menu (`aria-haspopup`, `aria-expanded`);
+  - the account menu is a disclosure (no `aria-haspopup`).
 - **Open for P105-S20:** drawing annotations and redaction areas is pointer-only, with three tracked
   lint exceptions.
 

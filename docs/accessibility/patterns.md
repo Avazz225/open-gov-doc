@@ -45,9 +45,12 @@ criterion and app in [`criteria.json`](criteria.json) says so, and the session t
 ## Focus
 
 - **Focus indicator (2.4.7):** every focusable element shows a visible indicator under `:focus-visible`:
-  - a 2 px outline in `--dms-accent`, offset 2 px;
+  - a 2 px outline in `--dms-accent`, offset 2 px (fields: inside the border, offset −1 px);
   - in high contrast, the theme's focus colour.
   - **Never** `outline: none` without a replacement of at least the same strength.
+  - user-ui since P105-S19: one rule
+    `:is(a, button, input, select, textarea, summary, [tabindex], [contenteditable]):focus-visible`. It
+    outranks a single utility class such as `outline-none`.
 - **Not covered (2.4.11):** sticky headers and bars must not cover the focused element. Scroll containers
   use `scroll-padding` for their sticky parts.
 - **Field revealed by an action:** a field revealed by the person's own action (rename, reply, reason)
@@ -63,12 +66,18 @@ criterion and app in [`criteria.json`](criteria.json) says so, and the session t
   - complementary panes are `<aside>` with a name;
   - no content outside landmarks except the skip link.
 - **Page title** (2.4.2): `<title>` names the page and the app („Aussonderung – OG Doc Administration").
+- **Built in user-ui (P105-S19):**
+  - the skip link and `<main id="main" tabIndex={-1}>` in `DocumentWorkspace`;
+  - `<header>` around the title and the account menu;
+  - title „<Ansicht> – <Produkt>" and „Anmeldung – <Produkt>".
 
 ## Status messages (4.1.3)
 
 - **Success and progress** messages that appear without focus go into a polite live region
   (`role="status"`).
 - **Errors** after an action go into `role="alert"`.
+- **View changes:** where focus stays on the control that switched the view (the icon rail), a polite
+  region says „Ansicht: <Name>" (user-ui since P105-S19).
 - **Container first:** the live region exists before the message is written into it. A region rendered
   together with its text is often not announced.
 - **No duplicates:** a field error stays next to its field and is tied to it with `aria-describedby`; the
@@ -98,6 +107,14 @@ criterion and app in [`criteria.json`](criteria.json) says so, and the session t
   - Enter/Space activate.
 - **Document tabs** (dockview): arrows move, Enter/Space activate, Delete closes. The close mark is for
   the pointer and hidden from assistive technology, and the tab announces `aria-keyshortcuts="Delete"`.
+- **Menus** (user-ui `ContextMenu`, since P105-S19):
+  - `role="menu"`; the first enabled item takes focus;
+  - arrows move and wrap, Home/End jump, Escape and Tab close;
+  - focus returns to the opener;
+  - the menu key and Shift+F10 open a row's context menu below the focused element (`menuPosition`);
+  - a button that opens a menu has `aria-haspopup="menu"` and `aria-expanded`.
+- **Disclosures** such as the account menu (a panel with settings, not a list of commands) have
+  `aria-expanded`/`aria-controls`, not `aria-haspopup`.
 - **Splitters:**
   - `role="separator"` with `aria-orientation`, focusable;
   - arrow keys move by 16 px, Shift+arrow by 64 px.
@@ -124,7 +141,8 @@ criterion and app in [`criteria.json`](criteria.json) says so, and the session t
 - **Target size (2.5.8):** controls are at least 24 × 24 px, or have that much space around them. Icon
   buttons in dense lists keep 24 px.
 - **Reduced motion:** under `@media (prefers-reduced-motion: reduce)`, transitions and animations are
-  turned off or shortened to a fade. The login illustrations show a still frame.
+  turned off or shortened to a fade. The login illustrations show a still frame. user-ui since
+  P105-S19: one global rule collapsing animation and transition durations.
 - **Reflow (1.4.10):** no horizontal page scroll at 320 px (ADR 0238's patterns). Wide data tables
   scroll inside their own focusable, named container (`BoundedList`), which is allowed.
 - **Text spacing (1.4.12):** no fixed heights on text containers; text may wrap.

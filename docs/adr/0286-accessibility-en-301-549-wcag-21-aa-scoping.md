@@ -262,3 +262,115 @@ calls itself certified. A self-assessment is input for the independent test, not
   - accessibility of uploaded documents beyond the warning;
   - the LibreOffice extension's dialogs;
   - a native mobile client.
+
+## Built in P105-S18 — harness, catalogue, lint, baseline fixes
+
+- **`scripts/a11y-check.sh`** (`tools/a11y-check/`: Playwright 1.48 and axe-core 4.13, like the apps).
+  - **Views per app:**
+    - user-ui: login, start, upload dialog, an opened document, every rail pane;
+    - admin-ui: login and every page of its navigation;
+    - the other apps: login and start.
+  - **Checks:**
+    - axe with WCAG 2.0/2.1/2.2 A+AA in light, dark and high contrast at 1400 px, and light at 320 px;
+    - reflow at 320 px and at the 200 % zoom width;
+    - a Tab walk: indicator, including on `::before`/`::after`; visibility; traps, where date/time
+      inputs may take several Tabs;
+    - probes for focus covered by other content and for clipped text under WCAG text spacing.
+  - **Output:** `.test-results/a11y/a11y-report.{json,md}`. Exit 1 on a failure.
+  - **Known findings:** `docs/accessibility/known-findings.json` lists them, each with the session that
+    fixes it. They are reported as „bekannt" and don't fail the run; entries no longer seen are named.
+  - **Refinements found while building it:**
+    - focus is recognised per element, not by its text (many „Details" buttons);
+    - the blur-and-refocus comparison is skipped for date/time inputs, since it resets them to their
+      first part;
+    - decorative `aria-hidden` illustrations are left out of the text-spacing probe.
+- **Catalogue** `docs/accessibility/criteria.json`:
+  - the 50 WCAG 2.1 A/AA criteria and the 6 new in 2.2, each with title, level, EN clause (9.x and 10.x)
+    and check type;
+  - per target (six apps, generated PDFs) a status: offen, erfüllt with evidence, teilweise or
+    nicht_anwendbar with a reason;
+  - plus EN 301 549 clauses 5.2–5.9, 11.7, 11.8.x and 12.x;
+  - `npm test` in `tools/a11y-check` keeps it complete.
+  - **Set so far:**
+    - 1.2.x not applicable (no own media);
+    - 3.1.1 met in all apps;
+    - 2.1.1 and 2.5.7 partly in user-ui (drawing, dragging; S20) and 2.5.7 partly in process-designer
+      (S23);
+    - 5.3 not applicable, 5.9 met.
+- **Lint:** `eslint-plugin-jsx-a11y` (6.10.2) recommended in all six apps.
+  - **One wider option:** `tabIndex` allowed on `group`/`separator`.
+  - **Findings fixed:** user-ui 45, admin-ui 1. Three tracked exceptions remain on user-ui's pointer
+    drawing surfaces until S20.
+  - **Learned:** jsx-a11y's per-element exceptions name tags, not roles. So a dialog's and a splitter's
+    key handling is attached as a native listener.
+- **Patterns** `docs/accessibility/patterns.md`: dialogs, focus, skip link and landmarks, status messages,
+  forms and errors, keyboard and dragging, colour and contrast, size, motion, reflow, images. It is the
+  specification; criteria.json says where an app doesn't meet it yet.
+- **Fixed, user-ui:**
+  - **`ModalDialog`:** all nine modals; until now none closed on Escape or managed focus (2.1.2, 2.4.3).
+  - **Document tabs:** own dockview tab without a nested button; Delete closes, announced by
+    `aria-keyshortcuts`; a 2 px focus ring instead of dockview's faint 1 px one.
+  - **Splitter:** usable by keyboard, before only focusable.
+  - **Fields revealed by an action:** `focusOnMount` instead of `autoFocus`; unnamed new-folder and rename
+    fields named.
+  - **Smaller:** the upload checkbox has a 24 px target; the workspace switcher fits at 320 px.
+- **Fixed, admin-ui:**
+  - reports: labelled schedule fields, wrapping rows;
+  - fleet management: wrapping row.
+- **Shared colours** (all apps):
+  - `--dms-success` #16a34a → #166534 (2.4:1 → 5.1:1 on its tint);
+  - `--dms-danger` #b91c1c → #991b1b in light, #f87171 → #fca5a5 in dark;
+  - `--dms-warn` #a16207 → #854d0e (user-ui, admin-ui);
+  - illustration text #7a7a7d → #6b6b70.
+- **Checks:** lint without errors in all six apps; tsc green; vitest user-ui 383 (+4: ModalDialog, splitter, tab
+  close by Delete), admin-ui 479; catalogue test 4.
+  - **Browser check, first full run:** 21 failures:
+    - admin-ui: contrast of the success/danger badges;
+    - user-ui and admin-ui: reflow at 320 px;
+    - the faint focus ring of the document tabs;
+    - a 16 px checkbox;
+    - two tool artefacts on date inputs.
+  - **After the fixes:** reviewer-ui, migration-console, process-designer and office-addin 0 failures;
+    user-ui and admin-ui 0 failures (run of P105-S19), with the reports reflow known for S21.
+
+## Built in P105-S19 — user-ui shell and patterns
+
+- **Shell** (`DocumentWorkspace`):
+  - skip link „Zum Inhalt springen" as the first focusable element, to `<main id="main" tabIndex={-1}>`;
+  - `<header>` with the h1 and the account menu; the icon rail and breadcrumbs were already named
+    `<nav>`s.
+  - **Page title** per view („Suche – OG Doc") and on the login page („Anmeldung – OG Doc"). The branding's
+    product name replaces „OG Doc".
+  - **Live region:** a polite region announces a view change („Ansicht: Suche"), since focus stays on the
+    rail button.
+- **Global CSS:**
+  - one `:focus-visible` ring (2 px `--dms-accent`, fields inside their border). It outranks the
+    components' tinted `focus:ring` utilities, whose colour can fall below 3:1;
+  - a `prefers-reduced-motion` rule collapsing animations and transitions.
+- **Menus:**
+  - `ContextMenu` follows the WAI-ARIA menu pattern: first item focused, arrows wrapping past disabled
+    items, Home/End, Escape and Tab close, focus back to the opener;
+  - the menu key and Shift+F10 already fire `contextmenu` on the focused row. `menuPosition` opens the
+    menu below the focused element instead of at (0,0);
+  - „Weitere Aktionen" gets `aria-haspopup="menu"`/`aria-expanded`;
+  - the account menu, a panel of settings, is a disclosure and lost its `aria-haspopup`.
+- **Not changed, deliberately:**
+  - the icon rail keeps `title` as the buttons' name: an additional `aria-label` duplicated the
+    names of the views and made them ambiguous;
+  - headings: every pane starts with an h2 below the view's h1; Search and the explorer are named by the
+    h1, and the explorer's panels come in S20.
+- **Harness refinements:**
+  - a 240 s limit per view; a slower view is a failure and the page is replaced;
+  - in long lists axe checks the first 50 rows. A dev-stack user list with test leftovers had 35,000
+    nodes and 62 s per axe run, 24 s without the repeated rows;
+  - collapsed admin navigation groups are opened before collecting pages.
+  - **Coverage depends on the account:** admin pages need the account's capabilities, so S21 runs with an
+    account holding every admin role (`A11Y_USER`).
+- **Catalogue (user-ui):**
+  - met: 2.4.1, 2.4.2, 2.4.7 and 2.1.2;
+  - partly: 4.1.3 (announcements and existing status roles; the content's messages in S20).
+- **Checks:** user-ui vitest 386 (+3: menu by keyboard and its position, skip link/landmarks/title/
+  announcement), lint without errors, tsc green. Browser check user-ui and admin-ui: 0 failures, 1 known
+  (reports reflow, S21). Its text-spacing probes now skip visually hidden elements. Two real probes
+  remain for S20: dockview's own live region speaks English, and the explorer split view may clip
+  under text spacing.

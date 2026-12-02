@@ -2110,6 +2110,25 @@ describe("DocumentWorkspace", () => {
     expect(listOcrResultsMock).not.toHaveBeenCalled();
   });
 
+  it("has a skip link, landmarks, a page title per view and announces view changes (P105-S19)", async () => {
+    listChildFoldersMock.mockResolvedValue([]);
+    listDocumentsInFolderMock.mockResolvedValue([document1]);
+
+    const user = userEvent.setup();
+    renderWorkspace();
+    await screen.findByText(/Rechnung.pdf/);
+
+    const skip = screen.getByRole("link", { name: "Zum Inhalt springen" });
+    expect(skip).toHaveAttribute("href", "#main");
+    expect(screen.getByRole("main")).toHaveAttribute("id", "main");
+    expect(screen.getByRole("banner")).toContainElement(screen.getByRole("heading", { level: 1 }));
+    expect(document.title).toBe("Dokumente – OG Doc");
+
+    await user.click(screen.getByTitle("Suche"));
+    expect(document.title).toBe("Suche – OG Doc");
+    expect(screen.getByText("Ansicht: Suche")).toHaveAttribute("role", "status");
+  });
+
   it("switches to the search view via the icon rail and back to documents", async () => {
     listChildFoldersMock.mockResolvedValue([]);
     listDocumentsInFolderMock.mockResolvedValue([document1]);

@@ -18,6 +18,7 @@ import {
   trashFolder as apiTrashFolder,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useBranding } from "@/lib/branding-context";
 import { AccountMenu } from "./AccountMenu";
 import { ApprovalsPane } from "./ApprovalsPane";
 import { DockableDocumentArea, type DockableDocumentAreaHandle } from "./DockableDocumentArea";
@@ -206,7 +207,9 @@ export function DocumentWorkspace() {
     }
   }
 
-  async function handleDeleteFolder(folderId: string): Promise<"trashed" | "pending_approval" | false> {
+  async function handleDeleteFolder(
+    folderId: string
+  ): Promise<"trashed" | "pending_approval" | false> {
     if (!accessToken) return false;
     try {
       // Since P7-S1b: regular trash path instead of immediate hard delete
@@ -347,110 +350,137 @@ export function DocumentWorkspace() {
     }
   }
 
+  // P105-S18/S19 (ADR 0286, patterns.md): the page title names the view
+  // (WCAG 2.4.2), and a polite live region announces a view change, since
+  // focus stays on the rail button (4.1.3).
+  const { productName } = useBranding();
+  const viewName = t(`iconRail.${view}`);
+  const [announcement, setAnnouncement] = useState("");
+  const firstView = useRef(true);
+  useEffect(() => {
+    document.title = `${viewName} – ${productName ?? t("meta.title")}`;
+  }, [viewName, productName, t]);
+  useEffect(() => {
+    if (firstView.current) {
+      firstView.current = false;
+      return;
+    }
+    setAnnouncement(t("a11y.viewChanged", { view: viewName }));
+  }, [viewName, t]);
+
   return (
     <div className="flex h-screen flex-col">
+      {/* Skip link (2.4.1): the first focusable element, visible on focus. */}
+      <a href="#main" className="skip-link">
+        {t("a11y.skipToContent")}
+      </a>
+      <p className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </p>
       {/* Narrow (P83-S13, ADR 0238): smaller padding and title, the title
           truncates in one line. Language, theme and log out sit behind the
           user name in the account menu at every width (P86-S1; the icon
           rail's settings gear is gone). */}
-      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2 md:px-6 md:py-3">
+      <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-2 md:px-6 md:py-3">
         {/* P83-S6 (punch list item 3): the title names the active view, in the
             icon rail's own words - it said "Dokumente" on every view before */}
-        <h1 className="min-w-0 truncate max-md:text-xl">{t(`iconRail.${view}`)}</h1>
+        <h1 className="min-w-0 truncate max-md:text-xl">{viewName}</h1>
         <AccountMenu />
-      </div>
+      </header>
 
       <div className="flex min-h-0 flex-1">
         <IconRail activeView={view} onSelectView={setView} />
-        <DockableDocumentArea
-          ref={dockableAreaRef}
-          hidden={view !== "documents"}
-          trail={trail}
-          folders={folders}
-          documents={documents}
-          isLoading={isLoading}
-          error={error}
-          onOpenFolder={openFolder}
-          onNavigateToFolder={navigateToFolder}
-          onBreadcrumbClick={goToBreadcrumb}
-          onCreateFolder={handleCreateFolder}
-          onRenameFolder={handleRenameFolder}
-          onMoveFolder={handleMoveFolder}
-          onDeleteFolder={handleDeleteFolder}
-          onDeleteDocument={handleDeleteDocument}
-          token={accessToken ?? ""}
-          favoritesUser={user?.username ?? ""}
-          currentFolderId={currentFolder.id}
-          onUploaded={() => load(currentFolder.id)}
-          openDocuments={openDocuments}
-          onOpenDocument={addOpenDocument}
-          onCloseDocument={closeDocumentTab}
-          onMetadataSaved={handleMetadataSaved}
-          versionBumps={versionBumps}
-          onDocumentVersionBump={bumpDocumentVersion}
-        />
-        {view !== "documents" && (
-          <div className="main-area-single">
-            {view === "search" ? (
-              <SearchPane token={accessToken ?? ""} onOpenDocument={openDocumentTab} />
-            ) : view === "approvals" ? (
-              <ApprovalsPane token={accessToken ?? ""} currentPrincipalId={user?.sub ?? ""} />
-            ) : view === "favorites" ? (
-              <FavoritesPane
-                token={accessToken ?? ""}
-                currentUsername={user?.username ?? ""}
-                onOpenDocument={handleOpenFavoriteDocument}
-                onOpenFolder={handleOpenFavoriteFolder}
-                onOpenCase={handleOpenFavoriteCase}
-              />
-            ) : view === "reminders" ? (
-              <RemindersPane
-                token={accessToken ?? ""}
-                currentUsername={user?.username ?? ""}
-                onOpenDocument={handleOpenFavoriteDocument}
-                onOpenFolder={handleOpenFavoriteFolder}
-                onOpenCase={handleOpenFavoriteCase}
-              />
-            ) : view === "teamspaces" ? (
-              <TeamspacesPane
-                token={accessToken ?? ""}
-                currentPrincipalId={user?.sub ?? ""}
-                onOpenFolder={handleOpenTeamspaceFolder}
-              />
-            ) : view === "delegations" ? (
-              <DelegationsPane token={accessToken ?? ""} currentPrincipalId={user?.sub ?? ""} />
-            ) : view === "trash" ? (
-              <TrashPane token={accessToken ?? ""} />
-            ) : view === "quarantine" ? (
-              <QuarantinePane token={accessToken ?? ""} />
-            ) : view === "poststelle" ? (
-              <PoststellePane token={accessToken ?? ""} />
-            ) : view === "aussonderung" ? (
-              <AussonderungPane token={accessToken ?? ""} />
-            ) : view === "vorlagen" ? (
-              <VorlagenPane token={accessToken ?? ""} />
-            ) : view === "cases" ? (
-              <CasesPane
-                token={accessToken ?? ""}
-                onOpenDocument={openDocumentTab}
-                openCaseId={openCaseId}
-              />
-            ) : view === "handFolders" ? (
-              <HandFolderOverviewPane
-                token={accessToken ?? ""}
-                onOpenDocument={openDocumentTab}
-                onOpenFolder={handleOpenHandFolder}
-              />
-            ) : view === "recordsQuarantine" ? (
-              <RecordsQuarantineOverviewPane
-                token={accessToken ?? ""}
-                onOpenDocument={openDocumentTab}
-              />
-            ) : (
-              <KontaktePane token={accessToken ?? ""} />
-            )}
-          </div>
-        )}
+        <main id="main" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 outline-none">
+          <DockableDocumentArea
+            ref={dockableAreaRef}
+            hidden={view !== "documents"}
+            trail={trail}
+            folders={folders}
+            documents={documents}
+            isLoading={isLoading}
+            error={error}
+            onOpenFolder={openFolder}
+            onNavigateToFolder={navigateToFolder}
+            onBreadcrumbClick={goToBreadcrumb}
+            onCreateFolder={handleCreateFolder}
+            onRenameFolder={handleRenameFolder}
+            onMoveFolder={handleMoveFolder}
+            onDeleteFolder={handleDeleteFolder}
+            onDeleteDocument={handleDeleteDocument}
+            token={accessToken ?? ""}
+            favoritesUser={user?.username ?? ""}
+            currentFolderId={currentFolder.id}
+            onUploaded={() => load(currentFolder.id)}
+            openDocuments={openDocuments}
+            onOpenDocument={addOpenDocument}
+            onCloseDocument={closeDocumentTab}
+            onMetadataSaved={handleMetadataSaved}
+            versionBumps={versionBumps}
+            onDocumentVersionBump={bumpDocumentVersion}
+          />
+          {view !== "documents" && (
+            <div className="main-area-single">
+              {view === "search" ? (
+                <SearchPane token={accessToken ?? ""} onOpenDocument={openDocumentTab} />
+              ) : view === "approvals" ? (
+                <ApprovalsPane token={accessToken ?? ""} currentPrincipalId={user?.sub ?? ""} />
+              ) : view === "favorites" ? (
+                <FavoritesPane
+                  token={accessToken ?? ""}
+                  currentUsername={user?.username ?? ""}
+                  onOpenDocument={handleOpenFavoriteDocument}
+                  onOpenFolder={handleOpenFavoriteFolder}
+                  onOpenCase={handleOpenFavoriteCase}
+                />
+              ) : view === "reminders" ? (
+                <RemindersPane
+                  token={accessToken ?? ""}
+                  currentUsername={user?.username ?? ""}
+                  onOpenDocument={handleOpenFavoriteDocument}
+                  onOpenFolder={handleOpenFavoriteFolder}
+                  onOpenCase={handleOpenFavoriteCase}
+                />
+              ) : view === "teamspaces" ? (
+                <TeamspacesPane
+                  token={accessToken ?? ""}
+                  currentPrincipalId={user?.sub ?? ""}
+                  onOpenFolder={handleOpenTeamspaceFolder}
+                />
+              ) : view === "delegations" ? (
+                <DelegationsPane token={accessToken ?? ""} currentPrincipalId={user?.sub ?? ""} />
+              ) : view === "trash" ? (
+                <TrashPane token={accessToken ?? ""} />
+              ) : view === "quarantine" ? (
+                <QuarantinePane token={accessToken ?? ""} />
+              ) : view === "poststelle" ? (
+                <PoststellePane token={accessToken ?? ""} />
+              ) : view === "aussonderung" ? (
+                <AussonderungPane token={accessToken ?? ""} />
+              ) : view === "vorlagen" ? (
+                <VorlagenPane token={accessToken ?? ""} />
+              ) : view === "cases" ? (
+                <CasesPane
+                  token={accessToken ?? ""}
+                  onOpenDocument={openDocumentTab}
+                  openCaseId={openCaseId}
+                />
+              ) : view === "handFolders" ? (
+                <HandFolderOverviewPane
+                  token={accessToken ?? ""}
+                  onOpenDocument={openDocumentTab}
+                  onOpenFolder={handleOpenHandFolder}
+                />
+              ) : view === "recordsQuarantine" ? (
+                <RecordsQuarantineOverviewPane
+                  token={accessToken ?? ""}
+                  onOpenDocument={openDocumentTab}
+                />
+              ) : (
+                <KontaktePane token={accessToken ?? ""} />
+              )}
+            </div>
+          )}
+        </main>
       </div>
     </div>
   );
