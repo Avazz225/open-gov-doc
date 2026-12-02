@@ -442,7 +442,10 @@ calls itself certified. A self-assessment is input for the independent test, not
 - **Harness:** line-clamped text counts as deliberate truncation in the text-spacing probe.
 - **Catalogue (admin-ui):** 1.4.3, 1.4.10, 2.1.2, 2.4.1, 2.4.2, 2.4.7, 2.5.8, 3.3.2 met; user-ui 1.4.10
   met.
-- **Checks:** CHECK21
+- **Checks:** admin-ui vitest 480 (+1 shell), lint without errors, tsc green.
+  - **Browser check with every admin role:** 11 failures at first, then 2 (the sr-only overflow), then
+    0 failures and 0 probes on all 45 pages.
+  - The temporary roles were removed; users-admin is back at [3, 722, 723].
 
 ## Built in P105-S22 — reviewer-ui, migration-console, office-addin
 
@@ -458,10 +461,18 @@ calls itself certified. A self-assessment is input for the independent test, not
   as before (ADR 0135).
 - **Global CSS** in all three, as in user-ui and admin-ui: focus ring, reduced motion, heading breaks,
   24 px radio/checkbox targets, scrolling boxes containing their absolute children.
+- **Headings in flex rows:** in all five apps headings get `min-width: 0`. As a flex item a heading
+  otherwise keeps its longest word's width, and the break never applies; „Gepaarte Installationen"
+  beside a button pushed the page 33 px wide.
 - **Scroll containers:** the eight horizontally scrolling table boxes (reviewer-ui 4, migration-console
   5) are focusable, named groups.
 - **Messages:** one success message without a role (`InstanceDetail`) gets `role="status"`. No errors
   without a role, no placeholder-only fields, no dialogs of their own.
 - **Harness:** for these apps (and process-designer) it now visits every page of the main navigation,
   not only login and start.
-- **Checks:** CHECK22
+- **Checks:** reviewer-ui 73 (+1), migration-console 31 (+1), office-addin 23; lint without errors, tsc
+  green.
+  - **Browser check:** one failure at first („Gepaarte Installationen" heading, 33 px at 320 px), then 0
+    in all three apps across every tab.
+  - **A control run of user-ui and admin-ui** after the heading change: 0 failures over 62 views (4
+    probes: the known dockview split view).

@@ -133,7 +133,7 @@ export function TransferConsole() {
 
   return (
     <section>
-      <div className="mb-6 flex items-center justify-between border-b border-border pb-3">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
         <h1>{t("transfers.heading")}</h1>
         <button type="button" onClick={() => setShowForm((v) => !v)} className={secondaryBtn}>
           {t("transfers.newButton")}

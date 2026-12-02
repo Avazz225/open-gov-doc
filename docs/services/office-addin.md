@@ -135,5 +135,10 @@ components no longer pass the user name into them. Upload, check-in, locks, proc
 
 jsx-a11y's recommended lint set and the browser check `scripts/a11y-check.sh --app office-addin` (patterns:
 [`docs/accessibility/patterns.md`](../accessibility/patterns.md)). The shared colour tokens were darkened
-for contrast (`--dms-success`, `--dms-danger`). The full audit of this app follows in
-P105-S22.
+for contrast (`--dms-success`, `--dms-danger`). The audit of
+P105-S22 is below.
+
+Audited in P105-S22:
+- the task-pane shell has `<header>` and `<main id="main">`;
+- global focus ring, reduced motion, heading breaks, 24 px radio/checkbox targets;
+- browser check: 0 failures. Its colours follow Office, as before.

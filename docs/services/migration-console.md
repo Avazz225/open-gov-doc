@@ -188,5 +188,12 @@ Two-stage Docker image (`apps/migration-console/Dockerfile`, `node:22-alpine` bu
 
 jsx-a11y's recommended lint set and the browser check `scripts/a11y-check.sh --app migration-console` (patterns:
 [`docs/accessibility/patterns.md`](../accessibility/patterns.md)). The shared colour tokens were darkened
-for contrast (`--dms-success`, `--dms-danger`). The full audit of this app follows in
-P105-S22.
+for contrast (`--dms-success`, `--dms-danger`). The audit of
+P105-S22 is below.
+
+Audited in P105-S22:
+- skip link, `<header>`, named `<nav>` with `aria-current="page"` on the active tab;
+- `<main id="main">`, page title from the active tab;
+- global focus ring, reduced motion, heading breaks, 24 px radio/checkbox targets;
+- horizontally scrolling tables are focusable, named groups;
+- browser check over every tab: 0 failures.

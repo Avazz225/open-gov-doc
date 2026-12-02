@@ -126,6 +126,10 @@
 :is(h1, h2, h3, h4, h5, h6) {
   overflow-wrap: break-word;
   hyphens: auto;
+  /* As a flex item a heading may shrink below its longest word, so the
+     break above can apply (P105-S22: „Gepaarte Installationen" beside a
+     button pushed the page 33 px wide). */
+  min-width: 0;
 }
 
 /* Target size (2.5.8): 16 px radios and checkboxes with 4 px of space. */

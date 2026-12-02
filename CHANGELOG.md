@@ -22,6 +22,10 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Accessibility of the reviewer, migration and Office add-in apps** (P105-S22, ADR 0286):
+  - „Zum Inhalt springen" link, page landmarks, the current tab announced as such, a page title naming
+    the tab;
+  - a clear focus ring; pages fit 320 px; wide tables scroll by keyboard.
 - **admin-ui accessibility** (P105-S21, ADR 0286):
   - „Zum Inhalt springen" link, page landmarks, a page title naming the page, a clear focus ring;
   - all pages fit a 320 px wide window without sideways scrolling;

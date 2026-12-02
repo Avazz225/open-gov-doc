@@ -348,6 +348,14 @@
     "admin-ui": {
      "status": "erfüllt",
      "evidence": "axe color-contrast in hellem, dunklem und kontrastreichem Theme auf 45 Seiten ohne Befund; dunklere Tokens für Akzent, Erfolg, Gefahr, Warnung (P105-S18/S21)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "axe color-contrast in allen drei Themes auf allen Reitern ohne Befund (P105-S22)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "axe color-contrast in allen drei Themes auf allen Reitern ohne Befund (P105-S22)."
     }
    }
   },
@@ -393,6 +401,18 @@
     "user-ui": {
      "status": "erfüllt",
      "evidence": "Kein waagerechtes Scrollen der Seite bei 320 px in allen geprüften Ansichten (a11y-check, P105-S19/S20)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Kein waagerechtes Scrollen der Seite bei 320 px auf allen Reitern (a11y-check, P105-S22)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Kein waagerechtes Scrollen der Seite bei 320 px auf allen Reitern (a11y-check, P105-S22)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Aufgabenbereich bei 320 px ohne waagerechtes Scrollen (a11y-check, P105-S22)."
     }
    }
   },
@@ -538,6 +558,14 @@
     "admin-ui": {
      "status": "erfüllt",
      "evidence": "Sprunglink „Zum Inhalt springen“ zu <main id=\"main\">; Landmarks header, nav (Seitenleiste/Schublade), main, aside (Seitengliederung) (P105-S21; admin-shell.test.tsx)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Sprunglink zu <main id=\"main\">, Landmarks header, nav „Hauptnavigation“, main (P105-S22; shell-a11y.test.tsx)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Sprunglink zu <main id=\"main\">, Landmarks header, nav „Hauptnavigation“, main (P105-S22; shell-a11y.test.tsx)."
     }
    }
   },
@@ -559,6 +587,14 @@
     "admin-ui": {
      "status": "erfüllt",
      "evidence": "Seitentitel „<Seite> – <Produkt> Administration“ auf jeder Seite (AdminShell), von Nexts Routen-Ansage vorgelesen (P105-S21; admin-shell.test.tsx)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Seitentitel aus dem aktiven Reiter (Aufgaben, Freigaben, Team, Vorgänge) und dem App-Namen (P105-S22; shell-a11y.test.tsx)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Seitentitel aus dem aktiven Reiter (Transfers, Gepaarte Installationen, Importläufe) und dem App-Namen (P105-S22; shell-a11y.test.tsx)."
     }
    }
   },
@@ -630,6 +666,18 @@
     "admin-ui": {
      "status": "erfüllt",
      "evidence": "Globale :focus-visible-Regel (2 px Akzentfarbe); Tastaturgang in a11y-check über 45 Seiten ohne Befund (P105-S21)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "Globale :focus-visible-Regel (2 px Akzentfarbe); Tastaturgang über alle Reiter ohne Befund (P105-S22)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "Globale :focus-visible-Regel (2 px Akzentfarbe); Tastaturgang über alle Reiter ohne Befund (P105-S22)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Globale :focus-visible-Regel; Tastaturgang ohne Befund (P105-S22)."
     }
    }
   },
@@ -862,7 +910,16 @@
     "axe",
     "snapshot"
    ],
-   "targets": {}
+   "targets": {
+    "reviewer-ui": {
+     "status": "teilweise",
+     "note": "Aktiver Reiter mit aria-current, Scroll-Behälter benannt (P105-S22); vollständige Prüfung von Namen/Rollen im Accessibility-Baum folgt mit der Testumgebung (P105-S26)."
+    },
+    "migration-console": {
+     "status": "teilweise",
+     "note": "Aktiver Reiter mit aria-current, Scroll-Behälter benannt (P105-S22); vollständige Prüfung von Namen/Rollen im Accessibility-Baum folgt mit der Testumgebung (P105-S26)."
+    }
+   }
   },
   {
    "id": "4.1.3",

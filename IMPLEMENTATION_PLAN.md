@@ -6508,8 +6508,14 @@ reward integration, migration, identity and evidence more than single features.
     - visible labels, status/alert roles, 14 focusable scroll boxes, wrapping rows and headings;
       24 px radio/checkbox targets; darker accent;
     - the sr-only header text escaping the table scroll boxes fixed in the shared layout CSS;
-    - CHECK21.
+    - browser check with every admin role, 45 pages: 0 failures.
 - **P105-S22 — reviewer-ui, migration-console, office-addin.**
+  - ✅ **Result** (ADR 0286, "Built in P105-S22"):
+    - shell with skip link, `<header>`, named `<nav>` with `aria-current`, `<main id="main">`, page
+      title from the active tab (reviewer-ui, migration-console); landmarks in office-addin;
+    - global CSS as in user-/admin-ui; focusable named scroll boxes; one status role;
+    - headings may shrink in flex rows (`min-width: 0`, all five apps);
+    - browser check over every tab: 0 failures.
 - **P105-S23 — process-designer.** bpmn-js keyboard, canvas labelling, properties panel, dmn-js, and the
   „Ablauf als Liste" alternative view.
 - **P105-S24 — Generated PDFs.** Tagged history sheet, separator sheet, reports; form letters tagged by

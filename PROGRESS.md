@@ -72,6 +72,67 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S22, reviewer-ui, migration-console, office-addin
+([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S22").
+**Next: P105-S23**, process-designer:
+- bpmn-js keyboard and canvas labelling;
+- properties panel, dmn-js tables;
+- the „Ablauf als Liste" alternative view.
+
+**What changed:**
+- **reviewer-ui, migration-console:**
+  - skip link, `<header>`, named `<nav>` with `aria-current="page"` (before only visual);
+  - `<main id="main">`, page title from the active tab.
+- **office-addin:** `<header>` and `<main id="main">` in the task pane.
+- **All three:**
+  - focus ring, reduced motion, heading breaks, 24 px radio/checkbox targets;
+  - 8 scrolling tables as focusable named groups;
+  - one `role="status"`.
+- **All five apps:** headings `min-width: 0` in flex rows („Gepaarte Installationen" was 33 px too wide).
+- **Harness:** visits every page of the main navigation in these apps and process-designer.
+- **Catalogue:** reviewer-ui and migration-console 1.4.3, 1.4.10, 2.4.1, 2.4.2, 2.4.7 met, 4.1.2 partly;
+  office-addin 1.4.10, 2.4.7.
+
+**Checks:**
+- vitest reviewer-ui 73, migration-console 31, office-addin 23 (new shell tests); lint without errors,
+  tsc green.
+- **Browser check:**
+  - the three apps over every tab: 0 failures (1 at first);
+  - control run user-ui and admin-ui: 0 over 62 views.
+- No full regression (phase end), no `graphify update` (end of the plan).
+
+**Last completed:** P105-S21, admin-ui
+([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S21").
+**Next: P105-S22**, reviewer-ui, migration-console, office-addin.
+
+**What changed:**
+- **Coverage:** checked with all 37 `domain-admin-*` roles temporarily on users-admin: 45 pages instead
+  of 17.
+- **Shell:** skip link, `<header>`, `<main id="main">`, page title „<Seite> – OG Doc Administration"
+  (read by Next's route announcer); focus ring and reduced motion.
+- **Labels and messages:** visible labels for placeholder-only fields (audit-trace override,
+  forensic-trace and report filters), the deletion-reason field named; one `role="alert"`, three
+  `role="status"`.
+- **Reflow:**
+  - wrapping rows (deletion reasons, query console);
+  - heading breaks for long compounds;
+  - **sr-only overflow:** a hidden „Aktionen" header text escaped the table scroll boxes through its
+    containing block and widened pages by up to 327 px. Scroll boxes are now `position: relative`
+    (shared `.dms-scroll-x` and the utilities).
+- **Keyboard:** 14 horizontally scrolling table boxes as focusable named groups.
+- **Size and contrast:**
+  - radios and checkboxes 16 px with 4 px margin (user-ui too);
+  - `--dms-accent` #1d4ed8 (white on hovered primary buttons was 4.3:1).
+- **Harness:** line-clamped text counts as deliberate truncation; the reports reflow left the known
+  findings.
+- **Catalogue (admin-ui):** 1.4.3, 1.4.10, 2.1.2, 2.4.1, 2.4.2, 2.4.7, 2.5.8, 3.3.2 met; user-ui 1.4.10.
+
+**Checks:**
+- admin-ui vitest 480 (+1), lint without errors, tsc green.
+- **Browser check with every admin role, 45 pages:** 11 failures, then 2, then 0 (0 probes).
+- Roles removed: users-admin back at [3, 722, 723].
+- No full regression (phase end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S20, user-ui content
 ([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S20").
 **Next: P105-S21**, admin-ui:
