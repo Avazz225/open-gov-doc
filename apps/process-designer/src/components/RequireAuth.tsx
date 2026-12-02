@@ -38,6 +38,10 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   }
   return (
     <>
+      {/* Skip link (P105-S23, WCAG 2.4.1) to every page's <main id="main">. */}
+      <a href="#main" className="skip-link">
+        {t("a11y.skipToContent")}
+      </a>
       <MaintenanceBanner />
       {/* P83-S7 (punch list item 10): the same header cluster as reviewer-ui/
           migration-console - language, theme, the signed-in user and log out,

@@ -23,18 +23,32 @@ function HomePageInner() {
       : "border-0 border-b-2 border-transparent bg-transparent px-1 py-2 text-fg opacity-70";
 
   return (
-    <>
+    <main id="main" tabIndex={-1} className="outline-none">
       {/* One row that scrolls on its own when narrow (P83-S10, ADR 0238 Decision 2) */}
-      <div className="dms-scroll-x dms-tab-strip gap-2 px-4 pt-3 md:px-6">
-        <button type="button" className={tabClass(tab === "processes")} onClick={() => setTab("processes")}>
+      <div
+        className="dms-scroll-x dms-tab-strip gap-2 px-4 pt-3 md:px-6"
+        role="group"
+        aria-label={t("a11y.views")}
+      >
+        <button
+          type="button"
+          className={tabClass(tab === "processes")}
+          aria-pressed={tab === "processes"}
+          onClick={() => setTab("processes")}
+        >
           {t("nav.processesTab")}
         </button>
-        <button type="button" className={tabClass(tab === "dmn")} onClick={() => setTab("dmn")}>
+        <button
+          type="button"
+          className={tabClass(tab === "dmn")}
+          aria-pressed={tab === "dmn"}
+          onClick={() => setTab("dmn")}
+        >
           {t("nav.dmnTab")}
         </button>
       </div>
       {tab === "processes" ? <ProcessDefinitionList /> : <DmnDefinitionList />}
-    </>
+    </main>
   );
 }
 

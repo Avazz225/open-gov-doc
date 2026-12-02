@@ -1,6 +1,10 @@
 import { act, render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DmnDesigner, type DmnDesignerHandle } from "@/components/DmnDesigner";
+import { I18nProvider } from "@/i18n";
+
+// P105-S23: the designer reads the locale for dmn-js's German texts.
+const wrapper = I18nProvider;
 
 // Wie bpmn-designer.test.tsx: jsdom hat keine echte Canvas-/SVG-Layout-
 // Engine (siehe Plan, "Kein Browser in dieser Entwicklungsumgebung") -
@@ -36,7 +40,7 @@ describe("DmnDesigner", () => {
   });
 
   it("instantiates the modeler and imports the initial XML", async () => {
-    render(<DmnDesigner initialXml={STARTER_XML} />);
+    render(<DmnDesigner initialXml={STARTER_XML} />, { wrapper });
 
     expect(modelerConstructorMock).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(importXMLMock).toHaveBeenCalledWith(STARTER_XML));
@@ -46,7 +50,7 @@ describe("DmnDesigner", () => {
     importXMLMock.mockRejectedValueOnce(new Error("kaputte Datei"));
     const onImportError = vi.fn();
 
-    render(<DmnDesigner initialXml={STARTER_XML} onImportError={onImportError} />);
+    render(<DmnDesigner initialXml={STARTER_XML} onImportError={onImportError} />, { wrapper });
 
     await waitFor(() => expect(onImportError).toHaveBeenCalledWith("kaputte Datei"));
   });
@@ -59,7 +63,8 @@ describe("DmnDesigner", () => {
         onReady={(h) => {
           handle = h;
         }}
-      />
+      />,
+      { wrapper }
     );
 
     await waitFor(() => expect(handle).not.toBeNull());
@@ -77,7 +82,7 @@ describe("DmnDesigner", () => {
   });
 
   it("destroys the modeler on unmount", async () => {
-    const { unmount } = render(<DmnDesigner initialXml={STARTER_XML} />);
+    const { unmount } = render(<DmnDesigner initialXml={STARTER_XML} />, { wrapper });
     await waitFor(() => expect(modelerConstructorMock).toHaveBeenCalledTimes(1));
 
     unmount();

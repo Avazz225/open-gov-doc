@@ -525,7 +525,7 @@
 /* Focus indicator (2.4.7, 1.4.11): one ring for every focusable element under
    keyboard focus, stronger than the tinted focus:ring utilities. The selector
    list outranks a single utility class such as `outline-none`. */
-:is(a, button, input, select, textarea, summary, [tabindex], [contenteditable="true"]):focus-visible {
+:is(a, button, input, select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable="false"]), [role="textbox"]):focus-visible {
   outline: 2px solid var(--dms-accent);
   outline-offset: 2px;
 }

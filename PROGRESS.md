@@ -72,6 +72,41 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S23, process-designer
+([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S23").
+**Next: P105-S24**, generated PDFs:
+- tagged history sheet, separator sheet and reports;
+- form letters tagged by LibreOffice;
+- stamps as artifacts.
+
+**What changed:**
+- **„Ablauf als Liste"** (`ProcessListView`):
+  - steps in flow order with their connections;
+  - add after, rename, connect, disconnect, delete, open properties;
+  - on the same bpmn-js model, undoable on the canvas.
+- **Canvas:** named „BPMN-Zeichenfläche" (`role="application"`), keyboard hint, measured again after the
+  list; the palette's icon font loaded (the palette was empty before).
+- **German texts** for bpmn-js, its properties panel and dmn-js (`lib/bpmn-translate.ts`); dmn-js needs
+  the module per view. Rare texts stay English.
+- **Pages:**
+  - skip link in `RequireAuth`, header/main, titles;
+  - `aria-pressed` tabs, save messages as status;
+  - nine buttons inside links replaced.
+- **All six apps:** the focus ring also on `[contenteditable]`/`role="textbox"`.
+- **Harness:** process-designer views for lists, both designer views and the DMN designer.
+- **Catalogue (process-designer):** 1.4.3, 2.1.1, 2.1.4, 2.4.1, 2.4.2, 2.4.7, 2.5.7 met; 3.1.2 and
+  4.1.2 partly.
+
+**Checks:**
+- process-designer vitest 70 (+5), lint without errors, tsc green.
+- **Live by keyboard:** two steps added and connected through the list, shown on the canvas, undone with
+  Strg+Z.
+- **Browser check:**
+  - process-designer: 0 failures, 3 judged probes (canvas SVG text spacing, a transparent DMN drag
+    handle);
+  - control run of the other apps: 0.
+- No full regression (phase end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S22, reviewer-ui, migration-console, office-addin
 ([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S22").
 **Next: P105-S23**, process-designer:

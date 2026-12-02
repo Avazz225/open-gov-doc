@@ -23,6 +23,11 @@ vi.mock("bpmn-js/lib/Modeler", () => ({
     importXML = importXMLMock;
     saveXML = saveXMLMock;
     destroy = destroyMock;
+    // P105-S23: the canvas service (measured again after the list view) and
+    // the event bus the list view listens on.
+    get = () => ({ resized: vi.fn(), zoom: vi.fn() });
+    on = vi.fn();
+    off = vi.fn();
   },
 }));
 
@@ -68,8 +73,10 @@ describe("BpmnDesigner", () => {
     // 4 previous modules + FederatedStepPropertiesProviderModule + its didi
     // inline binding (P6-S9) + DmnValidationPropertiesProviderModule + its
     // own didi inline binding (P71-S3) + LaneBindingPropertiesProviderModule
-    // and its options binding (P93-S1).
-    expect(options.additionalModules).toHaveLength(10);
+    // and its options binding (P93-S1) + the German translate service
+    // (P105-S23).
+    expect(options.additionalModules).toHaveLength(11);
+    expect((options.additionalModules[10] as { translate: [string, (t: string) => string] }).translate[1]("Append task")).toBe("Aufgabe anhängen");
 
     await waitFor(() => expect(importXMLMock).toHaveBeenCalledWith(STARTER_XML));
   });

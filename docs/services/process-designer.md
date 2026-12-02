@@ -222,3 +222,19 @@ jsx-a11y's recommended lint set and the browser check `scripts/a11y-check.sh --a
 [`docs/accessibility/patterns.md`](../accessibility/patterns.md)). The shared colour tokens were darkened
 for contrast (`--dms-success`, `--dms-danger`). The full audit of this app follows in
 P105-S23.
+
+## „Ablauf als Liste" and accessibility (P105-S23, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
+
+- **„Ablauf als Liste"** (`ProcessListView.tsx`), beside the canvas:
+  - steps in flow order with type, name and connections;
+  - add a step after another one, rename, connect, disconnect, delete, open its properties;
+  - it works on the same bpmn-js model (`modeling`, `autoPlace`, `selection`, `bpmnRules`), so every
+    change is on the canvas too and can be undone there.
+- **Canvas:** named „BPMN-Zeichenfläche" (`role="application"`) with a keyboard hint. Its single keys
+  only act while it has focus. It is measured again when shown after the list.
+- **German texts** for bpmn-js, bpmn-js-properties-panel and dmn-js (`lib/bpmn-translate.ts`, a
+  replacement `translate` service; dmn-js gets it per view). Rare texts stay English.
+- **Icons:** `bpmn-embedded.css` is loaded, so the palette shows its icons.
+- **Pages:** skip link (`RequireAuth`), header/main, page titles, `aria-pressed` tabs, links styled as
+  buttons instead of buttons inside links.
+

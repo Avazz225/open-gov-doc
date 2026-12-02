@@ -170,10 +170,36 @@ const simpleViews = async (page, base) => {
   return views;
 };
 
+// The lists, the BPMN designer in both views and the DMN designer (P105-S23).
+const processDesignerViews = async (_page, base) => [
+  { name: "login", go: async (page) => {}, anonymous: true },
+  { name: "start", go: async (page) => { await page.goto(base); await settle(page); } },
+  {
+    name: "dmn-list",
+    go: async (page) => {
+      await page.goto(base);
+      await settle(page);
+      await page.getByRole("button", { name: /Entscheidungstabellen/ }).click();
+      await settle(page, 400);
+    },
+  },
+  { name: "/designer/ canvas", go: async (page) => { await page.goto(`${base}/designer/`); await settle(page, 1500); } },
+  {
+    name: "/designer/ list",
+    go: async (page) => {
+      await page.goto(`${base}/designer/`);
+      await settle(page, 1500);
+      await page.getByRole("button", { name: "Ablauf als Liste" }).click();
+      await settle(page, 400);
+    },
+  },
+  { name: "/dmn-designer/", go: async (page) => { await page.goto(`${base}/dmn-designer/`); await settle(page, 1500); } },
+];
+
 const APPS = {
   "user-ui": { port: 3000, views: userUiViews },
   "admin-ui": { port: 3001, views: adminUiViews },
-  "process-designer": { port: 3002, views: simpleViews },
+  "process-designer": { port: 3002, views: processDesignerViews },
   "migration-console": { port: 3004, views: simpleViews },
   "reviewer-ui": { port: 3005, views: simpleViews },
   "office-addin": {

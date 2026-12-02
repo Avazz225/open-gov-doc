@@ -106,10 +106,8 @@ export function DmnDefinitionList() {
     <section className="mx-auto max-w-[1100px] p-4 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-3 md:px-6">
         <h1>{t("dmnList.heading")}</h1>
-        <Link href="/dmn-designer/">
-          <button type="button" className={secondaryBtn}>
-            {t("processList.newButton")}
-          </button>
+        <Link href="/dmn-designer/" className={`${secondaryBtn} inline-block no-underline`}>
+          {t("processList.newButton")}
         </Link>
       </div>
 
@@ -144,10 +142,8 @@ export function DmnDefinitionList() {
                     <td className={td}>{definition.decision_id}</td>
                     <td className={`${td} whitespace-nowrap`}>{new Date(definition.updated_at).toLocaleString()}</td>
                     <td className={`${td} flex flex-wrap gap-3`}>
-                      <Link href={`/dmn-designer/?id=${definition.id}`}>
-                        <button type="button" className={secondaryBtn}>
-                          {t("common.open")}
-                        </button>
+                      <Link href={`/dmn-designer/?id=${definition.id}`} className={`${secondaryBtn} inline-block no-underline`}>
+                        {t("common.open")}
                       </Link>
                       <button
                         type="button"
@@ -195,10 +191,8 @@ export function DmnDefinitionList() {
                                   {processDefinition.name} (v{processDefinition.version})
                                 </span>
                                 <span className="flex gap-2">
-                                  <Link href={`/designer/?id=${processDefinition.id}`}>
-                                    <button type="button" className={secondaryBtn}>
-                                      {t("common.open")}
-                                    </button>
+                                  <Link href={`/designer/?id=${processDefinition.id}`} className={`${secondaryBtn} inline-block no-underline`}>
+                                    {t("common.open")}
                                   </Link>
                                 </span>
                               </li>
@@ -222,10 +216,8 @@ export function DmnDefinitionList() {
                                 v{version.version} — {new Date(version.created_at).toLocaleString()}
                               </span>
                               <span className="flex gap-3">
-                                <Link href={`/dmn-designer/?id=${version.id}`}>
-                                  <button type="button" className={secondaryBtn}>
-                                    {t("common.open")}
-                                  </button>
+                                <Link href={`/dmn-designer/?id=${version.id}`} className={`${secondaryBtn} inline-block no-underline`}>
+                                  {t("common.open")}
                                 </Link>
                                 {canManage && (
                                   <button

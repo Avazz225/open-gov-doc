@@ -79,7 +79,12 @@
     "importError": "Import failed - BPMN file could not be read",
     "loadError": "Process definition could not be loaded",
     "showProperties": "Show properties",
-    "hideProperties": "Hide properties"
+    "hideProperties": "Hide properties",
+    "viewCanvas": "Canvas",
+    "viewList": "Process as a list",
+    "viewSwitch": "View",
+    "canvasLabel": "BPMN canvas",
+    "canvasHint": "Keyboard on the canvas: Ctrl+F finds an element, E edits its name, R changes its type, Delete removes it, arrow keys move, Ctrl+Z undoes. Creating and connecting without a mouse: view “Process as a list”."
   },
   "dmnList": {
     "heading": "DMN decision tables",
@@ -97,7 +102,9 @@
     "saveSuccess": "Saved as version {version}.",
     "saveError": "Failed to save",
     "importError": "Import failed - DMN file could not be read",
-    "loadError": "Decision table could not be loaded"
+    "loadError": "Decision table could not be loaded",
+    "newHeading": "New decision table",
+    "editHeading": "Edit decision table"
   },
   "signatureTask": {
     "groupLabel": "Signature",
@@ -109,5 +116,61 @@
   },
   "account": {
     "menuLabel": "Account: {name}"
+  },
+  "listView": {
+    "heading": "Process as a list",
+    "hint": "The same process definition as on the canvas, usable without a mouse: steps in flow order with their connections. Changes show on the canvas at once and can be undone there with Ctrl+Z.",
+    "steps": "Steps",
+    "name": "Name",
+    "rename": "Rename",
+    "properties": "Properties",
+    "flowProperties": "Properties of the connection",
+    "delete": "Delete",
+    "disconnect": "Remove connection",
+    "outgoing": "Connections from {name}",
+    "addHeading": "Add a step",
+    "type": "Type",
+    "after": "After",
+    "choose": "– choose –",
+    "add": "Add",
+    "connectHeading": "Connect steps",
+    "from": "From",
+    "to": "To",
+    "connect": "Connect",
+    "chooseAfter": "Please choose the step the new step follows.",
+    "chooseConnect": "Please choose two different steps.",
+    "cannotConnect": "These two steps can't be connected.",
+    "renamed": "Renamed to “{name}”.",
+    "deleted": "“{name}” deleted.",
+    "disconnected": "Connection from “{from}” to “{to}” removed.",
+    "added": "{type} added after “{after}”.",
+    "connected": "“{from}” connected to “{to}”.",
+    "confirmDelete": "Delete “{name}” with its connections?",
+    "types": {
+      "StartEvent": "Start event",
+      "EndEvent": "End event",
+      "Task": "Task",
+      "UserTask": "User task",
+      "ServiceTask": "Service task",
+      "BusinessRuleTask": "Business rule task",
+      "ScriptTask": "Script task",
+      "SendTask": "Send task",
+      "ReceiveTask": "Receive task",
+      "ManualTask": "Manual task",
+      "ExclusiveGateway": "Exclusive gateway",
+      "ParallelGateway": "Parallel gateway",
+      "InclusiveGateway": "Inclusive gateway",
+      "EventBasedGateway": "Event-based gateway",
+      "IntermediateCatchEvent": "Intermediate catch event",
+      "IntermediateThrowEvent": "Intermediate throw event",
+      "SubProcess": "Sub-process",
+      "CallActivity": "Call activity",
+      "BoundaryEvent": "Boundary event"
+    }
+  },
+  "a11y": {
+    "skipToContent": "Skip to content",
+    "mainNav": "Main navigation",
+    "views": "View"
   }
 }

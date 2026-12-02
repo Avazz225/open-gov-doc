@@ -2,6 +2,8 @@
 
 import DmnModeler from "dmn-js/lib/Modeler";
 import { useEffect, useRef } from "react";
+import { useI18n } from "@/i18n";
+import { translateModule } from "@/lib/bpmn-translate";
 
 import "dmn-js/dist/assets/diagram-js.css";
 import "dmn-js/dist/assets/dmn-js-shared.css";
@@ -38,11 +40,21 @@ interface DmnDesignerProps {
 // ran without errors - no fallback to a raw XML editor needed.
 export function DmnDesigner({ initialXml, onImportError, onReady }: DmnDesignerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const { locale } = useI18n();
 
   useEffect(() => {
     if (!containerRef.current) return;
 
-    const modeler = new DmnModeler({ container: containerRef.current });
+    // German texts for dmn-js's own UI (P105-S23, WCAG 3.1.2).
+    // Modules go per view: dmn-js drops `additionalModules` given under
+    // `common`.
+    const translate = translateModule(locale);
+    const modeler = new DmnModeler({
+      container: containerRef.current,
+      drd: { additionalModules: [translate] },
+      decisionTable: { additionalModules: [translate] },
+      literalExpression: { additionalModules: [translate] },
+    });
 
     onReady?.({
       exportXml: async () => {

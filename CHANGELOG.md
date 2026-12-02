@@ -22,6 +22,11 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Process designer without a mouse** (P105-S23, ADR 0286):
+  - a second view „Ablauf als Liste" builds and changes a process with the keyboard: add, rename,
+    connect, remove steps, open their properties; it changes the same diagram;
+  - the BPMN and DMN editors and their properties panel speak German;
+  - the palette shows its icons again.
 - **Accessibility of the reviewer, migration and Office add-in apps** (P105-S22, ADR 0286):
   - „Zum Inhalt springen" link, page landmarks, the current tab announced as such, a page title naming
     the tab;

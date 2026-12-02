@@ -6518,6 +6518,13 @@ reward integration, migration, identity and evidence more than single features.
     - browser check over every tab: 0 failures.
 - **P105-S23 — process-designer.** bpmn-js keyboard, canvas labelling, properties panel, dmn-js, and the
   „Ablauf als Liste" alternative view.
+  - ✅ **Result** (ADR 0286, "Built in P105-S23"):
+    - „Ablauf als Liste" edits the same bpmn-js model (add after, rename, connect, disconnect, delete,
+      properties); canvas named with a keyboard hint, measured again after the list;
+    - German for bpmn-js, its properties panel and dmn-js through a translate module; the palette's
+      icon font loaded;
+    - pages with skip link, header/main, titles; links instead of buttons in links;
+    - live by keyboard with the real bpmn-js; browser check 0 failures.
 - **P105-S24 — Generated PDFs.** Tagged history sheet, separator sheet, reports; form letters tagged by
   LibreOffice; stamps as artifacts.
 - **P105-S25 — Help, statement, feedback.** HTML help from Markdown, tagged help PDF, the

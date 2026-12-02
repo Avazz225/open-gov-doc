@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n";
 import { ApiError, createDmnDefinition, getDmnDefinition } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -31,10 +31,9 @@ const STARTER_DMN_XML = `<?xml version="1.0" encoding="UTF-8"?>
 
 // `next/dynamic`/`{ssr:false}` - see designer/page.tsx (dmn-js, like
 // bpmn-js, manipulates the DOM directly on module import).
-const DmnDesigner = dynamic(
-  () => import("@/components/DmnDesigner").then((m) => m.DmnDesigner),
-  { ssr: false }
-);
+const DmnDesigner = dynamic(() => import("@/components/DmnDesigner").then((m) => m.DmnDesigner), {
+  ssr: false,
+});
 
 function DmnDesignerPageInner() {
   const { accessToken, permissions } = useAuth();
@@ -123,13 +122,18 @@ function DmnDesignerPageInner() {
   const primaryBtn =
     "rounded-md border-0 bg-accent px-3 py-1 text-accent-fg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap";
 
+  // P105-S23 (ADR 0286, WCAG 2.4.2): the page title names the table.
+  const heading = id ? t("dmnDesigner.editHeading") : t("dmnDesigner.newHeading");
+  useEffect(() => {
+    document.title = `${name.trim() ? `${name.trim()} – ` : ""}${heading} – ${t("meta.title")}`;
+  }, [name, heading, t]);
+
   return (
     <div className="flex h-screen flex-col">
-      <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2">
-        <Link href="/">
-          <button type="button" className={secondaryBtn}>
-            {t("common.back")}
-          </button>
+      <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2">
+        <h1 className="m-0 text-base">{heading}</h1>
+        <Link href="/" className={`${secondaryBtn} inline-block no-underline`}>
+          {t("common.back")}
         </Link>
         <label className="flex items-center gap-2 text-sm">
           {t("designer.nameLabel")}
@@ -149,7 +153,11 @@ function DmnDesignerPageInner() {
           hidden
           onChange={handleImportFile}
         />
-        <button type="button" onClick={() => fileInputRef.current?.click()} className={secondaryBtn}>
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className={secondaryBtn}
+        >
           {t("designer.importButton")}
         </button>
         <button type="button" onClick={handleExport} className={secondaryBtn}>
@@ -165,7 +173,11 @@ function DmnDesignerPageInner() {
             {isSaving ? t("designer.saving") : t("designer.saveButton")}
           </button>
         )}
-        {saveSuccess && <span className="text-success">{saveSuccess}</span>}
+        {saveSuccess && (
+          <span className="text-success" role="status">
+            {saveSuccess}
+          </span>
+        )}
         {saveError && (
           <span className="text-danger" role="alert">
             {saveError}
@@ -176,14 +188,16 @@ function DmnDesignerPageInner() {
             {loadError}
           </span>
         )}
-      </div>
-      {initialXml !== null && (
-        <DmnDesigner
-          initialXml={initialXml}
-          onReady={handleReady}
-          onImportError={(message) => setLoadError(message)}
-        />
-      )}
+      </header>
+      <main id="main" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+        {initialXml !== null && (
+          <DmnDesigner
+            initialXml={initialXml}
+            onReady={handleReady}
+            onImportError={(message) => setLoadError(message)}
+          />
+        )}
+      </main>
     </div>
   );
 }

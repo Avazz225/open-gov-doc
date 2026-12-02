@@ -476,3 +476,56 @@ calls itself certified. A self-assessment is input for the independent test, not
     in all three apps across every tab.
   - **A control run of user-ui and admin-ui** after the heading change: 0 failures over 62 views (4
     probes: the known dockview split view).
+
+## Built in P105-S23 — process-designer
+
+- **„Ablauf als Liste"** (`ProcessListView`), the conforming alternative to the canvas (Decision 4):
+  - **What it shows:** the steps in flow order (breadth-first from the start events, unreachable steps
+    after), each with its type, name and outgoing connections.
+  - **What it edits:** rename, open the properties panel (selects the element), delete, remove a
+    connection, add a step of a common type after another one (`autoPlace.append`), connect two steps
+    (checked with `bpmnRules.canConnect`).
+  - **One model:** it edits the same bpmn-js model through its services, so canvas and list never differ
+    and every change is undoable on the canvas.
+  - **Undo steps:** adding a step with a name takes two (place, name).
+  - **Announcements:** outcomes in a status region, errors in an alert.
+  - **The switch:** „Zeichenfläche | Ablauf als Liste" as `aria-pressed` buttons. The canvas stays
+    mounted, and bpmn-js measures it again (`canvas.resized()`, fit to viewport) when it is shown.
+- **Canvas:**
+  - the focusable SVG gets `role="application"`, the name „BPMN-Zeichenfläche" and a visible keyboard
+    hint (Strg+F, E, R, Entf, arrows, Strg+Z; creating and connecting in the list);
+  - its single-key shortcuts only work while it has focus (2.1.4);
+  - the palette's icon font (`bpmn-embedded.css`) was never loaded, so the palette showed empty buttons.
+    It is loaded now.
+- **German for the libraries (3.1.2):** bpmn-js, bpmn-js-properties-panel and dmn-js speak through one
+  `translate` service; `lib/bpmn-translate.ts` replaces it. It covers:
+  - palette, context pad and replace menus;
+  - the panel's groups, its type header and the most-used fields;
+  - the DMN table.
+  - **Rarer texts stay English**, so 3.1.2 is partly met.
+  - **dmn-js:** it takes the module per view (`drd`, `decisionTable`, `literalExpression`) and ignores
+    `additionalModules` under `common`.
+- **Pages:**
+  - skip link in `RequireAuth` (all pages);
+  - `<header>` with an h1 and `<main id="main">` on both designers, page titles from the definition's
+    name;
+  - list tabs with `aria-pressed`;
+  - save messages in `role="status"`;
+  - nine `<Link><button>` nestings replaced by links styled as buttons.
+- **All six apps:** the focus rule also covers `[contenteditable]` and `role="textbox"` (the DMN name
+  field had no visible focus).
+- **Judged probes:**
+  - text spacing on the canvas SVG: a picture of the process, whose text alternative is the list;
+  - „focus obscured" on the DMN column edit buttons: a transparent drag handle overlaps them, while the
+    button and its ring stay fully visible.
+- **Catalogue (process-designer):**
+  - met: 1.4.3, 2.1.1 (conforming alternative), 2.1.4, 2.4.1, 2.4.2, 2.4.7, 2.5.7;
+  - partly: 3.1.2, 4.1.2.
+- **Checks:** process-designer vitest 70 (+5: list view with a stand-in modeler, translation, designer
+  modules); lint without errors, tsc green.
+  - **Live with the real bpmn-js:** by keyboard, „Antrag prüfen" and „Erledigt" were added after the
+    start and connected; the canvas showed them; Strg+Z on the canvas undid them.
+  - **Browser check process-designer** (lists, designer in both views, DMN designer): 0 failures, 3
+    judged probes.
+  - **Control run after the focus-rule change:** user-ui, reviewer-ui, migration-console and office-addin
+    0 failures (26 views); admin-ui quick run 0.

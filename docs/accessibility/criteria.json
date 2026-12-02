@@ -356,6 +356,10 @@
     "migration-console": {
      "status": "erfüllt",
      "evidence": "axe color-contrast in allen drei Themes auf allen Reitern ohne Befund (P105-S22)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "axe color-contrast in allen drei Themes auf Listen, Designer (beide Ansichten) und DMN-Designer ohne Befund (P105-S23)."
     }
    }
   },
@@ -467,6 +471,10 @@
     "user-ui": {
      "status": "erfüllt",
      "evidence": "Alle Funktionen per Tastatur: Dialoge (ModalDialog), Menüs inkl. Kontextmenü über Menütaste/Umschalt+F10, Dokument-Reiter (Pfeile, Entf), Splitter (Pfeile), Ordner verschieben über „Verschieben nach …“, Anmerkungen und Schwärzungsbereiche über Werteformulare bzw. Texteingabe (P105-S18–S20; keyboard-alternatives.test.tsx, annotation-view.test.tsx)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Konforme Alternative zur BPMN-Zeichenfläche: Ansicht „Ablauf als Liste“ legt Schritte an, benennt, verbindet, trennt und löscht sie und öffnet den Eigenschaftenbereich, auf demselben Modell (WCAG-Konformitätsanforderung 1). Die Zeichenfläche selbst: Strg+F, E, R, Entf, Pfeile, Strg+Z (P105-S23; process-list-view.test.tsx, Live-Durchlauf)."
     }
    }
   },
@@ -501,7 +509,12 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Die Einzeltasten der Zeichenfläche (S, L, H, C, E, R) wirken nur, solange die Zeichenfläche den Fokus hat (diagram-js bindet die Tastatur an den fokussierten Canvas) (P105-S23)."
+    }
+   }
   },
   {
    "id": "2.2.1",
@@ -566,6 +579,10 @@
     "migration-console": {
      "status": "erfüllt",
      "evidence": "Sprunglink zu <main id=\"main\">, Landmarks header, nav „Hauptnavigation“, main (P105-S22; shell-a11y.test.tsx)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Sprunglink in RequireAuth zu <main id=\"main\"> auf jeder Seite; Landmarks header/main (P105-S23)."
     }
    }
   },
@@ -595,6 +612,10 @@
     "migration-console": {
      "status": "erfüllt",
      "evidence": "Seitentitel aus dem aktiven Reiter (Transfers, Gepaarte Installationen, Importläufe) und dem App-Namen (P105-S22; shell-a11y.test.tsx)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Seitentitel „<Name> – Prozessdefinition bearbeiten – OG Doc Process Designer“ bzw. für DMN (P105-S23)."
     }
    }
   },
@@ -678,6 +699,10 @@
     "office-addin": {
      "status": "erfüllt",
      "evidence": "Globale :focus-visible-Regel; Tastaturgang ohne Befund (P105-S22)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "Globale :focus-visible-Regel inkl. bearbeitbarer Felder (contenteditable, role=textbox) und der Zeichenfläche; Tastaturgang ohne Befund (P105-S23)."
     }
    }
   },
@@ -781,6 +806,10 @@
     "user-ui": {
      "status": "erfüllt",
      "evidence": "dockviews eigene Ansagen (Live-Region, Tastatur-Andocken) über die i18n-Dateien in der Oberflächensprache (P105-S20; document-workspace.test.tsx, keyboard-alternatives.test.tsx)."
+    },
+    "process-designer": {
+     "status": "teilweise",
+     "note": "bpmn-js, Eigenschaftenbereich und dmn-js sprechen über ein Übersetzungsmodul Deutsch (Palette, Kontext-Pad, Auswahlmenüs, Gruppen, häufige Felder, DMN-Tabelle); seltene Felder und Titel bleiben englisch (z. B. „Move Input“)."
     }
    }
   },
@@ -918,6 +947,10 @@
     "migration-console": {
      "status": "teilweise",
      "note": "Aktiver Reiter mit aria-current, Scroll-Behälter benannt (P105-S22); vollständige Prüfung von Namen/Rollen im Accessibility-Baum folgt mit der Testumgebung (P105-S26)."
+    },
+    "process-designer": {
+     "status": "teilweise",
+     "note": "Zeichenfläche mit role=application, Namen „BPMN-Zeichenfläche“ und Tastaturhinweis; Ansichtsumschalter und Reiter mit aria-pressed; verschachtelte Knöpfe in Links entfernt. Die Elemente im SVG selbst haben keine eigenen Namen: dafür steht die Listenansicht (P105-S23)."
     }
    }
   },
@@ -967,8 +1000,8 @@
      "evidence": "Jedes Ziehen hat einen Weg ohne Ziehen: Ordner → „Verschieben nach …“; Zeichnen von Bereichen/Notizen/Markierungen → Formular bzw. Texteingabe; Splitter → Pfeiltasten; Dateien in den Upload ziehen → Dateiauswahl; Arbeitsbereich-Anordnung → „Standardanordnung“ und dockview-Tastatur (P105-S20)."
     },
     "process-designer": {
-     "status": "teilweise",
-     "note": "Die BPMN-Zeichenfläche braucht Ziehen; die Tastatursteuerung und die Ansicht „Ablauf als Liste“ folgen in P105-S23."
+     "status": "erfüllt",
+     "evidence": "Anlegen und Verbinden ohne Ziehen in „Ablauf als Liste“; das Verschieben von Formen auf der Zeichenfläche ändert nur die Darstellung. DMN-Spalten lassen sich über das Kontextmenü ausschneiden und einfügen (P105-S23)."
     }
    }
   },

@@ -16,9 +16,14 @@ import { SignatureTaskPropertiesProviderModule } from "./SignatureTaskProperties
 import { DmnValidationPropertiesProviderModule } from "./DmnValidationPropertiesProvider";
 import type { LaneBindingOptions } from "./LaneBindingPropertiesProvider";
 import { LaneBindingPropertiesProviderModule } from "./LaneBindingPropertiesProvider";
+import { ProcessListView } from "./ProcessListView";
+import { translateModule } from "@/lib/bpmn-translate";
 
 import "bpmn-js/dist/assets/diagram-js.css";
 import "bpmn-js/dist/assets/bpmn-js.css";
+// The palette and context pad draw their icons with this font (missing
+// before P105-S23, so the palette showed empty buttons).
+import "bpmn-js/dist/assets/bpmn-font/css/bpmn-embedded.css";
 import "@bpmn-io/properties-panel/assets/properties-panel.css";
 
 export interface BpmnDesignerHandle {
@@ -69,7 +74,13 @@ export function BpmnDesigner({
 }: BpmnDesignerProps) {
   const canvasRef = useRef<HTMLDivElement>(null);
   const propertiesPanelRef = useRef<HTMLDivElement>(null);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  // P105-S23 (ADR 0286 Decision 4): the modeler for the list view, and which
+  // of the two views is shown. Both edit the same model; the canvas stays
+  // mounted while the list is shown.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- bpmn-js has no types
+  const [modeler, setModeler] = useState<any>(null);
+  const [view, setView] = useState<"canvas" | "list">("canvas");
 
   useEffect(() => {
     if (!canvasRef.current || !propertiesPanelRef.current) return;
@@ -90,9 +101,22 @@ export function BpmnDesigner({
         { federationInstallations: ["value", federationInstallations] },
         { knownDecisionIds: ["value", knownDecisionIds] },
         { laneBindingOptions: ["value", laneBindingOptions] },
+        // German texts for the libraries' own UI (P105-S23, WCAG 3.1.2).
+        translateModule(locale),
       ],
       moddleExtensions: { camunda: camundaModdleDescriptor },
     });
+    setModeler(modeler);
+
+    // The canvas (bpmn-js's focusable SVG) gets a name and the keyboard hint
+    // (WCAG 4.1.2, 3.3.2); its single-key shortcuts only work while it has
+    // focus (2.1.4).
+    const svg = canvasRef.current.querySelector("svg");
+    if (svg) {
+      svg.setAttribute("role", "application");
+      svg.setAttribute("aria-label", t("designer.canvasLabel"));
+      svg.setAttribute("aria-describedby", "bpmn-canvas-hint");
+    }
 
     onReady?.({
       exportXml: async () => {
@@ -124,28 +148,75 @@ export function BpmnDesigner({
   // changes), because bpmn-js-properties-panel renders into it.
   const [propertiesOpen, setPropertiesOpen] = useState(false);
 
+  // A hidden canvas has no size; after the list view bpmn-js measures again
+  // and keeps the diagram in view.
+  useEffect(() => {
+    if (view === "canvas" && modeler) {
+      modeler.get("canvas").resized();
+      modeler.get("canvas").zoom("fit-viewport", "auto");
+    }
+  }, [view, modeler]);
+
+  function showProperties() {
+    setPropertiesOpen(true);
+    propertiesPanelRef.current
+      ?.querySelector<HTMLElement>("input, select, textarea, button")
+      ?.focus();
+  }
+
+  const segment = (active: boolean) =>
+    `rounded-md border px-3 py-1 text-sm ${active ? "border-accent bg-accent-bg font-semibold" : "border-border bg-bg"}`;
+
   return (
-    <div className="relative flex min-h-0 flex-1">
-      <div className="min-w-0 flex-1" ref={canvasRef} />
-      <button
-        type="button"
-        aria-expanded={propertiesOpen}
-        aria-label={propertiesOpen ? t("designer.hideProperties") : t("designer.showProperties")}
-        onClick={() => setPropertiesOpen((value) => !value)}
-        className="absolute right-3 top-3 z-20 flex min-h-10 min-w-10 items-center justify-center rounded-md border border-border bg-bg text-fg shadow-sm transition-colors hover:bg-hover-bg md:hidden"
-      >
-        {propertiesOpen ? (
-          <X size={18} strokeWidth={1.75} aria-hidden="true" />
-        ) : (
-          <SlidersHorizontal size={18} strokeWidth={1.75} aria-hidden="true" />
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
+        <div className="flex gap-1" role="group" aria-label={t("designer.viewSwitch")}>
+          <button
+            type="button"
+            className={segment(view === "canvas")}
+            aria-pressed={view === "canvas"}
+            onClick={() => setView("canvas")}
+          >
+            {t("designer.viewCanvas")}
+          </button>
+          <button
+            type="button"
+            className={segment(view === "list")}
+            aria-pressed={view === "list"}
+            onClick={() => setView("list")}
+          >
+            {t("designer.viewList")}
+          </button>
+        </div>
+        <p id="bpmn-canvas-hint" className="m-0 text-xs opacity-80">
+          {t("designer.canvasHint")}
+        </p>
+      </div>
+      <div className="relative flex min-h-0 flex-1">
+        <div className={`min-w-0 flex-1 ${view === "list" ? "hidden" : ""}`} ref={canvasRef} />
+        {view === "list" && modeler && (
+          <ProcessListView modeler={modeler} onShowProperties={showProperties} />
         )}
-      </button>
-      <div
-        className={`overflow-y-auto border-l border-border bg-bg max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10 max-md:w-[min(300px,85%)] max-md:shadow-lg md:w-[300px] md:flex-shrink-0 ${
-          propertiesOpen ? "" : "max-md:hidden"
-        }`}
-        ref={propertiesPanelRef}
-      />
+        <button
+          type="button"
+          aria-expanded={propertiesOpen}
+          aria-label={propertiesOpen ? t("designer.hideProperties") : t("designer.showProperties")}
+          onClick={() => setPropertiesOpen((value) => !value)}
+          className="absolute right-3 top-3 z-20 flex min-h-10 min-w-10 items-center justify-center rounded-md border border-border bg-bg text-fg shadow-sm transition-colors hover:bg-hover-bg md:hidden"
+        >
+          {propertiesOpen ? (
+            <X size={18} strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <SlidersHorizontal size={18} strokeWidth={1.75} aria-hidden="true" />
+          )}
+        </button>
+        <div
+          className={`overflow-y-auto border-l border-border bg-bg max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-10 max-md:w-[min(300px,85%)] max-md:shadow-lg md:w-[300px] md:flex-shrink-0 ${
+            propertiesOpen ? "" : "max-md:hidden"
+          }`}
+          ref={propertiesPanelRef}
+        />
+      </div>
     </div>
   );
 }

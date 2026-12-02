@@ -1913,7 +1913,7 @@ body {
    keyboard focus, stronger than the components' own focus:ring utilities
    (whose tinted ring colour can fall below 3:1). The selector list outranks a
    single utility class such as `outline-none`. */
-:is(a, button, input, select, textarea, summary, [tabindex], [contenteditable="true"]):not(
+:is(a, button, input, select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable="false"]), [role="textbox"]):not(
     .dv-tab
   ):focus-visible {
   outline: 2px solid var(--dms-accent);

@@ -79,7 +79,12 @@
     "importError": "Import fehlgeschlagen - BPMN-Datei nicht lesbar",
     "loadError": "Prozessdefinition konnte nicht geladen werden",
     "showProperties": "Eigenschaften anzeigen",
-    "hideProperties": "Eigenschaften ausblenden"
+    "hideProperties": "Eigenschaften ausblenden",
+    "viewCanvas": "Zeichenfläche",
+    "viewList": "Ablauf als Liste",
+    "viewSwitch": "Ansicht",
+    "canvasLabel": "BPMN-Zeichenfläche",
+    "canvasHint": "Tastatur auf der Zeichenfläche: Strg+F sucht ein Element, E bearbeitet seinen Namen, R ändert die Art, Entf löscht, Pfeiltasten verschieben, Strg+Z macht rückgängig. Anlegen und Verbinden ohne Maus: Ansicht „Ablauf als Liste“."
   },
   "dmnList": {
     "heading": "DMN-Entscheidungstabellen",
@@ -97,7 +102,9 @@
     "saveSuccess": "Gespeichert als Version {version}.",
     "saveError": "Speichern fehlgeschlagen",
     "importError": "Import fehlgeschlagen - DMN-Datei nicht lesbar",
-    "loadError": "Entscheidungstabelle konnte nicht geladen werden"
+    "loadError": "Entscheidungstabelle konnte nicht geladen werden",
+    "newHeading": "Neue Entscheidungstabelle",
+    "editHeading": "Entscheidungstabelle bearbeiten"
   },
   "signatureTask": {
     "groupLabel": "Signatur",
@@ -109,5 +116,61 @@
   },
   "account": {
     "menuLabel": "Konto: {name}"
+  },
+  "listView": {
+    "heading": "Ablauf als Liste",
+    "hint": "Dieselbe Prozessdefinition wie auf der Zeichenfläche, ohne Maus bedienbar: Schritte in Ablaufreihenfolge mit ihren Verbindungen. Änderungen wirken sofort auf die Zeichenfläche und lassen sich dort mit Strg+Z rückgängig machen.",
+    "steps": "Schritte",
+    "name": "Name",
+    "rename": "Umbenennen",
+    "properties": "Eigenschaften",
+    "flowProperties": "Eigenschaften der Verbindung",
+    "delete": "Löschen",
+    "disconnect": "Verbindung entfernen",
+    "outgoing": "Verbindungen von {name}",
+    "addHeading": "Schritt hinzufügen",
+    "type": "Art",
+    "after": "Nach",
+    "choose": "– auswählen –",
+    "add": "Hinzufügen",
+    "connectHeading": "Schritte verbinden",
+    "from": "Von",
+    "to": "Nach",
+    "connect": "Verbinden",
+    "chooseAfter": "Bitte wählen, nach welchem Schritt der neue Schritt folgt.",
+    "chooseConnect": "Bitte zwei verschiedene Schritte wählen.",
+    "cannotConnect": "Diese beiden Schritte lassen sich nicht verbinden.",
+    "renamed": "Umbenannt in „{name}“.",
+    "deleted": "„{name}“ gelöscht.",
+    "disconnected": "Verbindung von „{from}“ nach „{to}“ entfernt.",
+    "added": "{type} nach „{after}“ hinzugefügt.",
+    "connected": "„{from}“ mit „{to}“ verbunden.",
+    "confirmDelete": "„{name}“ mit seinen Verbindungen löschen?",
+    "types": {
+      "StartEvent": "Startereignis",
+      "EndEvent": "Endereignis",
+      "Task": "Aufgabe",
+      "UserTask": "Benutzeraufgabe",
+      "ServiceTask": "Serviceaufgabe",
+      "BusinessRuleTask": "Geschäftsregel-Aufgabe",
+      "ScriptTask": "Skriptaufgabe",
+      "SendTask": "Sendeaufgabe",
+      "ReceiveTask": "Empfangsaufgabe",
+      "ManualTask": "Manuelle Aufgabe",
+      "ExclusiveGateway": "Exklusives Gateway",
+      "ParallelGateway": "Paralleles Gateway",
+      "InclusiveGateway": "Inklusives Gateway",
+      "EventBasedGateway": "Ereignisbasiertes Gateway",
+      "IntermediateCatchEvent": "Zwischenereignis (eintretend)",
+      "IntermediateThrowEvent": "Zwischenereignis (auslösend)",
+      "SubProcess": "Teilprozess",
+      "CallActivity": "Aufrufaktivität",
+      "BoundaryEvent": "Angeheftetes Ereignis"
+    }
+  },
+  "a11y": {
+    "skipToContent": "Zum Inhalt springen",
+    "mainNav": "Hauptnavigation",
+    "views": "Ansicht"
   }
 }
