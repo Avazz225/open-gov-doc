@@ -27,6 +27,7 @@ from config_service.schemas import (
     FederationConfigExport,
     FolderTemplateExport,
     FolderTemplateNodeExport,
+    IntegrationClientExport,
     ObjectTypeExport,
     ObjectTypeLayoutExport,
     OrgUnitExport,
@@ -258,6 +259,10 @@ async def export_realm_roles(client: AuthServiceClient) -> list[str]:
     return await client.list_realm_roles()
 
 
+async def export_integration_clients(client: AuthServiceClient) -> list[IntegrationClientExport]:
+    return [IntegrationClientExport(**c) for c in await client.export_integration_clients()]
+
+
 async def export_ad_group_mappings(client: AuthServiceClient) -> AdGroupMappingsExport:
     bundle = await client.get_ad_group_mapping_config()
     return AdGroupMappingsExport(
@@ -351,6 +356,8 @@ async def build_export(
         doc.realm_roles = await export_realm_roles(auth_client)
     if "ad_group_mappings" in categories:
         doc.ad_group_mappings = await export_ad_group_mappings(auth_client)
+    if "integration_clients" in categories:
+        doc.integration_clients = await export_integration_clients(auth_client)
     if "branding_config" in categories:
         doc.branding_config = await export_branding_config(registry_client)
     if "accessibility_config" in categories:

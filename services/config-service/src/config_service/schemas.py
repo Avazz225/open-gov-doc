@@ -22,6 +22,7 @@ CATEGORIES = (
     "ad_group_mappings",
     "branding_config",
     "accessibility_config",
+    "integration_clients",
     "deletion_reason_catalogs",
     "org_units",
     "org_unit_role_links",
@@ -255,6 +256,19 @@ class AccessibilityConfigExport(BaseModel):
     reviewed_on: str | None = None
 
 
+class IntegrationClientExport(BaseModel):
+    """A Fachverfahren's machine client (P105-S28, ADR 0287): its metadata
+    from auth-service, never a secret. Matched by `client_id` on import."""
+
+    client_id: str
+    name: str
+    description: str = ""
+    enabled: bool = True
+    rate_limit: int = 1200
+    auth_method: str = "client_secret"
+    certificate: str | None = None
+
+
 class AdGroupMappingsExport(BaseModel):
     """AD/Keycloak group -> role mapping config (4.4/7.3, Post-Roadmap
     Phase 39 Session 3, ADR 0153) - the other named scope cut from ADR
@@ -346,6 +360,7 @@ class ConfigDocument(BaseModel):
     ad_group_mappings: AdGroupMappingsExport | None = None
     branding_config: BrandingConfigExport | None = None
     accessibility_config: AccessibilityConfigExport | None = None
+    integration_clients: list[IntegrationClientExport] | None = None
     # P80-S2: two new exportable categories closing 14.2's remaining
     # structural gaps (deletion-reason defaults, org-unit->role linking).
     deletion_reason_catalogs: DeletionReasonCatalogExport | None = None

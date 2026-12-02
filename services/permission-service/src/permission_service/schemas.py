@@ -383,3 +383,15 @@ class OrgHierarchyGrantCreate(BaseModel):
 class OrgHierarchyGrantOut(BaseModel):
     delegation_ids: list[str]
     deputy_principal_ids: list[str]
+
+
+class MachinePrincipalIn(BaseModel):
+    """P105-S28 (ADR 0287): a Fachverfahren's service account."""
+
+    label: str = ""
+
+
+class MachinePrincipalOut(BaseModel):
+    principal_id: str
+    label: str
+    created_at: datetime

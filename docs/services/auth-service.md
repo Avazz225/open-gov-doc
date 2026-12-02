@@ -574,6 +574,39 @@ ignored, and a mismatch is logged. The four-eyes branch already used the `sub`.
 - The bcrypt check for technical accounts runs in a worker thread (`asyncio.to_thread`).
 - Eight parallel logins now take under 0.8 s.
 
+## Fachverfahren-Anbindungen (P105-S28, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
+
+Machine clients for Fachverfahren (`integration_clients.py`), all gated by `admin.user_management`:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/integration-clients` | The clients (only those marked `dms.integration=true`, never OG Doc's own), with `principal_id` (the service account), `rate_limit`, `auth_method`, `certificate`, `last_used_at` |
+| `POST` | `/integration-clients` | `{name, description, rate_limit, certificate?, client_id?}` → `{client, client_secret, token_endpoint}`. The secret appears here only |
+| `PATCH` | `/integration-clients/{id}` | name, description, `enabled`, `rate_limit`, certificate |
+| `POST` | `/integration-clients/{id}/secret` | A new secret (shown once); `409` for a certificate client |
+| `DELETE` | `/integration-clients/{id}` | Deletes the client, revokes its role assignments and its machine mark (fail-soft) |
+| `GET`/`POST` | `/integration-clients/export` / `/import` | config-service's category `integration_clients` (service principal with `admin.user_management`); never a secret |
+
+- **Keycloak shape:**
+  - a confidential client `fv-<slug>` with a service account; standard, implicit and direct grants
+    off; access tokens live 5 minutes, no refresh token;
+  - an audience mapper to `dms-api`;
+  - hard-coded claims `dms_integration_client` (the id) and `dms_rate_limit` (per minute), which the
+    gateway reads;
+  - `private_key_jwt` with an uploaded certificate (`jwt.credential.certificate`) instead of a secret.
+- **Not in „everyone":** on creation auth-service registers the service account with permission-service
+  (`PUT /machine-principals/{id}`, on the admin's behalf). The client then holds only the roles assigned
+  to it. If the registration fails, the client is deleted again (`502`), so it never exists with the
+  default-open rights.
+- **Basic exchange:** `POST /login` with a `fv-…` username runs the client-credentials grant with the
+  secret as password. CMIS, WebDAV and later OData work with client id and secret unchanged.
+- **Last use:** the bootstrap turns on Keycloak's storage of `CLIENT_LOGIN` events (only that type is
+  added; existing event settings stay). The list shows the last token issued.
+- **Events:** `auth.integration_client.created|updated|enabled|disabled|secret_rotated|deleted|imported`.
+- **In the audit trail and the UIs** the client appears as its service account
+  (`service-account-fv-…`), resolved through `GET /users/{id}`. Service accounts aren't in
+  `GET /users`.
+
 ## Open Points
 
 - ~~**AD group → internal role mapping — partially solved since P24-S2**: simple 1:1 mapping

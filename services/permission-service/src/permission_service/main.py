@@ -50,6 +50,8 @@ from permission_service.schemas import (
     GroupMemberOut,
     GroupOrgUnitUpdate,
     GroupOut,
+    MachinePrincipalIn,
+    MachinePrincipalOut,
     MaintenanceModeActionResult,
     MaintenanceModeLift,
     MaintenanceModeOut,
@@ -879,6 +881,61 @@ async def delete_role_assignment(
         },
         actor=x_dms_principal or None,
     )
+
+
+# --- Machine principals (P105-S28, ADR 0287 Decision 1) ----------------------
+
+
+@app.get("/machine-principals", response_model=list[MachinePrincipalOut])
+async def list_machine_principals(
+    x_dms_principal: str = Header(default=""), session: AsyncSession = Depends(get_session)
+) -> list:
+    await _require_role_management(session, x_dms_principal)
+    return await repository.list_machine_principals(session)
+
+
+async def _require_machine_principal_admin(session: AsyncSession, identity: ActingIdentity) -> str:
+    """auth-service itself (it registers the clients it creates, also on an
+    admin's behalf - it checked their user management right already), or a
+    principal with user management. Returns the actor for the audit."""
+    if identity.principal != "auth-service":
+        await _require_role_management(session, identity.principal)
+    return identity.on_behalf_of or identity.principal
+
+
+@app.put("/machine-principals/{principal_id}", status_code=204)
+async def set_machine_principal(
+    principal_id: str,
+    payload: MachinePrincipalIn,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Marks a Fachverfahren's service account: it leaves the implicit
+    "everyone" group and holds only its own role assignments."""
+    actor = await _require_machine_principal_admin(session, identity)
+    created = await repository.set_machine_principal(session, principal_id, payload.label)
+    await session.commit()
+    if created:
+        await publish_event(
+            "permission.machine_principal.set",
+            {"principal_id": principal_id, "label": payload.label},
+            actor=actor,
+        )
+
+
+@app.delete("/machine-principals/{principal_id}", status_code=204)
+async def remove_machine_principal(
+    principal_id: str,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    actor = await _require_machine_principal_admin(session, identity)
+    removed = await repository.remove_machine_principal(session, principal_id)
+    await session.commit()
+    if removed:
+        await publish_event(
+            "permission.machine_principal.removed", {"principal_id": principal_id}, actor=actor
+        )
 
 
 @app.post("/resources", response_model=ResourceNodeOut, status_code=201)

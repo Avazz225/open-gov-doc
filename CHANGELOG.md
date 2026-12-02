@@ -22,6 +22,15 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Fachverfahren-Anbindungen** (P105-S28, [ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md)) —
+  auth-service, permission-service, gateway-service, config-service, admin-ui, CLI:
+  - a Fachverfahren signs in as its own OAuth 2.0 client (client credentials) with a secret shown
+    once or a certificate (`private_key_jwt`), created in admin-ui („Fachverfahren-Anbindungen") or with
+    `dms integration-client`;
+  - it holds only the roles assigned to it: machine clients are not in the „everyone" group;
+  - its own rate limit at the gateway; the last sign-in shown; rotate, disable, delete;
+  - tools that only speak HTTP Basic (CMIS, WebDAV) sign in with client id and secret;
+  - the configuration export carries the clients, never their secrets.
 - **Accessibility test environment and self-assessment** (P105-S26, ADR 0286):
   - compose profile `a11y-demo`: demo accounts per role and realistic content (folders, a document with
     versions and an annotation, a review process with a waiting case) for buyers and test bodies;

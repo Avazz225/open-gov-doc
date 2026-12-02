@@ -5575,3 +5575,74 @@ export async function putAccessibilityConfig(token: string, config: Accessibilit
   );
   return response.json();
 }
+
+// Fachverfahren-Anbindungen (P105-S28, ADR 0287 Decision 1): machine clients
+// for Fachverfahren as Keycloak clients with a service account. The secret
+// is only in the create/rotate response.
+export interface IntegrationClient {
+  client_id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  auth_method: "client_secret" | "private_key_jwt";
+  rate_limit: number;
+  principal_id: string | null;
+  certificate: string | null;
+  created_at: string | null;
+  last_used_at: string | null;
+}
+
+export interface IntegrationClientCreated {
+  client: IntegrationClient;
+  client_secret: string | null;
+  token_endpoint: string;
+}
+
+export async function listIntegrationClients(token: string): Promise<IntegrationClient[]> {
+  const response = await request("auth-service", "integration-clients", {}, token);
+  return response.json();
+}
+
+export async function createIntegrationClient(
+  token: string,
+  params: { name: string; description: string; rate_limit: number; certificate?: string | null }
+): Promise<IntegrationClientCreated> {
+  const response = await request("auth-service", "integration-clients", jsonInit(params), token);
+  return response.json();
+}
+
+export async function updateIntegrationClient(
+  token: string,
+  clientId: string,
+  changes: Partial<Pick<IntegrationClient, "name" | "description" | "enabled" | "rate_limit">>
+): Promise<IntegrationClient> {
+  const response = await request(
+    "auth-service",
+    `integration-clients/${encodeURIComponent(clientId)}`,
+    { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) },
+    token
+  );
+  return response.json();
+}
+
+export async function rotateIntegrationClientSecret(
+  token: string,
+  clientId: string
+): Promise<{ client_id: string; client_secret: string; token_endpoint: string }> {
+  const response = await request(
+    "auth-service",
+    `integration-clients/${encodeURIComponent(clientId)}/secret`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}
+
+export async function deleteIntegrationClient(token: string, clientId: string): Promise<void> {
+  await request(
+    "auth-service",
+    `integration-clients/${encodeURIComponent(clientId)}`,
+    { method: "DELETE" },
+    token
+  );
+}

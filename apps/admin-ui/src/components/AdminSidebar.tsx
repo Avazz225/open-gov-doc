@@ -35,6 +35,12 @@ export const GROUPS: NavGroup[] = [
     labelKey: "nav.groupManagement",
     items: [
       { href: "/users/", labelKey: "nav.users", requiresCapability: "admin.user_management" },
+      // P105-S28 (ADR 0287): machine clients for Fachverfahren.
+      {
+        href: "/integration-clients/",
+        labelKey: "nav.integrationClients",
+        requiresCapability: "admin.user_management",
+      },
       {
         href: "/object-types/",
         labelKey: "nav.objectTypes",

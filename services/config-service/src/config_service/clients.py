@@ -403,6 +403,17 @@ class AuthServiceClient:
         response = await self._client.post("/ad-group-mapping-config/import", json=bundle)
         response.raise_for_status()
 
+    async def export_integration_clients(self) -> list[dict]:
+        """For the `integration_clients` category (P105-S28): metadata only."""
+        response = await self._client.get("/integration-clients/export")
+        response.raise_for_status()
+        return response.json()
+
+    async def import_integration_clients(self, entries: list[dict]) -> dict:
+        response = await self._client.post("/integration-clients/import", json=entries)
+        response.raise_for_status()
+        return response.json()
+
 
 class MonitoringServiceClient:
     _CONFIG_ADMIN_PRINCIPAL_ID = "config-service"

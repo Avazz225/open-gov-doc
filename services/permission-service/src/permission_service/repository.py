@@ -16,6 +16,7 @@ from permission_service.models import (
     EffectivePermissionCache,
     Group,
     GroupMembership,
+    MachinePrincipal,
     PermissionCacheGeneration,
     PrincipalCacheGeneration,
     ResourceNode,
@@ -881,6 +882,53 @@ async def ensure_domain_admin_roles(session: AsyncSession) -> None:
 EVERYONE_PRINCIPAL_TYPE = "group"
 EVERYONE_PRINCIPAL_ID = "everyone"
 EVERYONE_ROLE_NAME = "everyone"
+
+
+def _everyone_match(principal_id: str):
+    """The "everyone" group's assignments, for every principal except a
+    machine client (P105-S28, ADR 0287): a Fachverfahren holds only the roles
+    assigned to it. A correlated NOT EXISTS, so no extra round trip."""
+    return and_(
+        RoleAssignment.principal_type == EVERYONE_PRINCIPAL_TYPE,
+        RoleAssignment.principal_id == EVERYONE_PRINCIPAL_ID,
+        ~exists().where(MachinePrincipal.principal_id == principal_id),
+    )
+
+
+async def is_machine_principal(session: AsyncSession, principal_id: str) -> bool:
+    return await session.get(MachinePrincipal, principal_id) is not None
+
+
+async def list_machine_principals(session: AsyncSession) -> list[MachinePrincipal]:
+    rows = await session.execute(select(MachinePrincipal).order_by(MachinePrincipal.label))
+    return list(rows.scalars())
+
+
+async def set_machine_principal(session: AsyncSession, principal_id: str, label: str) -> bool:
+    """Registers a machine principal; True when it was new. Its cached
+    permissions are dropped, since it loses the "everyone" rights."""
+    existing = await session.get(MachinePrincipal, principal_id)
+    if existing is not None:
+        existing.label = label
+        return False
+    session.add(
+        MachinePrincipal(principal_id=principal_id, label=label, created_at=datetime.now(UTC))
+    )
+    await session.flush()
+    await invalidate_principals(session, {principal_id})
+    return True
+
+
+async def remove_machine_principal(session: AsyncSession, principal_id: str) -> bool:
+    existing = await session.get(MachinePrincipal, principal_id)
+    if existing is None:
+        return False
+    await session.delete(existing)
+    await session.flush()
+    await invalidate_principals(session, {principal_id})
+    return True
+
+
 EVERYONE_ROLE_DESCRIPTION = (
     "Jeder authentifizierte Principal (implizite Mitgliedschaft, keine Zuweisung pro Konto nötig)"
 )
@@ -1551,12 +1599,7 @@ async def _collect_effective_roles(
         if current_id == resource_id:
             registered = True
 
-        group_conditions = [
-            and_(
-                RoleAssignment.principal_type == EVERYONE_PRINCIPAL_TYPE,
-                RoleAssignment.principal_id == EVERYONE_PRINCIPAL_ID,
-            )
-        ]
+        group_conditions = [_everyone_match(principal_id)]
         if member_group_ids:
             group_conditions.append(
                 and_(
@@ -1734,10 +1777,7 @@ async def explain_permission(
             .where(
                 or_(
                     RoleAssignment.principal_id == principal_id,
-                    and_(
-                        RoleAssignment.principal_type == EVERYONE_PRINCIPAL_TYPE,
-                        RoleAssignment.principal_id == EVERYONE_PRINCIPAL_ID,
-                    ),
+                    _everyone_match(principal_id),
                     and_(
                         RoleAssignment.principal_type == "group",
                         RoleAssignment.principal_id.in_(list(groups) or [""]),
@@ -1949,10 +1989,7 @@ async def _collect_effective_roles_many(
     member_group_ids = await _group_ids_for_principal(session, principal_id)
     principal_match = [
         RoleAssignment.principal_id == principal_id,
-        and_(
-            RoleAssignment.principal_type == EVERYONE_PRINCIPAL_TYPE,
-            RoleAssignment.principal_id == EVERYONE_PRINCIPAL_ID,
-        ),
+        _everyone_match(principal_id),
     ]
     if member_group_ids:
         principal_match.append(
@@ -2658,7 +2695,9 @@ async def principal_memberships(session: AsyncSession, principal_id: str) -> dic
         .order_by(Group.name)
     )
     groups = list(rows.scalars())
-    group_ids = [g.id for g in groups] + [EVERYONE_PRINCIPAL_ID]
+    group_ids = [g.id for g in groups]
+    if not await is_machine_principal(session, principal_id):
+        group_ids.append(EVERYONE_PRINCIPAL_ID)
     role_rows = await session.execute(
         select(Role.name)
         .join(RoleAssignment, RoleAssignment.role_id == Role.id)

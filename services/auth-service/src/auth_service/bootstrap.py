@@ -1,5 +1,6 @@
 from keycloak import KeycloakAdmin
 
+from auth_service import integration_clients
 from auth_service.settings import Settings
 
 
@@ -297,6 +298,7 @@ def ensure_realm_and_client(settings: Settings) -> None:
     _ensure_locale_attribute(admin)
     _ensure_dms_admin_role(admin)
     _ensure_login_language(admin, settings.keycloak_realm)
+    integration_clients.ensure_client_login_events(admin, settings.keycloak_realm)
     _ensure_client_updated(admin, settings)
     _ensure_groups_mapper(admin, settings)
     _ensure_kerberos(admin, settings)

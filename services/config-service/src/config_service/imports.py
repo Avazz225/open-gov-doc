@@ -449,6 +449,21 @@ async def apply_realm_roles(client: AuthServiceClient, names: list[str]) -> Cate
     return result
 
 
+async def apply_integration_clients(client: AuthServiceClient, entries: list) -> CategoryResult:
+    """By client id (P105-S28): auth-service creates missing clients and
+    updates existing ones. A newly created secret client's secret isn't in
+    any export; the admin rotates it to hand it over."""
+    result = CategoryResult()
+    try:
+        outcome = await client.import_integration_clients([e.model_dump() for e in entries])
+        result.created = outcome["created"]
+        result.updated = outcome["updated"]
+        result.errors.extend(outcome["errors"])
+    except Exception as exc:  # noqa: BLE001
+        result.errors.append(str(exc))
+    return result
+
+
 async def apply_ad_group_mappings(client: AuthServiceClient, entry) -> CategoryResult:
     """For the `ad_group_mappings` category (4.4/7.3, Post-Roadmap Phase
     39 Session 3, ADR 0153) - a single bundle call, like
@@ -639,6 +654,10 @@ async def apply_import(
         )
     if "realm_roles" in categories and doc.realm_roles is not None:
         results["realm_roles"] = await apply_realm_roles(auth_client, doc.realm_roles)
+    if "integration_clients" in categories and doc.integration_clients is not None:
+        results["integration_clients"] = await apply_integration_clients(
+            auth_client, doc.integration_clients
+        )
     if "ad_group_mappings" in categories and doc.ad_group_mappings is not None:
         results["ad_group_mappings"] = await apply_ad_group_mappings(
             auth_client, doc.ad_group_mappings

@@ -28,6 +28,11 @@ def _token_endpoint(settings: Settings) -> str:
     return f"{_realm_base(settings)}/protocol/openid-connect/token"
 
 
+def public_token_endpoint(settings: Settings) -> str:
+    """The token endpoint as a Fachverfahren outside reaches it (P105-S28)."""
+    return f"{_public_realm_base(settings)}/protocol/openid-connect/token"
+
+
 def _authorization_endpoint(settings: Settings) -> str:
     return f"{_public_realm_base(settings)}/protocol/openid-connect/auth"
 
@@ -54,6 +59,25 @@ async def login(settings: Settings, username: str, password: str) -> dict:
         )
     if response.status_code != 200:
         raise InvalidCredentialsError(response.json().get("error_description", "login failed"))
+    return response.json()
+
+
+async def client_credentials(settings: Settings, client_id: str, client_secret: str) -> dict:
+    """Client-credentials grant for a Fachverfahren (P105-S28, ADR 0287):
+    its own client id and secret, not auth-service's."""
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            _token_endpoint(settings),
+            data={
+                "grant_type": "client_credentials",
+                "client_id": client_id,
+                "client_secret": client_secret,
+            },
+        )
+    if response.status_code != 200:
+        raise InvalidCredentialsError(
+            response.json().get("error_description", "client authentication failed")
+        )
     return response.json()
 
 

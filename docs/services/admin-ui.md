@@ -978,6 +978,20 @@ Under „Sicherheit", gated by `admin.user_management`:
     attribute names, first-login linking (with a warning), groups taken over;
   - a four-eyes wait is shown.
 
+## Fachverfahren-Anbindungen (P105-S28, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
+
+`/integration-clients/` under Verwaltung (`admin.user_management`), `IntegrationClients.tsx`:
+- **List:** name, client id, status, sign-in method, rate limit, last sign-in and the service account
+  id; actions „Secret erneuern", „Sperren/Entsperren", „Löschen" (each with confirmation where it
+  breaks the client).
+- **Create:** name, description, requests per minute, and optionally a PEM certificate
+  (`private_key_jwt`).
+- **The secret** appears once in a focused panel with client id, token endpoint and „Kopieren". It
+  stays until „Ich habe das Secret übernommen".
+- **Rights** are role assignments on the service account id (link to „Nutzende & Rollen"). The intro
+  says that „everyone" doesn't apply to connections.
+- Test: `integration-clients.test.tsx` (axe, the one-time secret, rotate/disable/delete).
+
 ## Accessibility (P105-S18, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
 
 The patterns are in [`docs/accessibility/patterns.md`](../accessibility/patterns.md), the status per

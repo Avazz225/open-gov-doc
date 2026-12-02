@@ -25,6 +25,7 @@ from dms_cli.commands import (
     form_letters,
     group,
     imports,
+    integration_client,
     log_levels,
     mailbox,
     migration,
@@ -103,6 +104,8 @@ batch_scan.register(app)
 preservation.register(app)
 # P105-S2 (ADR 0283): imports from legacy systems.
 imports.register(app)
+# P105-S28 (ADR 0287): machine clients for Fachverfahren.
+integration_client.register(app)
 
 
 def run() -> None:

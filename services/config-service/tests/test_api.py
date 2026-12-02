@@ -69,6 +69,9 @@ def test_export_returns_all_categories_by_default():
     # P105-S25 (ADR 0286): the accessibility statement's operator part.
     assert body["accessibility_config"] is not None
     assert "contact_email" in body["accessibility_config"]
+    # P105-S28 (ADR 0287): Fachverfahren clients, never with a secret.
+    assert body["integration_clients"] is not None
+    assert all("secret" not in str(sorted(c)) for c in body["integration_clients"])
 
 
 def test_export_with_categories_filter_returns_only_requested():

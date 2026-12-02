@@ -209,6 +209,18 @@ def get_metrics() -> Response:
     return Response(content=body, media_type=content_type)
 
 
+def _integration_rate_limit(value: object) -> int | None:
+    """The per-minute limit a Fachverfahren's token carries, scaled to the
+    configured window; `None` (the default limit) when absent or invalid."""
+    try:
+        per_minute = int(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if per_minute <= 0:
+        return None
+    return max(1, round(per_minute * settings.rate_limit_window_seconds / 60))
+
+
 def _extract_bearer_token(authorization: str | None) -> str:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(
@@ -237,6 +249,7 @@ async def proxy(service_type: str, path: str, request: Request) -> Response:
     # `identity_headers` branch that used to be the only place this dict
     # was populated.
     identity_headers: dict[str, str] = {"X-DMS-Client-IP": client_host}
+    rate_limit_override: int | None = None
 
     # Emergency shutdown (4.8, P6-S6): single central enforcement point,
     # since every proxied request passes through this function. A small
@@ -266,6 +279,13 @@ async def proxy(service_type: str, path: str, request: Request) -> Response:
                 headers={"WWW-Authenticate": "Bearer"},
             ) from exc
         rate_limit_key = claims.get("sub", client_host)
+        # A Fachverfahren's machine client (P105-S28, ADR 0287 Decision 1):
+        # its own bucket and limit, both from claims its Keycloak client
+        # sets, so an integration never eats into people's limits.
+        integration_client = claims.get("dms_integration_client")
+        if integration_client:
+            rate_limit_key = f"integration-client:{integration_client}"
+            rate_limit_override = _integration_rate_limit(claims.get("dms_rate_limit"))
         # `.update()`, not reassignment - keeps the `X-DMS-Client-IP` entry
         # set unconditionally above.
         identity_headers.update(
@@ -279,7 +299,9 @@ async def proxy(service_type: str, path: str, request: Request) -> Response:
     # Only a verified token's principal can be exempt (P94-S3) - the header
     # is set above solely after the token check, never from the client.
     exempt = identity_headers.get("X-DMS-Principal", "") in settings.rate_limit_exempt
-    if not exempt and not await request.app.state.rate_limiter.allow(rate_limit_key):
+    if not exempt and not await request.app.state.rate_limiter.allow(
+        rate_limit_key, rate_limit_override
+    ):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Rate limit überschritten"
         )

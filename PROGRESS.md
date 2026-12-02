@@ -72,6 +72,45 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S28, machine clients
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S28").
+**Next: P105-S29**, the API contract:
+- `public`/`beta` tags in the services; component versions in `info.version`;
+- the merged `/api/openapi.json` and `/api/docs` at the gateway;
+- `docs/api/stability.md` with Deprecation/Sunset headers;
+- the `scripts/api-contract.py` breaking-change check in the regression; the first committed contract.
+
+**What changed:**
+- **auth-service:**
+  - `/integration-clients` creates Fachverfahren clients as Keycloak confidential clients `fv-…` with
+    a service account. Each has an audience mapper and the claims `dms_integration_client` and
+    `dms_rate_limit`. It signs in by secret (shown once) or `private_key_jwt`.
+  - Rotate, disable, delete (roles revoked); events `auth.integration_client.*`.
+  - `POST /login` exchanges a client id and secret. The bootstrap stores Keycloak `CLIENT_LOGIN` events
+    for the last use.
+- **permission-service:** the register `machine_principal`. Machine clients are not in „everyone", so
+  they hold only their own roles. `PUT`/`DELETE /machine-principals/{id}`.
+- **gateway:** a bucket per client with the limit from its token.
+- **config-service:** category `integration_clients`, never a secret.
+- **admin-ui:** „Fachverfahren-Anbindungen" (one-time secret panel, rotate, disable, delete).
+- **CLI:** `dms integration-client`.
+- **Skill:** the packages reference and `preview-package.sh` know `accessibility_config` (missing since
+  S25) and `integration_clients`.
+
+**Checks:**
+- **Suites:** auth-service 219, permission-service 249, gateway-service 40, config-service 77, CLI 415,
+  admin-ui vitest 485; tsc, eslint and ruff green.
+- **Live:**
+  - created in admin-ui (panel focused, 390 px without horizontal scroll);
+  - token from Keycloak; reading with a role, 403 without and for writing;
+  - CMIS with HTTP Basic; rotation; the rate limit (22 of 140 got 429 at 120/min, a person
+    unaffected);
+  - audit events; service accounts absent from the user list.
+- **Found live:** „everyone" gave a fresh client full rights at the root; fixed with the register.
+- **Cleaned up:** probe clients and the folder a client created before the fix are gone, and the
+  register is empty. The a11y demo still stands.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S27, scoping of candidate 6, the integration surface for Fachverfahren
 ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md)).
 **Next: P105-S28**, machine clients:

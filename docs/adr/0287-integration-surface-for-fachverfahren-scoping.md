@@ -324,3 +324,53 @@ messages.
   - XTA 2 (candidate 12);
   - an SAP ArchiveLink connector (candidate 14);
   - writing ACLs through CMIS.
+
+## Built in P105-S28 — machine clients
+
+- **auth-service `/integration-clients`** as Decision 1 describes:
+  - **Keycloak shape:** a confidential client `fv-<slug>` with a service account; the audience mapper
+    to `dms-api`; hard-coded claims `dms_integration_client` and `dms_rate_limit`; 5-minute tokens
+    without a refresh token.
+  - **Authentication:** a secret shown once (create and rotation), or `private_key_jwt` against an
+    uploaded certificate.
+  - **Operations:** disable/enable, delete with revoked role assignments; events
+    `auth.integration_client.*`.
+- **Basic exchange:** `POST /login` recognises a `fv-…` username and runs the client-credentials grant.
+  CMIS (checked live), WebDAV and the coming OData need no change of their own.
+- **Gateway:** a bucket `integration-client:<id>` with the client's limit from its token. Live: at
+  120/min, 22 of 140 requests got 429 while a person in parallel was unaffected.
+- **Config export:** category `integration_clients` by client id, never a secret. Import creates or
+  updates clients; a created secret client's secret is unseen until rotated.
+- **admin-ui** „Fachverfahren-Anbindungen" (Verwaltung) and **CLI** `dms integration-client`.
+- **Deviations and findings:**
+  - **Machine clients are not in „everyone" (new, found live).**
+    - **Found live:** the implicit group grants every authenticated principal read, write and delete
+      at the root (ADR 0067). A fresh client with only „Demo: Lesen" could create a folder; least
+      privilege as Decision 1 means it wasn't possible.
+    - **Fix:** permission-service has a register `machine_principal`. Its members are left out of
+      „everyone" in the three permission queries and the lane memberships, through a correlated
+      `NOT EXISTS`. auth-service registers each client on creation and import, on the admin's behalf.
+      If that fails, the client is deleted again; on deletion the mark is removed.
+    - **Live afterwards:** without a role 403; with „Demo: Lesen" reading, no creating.
+  - **Last use comes from Keycloak** (`CLIENT_LOGIN` events, switched on by the bootstrap by adding
+    only that type), not from the gateway. auth-service needs no Redis, and compose and Helm stay
+    unchanged. It is the last token issued, which tokens of 5 minutes make close to the last use.
+  - **The audit actor is the service account** (`service-account-fv-…`), resolved like any account.
+    Keycloak doesn't allow renaming it, so the display name lives on the admin page, not in the
+    trail.
+  - **The root:** a machine client sees the root only with a right there. It addresses its folders by
+    id; CMIS lists the root children it may read.
+- **The skill's package preview** (`preview-package.sh`) knows `accessibility_config` (missing since
+  S25) and `integration_clients`; the CLI test that checks this had not run since S25.
+- **Checks:**
+  - **Suites:** auth-service 219 (+7, against the real Keycloak), permission-service 249 (+2),
+    gateway-service 40 (+1), config-service 77, CLI 415 (+1), admin-ui vitest 485 (+3).
+  - **Live, end to end:**
+    - create in admin-ui as `demo.verwaltung`; the secret panel is focused; no horizontal scroll at
+      390 px;
+    - a role on the demo folder; a token from Keycloak's public endpoint;
+    - reading through the gateway; creating refused;
+    - CMIS with HTTP Basic (client id and secret) lists only the readable folder;
+    - rotation, the rate limit, the audit events;
+    - service accounts absent from the user list.
+  - **Cleaned up:** probe clients deleted, the register empty.

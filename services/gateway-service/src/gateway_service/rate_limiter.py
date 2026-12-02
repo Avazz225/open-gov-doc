@@ -27,7 +27,10 @@ class RateLimiter:
         self.window_seconds = window_seconds
         self._redis = redis.from_url(redis_url, decode_responses=True)
 
-    async def allow(self, key: str) -> bool:
+    async def allow(self, key: str, max_requests: int | None = None) -> bool:
+        """`max_requests` overrides the default for this key - a
+        Fachverfahren's own limit from its token (P105-S28, ADR 0287)."""
+        limit = max_requests if max_requests is not None else self.max_requests
         now = time.time()
         window_start = now - self.window_seconds
         redis_key = f"gateway:rate-limit:{key}"
@@ -57,7 +60,7 @@ class RateLimiter:
             pipe.expire(redis_key, int(self.window_seconds) + 1)
             _, _, count, _ = await pipe.execute()
 
-        if count > self.max_requests:
+        if count > limit:
             await self._redis.zrem(redis_key, member)
             return False
         return True

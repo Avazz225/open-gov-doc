@@ -421,7 +421,7 @@ async def test_a_stalled_upstream_no_longer_slows_another(
         )
 
     class _Allow:
-        async def allow(self, key):
+        async def allow(self, key, max_requests=None):
             return True
 
     class _NoMaintenance:
@@ -475,3 +475,53 @@ async def test_a_stalled_upstream_no_longer_slows_another(
     refused = next(r for r in slow_responses if r.status_code == 503)
     assert refused.headers["retry-after"] == "1"
     await bulkhead.aclose()
+
+
+async def test_integration_client_gets_its_own_bucket_and_limit(
+    monkeypatch, jwks, issuer, audience, make_token
+):
+    """P105-S28 (ADR 0287): a Fachverfahren's token carries its client id
+    and per-minute limit; the gateway counts it in a bucket of its own with
+    that limit, scaled to the window. A person keeps the default."""
+    from gateway_service.main import _integration_rate_limit
+
+    calls = []
+
+    class _Recorder:
+        async def allow(self, key, max_requests=None):
+            calls.append((key, max_requests))
+            return False
+
+    class _NoMaintenance:
+        async def is_active(self):
+            return False
+
+    monkeypatch.setattr(
+        app.state,
+        "token_validator",
+        TokenValidator(issuer=issuer, audience=audience, jwks=jwks),
+        raising=False,
+    )
+    monkeypatch.setattr(app.state, "rate_limiter", _Recorder(), raising=False)
+    monkeypatch.setattr(app.state, "maintenance_state", _NoMaintenance(), raising=False)
+    client_token = make_token(
+        extra_claims={
+            "sub": "sa-1",
+            "dms_integration_client": "fv-bauamt",
+            "dms_rate_limit": 300,
+        }
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://gw"
+    ) as gw:
+        machine = await gw.get(
+            "/api/document-service/documents", headers={"Authorization": f"Bearer {client_token}"}
+        )
+        person = await gw.get(
+            "/api/document-service/documents", headers={"Authorization": f"Bearer {make_token()}"}
+        )
+
+    assert machine.status_code == 429 and person.status_code == 429
+    assert calls[0] == ("integration-client:fv-bauamt", _integration_rate_limit(300))
+    assert calls[1] == ("user-123", None)
+    assert _integration_rate_limit("x") is None and _integration_rate_limit(0) is None

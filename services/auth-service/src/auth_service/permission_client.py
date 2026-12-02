@@ -57,6 +57,28 @@ class PermissionServiceClient(_BasePermissionServiceClient):
         response.raise_for_status()
         return response.json()
 
+    async def set_machine_principal(self, principal_id: str, label: str, initiated_by: str) -> None:
+        """Registers a Fachverfahren's service account (P105-S28, ADR 0287):
+        it leaves the implicit "everyone" group. Raises on failure - a client
+        must not keep everyone's default-open rights."""
+        response = await self._client.put(
+            f"/machine-principals/{principal_id}",
+            json={"label": label},
+            headers=_on_behalf_headers(initiated_by),
+        )
+        response.raise_for_status()
+
+    async def remove_machine_principal(self, principal_id: str, initiated_by: str) -> None:
+        """Fail-soft, like `revoke_all_role_assignments`: the client is gone
+        already, so a leftover mark affects no one."""
+        try:
+            response = await self._client.delete(
+                f"/machine-principals/{principal_id}", headers=_on_behalf_headers(initiated_by)
+            )
+            response.raise_for_status()
+        except httpx.HTTPError:
+            logger.warning("machine_principal_remove_failed", extra={"principal_id": principal_id})
+
     async def requires_approval(self, action_type: str) -> bool:
         """Post-Roadmap Phase 39 Session 3 (ADR 0153) - `auth-service`'s
         first REMOTE check of `permission-service`'s approval-config, as

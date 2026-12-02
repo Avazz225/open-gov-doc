@@ -6581,6 +6581,15 @@ reward integration, migration, identity and evidence more than single features.
   service account, audience mapper, secret once, rotation, `private_key_jwt`); gateway rate limit and
   audit actor per client; admin-ui „Fachverfahren-Anbindungen“; CLI; config export without secrets;
   Basic-to-token exchange for CMIS/OData.
+  - ✅ **Result** (ADR 0287, "Built in P105-S28"):
+    - auth-service `/integration-clients` (Keycloak client `fv-…` with service account, audience mapper,
+      claims for id and rate limit, secret once or `private_key_jwt`); `POST /login` exchanges client id
+      and secret; gateway bucket per client;
+    - config category `integration_clients` (no secrets); admin-ui „Fachverfahren-Anbindungen"; CLI
+      `dms integration-client`;
+    - found live: „everyone" gave every client full rights; permission-service's `machine_principal`
+      register now keeps machine clients out of it;
+    - last use from Keycloak `CLIENT_LOGIN` events; live end to end incl. CMIS with HTTP Basic.
 - **P105-S29 — API contract.** `public`/`beta` tags; component versions in `info.version`; merged
   `/api/openapi.json` and `/api/docs` at the gateway; `docs/api/stability.md` with Deprecation/Sunset
   headers; `scripts/api-contract.py` breaking-change check in the regression; first committed contract.

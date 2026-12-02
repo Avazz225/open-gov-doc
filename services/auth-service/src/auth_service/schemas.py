@@ -20,7 +20,9 @@ class RefreshRequest(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
-    refresh_token: str
+    # Empty for a Fachverfahren's client-credentials token (P105-S28): it asks
+    # for a new token instead of refreshing.
+    refresh_token: str = ""
     expires_in: int
     token_type: str
 
@@ -491,3 +493,71 @@ class SamlIdpActionResult(BaseModel):
 class SamlIdpPublic(BaseModel):
     alias: str
     display_name: str
+
+
+# --- Fachverfahren-Anbindungen (P105-S28, ADR 0287 Decision 1) ---------------
+
+
+class IntegrationClientOut(BaseModel):
+    client_id: str
+    name: str
+    description: str
+    enabled: bool
+    auth_method: Literal["client_secret", "private_key_jwt"]
+    rate_limit: int
+    # The service account's id: the principal roles are assigned to.
+    principal_id: str | None
+    # The base64 DER body of the certificate for `private_key_jwt` (public).
+    certificate: str | None = None
+    created_at: str | None
+    last_used_at: datetime | None
+
+
+class IntegrationClientCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    description: str = Field(default="", max_length=500)
+    rate_limit: int = Field(default=1200, ge=10, le=100_000)
+    # A PEM certificate for `private_key_jwt`; without it the client gets a secret.
+    certificate: str | None = Field(default=None, max_length=20_000)
+    # Optional explicit id (`fv-…`), e.g. from a configuration import.
+    client_id: str | None = Field(default=None, pattern=r"^fv-[a-z0-9][a-z0-9-]{0,40}$")
+
+
+class IntegrationClientUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+    enabled: bool | None = None
+    rate_limit: int | None = Field(default=None, ge=10, le=100_000)
+    certificate: str | None = Field(default=None, max_length=20_000)
+
+
+class IntegrationClientCreated(BaseModel):
+    client: IntegrationClientOut
+    # Shown once; OG Doc doesn't keep it. None for certificate authentication.
+    client_secret: str | None
+    # Where the Fachverfahren asks for its tokens (client-credentials grant).
+    token_endpoint: str
+
+
+class IntegrationClientSecret(BaseModel):
+    client_id: str
+    client_secret: str
+    token_endpoint: str
+
+
+class IntegrationClientExport(BaseModel):
+    """One client in a configuration export: never a secret."""
+
+    client_id: str = Field(pattern=r"^fv-[a-z0-9][a-z0-9-]{0,40}$")
+    name: str
+    description: str = ""
+    enabled: bool = True
+    rate_limit: int = 1200
+    auth_method: Literal["client_secret", "private_key_jwt"] = "client_secret"
+    certificate: str | None = None
+
+
+class IntegrationClientImportResult(BaseModel):
+    created: int
+    updated: int
+    errors: list[str]

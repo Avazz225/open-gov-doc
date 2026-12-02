@@ -326,6 +326,14 @@ None yet — to follow in Phase 11.
   would need to provide its own credentials/network segmentation for the
   `redis` service, which is not modeled here.
 
+## Rate limit per Fachverfahren (P105-S28, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
+
+A token with the claim `dms_integration_client` (a Fachverfahren's machine client) is counted in a
+bucket of its own, `integration-client:<id>`, with the limit from its `dms_rate_limit` claim. The claim
+is per minute and scaled to `rate_limit_window_seconds`; when it is missing or invalid the default
+applies. An integration never eats into people's limits, and an admin sets the limit per client.
+`RateLimiter.allow(key, max_requests=None)` takes the override.
+
 ## Rate-limit exemption (P94-S3, [ADR 0261](../adr/0261-hygiene-trusted-service-reads-network-policies-test-debris.md))
 
 `DMS_RATE_LIMIT_EXEMPT_PRINCIPALS`: verified token `sub`s (comma-separated) the per-principal limit doesn't

@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from urllib.parse import urlparse
 
+import httpx
 from dms_auth_client import (
     InvalidTokenError,
     MultiIssuerTokenValidator,
@@ -39,6 +40,7 @@ from auth_service import (
     directory_federation,
     domain_admins,
     federation_crypto,
+    integration_clients,
     keycloak_client,
     local_token_issuer,
     metrics,
@@ -85,6 +87,13 @@ from auth_service.schemas import (
     DirectorySyncOut,
     DirectoryTestIn,
     FederatedDirectoryEntryOut,
+    IntegrationClientCreate,
+    IntegrationClientCreated,
+    IntegrationClientExport,
+    IntegrationClientImportResult,
+    IntegrationClientOut,
+    IntegrationClientSecret,
+    IntegrationClientUpdate,
     LoginRequest,
     LogoutRequest,
     OidcAuthorizeOut,
@@ -764,6 +773,19 @@ async def login(
             metrics.count_login("technical_account", "rejected")
             raise
         auth_method = "technical_account"
+    elif integration_clients.is_integration_client_id(payload.username):
+        # A Fachverfahren signing in with client id and secret (P105-S28): the
+        # client-credentials grant, so connectors that only speak HTTP Basic
+        # (CMIS, WebDAV, OData) work unchanged.
+        try:
+            raw_tokens = await keycloak_client.client_credentials(
+                settings, payload.username, payload.password
+            )
+        except InvalidCredentialsError as exc:
+            metrics.count_login("integration_client", "rejected")
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+        tokens = TokenResponse(**raw_tokens)
+        auth_method = "integration_client"
     else:
         try:
             raw_tokens = await keycloak_client.login(settings, payload.username, payload.password)
@@ -1317,6 +1339,221 @@ async def delete_user(user_id: str, user: dict = Depends(get_current_user)) -> N
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     await app.state.permission_client.revoke_all_role_assignments(user_id)
     await app.state.teamspace_client.delete_memberships(user_id)
+
+
+# --- Fachverfahren-Anbindungen (P105-S28, ADR 0287 Decision 1) ---------------
+
+
+async def _mark_machine_principal_or_undo(client: dict, initiated_by: str) -> None:
+    """The new client's service account leaves the "everyone" group
+    (permission-service). If that fails, the client is deleted again: it must
+    never exist with everyone's default-open rights."""
+    try:
+        await app.state.permission_client.set_machine_principal(
+            client["principal_id"], client["name"], initiated_by
+        )
+    except httpx.HTTPError as exc:
+        await asyncio.to_thread(
+            integration_clients.delete_client, app.state.keycloak_admin, client["client_id"]
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Rechteverwaltung nicht erreichbar - Anbindung nicht angelegt",
+        ) from exc
+
+
+def _integration_client_404(exc: Exception) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND, detail=f"Unbekannte Anbindung: {exc}"
+    )
+
+
+@app.get("/integration-clients/export", response_model=list[IntegrationClientExport])
+async def export_integration_clients(x_dms_principal: str = Header(default="")) -> list[dict]:
+    """config-service's export of the `integration_clients` category: the
+    clients' metadata, never a secret."""
+    await _require_service_user_management(x_dms_principal)
+    clients = await asyncio.to_thread(integration_clients.list_clients, app.state.keycloak_admin)
+    return [
+        {
+            key: c[key]
+            for key in (
+                "client_id",
+                "name",
+                "description",
+                "enabled",
+                "rate_limit",
+                "auth_method",
+                "certificate",
+            )
+        }
+        for c in clients
+    ]
+
+
+@app.post("/integration-clients/import", response_model=IntegrationClientImportResult)
+async def import_integration_clients(
+    payload: list[IntegrationClientExport], x_dms_principal: str = Header(default="")
+) -> dict:
+    """config-service's import of the `integration_clients` category, by
+    client id."""
+    await _require_service_user_management(x_dms_principal)
+    result = await asyncio.to_thread(
+        integration_clients.import_clients,
+        app.state.keycloak_admin,
+        [entry.model_dump() for entry in payload],
+        audience=settings.keycloak_client_id,
+    )
+    imported = {entry.client_id for entry in payload}
+    for client in await asyncio.to_thread(
+        integration_clients.list_clients, app.state.keycloak_admin
+    ):
+        if client["client_id"] in imported and client["principal_id"]:
+            try:
+                await app.state.permission_client.set_machine_principal(
+                    client["principal_id"], client["name"], x_dms_principal
+                )
+            except httpx.HTTPError as exc:
+                result["errors"].append(f"{client['client_id']}: Rechteregister: {exc}")
+    await publish_event(
+        "auth.integration_client.imported",
+        {"created": result["created"], "updated": result["updated"]},
+        actor=x_dms_principal,
+    )
+    return result
+
+
+@app.get("/integration-clients", response_model=list[IntegrationClientOut])
+async def list_integration_clients(user: dict = Depends(get_current_user)) -> list[dict]:
+    """The Fachverfahren's machine clients, with their principal and last use.
+    Same gate as user management: they hold roles like people."""
+    await _require_user_management(user)
+    return await asyncio.to_thread(integration_clients.list_clients, app.state.keycloak_admin)
+
+
+@app.get("/integration-clients/{client_id}", response_model=IntegrationClientOut)
+async def get_integration_client(client_id: str, user: dict = Depends(get_current_user)) -> dict:
+    await _require_user_management(user)
+    try:
+        return await asyncio.to_thread(
+            integration_clients.get_client, app.state.keycloak_admin, client_id
+        )
+    except integration_clients.IntegrationClientNotFoundError as exc:
+        raise _integration_client_404(exc) from exc
+
+
+@app.post(
+    "/integration-clients",
+    response_model=IntegrationClientCreated,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_integration_client(
+    payload: IntegrationClientCreate, user: dict = Depends(get_current_user)
+) -> dict:
+    """Creates the Keycloak client with its service account. The secret is in
+    this response only; OG Doc doesn't keep it."""
+    await _require_user_management(user)
+    try:
+        client, secret = await asyncio.to_thread(
+            integration_clients.create_client,
+            app.state.keycloak_admin,
+            name=payload.name,
+            description=payload.description,
+            rate_limit=payload.rate_limit,
+            audience=settings.keycloak_client_id,
+            certificate=payload.certificate,
+            client_id=payload.client_id,
+        )
+    except integration_clients.IntegrationClientExistsError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except integration_clients.IntegrationClientError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await _mark_machine_principal_or_undo(client, user["sub"])
+    await publish_event(
+        "auth.integration_client.created",
+        {
+            "client_id": client["client_id"],
+            "name": client["name"],
+            "principal_id": client["principal_id"],
+            "auth_method": client["auth_method"],
+        },
+        actor=user["sub"],
+    )
+    return {
+        "client": client,
+        "client_secret": secret,
+        "token_endpoint": keycloak_client.public_token_endpoint(settings),
+    }
+
+
+@app.patch("/integration-clients/{client_id}", response_model=IntegrationClientOut)
+async def update_integration_client(
+    client_id: str, payload: IntegrationClientUpdate, user: dict = Depends(get_current_user)
+) -> dict:
+    await _require_user_management(user)
+    try:
+        client = await asyncio.to_thread(
+            integration_clients.update_client,
+            app.state.keycloak_admin,
+            client_id,
+            **payload.model_dump(exclude_unset=True),
+        )
+    except integration_clients.IntegrationClientNotFoundError as exc:
+        raise _integration_client_404(exc) from exc
+    except integration_clients.IntegrationClientError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    # Field names only; never the certificate itself.
+    changed = sorted(payload.model_dump(exclude_unset=True))
+    event = "auth.integration_client.updated"
+    if payload.enabled is not None and set(changed) == {"enabled"}:
+        event = "auth.integration_client." + ("enabled" if payload.enabled else "disabled")
+    await publish_event(event, {"client_id": client_id, "changed": changed}, actor=user["sub"])
+    return client
+
+
+@app.post("/integration-clients/{client_id}/secret", response_model=IntegrationClientSecret)
+async def rotate_integration_client_secret(
+    client_id: str, user: dict = Depends(get_current_user)
+) -> dict:
+    """A new secret; the old one stops working at once."""
+    await _require_user_management(user)
+    try:
+        secret = await asyncio.to_thread(
+            integration_clients.rotate_secret, app.state.keycloak_admin, client_id
+        )
+    except integration_clients.IntegrationClientNotFoundError as exc:
+        raise _integration_client_404(exc) from exc
+    except integration_clients.IntegrationClientError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    await publish_event(
+        "auth.integration_client.secret_rotated", {"client_id": client_id}, actor=user["sub"]
+    )
+    return {
+        "client_id": client_id,
+        "client_secret": secret,
+        "token_endpoint": keycloak_client.public_token_endpoint(settings),
+    }
+
+
+@app.delete("/integration-clients/{client_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_integration_client(client_id: str, user: dict = Depends(get_current_user)) -> None:
+    """Deletes the client and revokes its role assignments (fail-soft, like a
+    user's deletion)."""
+    await _require_user_management(user)
+    try:
+        principal_id = await asyncio.to_thread(
+            integration_clients.delete_client, app.state.keycloak_admin, client_id
+        )
+    except integration_clients.IntegrationClientNotFoundError as exc:
+        raise _integration_client_404(exc) from exc
+    if principal_id:
+        await app.state.permission_client.revoke_all_role_assignments(principal_id)
+        await app.state.permission_client.remove_machine_principal(principal_id, user["sub"])
+    await publish_event(
+        "auth.integration_client.deleted",
+        {"client_id": client_id, "principal_id": principal_id},
+        actor=user["sub"],
+    )
 
 
 # Keycloak creates these realm roles itself (default behavior since

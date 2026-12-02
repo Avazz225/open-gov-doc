@@ -290,6 +290,20 @@ class Group(Base):
     in_directory: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class MachinePrincipal(Base):
+    """A Fachverfahren's service account (P105-S28, ADR 0287 Decision 1). It
+    is not a member of the implicit "everyone" group: a machine client holds
+    only the roles assigned to it, never the default-open rights people get.
+    auth-service registers it when it creates the client and removes it on
+    deletion."""
+
+    __tablename__ = "machine_principal"
+
+    principal_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    label: Mapped[str] = mapped_column(String(256), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class GroupMembership(Base):
     __tablename__ = "group_membership"
     __table_args__ = (UniqueConstraint("group_id", "principal_id", name="uq_group_membership"),)
