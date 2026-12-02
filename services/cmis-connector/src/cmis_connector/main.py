@@ -12,6 +12,7 @@ import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
+import httpx
 from dms_common import configure_logging
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
@@ -46,6 +47,13 @@ from cmis_connector.properties import (
 )
 from cmis_connector.resolve import ResolvedObject, compute_folder_path, resolve_object
 from cmis_connector.settings import Settings
+from cmis_connector.types import (
+    TypeRegistry,
+    attribute_changes,
+    attribute_properties,
+    object_type_of,
+    type_id,
+)
 
 settings = Settings()
 configure_logging(settings)
@@ -69,6 +77,7 @@ _license_client = LicenseStatusClient(
     settings.license_status_cache_ttl_seconds,
 )
 _auth_client = LoginVerifier(settings.auth_service_base_url)
+_types = TypeRegistry(settings.object_type_service_base_url)
 _backend = Backend(
     document_service_base_url=settings.document_service_base_url,
     permission_service_base_url=settings.permission_service_base_url,
@@ -144,10 +153,28 @@ def _truthy(value: str | None) -> bool:
     return (value or "").strip().lower() == "true"
 
 
+def _typed(properties: dict, node, actor: str) -> dict:
+    """`cmis:objectTypeId` and the `ogdoc:*` attribute values of an object
+    with an object type (P105-S31)."""
+    if node.object_type_id is None:
+        return properties
+    try:
+        object_type = _types.get(node.object_type_id, actor)
+    except CmisError:
+        return properties  # a type deleted since; the object stays readable
+    properties["cmis:objectTypeId"] = type_id(node.object_type_id)
+    properties.update(attribute_properties(object_type, node.attributes))
+    return properties
+
+
 def _folder_envelope(folder, *, actor: str, with_actions: bool = False) -> dict:
     envelope = {
-        "succinctProperties": folder_properties(
-            folder, path=compute_folder_path(_tree, folder, x_dms_principal=actor)
+        "succinctProperties": _typed(
+            folder_properties(
+                folder, path=compute_folder_path(_tree, folder, x_dms_principal=actor)
+            ),
+            folder,
+            actor,
         )
     }
     if with_actions:
@@ -164,11 +191,15 @@ def _document_envelope(
 ) -> dict:
     lock = _tree.get_lock(document.id, x_dms_principal=actor)
     envelope = {
-        "succinctProperties": document_properties(
+        "succinctProperties": _typed(
+            document_properties(
+                document,
+                is_checked_out=lock is not None,
+                checked_out_by=lock.locked_by if lock else None,
+                version=version,
+            ),
             document,
-            is_checked_out=lock is not None,
-            checked_out_by=lock.locked_by if lock else None,
-            version=version,
+            actor,
         )
     }
     if with_actions:
@@ -440,13 +471,19 @@ def _get_checked_out(params, *, actor: str) -> dict:
 # --- Writing (POST, cmisaction) ---------------------------------------
 
 
-def _extract_property(form, name: str) -> str | None:
+def _form_properties(form) -> dict[str, str]:
+    """`propertyId[i]`/`propertyValue[i]` pairs (5.4.4.3.2), single-valued."""
+    properties: dict[str, str] = {}
     index = 0
     while f"propertyId[{index}]" in form:
-        if form[f"propertyId[{index}]"] == name:
-            return form.get(f"propertyValue[{index}]")
+        value = form.get(f"propertyValue[{index}]")
+        properties[str(form[f"propertyId[{index}]"])] = value if isinstance(value, str) else ""
         index += 1
-    return None
+    return properties
+
+
+def _extract_property(form, name: str) -> str | None:
+    return _form_properties(form).get(name)
 
 
 def _require_name(form) -> str:
@@ -463,10 +500,58 @@ def _require_content(form) -> UploadFile:
     return content
 
 
+def _create_type(properties: dict[str, str], base: str, actor: str) -> tuple[int | None, dict]:
+    """The object type and attributes for createDocument/createFolder from
+    `cmis:objectTypeId` and the `ogdoc:*` properties (P105-S31)."""
+    requested = properties.get("cmis:objectTypeId") or base
+    object_type_id = object_type_of(requested)
+    if object_type_id is None:
+        if requested != base:
+            raise CmisError("constraint", f"{requested!r} passt nicht zu {base}")
+        if any(pid.startswith("ogdoc:") for pid in properties):
+            raise CmisError("invalidArgument", "ogdoc-Eigenschaften brauchen einen OG-Doc-Typ")
+        return None, {}
+    object_type = _types.get(object_type_id, actor)
+    expected = "folder" if base == "cmis:folder" else "document"
+    if object_type.get("applies_to") != expected:
+        raise CmisError("constraint", f"{requested!r} ist kein Typ für {base}")
+    return object_type_id, attribute_changes(object_type, properties)
+
+
+def _apply_properties(target: ResolvedObject, properties: dict[str, str], actor: str):
+    """`cmis:name` and the `ogdoc:*` attributes on an existing object
+    (updateProperties, checkIn, bulkUpdateProperties). Returns the changed
+    folder or document."""
+    node = target.folder if target.kind == "folder" else target.document
+    # Of the cmis:* properties only the name is writable; the type is fixed
+    # once the object exists.
+    readonly = sorted(p for p in properties if p.startswith("cmis:") and p != "cmis:name")
+    if readonly:
+        raise CmisError("constraint", f"Nur lesbar: {', '.join(readonly)}")
+    object_type = _types.get(node.object_type_id, actor) if node.object_type_id else None
+    changes = attribute_changes(object_type, properties)
+    if changes:
+        merged = {**node.attributes, **changes}
+        merged = {k: v for k, v in merged.items() if v is not None}
+        if target.kind == "folder":
+            node = _tree.update_folder_attributes(node.id, merged, x_dms_principal=actor)
+        else:
+            node = _tree.update_document_attributes(node.id, merged, x_dms_principal=actor)
+    name = properties.get("cmis:name")
+    if name:
+        if target.kind == "folder" and name != node.name:
+            node = _tree.move_folder(node.id, new_name=name, x_dms_principal=actor)
+        elif target.kind == "document" and name != node.title:
+            node = _tree.move_document(node.id, new_title=name, x_dms_principal=actor)
+    return node
+
+
 def _do_create_document(target: ResolvedObject, form, actor: str) -> tuple[dict, int]:
     if target.kind != "folder":
         raise CmisError("invalidArgument", "createDocument braucht einen Ordner als Ziel")
+    properties = _form_properties(form)
     name = _require_name(form)
+    object_type_id, attributes = _create_type(properties, "cmis:document", actor)
     upload = _require_content(form)
     document = _tree.write_document(
         folder_id=target.folder.id,
@@ -475,6 +560,8 @@ def _do_create_document(target: ResolvedObject, form, actor: str) -> tuple[dict,
         content_type=upload.content_type,
         created_by=actor,
         x_dms_principal=actor,
+        object_type_id=object_type_id,
+        attributes=attributes,
     )
     return _document_envelope(document, actor=actor), 201
 
@@ -482,10 +569,17 @@ def _do_create_document(target: ResolvedObject, form, actor: str) -> tuple[dict,
 def _do_create_folder(target: ResolvedObject, form, actor: str) -> tuple[dict, int]:
     if target.kind != "folder":
         raise CmisError("invalidArgument", "createFolder braucht einen Ordner als Ziel")
+    properties = _form_properties(form)
     name = _require_name(form)
+    object_type_id, attributes = _create_type(properties, "cmis:folder", actor)
     try:
         folder = _tree.create_folder(
-            parent_id=target.folder.id, name=name, created_by=actor, x_dms_principal=actor
+            parent_id=target.folder.id,
+            name=name,
+            created_by=actor,
+            x_dms_principal=actor,
+            object_type_id=object_type_id,
+            attributes=attributes,
         )
     except PathNotFoundError as exc:
         raise CmisError("objectNotFound", str(exc)) from exc
@@ -493,17 +587,12 @@ def _do_create_folder(target: ResolvedObject, form, actor: str) -> tuple[dict, i
 
 
 def _do_update(target: ResolvedObject, form, actor: str) -> tuple[dict, int]:
-    # This reference implementation maps exclusively `cmis:name` onto
-    # a DMS attribute (renaming) - custom object type attributes are
-    # not exposed as CMIS properties, see "Deliberate Limitations".
-    name = _extract_property(form, "cmis:name")
-    if name is None:
-        return _object_envelope_for(target, actor=actor), 200
+    """updateProperties (2.2.4.12): `cmis:name` and the type's attributes
+    (P105-S31)."""
+    node = _apply_properties(target, _form_properties(form), actor)
     if target.kind == "folder":
-        folder = _tree.move_folder(target.folder.id, new_name=name, x_dms_principal=actor)
-        return _folder_envelope(folder, actor=actor), 200
-    document = _tree.move_document(target.document.id, new_title=name, x_dms_principal=actor)
-    return _document_envelope(document, actor=actor), 200
+        return _folder_envelope(node, actor=actor), 200
+    return _document_envelope(node, actor=actor), 200
 
 
 def _do_move(target: ResolvedObject, form, actor: str) -> tuple[dict, int]:
@@ -617,7 +706,6 @@ def _do_check_in(target: ResolvedObject, form, actor: str) -> tuple[dict, int]:
         raise CmisError("invalidArgument", "checkIn ist nur für Dokumente gültig")
     upload = form.get("content")
     comment = form.get("checkinComment")
-    new_name = _extract_property(form, "cmis:name")
     document = target.document
     try:
         if upload is None or isinstance(upload, str):
@@ -637,8 +725,13 @@ def _do_check_in(target: ResolvedObject, form, actor: str) -> tuple[dict, int]:
             comment=comment if isinstance(comment, str) else None,
             x_dms_principal=actor,
         )
-        if new_name and new_name != document.title:
-            document = _tree.move_document(document.id, new_title=new_name, x_dms_principal=actor)
+        properties = _form_properties(form)
+        if properties:
+            document = _apply_properties(
+                ResolvedObject(kind="document", folder=None, document=document, path=target.path),
+                properties,
+                actor,
+            )
     finally:
         _tree.release_lock(target.document.id, released_by=actor, x_dms_principal=actor)
     return _document_envelope(document, actor=actor), 201
@@ -739,6 +832,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await bounded_shutdown_step("registration.stop", registration.stop())
     _tree.close()
     _backend.close()
+    _types.close()
     _license_client.close()
     _auth_client.close()
 
@@ -775,18 +869,103 @@ def get_repositories(actor: str = Depends(require_actor)) -> dict:
     return {settings.cmis_repository_id: _repository_info()}
 
 
+def _type_page(type_ids: list[str], params, actor: str) -> dict:
+    with_properties = _truthy(params.get("includePropertyDefinitions"))
+    window, has_more = _page(type_ids, params)
+    return {
+        "types": [_types.definition(t, actor, with_properties=with_properties) for t in window],
+        "hasMoreItems": has_more,
+        "numItems": len(type_ids),
+    }
+
+
+def _type_descendants(params, actor: str) -> list:
+    """getTypeDescendants (2.2.2.4): base types -> OG Doc types (two levels)."""
+    root = params.get("typeId") or None
+    try:
+        depth = int(params.get("depth") or -1)
+    except ValueError as exc:
+        raise CmisError("invalidArgument", "depth muss eine Zahl sein") from exc
+    if depth == 0 or depth < -1:
+        raise CmisError("invalidArgument", "depth muss -1 oder mindestens 1 sein")
+    with_properties = _truthy(params.get("includePropertyDefinitions"))
+
+    def level(parent: str | None, remaining: int) -> list:
+        if remaining == 0:
+            return []
+        return [
+            {
+                "type": _types.definition(child, actor, with_properties=with_properties),
+                "children": level(child, remaining - 1),
+            }
+            for child in _types.children_of(parent, actor)
+        ]
+
+    return level(root, depth)
+
+
+def _repository_selector(params, actor: str):
+    selector = (params.get("cmisselector") or "repositoryinfo").lower()
+    if selector == "repositoryinfo":
+        return _repository_info()
+    if selector == "checkedout":
+        return _get_checked_out(params, actor=actor)
+    if selector == "typechildren":
+        return _type_page(_types.children_of(params.get("typeId") or None, actor), params, actor)
+    if selector == "typedescendants":
+        return _type_descendants(params, actor)
+    if selector == "typedefinition":
+        type_id_param = params.get("typeId")
+        if not type_id_param:
+            raise CmisError("invalidArgument", "typeId fehlt")
+        return _types.definition(type_id_param, actor)
+    raise CmisError("notSupported", f"cmisselector {selector!r} wird nicht unterstützt")
+
+
 @app.get("/browser/{repository_id}")
-def get_repository(
-    repository_id: str, request: Request, actor: str = Depends(require_actor)
-) -> dict:
+def get_repository(repository_id: str, request: Request, actor: str = Depends(require_actor)):
     _check_license("read")
     _require_repository(repository_id)
-    selector = (request.query_params.get("cmisselector") or "repositoryinfo").lower()
-    if selector == "checkedout":
-        return _get_checked_out(request.query_params, actor=actor)
-    if selector != "repositoryinfo":
-        raise CmisError("notSupported", f"cmisselector {selector!r} wird nicht unterstützt")
-    return _repository_info()
+    return _repository_selector(request.query_params, actor)
+
+
+def _bulk_update(form, actor: str) -> list:
+    """bulkUpdateProperties (2.2.4.14): the same properties on every
+    `objectId[i]`; objects that fail are left out of the answer."""
+    _check_license("write")
+    properties = _form_properties(form)
+    done = []
+    index = 0
+    while f"objectId[{index}]" in form:
+        object_id, version_number = split_object_id(str(form[f"objectId[{index}]"]))
+        index += 1
+        try:
+            target = resolve_object(_tree, path="", object_id=object_id, x_dms_principal=actor)
+            if (
+                version_number is not None
+                and target.kind == "document"
+                and (version_number != target.document.current_version_number)
+            ):
+                continue
+            _apply_properties(target, properties, actor)
+        except (CmisError, PathNotFoundError, httpx.HTTPStatusError):
+            continue
+        done.append({"id": object_id, "newId": object_id, "changeToken": None})
+    return done
+
+
+@app.post("/browser/{repository_id}")
+async def post_repository(
+    repository_id: str, request: Request, actor: str = Depends(require_actor)
+) -> JSONResponse:
+    _require_repository(repository_id)
+    form = await request.form()
+    action = str(form.get("cmisaction") or "").strip().lower()
+    if action != "bulkupdate":
+        raise CmisError(
+            "notSupported", f"cmisaction {action!r} am Repository wird nicht unterstützt"
+        )
+    return JSONResponse(await asyncio.to_thread(_bulk_update, form, actor))
 
 
 @app.get("/browser/{repository_id}/root")

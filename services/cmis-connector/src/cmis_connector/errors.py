@@ -4,7 +4,7 @@ not wrapped in FastAPI's standard `{"detail": ...}` envelope (hence a
 dedicated exception handler instead of `HTTPException.detail`)."""
 
 import httpx
-from dms_connector_sdk import StructureRuleError
+from dms_connector_sdk import AttributeValidationError, StructureRuleError
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -40,6 +40,17 @@ def register_exception_handlers(app: FastAPI) -> None:
     # CMIS `constraint` violation, with the reason as the message.
     @app.exception_handler(StructureRuleError)
     async def _handle_structure_error(_request: Request, exc: StructureRuleError) -> JSONResponse:
+        return JSONResponse(
+            status_code=_STATUS_CODES["constraint"],
+            content={"exception": "constraint", "message": str(exc)},
+        )
+
+    # Attribute values that don't fit the type (P105-S31): a required
+    # property missing or a wrong value - a CMIS constraint violation.
+    @app.exception_handler(AttributeValidationError)
+    async def _handle_attribute_error(
+        _request: Request, exc: AttributeValidationError
+    ) -> JSONResponse:
         return JSONResponse(
             status_code=_STATUS_CODES["constraint"],
             content={"exception": "constraint", "message": str(exc)},

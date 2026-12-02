@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
 from datetime import datetime
 
 import httpx
@@ -49,6 +50,31 @@ class StructureRuleError(Exception):
         super().__init__("; ".join(errors))
 
 
+class AttributeValidationError(Exception):
+    """The attribute values don't fit the object type - a required one
+    missing, a wrong type (400 from folder-/document-service, P105-S31).
+    `errors` are the service's reasons."""
+
+    def __init__(self, errors: list[str]) -> None:
+        self.errors = errors
+        super().__init__("; ".join(errors))
+
+
+def _raise_for_bad_request(response: httpx.Response, missing_id: str) -> None:
+    """A 400 is either an unknown parent folder (`PathNotFoundError`) or
+    invalid attributes (`AttributeValidationError`)."""
+    if response.status_code != 400:
+        return
+    try:
+        detail = response.json().get("detail")
+    except ValueError:
+        detail = None
+    if isinstance(detail, str) and "unbekannt" in detail and "folder" in detail:
+        raise PathNotFoundError(missing_id)
+    errors = detail.get("errors") if isinstance(detail, dict) else None
+    raise AttributeValidationError([str(e) for e in errors] if errors else [str(detail)])
+
+
 def _raise_for_structure(response: httpx.Response) -> None:
     if response.status_code != 422:
         return
@@ -72,6 +98,10 @@ class TreeFolder:
     # "value not set" state (5.2.7), not a made-up value.
     created_by: str | None
     created_at: datetime | None
+    # The folder's object type and attribute values (P105-S31, CMIS
+    # properties); empty for the root and for callers that don't need them.
+    object_type_id: int | None = None
+    attributes: dict = field(default_factory=dict, hash=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -86,6 +116,9 @@ class TreeDocument:
     current_version_number: int
     created_by: str
     created_at: datetime
+    # Object type and attribute values (P105-S31, CMIS properties).
+    object_type_id: int | None = None
+    attributes: dict = field(default_factory=dict, hash=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -118,6 +151,8 @@ def _to_tree_document(body: dict, version: dict | None = None) -> TreeDocument:
         current_version_number=body["current_version_number"],
         created_by=body["created_by"],
         created_at=datetime.fromisoformat(body["created_at"]),
+        object_type_id=body.get("object_type_id"),
+        attributes=dict(body.get("attributes") or {}),
     )
 
 
@@ -128,6 +163,8 @@ def _to_tree_folder(body: dict) -> TreeFolder:
         parent_id=body["parent_id"],
         created_by=body["created_by"],
         created_at=datetime.fromisoformat(body["created_at"]),
+        object_type_id=body.get("object_type_id"),
+        attributes=dict(body.get("attributes") or {}),
     )
 
 
@@ -305,15 +342,27 @@ class DmsTreeClient:
         raise PathNotFoundError(path)  # unreachable, satisfies the type checker
 
     def create_folder(
-        self, *, parent_id: str, name: str, created_by: str, x_dms_principal: str = ""
+        self,
+        *,
+        parent_id: str,
+        name: str,
+        created_by: str,
+        x_dms_principal: str = "",
+        object_type_id: int | None = None,
+        attributes: dict | None = None,
     ) -> TreeFolder:
+        body: dict = {"name": name, "parent_id": parent_id}
+        if object_type_id is not None:
+            body["object_type_id"] = object_type_id
+            body["attributes"] = attributes or {}
         response = self._folders.post(
             "/folders",
-            json={"name": name, "parent_id": parent_id},
+            json=body,
             headers=self._principal_headers(x_dms_principal),
         )
         if response.status_code == 404:
             raise PathNotFoundError(parent_id)
+        _raise_for_bad_request(response, parent_id)
         _raise_for_structure(response)
         response.raise_for_status()
         return _to_tree_folder(response.json())
@@ -358,6 +407,8 @@ class DmsTreeClient:
         comment: str | None = None,
         x_dms_principal: str = "",
         on_behalf_of: str | None = None,
+        object_type_id: int | None = None,
+        attributes: dict | None = None,
     ) -> TreeDocument:
         """PUT semantics (WebDAV/CMIS alike): if a document already exists at
         the target path, a new version is checked in instead of creating a
@@ -394,17 +445,55 @@ class DmsTreeClient:
                 document_response.json(), x_dms_principal=x_dms_principal
             )
 
+        create_data = {"title": filename, "folder_id": folder_id}
+        if object_type_id is not None:
+            # A typed document with its attributes (P105-S31, CMIS
+            # createDocument with cmis:objectTypeId and properties).
+            create_data["object_type_id"] = str(object_type_id)
+            create_data["attributes"] = json.dumps(attributes or {})
         response = self._documents.post(
             "/documents",
-            data={"title": filename, "folder_id": folder_id},
+            data=create_data,
             files={"file": (filename, content, media_type)},
             headers=headers,
         )
-        if response.status_code == 400:
-            raise PathNotFoundError(folder_id)
+        _raise_for_bad_request(response, folder_id)
         _raise_for_structure(response)
         response.raise_for_status()
         return self._to_tree_document_enriched(response.json(), x_dms_principal=x_dms_principal)
+
+    def update_document_attributes(
+        self, document_id: str, attributes: dict, *, x_dms_principal: str = ""
+    ) -> TreeDocument:
+        """Sets attribute values (P105-S31); `attributes` is the complete set,
+        since document-service replaces it."""
+        response = self._documents.patch(
+            f"/documents/{document_id}",
+            json={"attributes": attributes},
+            headers=self._principal_headers(x_dms_principal),
+        )
+        if response.status_code == 404:
+            raise PathNotFoundError(document_id)
+        _raise_for_bad_request(response, document_id)
+        _raise_for_structure(response)
+        response.raise_for_status()
+        return self._to_tree_document_enriched(response.json(), x_dms_principal=x_dms_principal)
+
+    def update_folder_attributes(
+        self, folder_id: str, attributes: dict, *, x_dms_principal: str = ""
+    ) -> TreeFolder:
+        """Like `update_document_attributes`, for a folder."""
+        response = self._folders.patch(
+            f"/folders/{folder_id}",
+            json={"attributes": attributes},
+            headers=self._principal_headers(x_dms_principal),
+        )
+        if response.status_code == 404:
+            raise PathNotFoundError(folder_id)
+        _raise_for_bad_request(response, folder_id)
+        _raise_for_structure(response)
+        response.raise_for_status()
+        return _to_tree_folder(response.json())
 
     def delete_document(
         self, document_id: str, *, deleted_by: str, x_dms_principal: str = ""

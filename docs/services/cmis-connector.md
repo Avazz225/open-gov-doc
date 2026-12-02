@@ -24,10 +24,10 @@ OpenCMIS) is Java-only, with no Python equivalent. See ADR 0036 for details/reas
 
 | Category | Implemented | Deliberately not implemented |
 |---|---|---|
-| Repository | `repositoryInfo` (service URL + repository URL) | Multi-repository (always exactly one repository, `default`), `typeChildren`/`typeDescendants`/`typeDefinition` (no CMIS type system for custom object types) |
+| Repository | `repositoryInfo`, since **P105-S31** `typeChildren` (paging, `includePropertyDefinitions`), `typeDescendants`, `typeDefinition` | Multi-repository (always exactly one repository, `default`), creating or changing types through CMIS |
 | Navigation | `children` (paging `maxItems`/`skipCount`, `pathSegment`, `includeAllowableActions`), `object` (by id or path, `returnVersion=latest`), since **P105-S30** `descendants`/`folderTree` (`depth`, -1 = all up to `cmis_max_tree_depth`/`_objects`), `parents`, `parent`, `checkedout` (repository URL) | — |
 | Reading objects | `content` (also of a version, or a rendition by `streamId`), since P105-S30 `allowableActions`, `renditions` | `relationships`, `policies`, `acl` (ACL read follows in S32) |
-| Writing objects | `createDocument`, `createFolder`, `update` (only `cmis:name`), `move`, `delete`, `deleteTree`, `setContent` | `createDocumentFromSource`, `createRelationship`/`createPolicy`/`createItem`, `appendContent`, `deleteContent`, `addObjectToFolder`/`removeObjectFromFolder`, `applyPolicy`/`applyACL`, `bulkUpdate` |
+| Writing objects | `createDocument`/`createFolder` (since P105-S31 with `cmis:objectTypeId` and `ogdoc:*` properties), `update` (`cmis:name` and the attributes), `move`, `delete`, `deleteTree`, `setContent`, `bulkUpdate` on the repository URL | `createDocumentFromSource`, `createRelationship`/`createPolicy`/`createItem`, `appendContent`, `deleteContent`, `addObjectToFolder`/`removeObjectFromFolder`, `applyPolicy`/`applyACL` |
 | Versioning | `checkOut`, `cancelCheckOut`, `checkIn`; since P105-S30 `versions` (getAllVersions, newest first), version objects `<id>;<n>`, `checkIn` without content and with `cmis:name` | Minor versions (every OG Doc version is major), a separate PWC object |
 | Search | — | CMIS query language (`query` selector/action) — Concept 3.7/ADR 0012 relies on Postgres FTS for actual full-text search anyway, not CMIS SQL |
 
@@ -85,12 +85,35 @@ server-side, the same `document_client.count_active` check the forced-deletion p
 see `docs/services/folder-service.md`. `cmis-connector`'s own check here stays regardless: it's what
 actually produces the CMIS-shaped `constraint` error rather than a raw, un-translated `409`.
 
-## Only `cmis:name` as a writable property
+## Types and properties (P105-S31, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
 
-This reference implementation maps only `cmis:name` (renaming) to a DMS attribute. Custom
-object-type attributes (2.2, `object-type-service`) are not exposed as CMIS properties — that
-would require a full CMIS type system (`typeDefinition` per object type, property definitions
-with CMIS data types), see "Scope" above.
+- **Types** (`types.py`):
+  - every OG Doc object type is a CMIS type `ogdoc:<object type id>` below `cmis:document` or
+    `cmis:folder` (by `applies_to`), with the object type's name as display name;
+  - the base types carry the standard `cmis:*` property definitions; derived types inherit them;
+  - the object types come from object-type-service, cached 60 s.
+- **Property ids:** an attribute becomes `ogdoc:<slug>`. Umlauts are transliterated and every other
+  character outside `[A-Za-z0-9_]` becomes `_` (e.g. „Größe der Fläche" → `ogdoc:Groesse_der_Flaeche`),
+  a valid identifier for CMIS QL (S32). The display name stays the attribute's own.
+  - **Kennzeichen:** `ogdoc:Kennzeichen`, read-only, on every type.
+  - **Computed attributes:** read-only.
+  - **Required attributes:** `required`.
+- **Data types:** string/reference → string, integer → integer, decimal → decimal, date → datetime
+  (00:00 UTC, as epoch milliseconds on the wire), boolean → boolean.
+- **Objects:** a typed folder or document shows `cmis:objectTypeId` = its type and the `ogdoc:*`
+  values; untyped ones stay `cmis:document`/`cmis:folder`.
+- **Writing:**
+  - `createDocument`/`createFolder` take `cmis:objectTypeId` and the attributes;
+  - `update`, `checkIn` and `bulkUpdate` (repository URL, `objectId[i]`) change `cmis:name` and the
+    attributes, merged with the current values (document-service replaces the whole set).
+  - **Errors:**
+    - a type of the other base → `constraint`;
+    - an unknown property or an invalid value → `invalidArgument`;
+    - a read-only property or `cmis:objectTypeId` on an existing object → `constraint`;
+    - a required value missing → `constraint` (the SDK's new `AttributeValidationError`).
+- **Configuration:** `DMS_OBJECT_TYPE_SERVICE_BASE_URL`.
+- **Tests:** `test_cmis_types.py` (3, with object types made for the test).
+- **Still succinct only** (5.2.11); the type-annotated `properties` form isn't offered.
 
 ## Authentication
 

@@ -4,6 +4,7 @@ from io import BytesIO
 from typing import Literal
 
 from dms_connector_sdk import (
+    AttributeValidationError,
     DmsTreeClient,
     LockConflictError,
     PathNotFoundError,
@@ -37,7 +38,9 @@ def _structure_as_dav_error() -> Iterator[None]:
     allowed here", and clients such as Windows Explorer show the text."""
     try:
         yield
-    except StructureRuleError as exc:
+    except (StructureRuleError, AttributeValidationError) as exc:
+        # P105-S31: attribute values the type refuses (e.g. a required one
+        # missing for the folder's default document type) - refused too.
         raise DAVError(HTTP_FORBIDDEN, str(exc)) from exc
 
 

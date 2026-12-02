@@ -1,5 +1,6 @@
 from dms_connector_sdk.capability import ConnectorCapability, ConnectorDescriptor
 from dms_connector_sdk.dms_tree_client import (
+    AttributeValidationError,
     DmsTreeClient,
     HiddenChildrenError,
     LockConflictError,
@@ -13,6 +14,7 @@ from dms_connector_sdk.dms_tree_client import (
 from dms_connector_sdk.login import LoginVerifier, principal_from_token
 
 __all__ = [
+    "AttributeValidationError",
     "ConnectorCapability",
     "ConnectorDescriptor",
     "DmsTreeClient",

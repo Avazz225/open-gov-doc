@@ -6612,6 +6612,14 @@ reward integration, migration, identity and evidence more than single features.
       actions from effective permissions, renditions; backend refusals as CMIS errors.
 - **P105-S31 — CMIS II.** Object types as CMIS types, attributes as property definitions, properties on
   create/update/check-in, bulkUpdateProperties.
+  - ✅ **Result** (ADR 0287, "Built in P105-S31"):
+    - `ogdoc:<id>` types below the base types with typeChildren/typeDescendants/typeDefinition;
+      attributes as `ogdoc:<slug>` properties with mapped data types, Kennzeichen and computed ones
+      read-only;
+    - typed create, update, check-in and bulkUpdate with merged attribute values; type fixed after
+      creation;
+    - SDK: type and attributes on tree objects; invalid attributes no longer look like a missing
+      folder (`AttributeValidationError`).
 - **P105-S32 — CMIS III.** CMIS QL subset on search, getACL, getContentChanges from the audit trail,
   capabilities; `cmislib` tests, a TCK run in a throwaway container; `docs/cmis-conformity.md`.
 - **P105-S33 — integration-service and webhooks.** New service; subscriptions, permission-checked

@@ -22,6 +22,9 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **CMIS object types and properties** (P105-S31, ADR 0287) — cmis-connector: OG Doc's object types
+  appear as CMIS types with their attributes as properties; Fachverfahren create typed folders and
+  documents with metadata, change it, check in with it and change many objects at once.
 - **CMIS navigation and versions** (P105-S30, ADR 0287) — cmis-connector 1.1.0: subtrees and folder
   trees, parents, paging, the list of checked-out documents, every version of a document with its
   content, check-in without new content, the actions a client may take on an object, and PDF

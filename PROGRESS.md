@@ -72,6 +72,32 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S31, CMIS II
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S31").
+**Next: P105-S32**, CMIS III:
+- the CMIS QL subset on search-service;
+- getACL; getContentChanges from the audit trail; capabilities;
+- `cmislib` tests, a TCK run in a throwaway container; `docs/cmis-conformity.md`.
+
+**What changed:**
+- **cmis-connector (`types.py`):**
+  - object types as CMIS types `ogdoc:<id>` (typeChildren with paging, typeDescendants,
+    typeDefinition);
+  - attributes as `ogdoc:<slug>` property definitions (string/integer/decimal/datetime/boolean;
+    Kennzeichen and computed attributes read-only);
+  - typed objects show their type and values;
+  - create with `cmis:objectTypeId` and properties; update, checkIn and bulkUpdate merge attribute
+    changes.
+  - Compose/Helm get the address of object-type-service.
+- **dms-connector-sdk:** `TreeFolder`/`TreeDocument` carry type and attributes; attribute setters;
+  `AttributeValidationError` instead of a misread „folder not found" on 400. webdav-connector refuses
+  such a write with 403.
+
+**Checks:**
+- cmis-connector 28 (+3), webdav-connector 19, migration-service 21, dms-connector-sdk 21; ruff green.
+- The test object types are deleted again.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S30, CMIS I
 ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S30").
 **Next: P105-S31**, CMIS II:

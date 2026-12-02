@@ -470,3 +470,30 @@ messages.
   - **Suites:** cmis-connector 25 (+8), webdav-connector 19, document-service 521,
     dms-connector-sdk 21 (+2).
   - **Live:** the machine client through CMIS, as above.
+
+## Built in P105-S31 — CMIS II: types and properties
+
+- **Types:** every object type is `ogdoc:<id>` below `cmis:document`/`cmis:folder`.
+  - The repository offers `typeChildren` (paging, `includePropertyDefinitions`), `typeDescendants` and
+    `typeDefinition`.
+  - The standard `cmis:*` definitions live on the base types; derived types inherit them.
+  - Object types are cached 60 s from object-type-service.
+- **Properties:** an attribute is `ogdoc:<slug>`, an ASCII identifier also for CMIS QL (S32); the
+  display name stays the attribute's.
+  - **Kennzeichen:** `ogdoc:Kennzeichen`, read-only on every type.
+  - **Computed attributes:** read-only; required ones are `required`.
+  - **Data types:** string/reference/integer/decimal/date (as datetime)/boolean.
+- **Reading:** typed objects show their type and values.
+- **Writing:**
+  - create with `cmis:objectTypeId` and attributes;
+  - `update`, `checkIn` and `bulkUpdate` with `cmis:name` and attributes, merged with the current
+    values, since the services replace the set.
+  - The type is fixed after creation.
+- **SDK:**
+  - `TreeFolder`/`TreeDocument` carry type and attributes; new attribute setters.
+  - **Fixed:** every 400 on creation was taken for an unknown folder. A required attribute missing now
+    raises `AttributeValidationError` — `constraint` in CMIS, 403 in WebDAV, as structure rule errors.
+- **Not done:** the type-annotated `properties` form (still succinct only), types created through
+  CMIS, multi-valued properties (OG Doc's attributes are single-valued).
+- **Checks:** cmis-connector 28 (+3, with object types made for the test), webdav-connector 19,
+  migration-service 21, dms-connector-sdk 21; ruff green.

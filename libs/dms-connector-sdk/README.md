@@ -70,3 +70,11 @@ auth-service's `POST /login` and returns the **principal id** (the issued token'
 Rights, teamspaces and the machine-client exclusion from „everyone" are keyed by that id, never by
 the username. Successful sign-ins are cached for 60 s (keyed by a hash of the credentials). Used by
 cmis-connector and webdav-connector.
+
+## Object types and attributes (P105-S31, ADR 0287)
+
+`TreeFolder`/`TreeDocument` carry `object_type_id` and `attributes`. `write_document` and `create_folder`
+take `object_type_id`/`attributes` on creation; `update_document_attributes`/`update_folder_attributes`
+set the complete attribute set (the services replace it). A 400 is now told apart: an unknown parent
+folder stays `PathNotFoundError`, invalid attributes raise `AttributeValidationError` (before, every
+400 on creation looked like a missing folder).
