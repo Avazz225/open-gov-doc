@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Literal
 
+import dms_xdomea
 import httpx
 from dms_common import configure_logging
 from dms_common.otel import setup_observability
@@ -33,6 +34,7 @@ from archival_service import (
     metrics,
     pipeline,
     repository,
+    xdomea,
 )
 from archival_service.aussonderung import abgabe as aussonderung_abgabe
 from archival_service.aussonderung import service as aussonderung_service
@@ -737,6 +739,20 @@ async def download_case_archival_package(
     return Response(content=data, media_type="application/zip")
 
 
+@app.get("/xdomea/conformity")
+async def xdomea_conformity(x_dms_principal: str = Header(default="")) -> dict:
+    """OG Doc's xdomea conformity matrix as JSON (P105-S16, ADR 0285
+    Decision 7) - a self-declaration for buyers' tooling: per message,
+    whether OG Doc sends or receives it, the versions and the state. Any
+    signed-in caller may read it; it holds no installation data."""
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    data = dms_xdomea.conformity.as_dict()
+    data["product"] = xdomea.PRODUCT
+    data["product_version"] = component_version("archival-service")
+    return data
+
+
 @app.post("/xdomea/export/documents/{document_id}")
 async def export_document_xdomea(
     document_id: str,
@@ -763,6 +779,7 @@ async def export_document_xdomea(
             leser_name=leser_name,
             evidence=_evidence_lookup(),
             xdomea_version=version,
+            autor_name=await _own_authority(),
         )
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 404:
@@ -776,6 +793,16 @@ async def export_document_xdomea(
     return Response(
         content=package, media_type="application/zip", headers={"X-Abgabe-Id": abgabe_id}
     )
+
+
+async def _own_authority() -> str:
+    """P105-S16: the sender of an Abgabe is the authority configured for the
+    Aussonderung, else the product name (it was a fixed „DMS")."""
+    async with app.state.session_factory() as session:
+        config = await aussonderung_service.get_config(session)
+        name = (config.sender_name or "").strip()
+        await session.commit()
+    return name or xdomea.PRODUCT
 
 
 async def _record_abgabe(package: bytes, kind: str, object_id: str, partner: str, by: str) -> str:
@@ -819,6 +846,7 @@ async def export_case_xdomea(
             leser_name=leser_name,
             evidence=_evidence_lookup(),
             xdomea_version=version,
+            autor_name=await _own_authority(),
         )
     except general_export.ReferencedDocumentMissingError as exc:
         # Data drift, not a caller mistake (409, not 404/422) - the case

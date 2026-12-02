@@ -120,6 +120,7 @@ not yet connected to the CLI until now — this gap was closed directly in the s
 | SAML sign-in (since **P105-S10**, ADR 0284) | `dms saml list`, `dms saml set <alias> <file.json> [--metadata-file <xml>]` (creates or updates an identity provider; `metadata_url` or the XML; may end „Wartet auf Freigabe"), `dms saml delete <alias>`; `admin.user_management` |
 | Aussonderung to the archive (since **P105-S15**, ADR 0285) | `dms aussonderung config show`, `config set <file.json>`, `due`, `runs [--state]`, `show <run>`, `create [--select kind:id …]` (without: everything due), `advance <run>`, `cancel <run>`, `release <run> <item>`, `messages [--status unmatched]`, `download <message> --out`, `upload <file>` (an answer, XML/ZIP), `poll`; `admin.deletion` |
 | Abgaben (since **P105-S15**) | `dms abgabe export document|case <id> --to <authority> --out <zip> [--version 3.1.0]` (prints the Abgabe id), `dms abgabe list`, `dms abgabe download <message> --out`; archival rights |
+| xdomea conformity (since **P105-S16**) | `dms xdomea conformity` (the self-declaration: versions, per message role and status; `-o json` for the raw matrix); any signed-in user |
 | Deletion-register (10.4, since **P67-S2**) | `dms deletion-register list [--kind document\|folder] [--id]`, `dms deletion-register reconcile <id> --original-entry-id <id> [--kind document\|folder] [--reason]` |
 
 Every command accepts the global `--output table\|json` (`-o`), which must be given

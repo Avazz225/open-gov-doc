@@ -1,10 +1,9 @@
 # xdomea-Konformität von OG Doc
 
-> **Entwurf, Stand P105-S15.** Die endgültige Fassung erscheint mit P105-S16, wenn alle Nachrichten
-> in den Abläufen von OG Doc verwendet werden
-> ([ADR 0285](adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md)). Die Daten dieser
-> Seite stehen maschinenlesbar in `libs/dms-xdomea/src/dms_xdomea/conformity.py`; ab P105-S16 liefert
-> archival-service sie als JSON unter `GET /xdomea/conformity`.
+> **Stand P105-S16** (Kandidat 3 abgeschlossen,
+> [ADR 0285](adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md)). Die Daten dieser Seite
+> stehen maschinenlesbar in `libs/dms-xdomea/src/dms_xdomea/conformity.py`. archival-service liefert sie als
+> JSON unter `GET /xdomea/conformity` (CLI: `dms xdomea conformity`), mit Produkt und Version.
 
 **Selbsterklärung von OG Doc.** xdomea kennt kein amtliches Zertifizierungsverfahren; OG Doc beansprucht
 keine Zertifizierung.
@@ -21,7 +20,8 @@ keine Zertifizierung.
 
 Stand der Spalte „Umsetzung":
 - **Produkt:** in den Abläufen von OG Doc verwendet;
-- **Bibliothek:** erzeugt und gelesen, gegen beide Schemas getestet, Einbindung in der genannten Session;
+- **Bibliothek:** erzeugt und gelesen, gegen beide Schemas getestet, noch nicht in einem Ablauf (zurzeit
+  keine);
 - **nicht unterstützt.**
 
 | Code | Nachricht | Zweck | OG Doc | Erzeugt | Gelesen | Umsetzung |
@@ -78,7 +78,16 @@ Stand der Spalte „Umsetzung":
   der Antwort, nicht zuordenbare Antworten, der Austauschordner und der Abbruch.
 - **archival-service** (P105-S15): Bestätigungen von Abgaben in beiden Richtungen und in beiden
   Versionen, wiederholte Abgaben eines Objekts, der Export in 3.1.0.
-- **Archiv-Simulator** (`infra/xdomea-archive-sim`, seit P105-S15): spielt die Gegenstelle über den
-  Austauschordner und antwortet in der Version der eingehenden Nachricht. Live geprüft wurden ein volles
-  Verfahren in 4.0.0, ein vereinfachtes in 3.1.0 mit einem nicht übernommenen Objekt und Abgaben in beiden
-  Versionen. **Ab P105-S16** gehören diese Durchläufe zur festen Prüfung.
+- **Archiv-Simulator** (`infra/xdomea-archive-sim`, mit eigenen Tests): spielt die Gegenstelle über den
+  Austauschordner und antwortet in der Version der eingehenden Nachricht.
+- **Generalprobe** (P105-S16, über das Gateway mit der Kommandozeile, gegen den Simulator):
+  - volles Verfahren in 4.0.0 und in 3.1.0, vereinfachtes Verfahren in 4.0.0 und in 3.1.0;
+  - je eine Akte mit Vorgang und Dokumenten sowie ein einzeln fälliges Dokument (in 4.0.0 im
+    Kontext-Vorgang);
+  - dazu Bewertungen V (gelöscht nach 0502) und B (gesperrt, freigegeben), nicht übernommene Objekte
+    (gesperrt, freigegeben) und übernommene Objekte (gelöscht nach 0506, Archivkennung im
+    Löschregister);
+  - Abgaben in beiden Versionen mit 0403/0402 der Gegenstelle;
+  - ein Import mit eigener 0403/0402;
+  - keine nicht zuordenbaren Antworten.
+- **Absender:** in jeder Nachricht steht die eigene Behörde aus der Konfiguration, ohne Angabe „OG Doc".

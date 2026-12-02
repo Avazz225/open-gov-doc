@@ -58,6 +58,10 @@ def _qn(tag: str) -> str:
 # the dateiformat codelist live in `dms_xdomea.messages` (unchanged values),
 # shared with the new Aussonderung builders and the archive simulator.
 _deterministic_uuid = dms_xdomea.messages.deterministic_uuid
+
+# Product and vendor in the message attributes, and the sender when no own
+# authority is configured (P105-S16; „DMS" before).
+PRODUCT = "OG Doc"
 package_filename = dms_xdomea.messages.package_filename
 _XDOMEA_FORMAT_CODES = dms_xdomea.messages.FORMAT_CODES
 _XDOMEA_FORMAT_FALLBACK = dms_xdomea.messages.FORMAT_FALLBACK
@@ -202,8 +206,8 @@ def build_aussonderung_message(case: dict, documents: list[dict]) -> bytes:
     prozess_uuid = _deterministic_uuid("case", case["id"], "prozess")
 
     root = etree.Element(_qn("Aussonderung.Aussonderung.0503"), nsmap=_NSMAP)
-    root.set("produkt", "DMS")
-    root.set("produkthersteller", "DMS-Projekt")
+    root.set("produkt", PRODUCT)
+    root.set("produkthersteller", PRODUCT)
     root.set("standard", "xdomea")
     root.set("version", "4.0.0")
 
@@ -220,7 +224,7 @@ def build_aussonderung_message(case: dict, documents: list[dict]) -> bytes:
     etree.SubElement(leser_institution, _qn("Name")).text = "Archiv"
     autor = etree.SubElement(kopf, _qn("autor"))
     autor_institution = etree.SubElement(autor, _qn("NameInstitution"))
-    etree.SubElement(autor_institution, _qn("Name")).text = "DMS"
+    etree.SubElement(autor_institution, _qn("Name")).text = PRODUCT
     etree.SubElement(kopf, _qn("ProzessID")).text = prozess_uuid
 
     # "1"/"0" instead of "true"/"false" - the `fixed` value comparison of
@@ -239,7 +243,7 @@ def build_aussonderung_message(case: dict, documents: list[dict]) -> bytes:
 
 
 def build_abgabe_message_for_case(
-    case: dict, documents: list[dict], *, leser_name: str, autor_name: str = "DMS"
+    case: dict, documents: list[dict], *, leser_name: str, autor_name: str = PRODUCT
 ) -> bytes:
     """`Abgabe.Abgabe.0401` (14.2, Post-Roadmap Phase 31 Session 13a,
     ADR 0126) - "the complete export of records objects upon change of
@@ -251,8 +255,8 @@ def build_abgabe_message_for_case(
     no sensible default reader and must name a real one. `documents`: same
     shape as `build_aussonderung_message`."""
     root = etree.Element(_qn("Abgabe.Abgabe.0401"), nsmap=_NSMAP)
-    root.set("produkt", "DMS")
-    root.set("produkthersteller", "DMS-Projekt")
+    root.set("produkt", PRODUCT)
+    root.set("produkthersteller", PRODUCT)
     root.set("standard", "xdomea")
     root.set("version", "4.0.0")
     _build_nachrichtenkopf(
@@ -278,7 +282,7 @@ def build_abgabe_message_for_case(
 
 
 def build_abgabe_message_for_document(
-    document: dict, *, leser_name: str, autor_name: str = "DMS"
+    document: dict, *, leser_name: str, autor_name: str = PRODUCT
 ) -> bytes:
     """`Abgabe.Abgabe.0401` for a single, standalone `document-service`
     Document with no enclosing case - the `Schriftgutobjekt` choice element
@@ -287,8 +291,8 @@ def build_abgabe_message_for_document(
     of). `document`: same shape as one entry of `build_aussonderung_message`'s
     `documents` list."""
     root = etree.Element(_qn("Abgabe.Abgabe.0401"), nsmap=_NSMAP)
-    root.set("produkt", "DMS")
-    root.set("produkthersteller", "DMS-Projekt")
+    root.set("produkt", PRODUCT)
+    root.set("produkthersteller", PRODUCT)
     root.set("standard", "xdomea")
     root.set("version", "4.0.0")
     _build_nachrichtenkopf(

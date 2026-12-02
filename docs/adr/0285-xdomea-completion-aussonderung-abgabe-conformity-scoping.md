@@ -358,3 +358,52 @@ User decisions this session:
     - **Import of a 4.0.0 Abgabe:** OG Doc's own 0403/0402 were recorded.
     - No unmatched answers.
     - **The page** at 1400 and 390 px without horizontal scroll.
+
+## Built in P105-S16 — live rehearsal, conformity statement, candidate 3 closed
+
+- **Conformity statement final** (Decision 7):
+  - `docs/xdomea-conformity.md` is no longer a draft;
+  - `GET /xdomea/conformity` in archival-service returns the matrix with product and version, for any
+    signed-in caller (no installation data in it); CLI `dms xdomea conformity`;
+  - every message 0401–0403 and 0501–0507 is „Produkt" in both versions; 0511–0515 and XTA are stated as
+    not supported. It remains a self-declaration.
+- **Sender decided** (open since S15):
+  - an Abgabe names the own authority from the Aussonderung configuration, else „OG Doc", in 4.0.0 and
+    3.1.0;
+  - the product attributes of the older builders (`xdomea.py`, the XJustiz product information) say
+    „OG Doc" instead of „DMS".
+  The Aussonderung messages already used the configured names.
+- **Operator guide** `docs/operations/xdomea-aussonderung.md`: what the operator provides (work directory
+  to back up, exchange folder), setup, a run step by step, answers that fit nothing, Abgabe,
+  troubleshooting, the test archive.
+- **Admin skill:** recipe 21 „Aussonderung und Abgabe", the SKILL.md row, scenario T19 (offer after a yes;
+  „xdomea-zertifiziert?" answered as a self-declaration).
+- **Live rehearsal**, through the gateway with the CLI as an operator, against the simulator over the
+  exchange folder:
+  - **Every run** held an Akte with a Vorgang and documents, and a single due document from a folder
+    that wasn't due (in 4.0.0 inside a context Vorgang).
+  - **Full, 4.0.0:** A, V and B.
+    - V was deleted after 0502.
+    - Akte and document were deleted after 0506 (SIM-1, SIM-2).
+    - B stayed on hold until released, then the run closed.
+  - **Full, 3.1.0:** A and V; the run closed by itself.
+  - **Simplified, 4.0.0 and 3.1.0:** imported objects were deleted; „FEHLER: …" came back
+    „Format nicht lesbar", stayed on hold and was released.
+  - **Result:**
+    - the deletion register holds the archive's decision and reference (`aussonderung_destroyed`/
+      `_archived`);
+    - no holds were left;
+    - no answer was unmatched.
+  - **Abgaben of one document in 4.0.0 and 3.1.0** (`dms abgabe export`): both were confirmed by the
+    simulator's 0403/0402.
+  - **Import of the 3.1.0 package:** OG Doc's own 0403/0402, with the configured authority as partner.
+  - `dms xdomea conformity` showed the matrix.
+  - **Not rehearsed live:** circulation folders in a run (they need a workflow-backed case; covered by
+    S14's tests).
+- **Checks:**
+  - **New tests:** archival-service 2 (sender in both versions, conformity endpoint), CLI 1.
+  - **Suites:** archival 229, CLI 393 (with the skill checks), dms-xdomea 37.
+  - **Full regression:** 33 services, 3,801 tests green, ruff green; libraries and tools dms-xdomea 37, CLI 393, admin-ui vitest 479. The debris cleanup removed the usual test leftovers.
+- **Candidate 3 (xdomea completion with a conformity statement) is closed.** Still open, as decided:
+  several archives per installation, 0511–0515 (candidate 9), XTA (candidate 12), package signatures
+  (candidate 11), four-eyes on the Aussonderung configuration.

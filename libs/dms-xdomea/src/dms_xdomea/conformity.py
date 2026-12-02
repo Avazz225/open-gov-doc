@@ -6,10 +6,10 @@ receives it, in which versions, and how far the support goes.
 - `produkt`: used by OG Doc's own flows (the Aussonderung since P105-S14, the
   Abgabe confirmations since P105-S15);
 - `bibliothek`: built and read by `dms_xdomea` and tested against the
-  schemas, wired into OG Doc's flows in the session named in `planned`;
+  schemas, not yet used by a flow (none since P105-S15); `planned` names when;
 - `nicht_unterstuetzt`: not supported, with the reason in `note`.
 
-The data feed `docs/xdomea-conformity.md` and, from P105-S16, archival-service's
+The data feed `docs/xdomea-conformity.md` and, since P105-S16, archival-service's
 `GET /xdomea/conformity`. `tests/test_conformity.py` keeps it in step with
 the builders."""
 

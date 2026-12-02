@@ -118,8 +118,8 @@ def _build_nachrichtenkopf(
     etree.SubElement(az_auswahl, _qn("aktenzeichen.unbekannt")).text = "true"
 
     herstellerinformation = etree.SubElement(kopf, _qn("herstellerinformation"))
-    etree.SubElement(herstellerinformation, _qn("nameDesProdukts")).text = "DMS"
-    etree.SubElement(herstellerinformation, _qn("herstellerDesProdukts")).text = "DMS-Projekt"
+    etree.SubElement(herstellerinformation, _qn("nameDesProdukts")).text = "OG Doc"
+    etree.SubElement(herstellerinformation, _qn("herstellerDesProdukts")).text = "OG Doc"
     etree.SubElement(herstellerinformation, _qn("version")).text = "1.0.0"
 
 
@@ -150,7 +150,7 @@ def _build_dokument(parent: "etree._Element", document: dict, *, position: int) 
 
 
 def build_uebermittlung_schriftgutobjekte_for_document(
-    document: dict, *, empfaenger_name: str, absender_name: str = "DMS"
+    document: dict, *, empfaenger_name: str, absender_name: str = "OG Doc"
 ) -> bytes:
     """`nachricht.gds.uebermittlungSchriftgutobjekte.0005005` for a single,
     standalone `document-service` Document with no enclosing case -
@@ -168,7 +168,7 @@ def build_uebermittlung_schriftgutobjekte_for_document(
 
 
 def build_uebermittlung_schriftgutobjekte_for_case(
-    case: dict, documents: list[dict], *, empfaenger_name: str, absender_name: str = "DMS"
+    case: dict, documents: list[dict], *, empfaenger_name: str, absender_name: str = "OG Doc"
 ) -> bytes:
     """`nachricht.gds.uebermittlungSchriftgutobjekte.0005005` for an
     arbitrary `case-service` Case and its documents - maps to

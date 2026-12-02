@@ -1369,3 +1369,56 @@ async def test_export_in_3_1_0_is_recorded_as_an_abgabe(client):
         ).status_code
         == 422
     )
+
+
+def test_the_abgabe_names_the_configured_authority(client):
+    """P105-S16: the sender of an Abgabe is the authority configured for the
+    Aussonderung, else „OG Doc" (it was a fixed „DMS"), in both versions."""
+    import dms_xdomea
+
+    app.state.document_client.get_document.return_value = {
+        "id": "doc-1",
+        "title": "Stellungnahme",
+        "current_version_number": 1,
+    }
+    app.state.document_client.get_version.return_value = {
+        "content_type": "application/pdf",
+        "filename": "stellungnahme.pdf",
+    }
+    app.state.document_client.download_version_content.return_value = b"%PDF-fake"
+
+    def sender(version):
+        response = client.post(
+            "/xdomea/export/documents/doc-1",
+            params={"leser_name": "Landratsamt", "version": version},
+        )
+        assert response.status_code == 200, response.text
+        with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+            root = dms_xdomea.parse_untrusted(archive.read("abgabe.xml"))
+        assert root.get("produkt") in (None, "OG Doc")
+        return dms_xdomea.read_header(root).sender
+
+    assert sender("4.0.0") == "OG Doc" and sender("3.1.0") == "OG Doc"
+
+    async def configure():
+        from archival_service.aussonderung import service as aussonderung_service
+
+        async with app.state.session_factory() as session:
+            config = await aussonderung_service.get_config(session)
+            config.sender_name = "Stadt Musterstadt"
+            await session.commit()
+
+    client.portal.call(configure)
+    assert sender("4.0.0") == "Stadt Musterstadt" and sender("3.1.0") == "Stadt Musterstadt"
+
+
+def test_the_conformity_matrix_as_json(client):
+    """P105-S16 (ADR 0285 Decision 7): `GET /xdomea/conformity`."""
+    data = client.get("/xdomea/conformity").json()
+    assert data["standard"] == "xdomea" and data["product"] == "OG Doc"
+    assert data["built_versions"] == ["3.1.0", "4.0.0"]
+    codes = {m["code"]: m for m in data["messages"]}
+    assert codes["0506"]["status"] == "produkt" and codes["0402"]["status"] == "produkt"
+    assert codes["0511-0515"]["status"] == "nicht_unterstuetzt"
+    assert any("Selbsterklärung" in note for note in data["notes"])
+    assert client.get("/xdomea/conformity", headers={"X-DMS-Principal": ""}).status_code == 401

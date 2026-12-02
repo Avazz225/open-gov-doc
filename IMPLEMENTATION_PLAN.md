@@ -6449,6 +6449,15 @@ reward integration, migration, identity and evidence more than single features.
 - **P105-S16 — Live rehearsal and close.**
   - Full and simplified runs in 4.0.0 and 3.1.0 against the simulator, an Abgabe with confirmations.
   - Conformity statement published, operator docs, skill recipe, full regression; candidate 3 closed.
+  - ✅ **Result** (ADR 0285, "Built in P105-S16 — live rehearsal, conformity statement, candidate 3
+    closed"):
+    - rehearsal with the CLI against the simulator: full and simplified in 4.0.0 and 3.1.0 (Akten,
+      single documents, A/V/B, failed imports), Abgaben in both versions, an import with own
+      confirmations;
+    - `GET /xdomea/conformity`, `dms xdomea conformity`; the conformity statement final; the Abgabe sender
+      is the configured authority (no more „DMS");
+    - operator guide `docs/operations/xdomea-aussonderung.md`, skill recipe 21 and scenario T19;
+    - full regression: 33 services, 3,801 tests green, ruff green; libraries and tools dms-xdomea 37, CLI 393, admin-ui vitest 479. The debris cleanup removed the usual test leftovers. **Candidate 3 closed.**
 
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk

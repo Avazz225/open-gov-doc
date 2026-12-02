@@ -242,6 +242,17 @@ Package `aussonderung/abgabe.py`, table `abgabe` (`direction` out|in, `process_i
   `GET /xdomea/abgaben/messages/{id}`.
 - **Events:** `archival.abgabe.received_0403|received_0402|confirmed`.
 
+### Conformity matrix and sender (P105-S16, ADR 0285 Decision 7)
+
+- **`GET /xdomea/conformity`** (any signed-in caller): `dms_xdomea.conformity.as_dict()` plus `product`
+  and `product_version`. Per message it gives role, versions built and read, and status. It is a
+  self-declaration (`docs/xdomea-conformity.md`); CLI `dms xdomea conformity`.
+- **The sender of an Abgabe** (`autor`/`Absender` in the 0401, both versions) is the Aussonderung
+  configuration's `sender_name`, else „OG Doc". It was a fixed „DMS".
+- **Product attributes:** `produkt`/`produkthersteller` of the 4.0.0 messages built by `xdomea.py`, and
+  the XJustiz product information, now say „OG Doc".
+- **Operator guide:** `docs/operations/xdomea-aussonderung.md`.
+
 ### Archive simulator (P105-S15, ADR 0285 Decision 8)
 
 `infra/xdomea-archive-sim` (`sim.py`, `rules.json`, tests `test_sim.py` run with the dms-xdomea

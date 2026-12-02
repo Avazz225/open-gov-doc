@@ -142,6 +142,7 @@ async def build_document_export_package(
     leser_name: str,
     evidence: EvidenceLookup | None = None,
     xdomea_version: str = "4.0.0",
+    autor_name: str = xdomea.PRODUCT,
 ) -> bytes:
     """Exports the CURRENT version only (same scope as document-service's
     own `POST /documents/{id}/export`, P28-S1) - not the full version
@@ -163,13 +164,15 @@ async def build_document_export_package(
     if xdomea_version == "3.1.0":
         message_xml = _abgabe_31(
             leser_name=leser_name,
-            autor_name="DMS",
+            autor_name=autor_name,
             process_id=xm.deterministic_uuid("document", document_id, "abgabe-prozess"),
             documents=[{**entry, "title": document.get("title")}],
             case=None,
         )
     else:
-        message_xml = xdomea.build_abgabe_message_for_document(entry, leser_name=leser_name)
+        message_xml = xdomea.build_abgabe_message_for_document(
+            entry, leser_name=leser_name, autor_name=autor_name
+        )
         try:
             xdomea.validate_abgabe_message(message_xml)
         except xdomea.ValidationError as exc:
@@ -193,6 +196,7 @@ async def build_case_export_package(
     leser_name: str,
     evidence: EvidenceLookup | None = None,
     xdomea_version: str = "4.0.0",
+    autor_name: str = xdomea.PRODUCT,
 ) -> bytes:
     """Exports every currently-active document reference of the case -
     unlike disposal, the case does NOT need to be closed; any case may be
@@ -249,13 +253,15 @@ async def build_case_export_package(
     if xdomea_version == "3.1.0":
         message_xml = _abgabe_31(
             leser_name=leser_name,
-            autor_name="DMS",
+            autor_name=autor_name,
             process_id=xm.deterministic_uuid("case", case_id, "abgabe-prozess"),
             documents=documents,
             case=case,
         )
     else:
-        message_xml = xdomea.build_abgabe_message_for_case(case, documents, leser_name=leser_name)
+        message_xml = xdomea.build_abgabe_message_for_case(
+            case, documents, leser_name=leser_name, autor_name=autor_name
+        )
         try:
             xdomea.validate_abgabe_message(message_xml)
         except xdomea.ValidationError as exc:

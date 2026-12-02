@@ -209,3 +209,35 @@ def test_abgabe_export_list_and_download(
     got = runner.invoke(app, ["abgabe", "download", "m1", "--out", str(message)])
     assert got.exit_code == 0 and message.read_bytes() == b"<xml/>"
     assert calls[-1][1] == f"{BASE}/xdomea/abgaben/messages/m1"
+
+
+def test_xdomea_conformity(cli_home, runner, logged_in, mock_transport_factory):
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == f"{BASE}/xdomea/conformity"
+        return httpx.Response(
+            200,
+            json={
+                "standard": "xdomea",
+                "product": "OG Doc",
+                "product_version": "1.1.0",
+                "built_versions": ["3.1.0", "4.0.0"],
+                "read_versions": ["3.0.0", "3.1.0", "4.0.0"],
+                "messages": [
+                    {
+                        "code": "0506",
+                        "message": "Aussonderung.AussonderungImportBestaetigen.0506",
+                        "role": "empfängt",
+                        "built": ["3.1.0", "4.0.0"],
+                        "read": ["3.0.0", "3.1.0", "4.0.0"],
+                        "status": "produkt",
+                    }
+                ],
+                "notes": ["Selbsterklärung von OG Doc."],
+            },
+        )
+
+    mock_transport_factory(handler)
+    result = runner.invoke(app, ["xdomea", "conformity"])
+    assert result.exit_code == 0, result.output
+    assert "0506" in result.output and "produkt" in result.output
+    assert "Selbsterklärung" in result.output and "erzeugt 3.1.0, 4.0.0" in result.output

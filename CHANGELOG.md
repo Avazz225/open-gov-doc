@@ -22,6 +22,11 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **xdomea conformity statement, final** (P105-S16, ADR 0285) — archival-service, CLI, docs:
+  `docs/xdomea-conformity.md` is no longer a draft, and `GET /xdomea/conformity` / `dms xdomea conformity`
+  give it as JSON for buyers' tooling. It is a self-declaration with no certification claim. Also new:
+  the operator guide `docs/operations/xdomea-aussonderung.md` and admin-skill recipe 21 „Aussonderung und
+  Abgabe".
 - **Abgabe confirmations, archive simulator, Aussonderung page and CLI** (P105-S15, ADR 0285) —
   archival-service, admin-ui, CLI:
   - an Abgabe to another authority is recorded, and the recipient's receipt and import confirmation
@@ -182,6 +187,12 @@ versions per [SemVer](https://semver.org/).
   - **CLI:** `dms preservation check|evidence|restore`, `set --evidence-check-days`.
   - **monitoring-defaults:** rule „Beweisnachweis ungültig".
   - **Skill:** recipe 18 (TR-ESOR).
+
+### Changed
+
+- **Sender of xdomea and XJustiz exports** (P105-S16) — archival-service: an Abgabe names the own
+  authority configured for the Aussonderung as sender, or „OG Doc", instead of a fixed „DMS"; the
+  product attributes say „OG Doc".
 
 ### Fixed
 

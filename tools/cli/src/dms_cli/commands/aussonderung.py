@@ -1,4 +1,5 @@
-"""Aussonderung to the competent archive and Abgaben (P105-S15, ADR 0285) -
+"""Aussonderung to the competent archive, Abgaben and the xdomea conformity
+matrix (P105-S15/S16, ADR 0285) -
 archival-service `/aussonderung/*` (role `domain-admin-deletion`) and
 `/xdomea/abgaben`, `/xdomea/export/*` (archival rights).
 
@@ -22,6 +23,7 @@ aussonderung_app = typer.Typer(help="Aussonderung an das zustaendige Archiv (xdo
 config_app = typer.Typer(help="Archiv, Version, Verfahren, Uebermittlung.")
 aussonderung_app.add_typer(config_app, name="config")
 abgabe_app = typer.Typer(help="Abgaben an andere Behoerden (xdomea 0401-0403).")
+xdomea_app = typer.Typer(help="xdomea-Konformitaet von OG Doc (Selbsterklaerung).")
 
 RUN_COLUMNS = ["id", "state", "procedure", "version", "archive_name", "created_at", "counts"]
 ITEM_COLUMNS = ["id", "kind", "title", "state", "evaluation", "archivkennung", "error"]
@@ -31,6 +33,7 @@ MESSAGE_COLUMNS = ["id", "code", "direction", "version", "status", "filename", "
 def register(app: typer.Typer) -> None:
     app.add_typer(aussonderung_app, name="aussonderung")
     app.add_typer(abgabe_app, name="abgabe")
+    app.add_typer(xdomea_app, name="xdomea")
 
 
 def _show_run(ctx: typer.Context, run: dict) -> None:
@@ -223,3 +226,24 @@ def abgabe_download(
     out: Path = typer.Option(..., "--out", help="Zielpfad der Nachricht."),
 ) -> None:
     _write(out, get_client().get_bytes(SERVICE, f"xdomea/abgaben/messages/{message_id}"))
+
+
+@xdomea_app.command("conformity")
+def conformity(ctx: typer.Context) -> None:
+    """Welche Nachrichten OG Doc sendet und empfaengt, in welchen Versionen (P105-S16)."""
+    data = get_client().get(SERVICE, "xdomea/conformity")
+    fmt = output_format(ctx)
+    if fmt == "json":
+        emit(data, output_format=fmt)
+        return
+    typer.echo(
+        f"{data['product']} {data['product_version']}: erzeugt "
+        f"{', '.join(data['built_versions'])}; gelesen {', '.join(data['read_versions'])}"
+    )
+    rows = [
+        {**m, "built": ", ".join(m["built"]) or "-", "read": ", ".join(m["read"]) or "-"}
+        for m in data["messages"]
+    ]
+    emit(rows, output_format=fmt, columns=["code", "message", "role", "built", "read", "status"])
+    for note in data["notes"]:
+        typer.echo(f"- {note}")

@@ -72,6 +72,50 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S16, live rehearsal, conformity statement and the close of candidate 3
+([ADR 0285](docs/adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md), „Built in P105-S16").
+**Candidate 3 (xdomea completion with a conformity statement) is closed.** Next: the next Phase 105
+candidate from the product work list (accessibility, multi-tenancy, integration surface, …), to be
+scoped with the user.
+
+**What changed:**
+- **archival-service:**
+  - `GET /xdomea/conformity` (the matrix with product and version, any signed-in caller);
+  - the Abgabe sender is the configured own authority, else „OG Doc" (was „DMS");
+  - the product attributes of the 4.0.0 and XJustiz builders say „OG Doc".
+- **CLI:** `dms xdomea conformity`.
+- **Conformity statement** `docs/xdomea-conformity.md` final (no longer a draft), with the rehearsal as
+  evidence.
+- **Operator guide** `docs/operations/xdomea-aussonderung.md`.
+- **Skill:** recipe 21 „Aussonderung und Abgabe", SKILL.md row, scenario T19.
+- **Docs:** ADR 0285 addendum (candidate 3 closed), archival-service, CLI, plan, CHANGELOG.
+
+**Checks:**
+- **Full regression (phase close of candidate 3):** 33 services, 3,801 tests green, ruff green; libraries and tools dms-xdomea 37, CLI 393, admin-ui vitest 479. The debris cleanup removed the usual test leftovers.
+- **New tests:** archival 2 (sender, conformity endpoint), CLI 1; archival 229, CLI 393, dms-xdomea 37.
+- **Live rehearsal** through the gateway with the CLI, against the simulator via the exchange folder:
+  - **Every run:** an Akte with Vorgang and documents, plus a single due document (4.0.0: context
+    Vorgang).
+  - **Full 4.0.0:** A/V/B; V was deleted after 0502, A after 0506 (SIM-1/2); B was held, released, and
+    the run closed.
+  - **Full 3.1.0:** A/V, closed by itself.
+  - **Simplified 4.0.0 and 3.1.0:** imported objects deleted; „FEHLER: …" `import_failed`, held, then
+    released.
+  - **Register:** `aussonderung_destroyed`/`_archived` with the archive's reference; no holds left;
+    nothing unmatched.
+  - **Abgaben** of one document in 4.0.0 and 3.1.0 confirmed by the simulator. The import of the 3.1.0
+    package gave OG Doc's own 0403/0402, with „Stadt Musterstadt, Bauamt" as sender.
+  - `dms xdomea conformity` showed the matrix.
+  - Not live: circulation folders in a run (they need a workflow case); covered by S14's tests.
+- **Cleaned up:**
+  - test folders and documents;
+  - Aussonderung/Abgabe rows and files, exchange folder, simulator archive;
+  - temporary roles (users-admin back at [3, 722, 723]);
+  - the CLI's test login;
+  - modes off, no holds left.
+  - The simulator stays as test infrastructure (profile `archive`).
+- No `graphify update` (end of the whole plan only).
+
 **Last completed:** P105-S15, archive simulator, Abgabe confirmations, UI and CLI
 ([ADR 0285](docs/adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md), „Built in P105-S15").
 **Next: P105-S16**, live rehearsal against the simulator, the final conformity statement with
