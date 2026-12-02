@@ -222,6 +222,12 @@ jsx-a11y's recommended lint set and the browser check `scripts/a11y-check.sh --a
 [`docs/accessibility/patterns.md`](../accessibility/patterns.md)). The shared colour tokens were darkened
 for contrast (`--dms-success`, `--dms-danger`). The full audit of this app follows in
 P105-S23.
+- **Help and statement (P105-S25):** `/hilfe/` (from `docs/help/process-designer.md`, with the tagged
+  `/hilfe.pdf` from `scripts/build-help-pdf.sh`) and `/barrierefreiheit/` (the statement, product part
+  generated from the catalogue, operator part from registry-service). Both open without signing in and
+  are linked under the login form and in the account menu. Shared components in `libs/dms-a11y`.
+- **Page titles (P105-S25):** `usePageTitle` (`libs/dms-a11y`) keeps the page title; the layout's
+  metadata `<title>` had put the bare app name back after hydration since the titles were added.
 
 ## „Ablauf als Liste" and accessibility (P105-S23, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
 

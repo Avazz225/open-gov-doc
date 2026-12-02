@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
@@ -7,6 +8,7 @@ import { ApiError, useAuth } from "@/lib/auth-context";
 import { getSamlIdps, getSsoConfig, oidcAuthorize, type SamlIdpPublic } from "@/lib/api";
 import { useBranding } from "@/lib/branding-context";
 import { LoginIllustration } from "@/components/LoginIllustration";
+import { usePageTitle } from "../../../../../libs/dms-a11y/usePageTitle";
 
 // SSO/automatic login (post-roadmap feature): the storage key for
 // the `state` value that `login/callback/page.tsx` checks against the
@@ -46,9 +48,7 @@ export default function LoginPage() {
   const [idps, setIdps] = useState<SamlIdpPublic[]>([]);
 
   // P105-S19 (WCAG 2.4.2): the page title names the page, not only the app.
-  useEffect(() => {
-    document.title = `${t("login.pageTitle")} – ${productName ?? t("meta.title")}`;
-  }, [productName, t]);
+  usePageTitle(`${t("login.pageTitle")} – ${productName ?? t("meta.title")}`);
 
   useEffect(() => {
     if (!isLoading && user) {
@@ -132,14 +132,14 @@ export default function LoginPage() {
 
   if (ssoRedirecting) {
     return (
-      <main className="flex min-h-screen items-center justify-center p-6">
+      <main className="flex min-h-screen flex-col items-center justify-center p-6">
         <p className="text-sm text-fg">{t("login.ssoRedirecting")}</p>
       </main>
     );
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
+    <main className="flex min-h-screen flex-col items-center justify-center p-6">
       {/* The illustration renders nothing below 1200px or in high contrast
           (ADR 0237) - the card then stands alone, centered, exactly as before.
           Beside it, the card's top edge lines up exactly with the stage's
@@ -215,6 +215,11 @@ export default function LoginPage() {
           )}
         </div>
       </div>
+      {/* P105-S25 (ADR 0286): help and the accessibility statement, also before signing in. */}
+      <nav aria-label={t("a11y.infoNav")} className="mt-4 flex justify-center gap-4 text-sm">
+        <Link href="/hilfe/">{t("a11y.help")}</Link>
+        <Link href="/barrierefreiheit/">{t("a11y.statement")}</Link>
+      </nav>
     </main>
   );
 }

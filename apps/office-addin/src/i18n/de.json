@@ -67,5 +67,10 @@
     "readOnlyHint": "Dokument ist gerade von jemand anderem gesperrt - Speichern ist deaktiviert.",
     "saveVersionButton": "In OG Doc speichern",
     "unlinkButton": "Verknüpfung lösen"
+  },
+  "a11y": {
+    "help": "Hilfe",
+    "statement": "Barrierefreiheit",
+    "infoNav": "Weitere Informationen"
   }
 }

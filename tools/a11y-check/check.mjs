@@ -371,8 +371,13 @@ for (const [app, conf] of Object.entries(APPS)) {
       await page.goto(`${base}/login`);
       await settle(page);
     }
-    // The login view is checked before signing in; the others after.
-    const anonymousViews = conf.noLogin ? [] : [{ name: "login", go: async (page) => {} }];
+    // The login view and the help and statement pages (P105-S25) are
+    // checked without signing in; the others after.
+    const anonymousViews = [
+      ...(conf.noLogin ? [] : [{ name: "login", path: "/login" }]),
+      { name: "/hilfe/", path: "/hilfe/" },
+      { name: "/barrierefreiheit/", path: "/barrierefreiheit/" },
+    ];
     if (!conf.noLogin) await login(page, base);
     const views = (await conf.views(page, base)).filter((v) => !v.anonymous);
     const all = [...anonymousViews.map((v) => ({ ...v, anonymous: true })), ...views];
@@ -381,7 +386,7 @@ for (const [app, conf] of Object.entries(APPS)) {
       try {
         if (view.anonymous) {
           const anon = await browser.newPage({ viewport: WIDE });
-          await anon.goto(`${base}/login`);
+          await anon.goto(`${base}${view.path}`);
           await settle(anon);
           await checkVariants(anon, entry, view, true);
           await anon.close();

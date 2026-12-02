@@ -111,3 +111,23 @@ def test_kerberos_enabled_creates_flow_execution_and_component(keycloak_admin):
         for flow in keycloak_admin.get_authentication_flows():
             if flow.get("alias") == _KERBEROS_FLOW_ALIAS:
                 keycloak_admin.delete_authentication_flow(flow["id"])
+
+
+def test_bootstrap_sets_login_language_without_overriding(keycloak_admin):
+    """P105-S25: Keycloak's pages German by default, titled „OG Doc"; an
+    operator's own display name stays."""
+    keycloak_admin.update_realm(
+        settings.keycloak_realm,
+        payload={"internationalizationEnabled": False, "displayName": "Stadt Beispiel"},
+    )
+    try:
+        ensure_realm_and_client(settings)
+        realm = keycloak_admin.get_realm(settings.keycloak_realm)
+        assert realm["internationalizationEnabled"] is True
+        assert realm["defaultLocale"] == "de"
+        assert set(realm["supportedLocales"]) == {"de", "en"}
+        assert realm["displayName"] == "Stadt Beispiel"
+    finally:
+        keycloak_admin.update_realm(settings.keycloak_realm, payload={"displayName": ""})
+        ensure_realm_and_client(settings)
+    assert keycloak_admin.get_realm(settings.keycloak_realm)["displayName"] == "OG Doc"

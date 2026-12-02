@@ -1124,7 +1124,10 @@
   },
   "a11y": {
     "skipToContent": "Skip to content",
-    "viewChanged": "View: {view}"
+    "viewChanged": "View: {view}",
+    "help": "Help",
+    "statement": "Accessibility",
+    "infoNav": "More information"
   },
   "dockview": {
     "panelOpened": "{title} opened",

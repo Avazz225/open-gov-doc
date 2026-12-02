@@ -10,6 +10,8 @@ export default defineConfig({
     include: ["tests/**/*.test.tsx", "tests/**/*.test.ts"],
   },
   resolve: {
+    // libs/dms-a11y lives outside the app: React from this app's node_modules.
+    dedupe: ["react", "react-dom"],
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },

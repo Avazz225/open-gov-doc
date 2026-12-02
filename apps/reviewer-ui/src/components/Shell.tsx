@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "@/i18n";
 import { AccountMenu } from "./AccountMenu";
 import { MaintenanceBanner } from "./MaintenanceBanner";
+import { usePageTitle } from "../../../../libs/dms-a11y/usePageTitle";
 
 // Lean shell (concept 8: "lean focus on approval tasks only") - originally
 // two areas, a third ("Team") added in post-roadmap phase 31 session 11 for
@@ -27,12 +28,14 @@ export function Shell({ children }: { children: ReactNode }) {
       : "pb-1 text-fg no-underline opacity-70";
 
   // P105-S22 (ADR 0286, WCAG 2.4.2): the page title names the active tab.
+  const [pageTitle, setPageTitle] = useState<string | null>(null);
   useEffect(() => {
     const active = document.querySelector<HTMLAnchorElement>(
       'nav[data-shell-nav] a[aria-current="page"]'
     );
-    document.title = active ? `${active.textContent} – ${t("meta.title")}` : t("meta.title");
+    setPageTitle(active ? `${active.textContent} – ${t("meta.title")}` : t("meta.title"));
   }, [pathname, t]);
+  usePageTitle(pageTitle);
 
   return (
     <div className="mx-auto max-w-[1100px] p-4 md:p-6">

@@ -22,6 +22,17 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Help and accessibility statement in every app** (P105-S25, ADR 0286) — registry-service 1.1.0,
+  reviewer-ui, process-designer, office-addin 1.1.0:
+  - „Hilfe" (`/hilfe/`) in each of the six apps: its layout, keyboard use, screen readers, display and
+    zoom, also as an accessible PDF (`/hilfe.pdf`);
+  - „Barrierefreiheit" (`/barrierefreiheit/`): the „Erklärung zur Barrierefreiheit" with the current
+    state per app and the operator's contact for reporting barriers and the conciliation body;
+  - both open without signing in and are linked under the login form and in the account menu; in the
+    Office add-in they open in a plain browser tab too;
+  - admin-ui „Barrierefreiheit" (Compliance) for the operator's details; included in the
+    configuration export (`accessibility_config`);
+  - the Keycloak sign-in page (SSO) is German and titled „Anmeldung bei OG Doc".
 - **Accessible PDFs from OG Doc** (P105-S24, ADR 0286) — rendering-service 1.1.0, reporting-service 1.1.0:
   - the export history sheet, the folder export's table of contents, the batch-scan separator sheet,
     PDF reports and form letters are tagged PDFs with headings and table structure, a language and a
@@ -237,6 +248,10 @@ versions per [SemVer](https://semver.org/).
   product attributes say „OG Doc".
 
 ### Fixed
+
+- **Page titles reset to the app name** (P105-S25) — user-ui, admin-ui, reviewer-ui,
+  migration-console, process-designer: the titles naming the page or view (since P105-S19) were put
+  back to the bare app name right after loading; they stay now.
 
 - **Test runs broken by the accessibility tool's folder** (P105-S24) — the Node tool `tools/a11y-check`
   (P105-S18) matched the uv workspace's `tools/*` glob and made `uv sync` and `scripts/run-tests.sh`

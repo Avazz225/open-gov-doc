@@ -37,6 +37,7 @@ import { PoststellePane } from "./PoststellePane";
 import { QuarantinePane } from "./QuarantinePane";
 import { TrashPane } from "./TrashPane";
 import { VorlagenPane } from "./VorlagenPane";
+import { usePageTitle } from "../../../../libs/dms-a11y/usePageTitle";
 
 // Since P4-S4, replaces the earlier flat `FolderBrowser` (P4-S2). Until
 // P16-S1 a fixed, hand-built splitter three-column layout (concept 8,
@@ -357,9 +358,7 @@ export function DocumentWorkspace() {
   const viewName = t(`iconRail.${view}`);
   const [announcement, setAnnouncement] = useState("");
   const firstView = useRef(true);
-  useEffect(() => {
-    document.title = `${viewName} – ${productName ?? t("meta.title")}`;
-  }, [viewName, productName, t]);
+  usePageTitle(`${viewName} – ${productName ?? t("meta.title")}`);
   useEffect(() => {
     if (firstView.current) {
       firstView.current = false;

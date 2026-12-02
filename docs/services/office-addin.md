@@ -142,3 +142,8 @@ Audited in P105-S22:
 - the task-pane shell has `<header>` and `<main id="main">`;
 - global focus ring, reduced motion, heading breaks, 24 px radio/checkbox targets;
 - browser check: 0 failures. Its colours follow Office, as before.
+- **Help and statement (P105-S25):** `/hilfe/` (from `docs/help/office-addin.md`, with the tagged
+  `/hilfe.pdf` from `scripts/build-help-pdf.sh`) and `/barrierefreiheit/` (the statement, product part
+  generated from the catalogue, operator part from registry-service). Both open without signing in and
+  are linked under the task pane; `OfficeGate` lets both through, so they open in a plain browser tab too. Shared components in `libs/dms-a11y`.
+

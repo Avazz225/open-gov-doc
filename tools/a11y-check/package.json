@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "check": "node check.mjs",
-    "test": "node --test test/catalogue.test.mjs"
+    "test": "node --test test/catalogue.test.mjs test/generate.test.mjs",
+    "generate": "node generate.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.48.0",

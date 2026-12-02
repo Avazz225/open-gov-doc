@@ -1,9 +1,12 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OfficeGate } from "@/components/OfficeGate";
 import { useI18n } from "@/i18n";
 import { LocaleProvider, useLocale } from "@/lib/locale-context";
 import { installOfficeMock } from "./office-mock";
+
+const navigation = vi.hoisted(() => ({ pathname: "/" }));
+vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }));
 
 function Probe() {
   const { locale: contextLocale } = useLocale();
@@ -80,5 +83,25 @@ describe("OfficeGate outside an Office client", () => {
 
     expect(await screen.findByRole("status")).toHaveTextContent("nur innerhalb von Microsoft Word");
     expect(screen.queryByTestId("context-locale")).toBeNull();
+  });
+});
+
+// P105-S25 (ADR 0286): the help and the accessibility statement open in a
+// plain browser tab, without an Office host.
+describe("OfficeGate host-less pages", () => {
+  afterEach(() => {
+    navigation.pathname = "/";
+  });
+
+  it.each(["/hilfe/", "/barrierefreiheit/"])("renders %s without waiting for Office", (path) => {
+    navigation.pathname = path;
+    render(
+      <LocaleProvider>
+        <OfficeGate>
+          <p>Seiteninhalt</p>
+        </OfficeGate>
+      </LocaleProvider>
+    );
+    expect(screen.getByText("Seiteninhalt")).toBeInTheDocument();
   });
 });

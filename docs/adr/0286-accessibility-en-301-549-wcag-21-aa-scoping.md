@@ -577,3 +577,74 @@ calls itself certified. A self-assessment is input for the independent test, not
   - **Live, every generated PDF:** separator sheet, report (directly and through reporting-service),
     document export with history, folder export, letter path. All tagged, `pdf_accessibility_issues`
     without findings, `/Lang` de-DE, titled; ocr-service reads both separator codes.
+
+## Built in P105-S25 — help, statement, feedback
+
+- **One source, three outputs:** `tools/a11y-check/generate.mjs` (`npm run generate`; `--check` fails on
+  a stale file, a test keeps it current) writes:
+  - from `docs/accessibility/criteria.json`: `libs/dms-a11y/statement.generated.ts` (the product part)
+    and `docs/accessibility/erklaerung.md` (the operator template);
+  - from `docs/help/<app>.md` (one file per app, not a folder as Decision 5 said): `help.generated.ts`
+    and `help-html/<app>.html`.
+  - **Markdown:** only a small subset (headings, paragraphs, lists, tables, bold, `keys`, links). The
+    text is escaped first, so the help can't carry markup of its own.
+- **`libs/dms-a11y`:** `AccessibilityStatement`, `HelpContent` and `usePageTitle`, shared by the six
+  apps like `libs/dms-showcase` (relative imports, `COPY` in every Dockerfile; excluded from the uv
+  workspace).
+- **Pages in every app:**
+  - `/hilfe/` and `/barrierefreiheit/`, both open without signing in;
+  - linked at the same place in each app: under the login form and in the account menu (in the
+    office-addin, under the task pane). That meets 3.2.6;
+  - in the office-addin, `OfficeGate` lets both pages through, so they open in a plain browser tab.
+  - **Deviation:** no `?` shortcut. A one-character shortcut collides with typing (2.1.4); the link is
+    enough.
+- **Help PDF:**
+  - `scripts/build-help-pdf.sh` converts each help page with the running rendering-service's
+    `tagged_pdf.html_to_tagged_pdf` into `apps/<app>/public/hilfe.pdf` (served as `/hilfe.pdf`);
+  - it fails on any `pdf_accessibility_issues` finding;
+  - all six PDFs are tagged, `/Lang` de-DE, titled „Hilfe – <App>".
+- **Statement:**
+  - German whatever the interface language (BITV 2.0 § 7);
+  - the product part comes from the catalogue per app, plus the PDF findings and a note on uploaded
+    documents;
+  - the operator part is filled in live.
+- **The operator part:**
+  - **Where it lives (deviation):** registry-service, table `accessibility_config`, beside branding,
+    not config-service (Decision 5).
+  - **Why:** like branding it is installation data read before login. config-service carries it in
+    the configuration export as the new category `accessibility_config` (export, import, compare).
+  - **API:** `GET /installation/accessibility` is ungated and public at the gateway, also during
+    maintenance; barriers must be reportable then too. `PUT` needs `admin.object_config`, the e-mail
+    and URLs are validated, and blank fields are stored as empty.
+  - **admin-ui:** the page „Barrierefreiheit" under Compliance. It needs an e-mail address or a form
+    URL and links to the published statement.
+- **Keycloak login page** (the SSO flow; the apps' own login forms were already checked):
+  - **Before:** the default theme, English, `<html>` without `lang` (axe: `html-has-lang`), title
+    „Sign in to dms".
+  - **Fix:** auth-service's bootstrap now turns on the realm's internationalization (de default, en
+    selectable) and sets the display name „OG Doc", only where unset.
+  - **Result:** German, `lang="de"`, „Anmeldung bei OG Doc". axe finds nothing at 1400/320 px, light
+    and dark.
+  - There is no OG Doc theme. The rest of the page is Keycloak's own, so its accessibility is the
+    vendor's.
+- **Found live: page titles reset.**
+  - **Cause:** after hydration the App Router reconciles the root layout's metadata `<title>` (and the
+    branding context sets the product name). That put the bare app name back over every page title set
+    since S19, on the login page, the workspace views, the admin pages, the reviewer and migration
+    tabs and the designers.
+  - **Fix:** `usePageTitle` sets the title and puts it back whenever `<head>` changes it. All title
+    setters use it now.
+  - **Proof:** checked live per app.
+- **Catalogue:** 3.2.6 met for all six apps. EN 12.1.1 and 12.1.2 met. 12.2.x stay open with a note:
+  support is organisational, and the operator docs follow in S26. The 2.4.2 and 3.1.1 evidence is
+  extended.
+- **Checks:**
+  - **Tests:** registry-service (endpoints, validation), config-service (export category),
+    auth-service (realm language without overriding), gateway (GET public, PUT gated), admin-ui
+    (settings page), user-ui (statement, help, `usePageTitle`), office-addin (host-less pages),
+    generator tests.
+  - **Live:** set in admin-ui, shown signed-out in all six apps. Probe values removed afterwards.
+  - **Browser check:** `a11y-check` now covers both pages per app.
+  - **Result:** 0 failures on both pages in all six apps.
+  - **Fixed along the way:** the login pages' `<main>` was a flex row, so the link row sat beside the
+    card. At 320 px that made migration-console's login 14 px too wide.

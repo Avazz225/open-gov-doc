@@ -21,6 +21,7 @@ CATEGORIES = (
     "realm_roles",
     "ad_group_mappings",
     "branding_config",
+    "accessibility_config",
     "deletion_reason_catalogs",
     "org_units",
     "org_unit_role_links",
@@ -242,6 +243,18 @@ class BrandingConfigExport(BaseModel):
     logo_url: str | None = None
 
 
+class AccessibilityConfigExport(BaseModel):
+    """The operator's part of the accessibility statement (P105-S25,
+    ADR 0286), mirroring registry-service's `AccessibilityConfigOut`."""
+
+    publisher: str | None = None
+    contact_email: str | None = None
+    contact_url: str | None = None
+    conciliation_body: str | None = None
+    conciliation_url: str | None = None
+    reviewed_on: str | None = None
+
+
 class AdGroupMappingsExport(BaseModel):
     """AD/Keycloak group -> role mapping config (4.4/7.3, Post-Roadmap
     Phase 39 Session 3, ADR 0153) - the other named scope cut from ADR
@@ -332,6 +345,7 @@ class ConfigDocument(BaseModel):
     realm_roles: list[str] | None = None
     ad_group_mappings: AdGroupMappingsExport | None = None
     branding_config: BrandingConfigExport | None = None
+    accessibility_config: AccessibilityConfigExport | None = None
     # P80-S2: two new exportable categories closing 14.2's remaining
     # structural gaps (deletion-reason defaults, org-unit->role linking).
     deletion_reason_catalogs: DeletionReasonCatalogExport | None = None

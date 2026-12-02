@@ -265,6 +265,9 @@
   },
   "a11y": {
     "skipToContent": "Zum Inhalt springen",
-    "mainNav": "Hauptnavigation"
+    "mainNav": "Hauptnavigation",
+    "help": "Hilfe",
+    "statement": "Barrierefreiheit",
+    "infoNav": "Weitere Informationen"
   }
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
@@ -46,7 +47,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-3">
+    <main className="flex min-h-screen flex-col items-center justify-center p-3">
       <div className="box-border w-full rounded-lg border border-border bg-surface p-6 shadow-lg">
         <h1 className="text-lg font-bold text-surface-fg">{t("login.heading")}</h1>
         <form className="mt-4 flex flex-col gap-3" onSubmit={handleSubmit}>
@@ -93,6 +94,11 @@ export default function LoginPage() {
           </button>
         </form>
       </div>
+      {/* P105-S25 (ADR 0286): help and the accessibility statement, also before signing in. */}
+      <nav aria-label={t("a11y.infoNav")} className="mt-4 flex justify-center gap-4 text-sm">
+        <Link href="/hilfe/">{t("a11y.help")}</Link>
+        <Link href="/barrierefreiheit/">{t("a11y.statement")}</Link>
+      </nav>
     </main>
   );
 }

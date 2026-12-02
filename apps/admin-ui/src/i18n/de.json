@@ -100,7 +100,8 @@
     "formLetters": "Serienbriefe",
     "storageQuotas": "Speicherkontingente",
     "preservation": "Beweiswerterhaltung",
-    "aussonderung": "Aussonderung an das Archiv"
+    "aussonderung": "Aussonderung an das Archiv",
+    "accessibilitySettings": "Barrierefreiheit"
   },
   "components": {
     "pageTitle": "Komponenten",
@@ -2449,6 +2450,23 @@
   },
   "a11y": {
     "skipToContent": "Zum Inhalt springen",
-    "adminSuffix": "Administration"
+    "adminSuffix": "Administration",
+    "help": "Hilfe",
+    "statement": "Barrierefreiheit",
+    "infoNav": "Weitere Informationen"
+  },
+  "accessibilitySettings": {
+    "pageTitle": "Barrierefreiheit",
+    "intro": "Diese Angaben erscheinen in der Erklärung zur Barrierefreiheit, die jede Anwendung von OG Doc unter „Barrierefreiheit“ zeigt, auch vor der Anmeldung. Die Angaben zur Vereinbarkeit erzeugt OG Doc aus seinem Kriterienkatalog; hier tragen Sie den Teil der betreibenden Stelle ein.",
+    "publisher": "Veröffentlichende Stelle",
+    "contactEmail": "E-Mail für Rückmeldungen",
+    "contactUrl": "Adresse eines Kontaktformulars",
+    "contactHint": "Mindestens eine Kontaktmöglichkeit ist nach BITV 2.0 § 7 vorgeschrieben.",
+    "conciliationBody": "Schlichtungsstelle",
+    "conciliationUrl": "Adresse der Schlichtungsstelle",
+    "reviewedOn": "Zuletzt überprüft am",
+    "saved": "Gespeichert.",
+    "preview": "Erklärung ansehen",
+    "missingContact": "Bitte E-Mail oder Kontaktformular angeben."
   }
 }

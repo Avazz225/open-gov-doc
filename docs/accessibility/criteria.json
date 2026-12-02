@@ -618,27 +618,31 @@
    "targets": {
     "user-ui": {
      "status": "erfüllt",
-     "evidence": "Seitentitel „<Ansicht> – <Produktname>“ je Ansicht und „Anmeldung – <Produktname>“ auf der Anmeldeseite (P105-S19; document-workspace.test.tsx)."
+     "evidence": "Seitentitel „<Ansicht> – <Produktname>“ je Ansicht und „Anmeldung – <Produktname>“ auf der Anmeldeseite (P105-S19; document-workspace.test.tsx); seit P105-S25 hält usePageTitle (libs/dms-a11y) den Titel gegen das Zurücksetzen durch die Layout-Metadaten nach der Hydration, live geprüft."
     },
     "admin-ui": {
      "status": "erfüllt",
-     "evidence": "Seitentitel „<Seite> – <Produkt> Administration“ auf jeder Seite (AdminShell), von Nexts Routen-Ansage vorgelesen (P105-S21; admin-shell.test.tsx)."
+     "evidence": "Seitentitel „<Seite> – <Produkt> Administration“ auf jeder Seite (AdminShell), von Nexts Routen-Ansage vorgelesen (P105-S21; admin-shell.test.tsx); seit P105-S25 hält usePageTitle (libs/dms-a11y) den Titel gegen das Zurücksetzen durch die Layout-Metadaten nach der Hydration, live geprüft."
     },
     "reviewer-ui": {
      "status": "erfüllt",
-     "evidence": "Seitentitel aus dem aktiven Reiter (Aufgaben, Freigaben, Team, Vorgänge) und dem App-Namen (P105-S22; shell-a11y.test.tsx)."
+     "evidence": "Seitentitel aus dem aktiven Reiter (Aufgaben, Freigaben, Team, Vorgänge) und dem App-Namen (P105-S22; shell-a11y.test.tsx); seit P105-S25 hält usePageTitle (libs/dms-a11y) den Titel gegen das Zurücksetzen durch die Layout-Metadaten nach der Hydration, live geprüft."
     },
     "migration-console": {
      "status": "erfüllt",
-     "evidence": "Seitentitel aus dem aktiven Reiter (Transfers, Gepaarte Installationen, Importläufe) und dem App-Namen (P105-S22; shell-a11y.test.tsx)."
+     "evidence": "Seitentitel aus dem aktiven Reiter (Transfers, Gepaarte Installationen, Importläufe) und dem App-Namen (P105-S22; shell-a11y.test.tsx); seit P105-S25 hält usePageTitle (libs/dms-a11y) den Titel gegen das Zurücksetzen durch die Layout-Metadaten nach der Hydration, live geprüft."
     },
     "process-designer": {
      "status": "erfüllt",
-     "evidence": "Seitentitel „<Name> – Prozessdefinition bearbeiten – OG Doc Process Designer“ bzw. für DMN (P105-S23)."
+     "evidence": "Seitentitel „<Name> – Prozessdefinition bearbeiten – OG Doc Process Designer“ bzw. für DMN (P105-S23); seit P105-S25 hält usePageTitle (libs/dms-a11y) den Titel gegen das Zurücksetzen durch die Layout-Metadaten nach der Hydration, live geprüft."
     },
     "pdf": {
      "status": "erfüllt",
      "evidence": "Jedes erzeugte PDF hat einen Titel, der im Fenster statt des Dateinamens angezeigt wird (DisplayDocTitle) (P105-S24)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "Hilfe und Erklärung tragen eigene Seitentitel (usePageTitle, P105-S25); der Aufgabenbereich selbst hat den Titel des Add-ins."
     }
    }
   },
@@ -791,7 +795,7 @@
    "targets": {
     "user-ui": {
      "status": "erfüllt",
-     "evidence": "<html lang> folgt der gewählten Sprache (locale-context.tsx setzt document.documentElement.lang); axe html-has-lang/html-lang-valid ohne Befund (a11y-check P105-S18)."
+     "evidence": "<html lang> folgt der gewählten Sprache (locale-context.tsx setzt document.documentElement.lang); axe html-has-lang/html-lang-valid ohne Befund (a11y-check P105-S18); die SSO-Anmeldeseite von Keycloak ist seit P105-S25 deutsch mit lang=\"de\" und Titel „Anmeldung bei OG Doc“ (auth-service-Bootstrap, axe ohne Befund)."
     },
     "admin-ui": {
      "status": "erfüllt",
@@ -1060,7 +1064,32 @@
    "checks": [
     "manual"
    ],
-   "targets": {}
+   "targets": {
+    "user-ui": {
+     "status": "erfüllt",
+     "evidence": "„Hilfe“ und „Barrierefreiheit“ stehen in jeder Ansicht an derselben Stelle (unten auf der Anmeldeseite und im Kontomenü); Seiten /hilfe/ und /barrierefreiheit/ (P105-S25)."
+    },
+    "admin-ui": {
+     "status": "erfüllt",
+     "evidence": "„Hilfe“ und „Barrierefreiheit“ stehen in jeder Ansicht an derselben Stelle (unten auf der Anmeldeseite und im Kontomenü); Seiten /hilfe/ und /barrierefreiheit/ (P105-S25)."
+    },
+    "reviewer-ui": {
+     "status": "erfüllt",
+     "evidence": "„Hilfe“ und „Barrierefreiheit“ stehen in jeder Ansicht an derselben Stelle (unten auf der Anmeldeseite und im Kontomenü); Seiten /hilfe/ und /barrierefreiheit/ (P105-S25)."
+    },
+    "migration-console": {
+     "status": "erfüllt",
+     "evidence": "„Hilfe“ und „Barrierefreiheit“ stehen in jeder Ansicht an derselben Stelle (unten auf der Anmeldeseite und im Kontomenü); Seiten /hilfe/ und /barrierefreiheit/ (P105-S25)."
+    },
+    "process-designer": {
+     "status": "erfüllt",
+     "evidence": "„Hilfe“ und „Barrierefreiheit“ stehen in jeder Ansicht an derselben Stelle (unten auf der Anmeldeseite und im Kontomenü); Seiten /hilfe/ und /barrierefreiheit/ (P105-S25)."
+    },
+    "office-addin": {
+     "status": "erfüllt",
+     "evidence": "„Hilfe“ und „Barrierefreiheit“ stehen in jeder Ansicht an derselben Stelle (unten im Aufgabenbereich; beide Seiten öffnen auch ohne Word); Seiten /hilfe/ und /barrierefreiheit/ (P105-S25)."
+    }
+   }
   },
   {
    "id": "3.3.7",
@@ -1143,27 +1172,32 @@
   {
    "id": "12.1.1",
    "title": "Barrierefreiheits- und Kompatibilitätsmerkmale (Produktdokumentation)",
-   "status": "offen"
+   "status": "erfüllt",
+   "evidence": "Die Hilfe jeder App beschreibt Aufbau, Tastaturbedienung, Bildschirmleser, Darstellung und Vergrößerung sowie die Alternativen (z. B. „Ablauf als Liste“); Quelle docs/help/<app>.md, in der App unter /hilfe/ (P105-S25)."
   },
   {
    "id": "12.1.2",
    "title": "Barrierefreie Dokumentation",
-   "status": "offen"
+   "status": "erfüllt",
+   "evidence": "Die Hilfe ist barrierefreies HTML in der App (vom a11y-check geprüft) und als getaggtes PDF mit Sprache und Titel abrufbar (/hilfe.pdf, scripts/build-help-pdf.sh, pdf_accessibility_issues ohne Befund; P105-S25)."
   },
   {
    "id": "12.2.2",
    "title": "Informationen zu Barrierefreiheits- und Kompatibilitätsmerkmalen (Support)",
-   "status": "offen"
+   "status": "offen",
+   "note": "Support leistet der Betreiber bzw. Hersteller organisatorisch; die Rückmeldestelle steht in der Erklärung (P105-S25), die Betreiberdokumentation folgt in P105-S26."
   },
   {
    "id": "12.2.3",
    "title": "Effektive Kommunikation (Support)",
-   "status": "offen"
+   "status": "offen",
+   "note": "Support leistet der Betreiber bzw. Hersteller organisatorisch; die Rückmeldestelle steht in der Erklärung (P105-S25), die Betreiberdokumentation folgt in P105-S26."
   },
   {
    "id": "12.2.4",
    "title": "Barrierefreie Dokumentation (Support)",
-   "status": "offen"
+   "status": "offen",
+   "note": "Support leistet der Betreiber bzw. Hersteller organisatorisch; die Rückmeldestelle steht in der Erklärung (P105-S25), die Betreiberdokumentation folgt in P105-S26."
   }
  ]
 }

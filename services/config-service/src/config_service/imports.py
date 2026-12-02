@@ -407,6 +407,17 @@ async def apply_federation_config(client: WorkflowServiceClient, entry) -> Categ
     return result
 
 
+async def apply_accessibility_config(client: RegistryServiceClient, entry) -> CategoryResult:
+    """A full replace of the singleton (P105-S25), like `branding_config`."""
+    result = CategoryResult()
+    try:
+        await client.put_accessibility_config(entry.model_dump())
+        result.updated += 1
+    except Exception as exc:  # noqa: BLE001
+        result.errors.append(str(exc))
+    return result
+
+
 async def apply_branding_config(client: RegistryServiceClient, entry) -> CategoryResult:
     result = CategoryResult()
     try:
@@ -635,6 +646,10 @@ async def apply_import(
     if "branding_config" in categories and doc.branding_config is not None:
         results["branding_config"] = await apply_branding_config(
             registry_client, doc.branding_config
+        )
+    if "accessibility_config" in categories and doc.accessibility_config is not None:
+        results["accessibility_config"] = await apply_accessibility_config(
+            registry_client, doc.accessibility_config
         )
     if "deletion_reason_catalogs" in categories and doc.deletion_reason_catalogs is not None:
         results["deletion_reason_catalogs"] = await apply_deletion_reason_catalogs(

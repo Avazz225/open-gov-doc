@@ -100,7 +100,8 @@
     "formLetters": "Form letters",
     "storageQuotas": "Storage quotas",
     "preservation": "Evidence preservation",
-    "aussonderung": "Transfer to the archive"
+    "aussonderung": "Transfer to the archive",
+    "accessibilitySettings": "Accessibility"
   },
   "components": {
     "pageTitle": "Components",
@@ -2449,6 +2450,23 @@
   },
   "a11y": {
     "skipToContent": "Skip to content",
-    "adminSuffix": "Administration"
+    "adminSuffix": "Administration",
+    "help": "Help",
+    "statement": "Accessibility",
+    "infoNav": "More information"
+  },
+  "accessibilitySettings": {
+    "pageTitle": "Accessibility",
+    "intro": "These details appear in the accessibility statement that every OG Doc app shows under “Barrierefreiheit”, also before signing in. OG Doc generates the conformance part from its criteria catalogue; here you enter the operator's part.",
+    "publisher": "Publishing body",
+    "contactEmail": "E-mail for feedback",
+    "contactUrl": "Address of a contact form",
+    "contactHint": "BITV 2.0 § 7 requires at least one way to get in touch.",
+    "conciliationBody": "Conciliation body",
+    "conciliationUrl": "Address of the conciliation body",
+    "reviewedOn": "Last reviewed on",
+    "saved": "Saved.",
+    "preview": "View the statement",
+    "missingContact": "Please enter an e-mail address or a contact form."
   }
 }

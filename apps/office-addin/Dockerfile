@@ -20,6 +20,8 @@ COPY apps/office-addin/package.json apps/office-addin/package-lock.json* apps/of
 RUN npm install --prefix apps/office-addin
 COPY apps/office-addin/ apps/office-addin/
 COPY libs/dms-ui/ libs/dms-ui/
+# Accessibility statement and help (P105-S25, ADR 0286): shared parts.
+COPY libs/dms-a11y/ libs/dms-a11y/
 # Gateway-Adresse zur Build-Zeit fest einbrennen (kein Server, der es später
 # nachladen könnte) - überschreibbar über einen Build-Arg.
 ARG NEXT_PUBLIC_GATEWAY_BASE_URL=http://localhost:8009

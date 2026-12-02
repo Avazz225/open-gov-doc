@@ -73,6 +73,10 @@ criterion and app in [`criteria.json`](criteria.json) says so, and the session t
   - the skip link and `<main id="main" tabIndex={-1}>` in `DocumentWorkspace`;
   - `<header>` around the title and the account menu;
   - title „<Ansicht> – <Produkt>" and „Anmeldung – <Produkt>".
+- **Setting the title (P105-S25):** always through `usePageTitle(title)` from `libs/dms-a11y`, never
+  `document.title = …` in an effect. After hydration the App Router reconciles the root layout's
+  metadata `<title>`, and the branding context sets the product name; both put the bare app name back.
+  The hook re-applies the title whenever `<head>` changes.
 
 ## Status messages (4.1.3)
 
@@ -169,3 +173,18 @@ criterion and app in [`criteria.json`](criteria.json) says so, and the session t
 - **Icon-only buttons:** a name (`aria-label`), and a tooltip (`title`) is allowed in addition.
 - **Illustrations:** one text alternative for the whole picture (`role="img"` + `aria-label`); their
   inner content is `aria-hidden`.
+
+## Help and statement (12.1, 3.2.6)
+
+- **Sources:** the help per app in `docs/help/<app>.md` (German, a small Markdown subset: headings,
+  paragraphs, lists, tables, bold, `keys`, links); the statement's product part in `criteria.json`.
+- **Generate:** `cd tools/a11y-check && npm run generate` after changing either; `--check` (and a test)
+  fails on a stale file. Then `scripts/build-help-pdf.sh` for the tagged `/hilfe.pdf` (needs the
+  running rendering-service).
+- **Pages:** `/hilfe/` and `/barrierefreiheit/` in every app, without signing in, linked at the same
+  place everywhere (under the login form, in the account menu; in the office-addin under the task pane).
+- **Operator part:** admin-ui „Barrierefreiheit" (Compliance) → registry-service
+  `/installation/accessibility`. Without a contact the page says whom to turn to instead.
+- **A new app** imports `AccessibilityStatement`, `HelpContent` and `usePageTitle` relatively, copies
+  `libs/dms-a11y/` in its Dockerfile, dedupes react in vitest and adds its id to `generate.mjs`'s
+  `APPS` and the catalogue's targets.

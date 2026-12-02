@@ -840,6 +840,12 @@ criterion in [`criteria.json`](../accessibility/criteria.json). The browser chec
     (`AreaForm`, `findPhrase`);
   - the folder tree as a named `<nav>` with `aria-expanded` toggles;
   - search results announced; every action error in `role="alert"`.
+- **Help and statement (P105-S25):** `/hilfe/` (from `docs/help/user-ui.md`, with the tagged
+  `/hilfe.pdf` from `scripts/build-help-pdf.sh`) and `/barrierefreiheit/` (the statement, product part
+  generated from the catalogue, operator part from registry-service). Both open without signing in and
+  are linked under the login form and in the account menu. Shared components in `libs/dms-a11y`.
+- **Page titles (P105-S25):** `usePageTitle` (`libs/dms-a11y`) keeps the page title; the layout's
+  metadata `<title>` had put the bare app name back after hydration since the titles were added.
 
 ## Tests
 

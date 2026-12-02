@@ -203,6 +203,15 @@ def test_branding_get_bypasses_gateway_auth_check(client):
     assert response.json().get("detail") != "Fehlender Bearer-Token"
 
 
+def test_accessibility_statement_get_is_public_put_is_not(client):
+    """P105-S25: the „Barrierefreiheit" pages show the operator's feedback
+    contact without signing in; changing it stays gated."""
+    response = client.get("/api/registry-service/installation/accessibility")
+    assert response.json().get("detail") != "Fehlender Bearer-Token"
+    response = client.put("/api/registry-service/installation/accessibility", json={})
+    assert response.status_code == 401
+
+
 def test_branding_put_still_requires_gateway_auth_check(client):
     """The first public route this project has ever needed to be public
     for one method (`GET`) but not another (`PUT`) on the exact same path

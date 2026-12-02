@@ -12,6 +12,7 @@ import { LicenseStatusBanner } from "./LicenseStatusBanner";
 import { MaintenanceBanner } from "./MaintenanceBanner";
 import { NavDrawer } from "./NavDrawer";
 import { PageOutlineAside, PageOutlineInline, usePageOutline } from "./PageOutline";
+import { usePageTitle } from "../../../../libs/dms-a11y/usePageTitle";
 
 // Management dashboard layout (P4-S5, user feedback after P4-S3, concept 8):
 // replaces the previous flat top-nav bar with a left-hand navigation
@@ -44,9 +45,7 @@ export function AdminShell({ title, children }: { title: string; children: React
   // P105-S21 (ADR 0286, WCAG 2.4.2): the page title names the page; Next's
   // route announcer reads it out on client-side navigation.
   const { productName } = useBranding();
-  useEffect(() => {
-    document.title = `${title} – ${productName ?? "OG Doc"} ${t("a11y.adminSuffix")}`;
-  }, [title, productName, t]);
+  usePageTitle(`${title} – ${productName ?? "OG Doc"} ${t("a11y.adminSuffix")}`);
 
   return (
     <div className="flex min-h-screen flex-col">

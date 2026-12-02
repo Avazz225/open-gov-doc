@@ -551,3 +551,40 @@ def test_replica_summary_counts_states_for_fleet_management(client, monitoring_a
         assert service_type not in {a["service_type"] for a in body["alarms"]}
     finally:
         registry_settings.fleet_agent_api_key = None
+
+
+def test_accessibility_config_is_readable_without_login_and_admin_gated(
+    client, config_admin_headers
+):
+    """P105-S25 (ADR 0286): the operator's part of the accessibility
+    statement - readable before login, written by the config admin, values
+    checked, blanks stored as unset."""
+    empty = client.get("/installation/accessibility", headers={"X-DMS-Principal": ""})
+    assert empty.status_code == 200
+    assert empty.json()["contact_email"] is None
+    payload = {
+        "publisher": "Stadt Musterstadt",
+        "contact_email": "barrierefreiheit@musterstadt.example",
+        "contact_url": "https://musterstadt.example/feedback",
+        "conciliation_body": "Schlichtungsstelle nach § 16 BGG",
+        "conciliation_url": "https://www.schlichtungsstelle-bgg.de",
+        "reviewed_on": "2026-12-02",
+    }
+    assert client.put("/installation/accessibility", json=payload).status_code == 403
+    saved = client.put("/installation/accessibility", json=payload, headers=config_admin_headers)
+    assert saved.status_code == 200, saved.text
+    assert client.get("/installation/accessibility").json()["publisher"] == "Stadt Musterstadt"
+    assert (
+        client.put(
+            "/installation/accessibility",
+            json={**payload, "contact_email": "keine-adresse"},
+            headers=config_admin_headers,
+        ).status_code
+        == 422
+    )
+    cleared = client.put(
+        "/installation/accessibility",
+        json={**payload, "publisher": "  "},
+        headers=config_admin_headers,
+    )
+    assert cleared.json()["publisher"] is None

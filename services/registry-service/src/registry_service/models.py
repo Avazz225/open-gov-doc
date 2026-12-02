@@ -66,6 +66,27 @@ class BrandingConfig(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class AccessibilityConfig(Base):
+    """What an installation's accessibility statement names (P105-S25,
+    ADR 0286 Decision 5): the publishing body, the feedback contact (e-mail
+    and/or URL, required by BITV 2.0 § 7 and the EU model statement), the
+    conciliation body, and the date the operator last reviewed the
+    statement. Singleton row like `BrandingConfig`, readable before login
+    (every app's „Barrierefreiheit" page is linked from its login page)."""
+
+    __tablename__ = "accessibility_config"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    publisher: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    contact_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    contact_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    conciliation_body: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    conciliation_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    reviewed_on: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+
 class ExpectedReplicas(Base):
     """Admin override of the expected replica range of one service type
     (P87-S2, ADR 0241 Decision 3). It wins over the Helm default from

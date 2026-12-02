@@ -106,6 +106,32 @@ class BrandingConfigUpdate(BaseModel):
     logo_url: str | None = None
 
 
+class AccessibilityConfigOut(BaseModel):
+    """P105-S25 (ADR 0286): the operator's part of the accessibility
+    statement. Readable without a principal, like branding."""
+
+    publisher: str | None = None
+    contact_email: str | None = None
+    contact_url: str | None = None
+    conciliation_body: str | None = None
+    conciliation_url: str | None = None
+    reviewed_on: str | None = None
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AccessibilityConfigUpdate(BaseModel):
+    publisher: str | None = Field(default=None, max_length=300)
+    contact_email: str | None = Field(
+        default=None, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+    )
+    contact_url: str | None = Field(default=None, max_length=2048, pattern=r"^https?://\S+$")
+    conciliation_body: str | None = Field(default=None, max_length=1000)
+    conciliation_url: str | None = Field(default=None, max_length=2048, pattern=r"^https?://\S+$")
+    reviewed_on: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
 ExpectationSource = Literal["admin", "default", "none"]
 ReplicaState = Literal["ok", "under", "vanished", "over", "unmonitored"]
 

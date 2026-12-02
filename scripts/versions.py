@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 # Directories under libs/ without a Python package (see the root pyproject's
 # workspace exclude).
-_NOT_COMPONENTS = {"dms-ui", "dms-showcase"}
+_NOT_COMPONENTS = {"dms-ui", "dms-showcase", "dms-a11y"}
 
 
 @dataclass

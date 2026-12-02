@@ -35,6 +35,26 @@ def _ensure_locale_attribute(admin: KeycloakAdmin) -> None:
     _declare_profile_attribute(admin, name="dms_locale", display_name="DMS Sprach-Präferenz")
 
 
+def _ensure_login_language(admin: KeycloakAdmin, realm: str) -> None:
+    """Keycloak's own pages (the SSO login form, P105-S25, ADR 0286): German
+    by default with English selectable, and the realm's display name „OG Doc"
+    as the page title. Without internationalization the pages are English and
+    carry no `lang` attribute (WCAG 3.1.1, found with axe). Only fills in what
+    is unset, so an operator's own language or display name stays."""
+    current = admin.get_realm(realm)
+    payload: dict = {}
+    if not current.get("internationalizationEnabled"):
+        payload |= {
+            "internationalizationEnabled": True,
+            "supportedLocales": ["de", "en"],
+            "defaultLocale": "de",
+        }
+    if not current.get("displayName"):
+        payload["displayName"] = "OG Doc"
+    if payload:
+        admin.update_realm(realm, payload=payload)
+
+
 def _ensure_dms_admin_role(admin: KeycloakAdmin) -> None:
     """Realm role for the first real role check in the entire system
     (P5e-S2, privileged reference number change in the Document Service) -
@@ -276,6 +296,7 @@ def ensure_realm_and_client(settings: Settings) -> None:
     _ensure_theme_attribute(admin)
     _ensure_locale_attribute(admin)
     _ensure_dms_admin_role(admin)
+    _ensure_login_language(admin, settings.keycloak_realm)
     _ensure_client_updated(admin, settings)
     _ensure_groups_mapper(admin, settings)
     _ensure_kerberos(admin, settings)

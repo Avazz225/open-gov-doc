@@ -497,6 +497,16 @@ class RegistryServiceClient:
         response.raise_for_status()
         return response.json()
 
+    async def get_accessibility_config(self) -> dict:
+        response = await self._client.get("/installation/accessibility")
+        response.raise_for_status()
+        return response.json()
+
+    async def put_accessibility_config(self, values: dict) -> dict:
+        response = await self._client.put("/installation/accessibility", json=values)
+        response.raise_for_status()
+        return response.json()
+
     async def put_branding_config(
         self, *, product_name: str | None, accent_color: str | None, logo_url: str | None
     ) -> dict:

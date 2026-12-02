@@ -153,6 +153,12 @@ export const GROUPS: NavGroup[] = [
         labelKey: "nav.retentionSettings",
         requiresCapability: "admin.retention",
       },
+      // P105-S25 (ADR 0286): the operator's part of the accessibility statement.
+      {
+        href: "/accessibility-settings/",
+        labelKey: "nav.accessibilitySettings",
+        requiresCapability: "admin.object_config",
+      },
       { href: "/deletion-register/", labelKey: "nav.deletionRegister" },
       {
         href: "/archival-transfers/",

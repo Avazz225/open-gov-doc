@@ -67,5 +67,10 @@
     "readOnlyHint": "Document is currently locked by someone else - saving is disabled.",
     "saveVersionButton": "Save to OG Doc",
     "unlinkButton": "Unlink"
+  },
+  "a11y": {
+    "help": "Help",
+    "statement": "Accessibility",
+    "infoNav": "More information"
   }
 }

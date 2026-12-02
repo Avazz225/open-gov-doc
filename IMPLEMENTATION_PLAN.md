@@ -6538,6 +6538,16 @@ reward integration, migration, identity and evidence more than single features.
 - **P105-S25 — Help, statement, feedback.** HTML help from Markdown, tagged help PDF, the
   „Barrierefreiheit" page with the feedback contact, the statement generated from the catalogue, Keycloak
   theme check.
+  - ✅ **Result** (ADR 0286, "Built in P105-S25"):
+    - `docs/help/<app>.md` and `criteria.json` → `tools/a11y-check/generate.mjs` → `libs/dms-a11y`
+      (statement, help, `usePageTitle`), the operator template `docs/accessibility/erklaerung.md` and
+      the tagged help PDFs (`scripts/build-help-pdf.sh` → `/hilfe.pdf`);
+    - `/hilfe/` and `/barrierefreiheit/` in all six apps, signed-out, linked at the same place (3.2.6);
+    - operator part in registry-service (`/installation/accessibility`, `GET` public at the gateway),
+      config export category, admin-ui page under Compliance (deviation: not config-service);
+    - Keycloak realm German by default and titled „OG Doc" (axe: `html-has-lang` fixed); no own theme;
+    - found live: page titles reset by the layout metadata since S19, fixed with `usePageTitle`;
+    - catalogue: 3.2.6, EN 12.1.1, 12.1.2 met.
 - **P105-S26 — Test environment and close.** Profile `a11y-demo`, German test guide, self-assessment,
   full `a11y-check`, operator docs, skill recipe, full regression; candidate 4 closed.
 

@@ -1964,3 +1964,40 @@ input[type="checkbox"] {
 .storage-quota-table {
   position: relative;
 }
+
+/* „Barrierefreiheit" and „Hilfe" pages (P105-S25, libs/dms-a11y). */
+.a11y-page h1 {
+  font-size: 1.6rem;
+  margin: 0 0 1rem;
+}
+.a11y-page h2 {
+  font-size: 1.2rem;
+  margin: 1.5rem 0 0.5rem;
+}
+.a11y-page p,
+.a11y-page li {
+  line-height: 1.6;
+  max-width: 70ch;
+}
+.a11y-page a {
+  color: var(--dms-accent);
+  text-decoration: underline;
+}
+.a11y-page table {
+  border-collapse: collapse;
+  margin: 0.5rem 0 1rem;
+}
+.a11y-page th,
+.a11y-page td {
+  border: 1px solid var(--dms-border);
+  padding: 0.35rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+.a11y-page kbd {
+  font-family: ui-monospace, monospace;
+  border: 1px solid var(--dms-border);
+  border-radius: 4px;
+  padding: 0 0.3rem;
+  white-space: nowrap;
+}

@@ -66,6 +66,9 @@ def test_export_returns_all_categories_by_default():
     assert "min_compatible_peer_version" in body["federation_config"]
     assert body["branding_config"] is not None
     assert "product_name" in body["branding_config"]
+    # P105-S25 (ADR 0286): the accessibility statement's operator part.
+    assert body["accessibility_config"] is not None
+    assert "contact_email" in body["accessibility_config"]
 
 
 def test_export_with_categories_filter_returns_only_requested():

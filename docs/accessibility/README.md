@@ -8,12 +8,15 @@ Generated PDFs follow EN 301 549 chapter 10. See
 |---|---|
 | [`patterns.md`](patterns.md) | How the apps meet the criteria: dialogs, focus, landmarks, status messages, forms, keyboard, contrast, size, motion |
 | [`criteria.json`](criteria.json) | Every criterion and EN clause with its status, check and evidence per app and for the PDFs; source of the statement (P105-S25) |
+| [`erklaerung.md`](erklaerung.md) | The statement as a template for operators, generated from the catalogue (P105-S25) |
+| [`../help/`](../help/) | The in-app help per app, source of `/hilfe/` and the tagged `/hilfe.pdf` (P105-S25) |
 | [`known-findings.json`](known-findings.json) | Failures of the browser check that are known and assigned to the session that fixes them |
 
 **The check:**
 - `scripts/a11y-check.sh [--app <app>] [--quick]` runs against the running stack;
 - the report goes to `.test-results/a11y/`;
-- the catalogue test is `cd tools/a11y-check && npm test`.
+- the catalogue test is `cd tools/a11y-check && npm test`;
+- `npm run generate` there rebuilds the statement and help, `scripts/build-help-pdf.sh` the help PDFs.
 
 **Not a certification.** Conformance is a self-assessment until an independent test confirms it. The
 statement will say „teilweise vereinbar" until then.

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
@@ -49,7 +50,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
+    <main className="flex min-h-screen flex-col items-center justify-center p-6">
       {/* The illustration renders nothing below 1200px or in high contrast
           (ADR 0237) - the card then stands alone, centered, exactly as before.
           Beside it, the card's top edge lines up exactly with the pane's
@@ -103,6 +104,11 @@ export default function LoginPage() {
           </form>
         </div>
       </div>
+      {/* P105-S25 (ADR 0286): help and the accessibility statement, also before signing in. */}
+      <nav aria-label={t("a11y.infoNav")} className="mt-4 flex justify-center gap-4 text-sm">
+        <Link href="/hilfe/">{t("a11y.help")}</Link>
+        <Link href="/barrierefreiheit/">{t("a11y.statement")}</Link>
+      </nav>
     </main>
   );
 }

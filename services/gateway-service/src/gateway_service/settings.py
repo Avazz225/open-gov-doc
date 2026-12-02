@@ -108,6 +108,11 @@ class Settings(BaseServiceSettings):
         # `proxy()`'s `method_route_key` for the matching rule: a bare
         # entry like the ones above stays method-agnostic/unchanged).
         "GET registry-service:installation/branding",
+        # The operator's part of the accessibility statement (P105-S25,
+        # ADR 0286 Decision 5): every app's „Barrierefreiheit" page is linked
+        # from the login screen and must show the feedback contact before
+        # any token exists. `PUT` stays gated like branding's.
+        "GET registry-service:installation/accessibility",
         # Replica summary for fleet-management (P87-S3, ADR 0241 Decision 5)
         # - like `license-service:license`, checked server-side against the
         # installation's `DMS_FLEET_AGENT_API_KEY`; GET only.
@@ -140,6 +145,9 @@ class Settings(BaseServiceSettings):
         # render the installation's own branding; `PUT` stays blocked
         # during maintenance like any other config-mutating route.
         "GET registry-service:installation/branding",
+        # The accessibility statement's contact (P105-S25): barriers must be
+        # reportable during maintenance too.
+        "GET registry-service:installation/accessibility",
     ]
     maintenance_cache_ttl_seconds: float = 5.0
 

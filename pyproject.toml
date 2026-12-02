@@ -17,8 +17,9 @@ members = ["libs/*", "services/*", "tools/*"]
 # same reason - caught before it broke anything this time. `tools/a11y-check`
 # (P105-S18, ADR 0286: the Node/Playwright accessibility check) too - it broke
 # `uv sync` from P105-S18 until P105-S24, when the first Python test run since
-# then found it.
-exclude = ["libs/dms-ui", "libs/dms-showcase", "tools/a11y-check"]
+# then found it. `libs/dms-a11y` (P105-S25: the shared statement/help React
+# components) is excluded for the same reason, caught in its own session.
+exclude = ["libs/dms-ui", "libs/dms-showcase", "libs/dms-a11y", "tools/a11y-check"]
 
 [tool.uv]
 package = false

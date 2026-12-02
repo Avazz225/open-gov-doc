@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { useI18n } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
@@ -19,6 +20,9 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="mb-3 flex items-center justify-between border-b border-border pb-2 text-sm">
         <span className="font-semibold">{t("meta.title")}</span>
         <div className="flex items-center gap-3">
+          {/* P105-S25 (ADR 0286): help and the accessibility statement. */}
+          <Link href="/hilfe/">{t("a11y.help")}</Link>
+          <Link href="/barrierefreiheit/">{t("a11y.statement")}</Link>
           {user && <span>{user.username}</span>}
           <button
             type="button"

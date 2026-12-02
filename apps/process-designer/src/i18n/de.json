@@ -171,6 +171,9 @@
   "a11y": {
     "skipToContent": "Zum Inhalt springen",
     "mainNav": "Hauptnavigation",
-    "views": "Ansicht"
+    "views": "Ansicht",
+    "help": "Hilfe",
+    "statement": "Barrierefreiheit",
+    "infoNav": "Weitere Informationen"
   }
 }

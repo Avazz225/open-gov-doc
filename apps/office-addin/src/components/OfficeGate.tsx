@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useI18n } from "@/i18n";
 import { resolveLocaleFromDisplayLanguage, useLocale } from "@/lib/locale-context";
@@ -17,7 +18,17 @@ import { getHostDisplayLanguage, waitForOfficeReady } from "@/lib/office";
 // resolves, same constraint as every other `Office.context` access) -
 // `LocaleProvider` itself starts at `defaultLocale` and is switched here,
 // exactly once, instead of exposing an in-app switcher.
+// The help and the accessibility statement (P105-S25, ADR 0286) need no
+// Office host and must open in a plain browser tab too: they pass the gate.
+const HOSTLESS_PAGES = ["/hilfe", "/barrierefreiheit"];
+
 export function OfficeGate({ children }: { children: ReactNode }) {
+  const pathname = usePathname() ?? "";
+  if (HOSTLESS_PAGES.some((page) => pathname.startsWith(page))) return <>{children}</>;
+  return <HostGate>{children}</HostGate>;
+}
+
+function HostGate({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const { setLocale } = useLocale();
   const [ready, setReady] = useState(false);

@@ -35,6 +35,7 @@ SINGLETON_CATEGORIES = (
     "sensor_config",
     "federation_config",
     "branding_config",
+    "accessibility_config",
     "deletion_reason_catalogs",
     "export_config",
     "structure_config",

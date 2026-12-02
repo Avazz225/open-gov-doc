@@ -5548,3 +5548,30 @@ export async function downloadAbgabeMessage(token: string, messageId: string): P
   const response = await request("archival-service", `xdomea/abgaben/messages/${encodeURIComponent(messageId)}`, {}, token);
   return response.blob();
 }
+
+// The operator's part of the accessibility statement (P105-S25, ADR 0286) -
+// registry-service, readable without login, written with admin.object_config.
+export interface AccessibilityConfig {
+  publisher: string | null;
+  contact_email: string | null;
+  contact_url: string | null;
+  conciliation_body: string | null;
+  conciliation_url: string | null;
+  reviewed_on: string | null;
+  updated_at?: string;
+}
+
+export async function getAccessibilityConfig(token: string): Promise<AccessibilityConfig> {
+  const response = await request("registry-service", "installation/accessibility", {}, token);
+  return response.json();
+}
+
+export async function putAccessibilityConfig(token: string, config: AccessibilityConfig): Promise<AccessibilityConfig> {
+  const response = await request(
+    "registry-service",
+    "installation/accessibility",
+    { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(config) },
+    token
+  );
+  return response.json();
+}

@@ -72,6 +72,60 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S25, help, statement, feedback
+([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S25").
+**Next: P105-S26**, test environment and close:
+- compose profile `a11y-demo` with seeded data and demo accounts, a German test guide;
+- the self-assessment from the catalogue;
+- the full `a11y-check` with the catalogue complete;
+- operator docs, skill recipe;
+- full regression; candidate 4 closed.
+
+**What changed:**
+- **Generator** `tools/a11y-check/generate.mjs` (`npm run generate`, `--check`, test):
+  - `criteria.json` → `libs/dms-a11y/statement.generated.ts` and `docs/accessibility/erklaerung.md`;
+  - `docs/help/<app>.md` (new, German, six apps) → `help.generated.ts` and `help-html/`.
+- **`libs/dms-a11y`:** `AccessibilityStatement`, `HelpContent`, `usePageTitle`. Excluded from the uv
+  workspace; it had broken `uv sync` again.
+- **All six apps:** `/hilfe/` and `/barrierefreiheit/`, signed-out, linked under the login form and in
+  the account menu (office-addin: under the task pane; `OfficeGate` lets both through).
+  - **Help PDFs:** `scripts/build-help-pdf.sh` builds tagged PDFs through rendering-service into
+    `apps/<app>/public/hilfe.pdf`.
+  - **Versions:** reviewer-ui, process-designer, office-addin 1.1.0.
+- **Operator part:**
+  - **registry-service 1.1.0:** `GET`/`PUT /installation/accessibility`, table `accessibility_config`.
+  - **gateway:** `GET` public, also in maintenance.
+  - **config-service:** category `accessibility_config`.
+  - **admin-ui:** page „Barrierefreiheit" under Compliance.
+- **Keycloak:** auth-service's bootstrap sets the realm's language to German (en selectable) and
+  display name „OG Doc", only where unset. The SSO login page was English without `lang`.
+- **Found live, page titles:** the App Router's metadata `<title>` overwrote every page title since S19.
+  `usePageTitle` keeps it; all title setters use it.
+- **a11y-check:** also checks `/hilfe/` and `/barrierefreiheit/` per app, signed out.
+- **Catalogue:** 3.2.6 met (six apps), EN 12.1.1 and 12.1.2 met; 2.4.2 and 3.1.1 evidence extended.
+
+**Checks:**
+- **Suites:** registry-service 87, config-service 77, auth-service 212, gateway-service 39; ruff green.
+- **Vitest:** user-ui 397, admin-ui 481, reviewer-ui 73, migration-console 31, process-designer 70,
+  office-addin 25. tsc and eslint green in all six; the generator tests 7.
+- **Live:**
+  - operator data set in admin-ui (contact required) and shown signed-out on `/barrierefreiheit/` in
+    all six apps;
+  - page titles right in every app;
+  - help at 390 px without horizontal scroll;
+  - six help PDFs tagged, de-DE, titled, without findings;
+  - Keycloak login: axe without findings (1400/320, light/dark), `lang="de"`, „Anmeldung bei OG Doc".
+- **Browser check (`scripts/a11y-check.sh`, all apps, 68 views):** `/hilfe/` and `/barrierefreiheit/`
+  0 failures in all six apps.
+  - **Found and fixed:** the login pages' `<main>` was a flex row, so the new link row sat beside the
+    card; migration-console's login was 14 px too wide at 320 px. It is a column now.
+  - **Not a finding:** four user-ui rail panes timed out because the auth-service suite ran in
+    parallel and ended the check's session. A rerun of user-ui and migration-console alone found 0
+    failures.
+- **Cleaned up:** operator data emptied again; the temporary `domain-admin-config` grant on users-admin
+  (assignment 13838) revoked, users-admin back at [3, 722, 723].
+- No full regression (phase end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S24, generated PDFs
 ([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md), „Built in P105-S24").
 **Next: P105-S25**, help, statement, feedback:

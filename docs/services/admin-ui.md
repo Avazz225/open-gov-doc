@@ -1002,6 +1002,16 @@ criterion in [`criteria.json`](../accessibility/criteria.json). The browser chec
     17 px wide); the deletion-reason, query-console and other rows wrap;
   - **Target size:** radios and checkboxes 16 px with 4 px margin (the structure page's were 13 px);
   - **Contrast:** primary buttons through the darker accent.
+- **Help and statement (P105-S25):** `/hilfe/` (from `docs/help/admin-ui.md`, with the tagged
+  `/hilfe.pdf` from `scripts/build-help-pdf.sh`) and `/barrierefreiheit/` (the statement, product part
+  generated from the catalogue, operator part from registry-service). Both open without signing in and
+  are linked under the login form and in the account menu. Shared components in `libs/dms-a11y`.
+- **Page titles (P105-S25):** `usePageTitle` (`libs/dms-a11y`) keeps the page title; the layout's
+  metadata `<title>` had put the bare app name back after hydration since the titles were added.
+- **Settings page „Barrierefreiheit" (P105-S25)** under Compliance (`/accessibility-settings/`,
+  `admin.object_config`): publishing body, feedback e-mail and/or form URL (one is required),
+  conciliation body and URL, date of the last review; saved to registry-service's
+  `PUT /installation/accessibility`, with a link to the published statement.
 
 ## Tests
 

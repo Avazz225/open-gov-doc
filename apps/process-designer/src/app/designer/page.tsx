@@ -18,6 +18,7 @@ import type { FederationInstallationSummary } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { RequireAuth } from "@/components/RequireAuth";
 import type { BpmnDesignerHandle } from "@/components/BpmnDesigner";
+import { usePageTitle } from "../../../../../libs/dms-a11y/usePageTitle";
 
 const CAN_MANAGE_CAPABILITY = "admin.object_config";
 
@@ -194,9 +195,7 @@ function DesignerPageInner() {
 
   // P105-S23 (ADR 0286, WCAG 2.4.2): the page title names the definition.
   const heading = id ? t("designer.editHeading") : t("designer.newHeading");
-  useEffect(() => {
-    document.title = `${name.trim() ? `${name.trim()} – ` : ""}${heading} – ${t("meta.title")}`;
-  }, [name, heading, t]);
+  usePageTitle(`${name.trim() ? `${name.trim()} – ` : ""}${heading} – ${t("meta.title")}`);
 
   return (
     <div className="flex h-screen flex-col">

@@ -72,6 +72,7 @@ async def engine():
     async with eng.begin() as conn:
         await conn.execute(text("DELETE FROM registry.service_instance"))
         await conn.execute(text("DELETE FROM registry.branding_config"))
+        await conn.execute(text("DELETE FROM registry.accessibility_config"))
         await conn.execute(text("DELETE FROM registry.expected_replicas"))
         await conn.execute(text("DELETE FROM registry.replica_alarm_state"))
     await eng.dispose()

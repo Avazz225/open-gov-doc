@@ -13,6 +13,7 @@ from config_service.clients import (
     WorkflowServiceClient,
 )
 from config_service.schemas import (
+    AccessibilityConfigExport,
     AdGroupMappingsExport,
     AlertDowntimeWindowExport,
     AlertRuleExport,
@@ -235,6 +236,15 @@ async def export_federation_config(client: WorkflowServiceClient) -> FederationC
     )
 
 
+async def export_accessibility_config(
+    client: RegistryServiceClient,
+) -> AccessibilityConfigExport:
+    config = await client.get_accessibility_config()
+    return AccessibilityConfigExport(
+        **{k: config.get(k) for k in AccessibilityConfigExport.model_fields}
+    )
+
+
 async def export_branding_config(client: RegistryServiceClient) -> BrandingConfigExport:
     config = await client.get_branding_config()
     return BrandingConfigExport(
@@ -343,6 +353,8 @@ async def build_export(
         doc.ad_group_mappings = await export_ad_group_mappings(auth_client)
     if "branding_config" in categories:
         doc.branding_config = await export_branding_config(registry_client)
+    if "accessibility_config" in categories:
+        doc.accessibility_config = await export_accessibility_config(registry_client)
     if "deletion_reason_catalogs" in categories:
         doc.deletion_reason_catalogs = await export_deletion_reason_catalogs(
             document_client, folder_client

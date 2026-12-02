@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, CircleUserRound } from "lucide-react";
 import { useI18n } from "@/i18n";
@@ -82,6 +83,11 @@ export function AccountMenu({ leading }: { leading?: (touch: boolean) => ReactNo
           {leading?.(true)}
           <LocaleSwitcher touch />
           <ThemeSwitcher touch />
+          {/* P105-S25 (ADR 0286): help and the accessibility statement. */}
+          <nav aria-label={t("a11y.infoNav")} className="flex gap-4 text-sm">
+            <Link href="/hilfe/">{t("a11y.help")}</Link>
+            <Link href="/barrierefreiheit/">{t("a11y.statement")}</Link>
+          </nav>
           <button
             type="button"
             onClick={logout}

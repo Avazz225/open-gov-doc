@@ -197,3 +197,10 @@ Audited in P105-S22:
 - global focus ring, reduced motion, heading breaks, 24 px radio/checkbox targets;
 - horizontally scrolling tables are focusable, named groups;
 - browser check over every tab: 0 failures.
+- **Help and statement (P105-S25):** `/hilfe/` (from `docs/help/migration-console.md`, with the tagged
+  `/hilfe.pdf` from `scripts/build-help-pdf.sh`) and `/barrierefreiheit/` (the statement, product part
+  generated from the catalogue, operator part from registry-service). Both open without signing in and
+  are linked under the login form and in the account menu. Shared components in `libs/dms-a11y`.
+- **Page titles (P105-S25):** `usePageTitle` (`libs/dms-a11y`) keeps the page title; the layout's
+  metadata `<title>` had put the bare app name back after hydration since the titles were added.
+

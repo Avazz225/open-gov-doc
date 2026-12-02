@@ -26,8 +26,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from registry_service import consumer, metrics, replicas, repository
 from registry_service.license_client import LicenseServiceClient
 from registry_service.licensing import ComponentLicenseCache
-from registry_service.models import Base, BrandingConfig, ExpectedReplicas, ServiceInstance
+from registry_service.models import (
+    AccessibilityConfig,
+    Base,
+    BrandingConfig,
+    ExpectedReplicas,
+    ServiceInstance,
+)
 from registry_service.schemas import (
+    AccessibilityConfigOut,
+    AccessibilityConfigUpdate,
     BrandingConfigOut,
     BrandingConfigUpdate,
     ExpectedReplicasUpdate,
@@ -350,6 +358,56 @@ def get_installation() -> dict:
     `installation_display_name` are plain configuration values (see
     `dms_common.BaseServiceSettings`), not secret data."""
     return {"id": settings.installation_id, "display_name": settings.installation_display_name}
+
+
+_ACCESSIBILITY_CONFIG_ID = 1
+
+
+async def _get_or_seed_accessibility_config(session: AsyncSession) -> AccessibilityConfig:
+    config = await session.get(AccessibilityConfig, _ACCESSIBILITY_CONFIG_ID)
+    if config is None:
+        config = AccessibilityConfig(id=_ACCESSIBILITY_CONFIG_ID, updated_at=datetime.now(UTC))
+        session.add(config)
+        await session.flush()
+    return config
+
+
+@app.get("/installation/accessibility", response_model=AccessibilityConfigOut)
+async def get_accessibility_config(
+    session: AsyncSession = Depends(get_session),
+) -> AccessibilityConfig:
+    """The operator's part of the accessibility statement (P105-S25,
+    ADR 0286): publisher, feedback contact, conciliation body. Ungated like
+    branding: every app links its „Barrierefreiheit" page from the login
+    page, and the feedback contact must be reachable without an account."""
+    config = await _get_or_seed_accessibility_config(session)
+    await session.commit()
+    return config
+
+
+@app.put("/installation/accessibility", response_model=AccessibilityConfigOut)
+async def update_accessibility_config(
+    payload: AccessibilityConfigUpdate,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> AccessibilityConfig:
+    """Same gate as branding (`admin.object_config`); exported and imported
+    by config-service as `accessibility_config`."""
+    allowed = bool(x_dms_principal) and await app.state.permission_client.has_permission(
+        x_dms_principal, "admin.object_config"
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Fehlende Domain-Admin-Rolle 'Objekttyp-/Workflow-Konfiguration'",
+        )
+    config = await _get_or_seed_accessibility_config(session)
+    for field, value in payload.model_dump().items():
+        setattr(config, field, (value or "").strip() or None)
+    config.updated_at = datetime.now(UTC)
+    config.updated_by = x_dms_principal
+    await session.commit()
+    return config
 
 
 @app.get("/installation/branding", response_model=BrandingConfigOut)

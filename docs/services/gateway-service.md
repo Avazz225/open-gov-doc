@@ -109,6 +109,11 @@ since P69-S2 additionally `"GET registry-service:installation/branding"` (instal
 [ADR 0202](../adr/0202-p69s2-branding-config-and-role-dependent-dashboard.md)) — the first entry ever
 scoped to one HTTP method instead of every method on that path, see "Method-Scoped Public Routes"
 below.
+Since P105-S25 also `"GET registry-service:installation/accessibility"` (the operator's part of the
+accessibility statement, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md)): every
+app's „Barrierefreiheit" page shows the feedback contact without signing in. It is in
+`maintenance_mode_allowed_routes` too; `PUT` stays gated
+(`test_accessibility_statement_get_is_public_put_is_not`).
 On success, the identity claims are forwarded to the downstream as
 `X-DMS-Principal`/`X-DMS-Username`/`X-DMS-Roles` headers — originally
 (ADR 0005) consumed by no backend service, but meanwhile the basis of

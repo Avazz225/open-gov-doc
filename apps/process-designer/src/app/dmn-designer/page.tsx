@@ -3,12 +3,13 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useRef, useState } from "react";
 import { useI18n } from "@/i18n";
 import { ApiError, createDmnDefinition, getDmnDefinition } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { RequireAuth } from "@/components/RequireAuth";
 import type { DmnDesignerHandle } from "@/components/DmnDesigner";
+import { usePageTitle } from "../../../../../libs/dms-a11y/usePageTitle";
 
 const CAN_MANAGE_CAPABILITY = "admin.object_config";
 
@@ -124,9 +125,7 @@ function DmnDesignerPageInner() {
 
   // P105-S23 (ADR 0286, WCAG 2.4.2): the page title names the table.
   const heading = id ? t("dmnDesigner.editHeading") : t("dmnDesigner.newHeading");
-  useEffect(() => {
-    document.title = `${name.trim() ? `${name.trim()} – ` : ""}${heading} – ${t("meta.title")}`;
-  }, [name, heading, t]);
+  usePageTitle(`${name.trim() ? `${name.trim()} – ` : ""}${heading} – ${t("meta.title")}`);
 
   return (
     <div className="flex h-screen flex-col">
