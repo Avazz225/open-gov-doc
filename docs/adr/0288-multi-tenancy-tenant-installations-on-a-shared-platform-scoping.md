@@ -319,3 +319,51 @@ dedicated is always allowed, for example for a tenant with stricter protection n
   `accounts` block). JetStream limits per account (storage, streams) aren't set yet; they belong with
   quotas in S45.
 
+## Built in P105-S43 — shared Keycloak I
+
+- **Decision refined: roles are client roles.** Decision 2 planned realm roles with a tenant prefix.
+  A tenant's roles are now client roles of its own client (`t2-dms-api`) instead: they are separate per
+  tenant by nature, keep their names (`dms-admin`), and creating them needs only client management.
+  Prefixed realm roles would have needed `manage-realm`, which is realm-wide.
+- **A realm for the platform's tenants** (`mandanten` in development). The platform installation keeps
+  its realm `dms`: it checks no tenant, so a tenant's person in its realm could sign in there.
+- **dms-auth-client:**
+  - `TokenValidator(tenant=…)` and `keycloak_validators(…, tenant=…)` accept only tokens whose
+    `og_tenant` contains the tenant;
+  - `token_roles(claims, tenant_client)` reads realm roles or the tenant client's roles.
+- **Gateway:** `DMS_KEYCLOAK_TENANT` → tenant check and `X-DMS-Roles` from the tenant's client. Local
+  tokens are unchanged.
+- **auth-service:**
+  - `tenancy.TenantKeycloakAdmin` in front of python-keycloak: people, roles, clients and sessions of
+    the tenant only (details in the service doc);
+  - sign-in with the tenant check, refused with Keycloak's own wording;
+  - `/me` roles from the tenant client;
+  - Fachverfahren clients `fv-<tenant>-…` with a fixed `og_tenant`;
+  - its own service account `<tenant>-auth-admin` (user and client management, events) instead of
+    the master admin;
+  - at startup only its own client (`ensure_tenant_client`).
+- **Platform:**
+  - `scripts/platform/tenant-keycloak.py add|remove`, with the master admin and auth-service's
+    bootstrap functions: realm, admin-only attribute `og_tenant`, the tenant's client with the user
+    attribute mapper, the service account. `remove` deletes its clients and its people, except those
+    still in another tenant;
+  - Keycloak on `dms-platform` (`platform-keycloak`), and a `keycloak` relay in the tenant project;
+  - Compose `KEYCLOAK_REALM`, `KEYCLOAK_CLIENT_ID`, `KEYCLOAK_TENANT`, `KEYCLOAK_ADMIN_CLIENT_*`.
+- **Helm:** `keycloak.clientId`, `keycloak.clientSecretExistingSecret`, `keycloak.tenant`,
+  `keycloak.tenantAdminExistingSecret`. `keycloak.external.realm` is now actually used. A tenant with
+  the bundled Keycloak, a tenant without the admin secret or an invalid tenant id fails rendering.
+- **Found and fixed:**
+  - `tenant-up.sh` read the platform's `infra/.env` before the tenant's file, and with it the
+    platform's passwords (Keycloak master, MinIO root, Postgres superuser). The tenant's file is now
+    self-contained, and `KEYCLOAK_ADMIN*` use `-` instead of `:-`, so an empty value stays empty;
+  - a first version of the facade gave every client it created a fixed `og_tenant` claim, including
+    the tenant's own API client, which would have made every person of the realm a tenant member. Now
+    only Fachverfahren clients get it;
+  - the refusal for another tenant's person read differently from a wrong password, which revealed
+    that the account exists.
+- **Residual, documented:** within one realm the separation is auth-service's, because the tenant's
+  service account could reach the realm's other users and clients through Keycloak's API. A dedicated
+  Keycloak separates at Keycloak level (Decision 2).
+- **Left for S44 and S47:** LDAP, SAML and Kerberos per tenant, the `groups` claim; joining an
+  existing person to a second tenant (until then `409` on a taken username).
+

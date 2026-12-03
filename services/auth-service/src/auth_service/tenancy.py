@@ -1,0 +1,295 @@
+"""auth-service on a Keycloak realm shared by several tenants (P105-S43,
+ADR 0288 Decision 3).
+
+With `DMS_KEYCLOAK_TENANT` set, the application realm belongs to several
+tenant installations. A person belongs to a tenant through the user
+attribute `og_tenant` (several values for a person in several tenants;
+declared admin-only, so nobody changes their own tenant), which the
+tenant's client puts into the token as the claim `og_tenant`. A tenant's
+roles are client roles of its own client (`<tenant>-dms-api`), not realm
+roles: they are namespaced per tenant by nature, and managing them needs no
+realm-wide rights. Its Fachverfahren clients carry the client attribute
+`dms.tenant` and the claim `og_tenant`.
+
+`TenantKeycloakAdmin` wraps the admin client so the rest of auth-service
+keeps calling the same python-keycloak methods: users of other tenants don't
+exist (404), new users get the tenant, the realm-role calls go to the
+tenant's client roles, other tenants' clients aren't listed. What auth-service
+doesn't reach through it is outside this tenant's administration.
+
+Keycloak itself doesn't separate the tenants of one realm: the tenant's
+service account can manage users and clients realm-wide. The separation is
+this module's; a tenant that needs Keycloak-level separation gets a dedicated
+Keycloak (ADR 0288 Decision 2)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from keycloak import KeycloakAdmin
+from keycloak.exceptions import KeycloakDeleteError, KeycloakGetError, KeycloakPutError
+
+TENANT_ATTRIBUTE = "og_tenant"
+TENANT_CLAIM = "og_tenant"
+CLIENT_TENANT_ATTRIBUTE = "dms.tenant"
+# integration_clients.MARKER_ATTRIBUTE (not imported: that module imports this one).
+INTEGRATION_MARKER = "dms.integration"
+
+
+class SharedPersonError(Exception):
+    """A change that would affect the person in another tenant too (their
+    password is the realm's, not the tenant's)."""
+
+
+def user_tenants(raw: dict) -> list[str]:
+    return list((raw.get("attributes") or {}).get(TENANT_ATTRIBUTE, []))
+
+
+def tenant_client_id(client_id: str, tenant: str) -> str:
+    """`fv-bauamt` -> `fv-t2-bauamt`: Fachverfahren client ids are realm-wide,
+    so each tenant's carry its id (and still start with `fv-`)."""
+    prefix = f"fv-{tenant}-"
+    if client_id.startswith(prefix):
+        return client_id
+    rest = client_id[3:] if client_id.startswith("fv-") else client_id
+    return f"{prefix}{rest}"
+
+
+def tenant_claim_mapper(tenant: str) -> dict:
+    """A hard-coded `og_tenant` claim, for clients that act for exactly one
+    tenant (its Fachverfahren clients)."""
+    return {
+        "name": TENANT_CLAIM,
+        "protocol": "openid-connect",
+        "protocolMapper": "oidc-hardcoded-claim-mapper",
+        "config": {
+            "claim.name": TENANT_CLAIM,
+            "claim.value": tenant,
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false",
+        },
+    }
+
+
+def user_attribute_mapper() -> dict:
+    """The person's `og_tenant` attribute (all values) as the token claim."""
+    return {
+        "name": TENANT_CLAIM,
+        "protocol": "openid-connect",
+        "protocolMapper": "oidc-usermodel-attribute-mapper",
+        "config": {
+            "user.attribute": TENANT_ATTRIBUTE,
+            "claim.name": TENANT_CLAIM,
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true",
+        },
+    }
+
+
+def _not_found(kind: type[Exception], what: str) -> Exception:
+    return kind(error_message=f"{what} not found", response_code=404)
+
+
+class TenantKeycloakAdmin:
+    """The admin client as one tenant sees the shared realm (see the module
+    docstring). Everything not overridden here is passed through."""
+
+    def __init__(self, admin: KeycloakAdmin, *, tenant: str, client_id: str) -> None:
+        self._admin = admin
+        self.tenant = tenant
+        self.client_id = client_id
+        self._client_uuid: str | None = None
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._admin, name)
+
+    # --- the tenant's own client -------------------------------------------
+
+    @property
+    def client_uuid(self) -> str:
+        if self._client_uuid is None:
+            self._client_uuid = self._admin.get_client_id(self.client_id)
+        return self._client_uuid
+
+    # --- people -------------------------------------------------------------
+
+    def _belongs(self, raw: dict) -> bool:
+        return self.tenant in user_tenants(raw)
+
+    def _member(self, user_id: str, error: type[Exception] = KeycloakGetError) -> dict:
+        raw = self._admin.get_user(user_id)
+        if not self._belongs(raw):
+            raise _not_found(error, "User")
+        return raw
+
+    def get_users(self, query: dict | None = None) -> list[dict]:
+        query = dict(query or {})
+        condition = f"{TENANT_ATTRIBUTE}:{self.tenant}"
+        query["q"] = f"{query['q']} {condition}" if query.get("q") else condition
+        # Keycloak's `q` matches the attribute; checked again, to be sure.
+        return [raw for raw in self._admin.get_users(query) if self._belongs(raw)]
+
+    def users_count(self, query: dict | None = None) -> int:
+        return len(self.get_users(query))
+
+    def get_user(self, user_id: str, *args: Any, **kwargs: Any) -> dict:
+        raw = self._admin.get_user(user_id, *args, **kwargs)
+        if not self._belongs(raw):
+            raise _not_found(KeycloakGetError, "User")
+        return raw
+
+    def create_user(self, payload: dict, exist_ok: bool = False) -> str:
+        payload = dict(payload)
+        attributes = dict(payload.get("attributes") or {})
+        attributes[TENANT_ATTRIBUTE] = [self.tenant]
+        payload["attributes"] = attributes
+        return self._admin.create_user(payload=payload, exist_ok=exist_ok)
+
+    def update_user(self, user_id: str, payload: dict) -> Any:
+        raw = self._member(user_id, KeycloakPutError)
+        payload = dict(payload)
+        if "attributes" in payload:
+            # The tenant attribute is the platform's, never a tenant's to edit.
+            attributes = dict(payload["attributes"] or {})
+            attributes[TENANT_ATTRIBUTE] = user_tenants(raw)
+            payload["attributes"] = attributes
+        return self._admin.update_user(user_id, payload=payload)
+
+    def set_user_password(self, user_id: str, password: str, temporary: bool = True) -> Any:
+        raw = self._member(user_id, KeycloakPutError)
+        if len(user_tenants(raw)) > 1:
+            raise SharedPersonError(
+                "Die Person gehört auch zu einem anderen Mandanten; ihr Kennwort gilt dort ebenso"
+            )
+        return self._admin.set_user_password(user_id, password, temporary=temporary)
+
+    def delete_user(self, user_id: str) -> Any:
+        """Removes the person from this tenant; deletes the account only when
+        it belongs to no other tenant."""
+        raw = self._member(user_id, KeycloakDeleteError)
+        remaining = [t for t in user_tenants(raw) if t != self.tenant]
+        if not remaining:
+            return self._admin.delete_user(user_id)
+        attributes = dict(raw.get("attributes") or {})
+        attributes[TENANT_ATTRIBUTE] = remaining
+        representation = {
+            key: raw[key]
+            for key in ("username", "email", "firstName", "lastName", "enabled", "emailVerified")
+            if key in raw
+        }
+        representation["attributes"] = attributes
+        self._admin.update_user(user_id, payload=representation)
+        # The tenant's own role assignments go with the membership.
+        roles = self._admin.get_client_roles_of_user(user_id, self.client_uuid)
+        if roles:
+            self._admin.delete_client_roles_of_user(user_id, self.client_uuid, roles)
+        return None
+
+    def user_logout(self, user_id: str) -> Any:
+        self._member(user_id)
+        return self._admin.user_logout(user_id)
+
+    def get_group_members(self, group_id: str, query: dict | None = None) -> list[dict]:
+        members = self._admin.get_group_members(group_id, query or {})
+        return [raw for raw in members if self._belongs(raw)]
+
+    def get_client_sessions_stats(self) -> list[dict]:
+        return [
+            entry
+            for entry in self._admin.get_client_sessions_stats()
+            if entry.get("clientId") == self.client_id
+        ]
+
+    # --- roles: the tenant's client roles stand in for realm roles ----------
+
+    def get_realm_roles(self, *args: Any, **kwargs: Any) -> list[dict]:
+        return self._admin.get_client_roles(self.client_uuid)
+
+    def get_realm_role(self, role_name: str) -> dict:
+        return self._admin.get_client_role(self.client_uuid, role_name)
+
+    def create_realm_role(self, payload: dict, skip_exists: bool = False) -> Any:
+        return self._admin.create_client_role(self.client_uuid, payload, skip_exists=skip_exists)
+
+    def delete_realm_role(self, role_name: str) -> Any:
+        return self._admin.delete_client_role(self.client_uuid, role_name)
+
+    def assign_realm_roles(self, user_id: str, roles: list[dict]) -> Any:
+        self._member(user_id)
+        return self._admin.assign_client_role(user_id, self.client_uuid, roles)
+
+    def delete_realm_roles_of_user(self, user_id: str, roles: list[dict]) -> Any:
+        self._member(user_id)
+        return self._admin.delete_client_roles_of_user(user_id, self.client_uuid, roles)
+
+    def get_realm_role_members(self, role_name: str, query: dict | None = None) -> list[dict]:
+        members = self._admin.get_client_role_members(self.client_uuid, role_name)
+        return [raw for raw in members if self._belongs(raw)]
+
+    # --- clients: only the tenant's own -------------------------------------
+
+    def get_clients(self) -> list[dict]:
+        return [
+            client
+            for client in self._admin.get_clients()
+            if client.get("clientId") == self.client_id
+            or (client.get("attributes") or {}).get(CLIENT_TENANT_ATTRIBUTE) == self.tenant
+        ]
+
+    def create_client(self, payload: dict, skip_exists: bool = False) -> str:
+        """Clients this tenant creates belong to it (`dms.tenant`). A
+        Fachverfahren client acts for exactly this tenant, so its token gets
+        the tenant as a fixed claim. Any other client (the tenant's own API
+        client) keeps its mappers: there the claim comes from the person's
+        attribute - a fixed claim would make every person of the realm a
+        member of this tenant."""
+        payload = dict(payload)
+        attributes = dict(payload.get("attributes") or {})
+        attributes[CLIENT_TENANT_ATTRIBUTE] = self.tenant
+        payload["attributes"] = attributes
+        if attributes.get(INTEGRATION_MARKER) == "true":
+            mappers = [
+                m for m in payload.get("protocolMappers") or [] if m.get("name") != TENANT_CLAIM
+            ]
+            payload["protocolMappers"] = [*mappers, tenant_claim_mapper(self.tenant)]
+        return self._admin.create_client(payload=payload, skip_exists=skip_exists)
+
+    def _own_client(self, client_uuid: str, error: type[Exception]) -> dict:
+        client = self._admin.get_client(client_uuid)
+        if (
+            client.get("clientId") != self.client_id
+            and (client.get("attributes") or {}).get(CLIENT_TENANT_ATTRIBUTE) != self.tenant
+        ):
+            raise _not_found(error, "Client")
+        return client
+
+    def get_client(self, client_uuid: str) -> dict:
+        return self._own_client(client_uuid, KeycloakGetError)
+
+    def update_client(self, client_uuid: str, payload: dict) -> Any:
+        self._own_client(client_uuid, KeycloakPutError)
+        return self._admin.update_client(client_uuid, payload)
+
+    def delete_client(self, client_uuid: str) -> Any:
+        self._own_client(client_uuid, KeycloakDeleteError)
+        return self._admin.delete_client(client_uuid)
+
+
+def build_tenant_admin(settings: Any) -> TenantKeycloakAdmin:
+    """The tenant's admin client: its own service account in the application
+    realm (`<tenant>-auth-admin`, set up by scripts/platform/tenant-keycloak.py),
+    never the master realm's admin."""
+    admin = KeycloakAdmin(
+        server_url=settings.keycloak_base_url,
+        realm_name=settings.keycloak_realm,
+        client_id=settings.keycloak_admin_client_id,
+        client_secret_key=settings.keycloak_admin_client_secret,
+    )
+    return TenantKeycloakAdmin(
+        admin, tenant=settings.keycloak_tenant, client_id=settings.keycloak_client_id
+    )

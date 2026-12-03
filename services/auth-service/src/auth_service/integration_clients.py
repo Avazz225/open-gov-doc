@@ -185,10 +185,18 @@ def create_client(
     audience: str,
     certificate: str | None = None,
     client_id: str | None = None,
+    tenant: str | None = None,
 ) -> tuple[dict, str | None]:
     """Creates the client and its service account. Returns the client and,
-    for secret authentication, the secret - the only time it is shown."""
+    for secret authentication, the secret - the only time it is shown.
+
+    `tenant` (P105-S43, ADR 0288): on a shared realm client ids are
+    realm-wide, so a tenant's are `fv-<tenant>-<slug>`."""
     wanted = client_id or f"{CLIENT_ID_PREFIX}{slug(name)}"
+    if tenant:
+        from auth_service.tenancy import tenant_client_id
+
+        wanted = tenant_client_id(wanted, tenant)
     if not is_integration_client_id(wanted) or wanted == CLIENT_ID_PREFIX:
         raise IntegrationClientError("Der Name ergibt keine gültige Client-ID")
     if any(c.get("clientId") == wanted for c in admin.get_clients()):
@@ -298,7 +306,9 @@ def ensure_client_login_events(admin: KeycloakAdmin, realm: str) -> None:
     admin.set_events(payload=payload)
 
 
-def import_clients(admin: KeycloakAdmin, entries: list[dict], *, audience: str) -> dict:
+def import_clients(
+    admin: KeycloakAdmin, entries: list[dict], *, audience: str, tenant: str | None = None
+) -> dict:
     """Configuration import (P105-S28): creates missing clients and updates
     name, description, state, limit and certificate of existing ones, by
     client id. A created secret client gets a secret nobody sees; the admin
@@ -307,6 +317,11 @@ def import_clients(admin: KeycloakAdmin, entries: list[dict], *, audience: str) 
     existing = {c["clientId"] for c in admin.get_clients() if _is_marked(c)}
     for entry in entries:
         client_id = entry["client_id"]
+        if tenant:
+            # A template from another installation: the tenant's own ids.
+            from auth_service.tenancy import tenant_client_id
+
+            client_id = tenant_client_id(client_id, tenant)
         try:
             if client_id in existing:
                 update_client(
@@ -328,6 +343,7 @@ def import_clients(admin: KeycloakAdmin, entries: list[dict], *, audience: str) 
                     audience=audience,
                     certificate=entry.get("certificate") or None,
                     client_id=client_id,
+                    tenant=tenant,
                 )
                 if not entry.get("enabled", True):
                     update_client(admin, client_id, enabled=False)

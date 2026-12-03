@@ -1,6 +1,6 @@
 from keycloak import KeycloakAdmin
 
-from auth_service import integration_clients
+from auth_service import integration_clients, tenancy
 from auth_service.settings import Settings
 
 
@@ -302,3 +302,131 @@ def ensure_realm_and_client(settings: Settings) -> None:
     _ensure_client_updated(admin, settings)
     _ensure_groups_mapper(admin, settings)
     _ensure_kerberos(admin, settings)
+
+
+# --- A realm shared by several tenants (P105-S43, ADR 0288 Decision 3) -------
+#
+# The platform sets up the realm and each tenant's client and admin account
+# with the master realm's admin (scripts/platform/tenant-keycloak.py); the
+# tenant's auth-service then only runs `ensure_tenant_client` with its own,
+# narrower service account, never the master admin.
+
+TENANT_ADMIN_ROLES = (
+    "view-users",
+    "query-users",
+    "manage-users",
+    "query-groups",
+    "view-clients",
+    "query-clients",
+    "manage-clients",
+    "view-events",
+)
+
+
+def tenant_admin_client_id(tenant: str) -> str:
+    return f"{tenant}-auth-admin"
+
+
+def ensure_shared_realm(admin: KeycloakAdmin, realm: str) -> None:
+    """Realm-wide parts, once per platform (master admin): the realm, the
+    declared attributes - `og_tenant` only editable by admins - the login
+    language and the client-login events."""
+    admin.create_realm(payload={"realm": realm, "enabled": True}, skip_exists=True)
+    admin.change_current_realm(realm)
+    _ensure_theme_attribute(admin)
+    _ensure_locale_attribute(admin)
+    profile = admin.get_realm_users_profile()
+    if not any(
+        attribute["name"] == tenancy.TENANT_ATTRIBUTE for attribute in profile["attributes"]
+    ):
+        profile["attributes"].append(
+            {
+                "name": tenancy.TENANT_ATTRIBUTE,
+                "displayName": "OG Doc Mandanten",
+                "multivalued": True,
+                "permissions": {"view": ["admin"], "edit": ["admin"]},
+            }
+        )
+        admin.update_realm_users_profile(profile)
+    _ensure_login_language(admin, realm)
+    integration_clients.ensure_client_login_events(admin, realm)
+
+
+def tenant_client_payload(client_id: str, secret: str) -> dict:
+    return {
+        "clientId": client_id,
+        "secret": secret,
+        "publicClient": False,
+        "directAccessGrantsEnabled": True,
+        "standardFlowEnabled": False,
+        "serviceAccountsEnabled": False,
+        "enabled": True,
+        "protocolMappers": [
+            {
+                "name": "audience-mapper",
+                "protocol": "openid-connect",
+                "protocolMapper": "oidc-audience-mapper",
+                "consentRequired": False,
+                "config": {
+                    "included.client.audience": client_id,
+                    "id.token.claim": "false",
+                    "access.token.claim": "true",
+                },
+            },
+            tenancy.user_attribute_mapper(),
+        ],
+    }
+
+
+def ensure_tenant_admin_account(
+    admin: KeycloakAdmin, realm: str, tenant: str, secret: str | None = None
+) -> str:
+    """The tenant's service account for auth-service (master admin, once per
+    tenant): user and client management in the realm, nothing realm-wide.
+    `secret` sets its secret (else Keycloak generates one); returns it."""
+    admin.change_current_realm(realm)
+    client_id = tenant_admin_client_id(tenant)
+    admin.create_client(
+        payload={
+            **({"secret": secret} if secret else {}),
+            "clientId": client_id,
+            "publicClient": False,
+            "serviceAccountsEnabled": True,
+            "standardFlowEnabled": False,
+            "directAccessGrantsEnabled": False,
+            "enabled": True,
+            "attributes": {tenancy.CLIENT_TENANT_ATTRIBUTE: tenant},
+        },
+        skip_exists=True,
+    )
+    client_uuid = admin.get_client_id(client_id)
+    account = admin.get_client_service_account_user(client_uuid)
+    management = admin.get_client_id("realm-management")
+    wanted = [
+        role for role in admin.get_client_roles(management) if role["name"] in TENANT_ADMIN_ROLES
+    ]
+    admin.assign_client_role(account["id"], management, wanted)
+    if secret and admin.get_client_secrets(client_uuid).get("value") != secret:
+        client = admin.get_client(client_uuid)
+        admin.update_client(client_uuid, payload={**client, "secret": secret})
+    return admin.get_client_secrets(client_uuid)["value"]
+
+
+def ensure_tenant_client(admin: tenancy.TenantKeycloakAdmin, settings: Settings) -> None:
+    """The tenant's own client, run by its auth-service on every start with
+    its service account: the client itself (if the platform hasn't created
+    it), the tenant claim, SSO redirect URIs, the groups claim and the
+    `dms-admin` role - as a client role of this client."""
+    admin.create_client(
+        payload=tenant_client_payload(settings.keycloak_client_id, settings.keycloak_client_secret),
+        skip_exists=True,
+    )
+    client_uuid = admin.get_client_id(settings.keycloak_client_id)
+    if not any(
+        mapper.get("name") == tenancy.TENANT_CLAIM
+        for mapper in admin.get_mappers_from_client(client_uuid)
+    ):
+        admin.add_mapper_to_client(client_uuid, payload=tenancy.user_attribute_mapper())
+    _ensure_client_updated(admin, settings)
+    _ensure_groups_mapper(admin, settings)
+    _ensure_dms_admin_role(admin)

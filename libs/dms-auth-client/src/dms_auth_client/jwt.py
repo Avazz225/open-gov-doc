@@ -28,9 +28,11 @@ class TokenValidator:
         jwks_url: str | None = None,
         jwks: dict | None = None,
         cache_ttl: float = 300,
+        tenant: str | None = None,
     ) -> None:
         if jwks_url is None and jwks is None:
             raise ValueError("jwks_url oder jwks muss angegeben werden")
+        self._tenant = tenant
         self._issuer = issuer
         self._audience = audience
         self._jwks_url = jwks_url
@@ -70,7 +72,7 @@ class TokenValidator:
 
         try:
             # The algorithm comes from the server's JWKS, never from the token.
-            return jwt.decode(
+            claims = jwt.decode(
                 token,
                 PyJWK(key).key,
                 algorithms=[key.get("alg", "RS256")],
@@ -79,6 +81,36 @@ class TokenValidator:
             )
         except PyJWTError as exc:
             raise InvalidTokenError("Token-Validierung fehlgeschlagen") from exc
+        if self._tenant is not None and self._tenant not in token_tenants(claims):
+            # A shared Keycloak realm (P105-S43, ADR 0288): a valid token of
+            # another tenant's person or machine client must not get in.
+            raise InvalidTokenError("Token gehört nicht zu diesem Mandanten")
+        return claims
+
+
+TENANT_CLAIM = "og_tenant"
+
+
+def token_tenants(claims: dict) -> list[str]:
+    """The tenants a token belongs to (claim `og_tenant`, a string or a list;
+    P105-S43, ADR 0288)."""
+    value = claims.get(TENANT_CLAIM)
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value]
+    return [str(item) for item in value]
+
+
+def token_roles(claims: dict, tenant_client: str | None = None) -> list[str]:
+    """The roles a token grants in this installation. Standalone: the realm
+    roles (`realm_access.roles`). On a shared realm (P105-S43, ADR 0288) a
+    tenant's roles are client roles of its own client, `tenant_client`
+    (`resource_access.<client>.roles`) - realm roles and other clients' roles
+    belong to nobody in particular and are ignored."""
+    if tenant_client:
+        return list(claims.get("resource_access", {}).get(tenant_client, {}).get("roles", []))
+    return list(claims.get("realm_access", {}).get("roles", []))
 
 
 class MultiIssuerTokenValidator:
@@ -110,19 +142,30 @@ class MultiIssuerTokenValidator:
 
 
 def keycloak_validators(
-    base_url: str, realm: str, audience: str, public_base_url: str | None = None
+    base_url: str,
+    realm: str,
+    audience: str,
+    public_base_url: str | None = None,
+    tenant: str | None = None,
 ) -> list[TokenValidator]:
     """The validators for one Keycloak realm (P105-S10). A token from a
     browser redirect (SSO, SAML brokering) carries the issuer the BROWSER
     used (`public_base_url`, e.g. `http://localhost:8080`), a token fetched
     service-side the internal one (`base_url`, e.g. `http://keycloak:8080`).
     Both are the same realm with the same keys, so both are accepted, and
-    the keys always come from the internal address."""
+    the keys always come from the internal address.
+
+    `tenant` (P105-S43, ADR 0288): on a realm shared by several tenants, only
+    tokens carrying this tenant in `og_tenant` are valid."""
     internal = f"{base_url.rstrip('/')}/realms/{realm}"
     jwks_url = f"{internal}/protocol/openid-connect/certs"
-    validators = [TokenValidator(issuer=internal, audience=audience, jwks_url=jwks_url)]
+    validators = [
+        TokenValidator(issuer=internal, audience=audience, jwks_url=jwks_url, tenant=tenant)
+    ]
     if public_base_url:
         public = f"{public_base_url.rstrip('/')}/realms/{realm}"
         if public != internal:
-            validators.append(TokenValidator(issuer=public, audience=audience, jwks_url=jwks_url))
+            validators.append(
+                TokenValidator(issuer=public, audience=audience, jwks_url=jwks_url, tenant=tenant)
+            )
     return validators

@@ -189,7 +189,8 @@ services:
         secretName: ""
       annotations: {}
     env:
-      DMS_KEYCLOAK_CLIENT_ID: "dms-api"
+      # DMS_KEYCLOAK_CLIENT_ID/_REALM/_TENANT come from `keycloak` below
+      # (P105-S43), for every service with usesKeycloak.
       # P105-S10: Keycloak's address as browsers see it - tokens from a
       # browser redirect (SSO, SAML) carry it as issuer; same placeholder as
       # auth-service's DMS_KEYCLOAK_PUBLIC_BASE_URL, keep the two equal.
@@ -1663,7 +1664,22 @@ keycloak:
   # single-replica v1 deployment.
   external:
     baseUrl: ""
+    # Since P105-S43 read: the realm of an external Keycloak (a bundled one
+    # always uses "dms").
     realm: "dms"
+  # This installation's client in the realm (gateway audience, auth-service's
+  # password grant). Secret: existing secret with key "client-secret", empty =
+  # auth-service's dev default.
+  clientId: "dms-api"
+  clientSecretExistingSecret: ""
+  # P105-S43 (ADR 0288): a tenant on a realm shared by several tenants (the
+  # platform's Keycloak, keycloak.enabled=false). Then only tokens carrying
+  # this tenant get in, roles are client roles of clientId, and auth-service
+  # works with the service account "<tenant>-auth-admin" (secret with key
+  # "client-secret" in tenantAdminExistingSecret) instead of the master
+  # admin. scripts/platform/tenant-keycloak.py sets the tenant up.
+  tenant: ""
+  tenantAdminExistingSecret: ""
 
 minio:
   enabled: true

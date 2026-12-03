@@ -6,8 +6,8 @@
 #   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env
 #
 # The tenant's services stay on the tenant's own network only. Its `postgres`,
-# `nats` and `minio` aren't servers but TCP relays (socat) to the platform's
-# shared components; only these three relays also join the platform network.
+# `nats`, `minio` and `keycloak` aren't servers but TCP relays (socat) to the platform's
+# shared components; only these relays also join the platform network.
 # So the services connect to postgres:5432, nats:4222 and minio:9000 as in a
 # standalone installation, no tenant service name ever appears on the shared
 # network (two tenants' `registry-service` would collide there and could reach
@@ -78,6 +78,22 @@ services:
     command: ["TCP-LISTEN:9000,fork,reuseaddr", "TCP:platform-minio:9000"]
     healthcheck:
       test: ["CMD", "nc", "-z", "platform-minio", "9000"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  # P105-S43: the platform's Keycloak (realm shared by the tenants).
+  keycloak:
+    image: alpine/socat:1.8.0.1
+    environment: !reset {}
+    volumes: !reset []
+    ports: !reset []
+    depends_on: !reset {}
+    networks: !override
+      - dms-net
+      - platform
+    command: ["TCP-LISTEN:8080,fork,reuseaddr", "TCP:platform-keycloak:8080"]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "platform-keycloak", "8080"]
       interval: 5s
       timeout: 3s
       retries: 20

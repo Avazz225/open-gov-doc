@@ -19,7 +19,8 @@ networks:
   dms-net:
     driver: bridge
   # P105-S41 (ADR 0288): the tenant platform's network, created by this
-  # project. Only the shared components join it (Postgres, NATS, MinIO); tenant
+  # project. Only the shared components join it (Postgres, NATS, MinIO,
+  # Keycloak); tenant
   # installations started with infra/platform/docker-compose.tenant.yml use
   # it as an external network.
   platform:
@@ -325,8 +326,12 @@ services:
       timeout: 5s
       retries: 20
       start_period: 30s
+    # P105-S43 (ADR 0288): reachable by tenant installations as platform-keycloak.
     networks:
-      - dms-net
+      dms-net:
+      platform:
+        aliases:
+          - platform-keycloak
 
   nats:
     image: nats:2.10-alpine
@@ -587,9 +592,19 @@ services:
       # Compose hostname `keycloak` is not resolvable for that, the browser
       # needs the externally mapped port (see `KEYCLOAK_PORT` above).
       DMS_KEYCLOAK_PUBLIC_BASE_URL: http://localhost:${KEYCLOAK_PORT:-8080}
-      DMS_KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
-      DMS_KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin_dev_only}
+      # `-` not `:-`: a tenant on the shared Keycloak sets both empty (it never
+      # gets the master admin, P105-S43), and empty must stay empty.
+      DMS_KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN-admin}
+      DMS_KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD-admin_dev_only}
       DMS_KEYCLOAK_CLIENT_SECRET: ${AUTH_SERVICE_CLIENT_SECRET:-dms-api-dev-secret}
+      # P105-S43 (ADR 0288): realm and client of this installation; on a realm
+      # shared by tenants (KEYCLOAK_TENANT set) auth-service works with the
+      # tenant's service account instead of the master admin above.
+      DMS_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-dms}
+      DMS_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-dms-api}
+      DMS_KEYCLOAK_TENANT: ${KEYCLOAK_TENANT:-}
+      DMS_KEYCLOAK_ADMIN_CLIENT_ID: ${KEYCLOAK_ADMIN_CLIENT_ID:-}
+      DMS_KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:-}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://auth-service:8000
       DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000
@@ -2439,7 +2454,10 @@ services:
       # P105-S10: tokens from a browser redirect (SSO, SAML) carry the public
       # issuer; accepted beside the internal one.
       DMS_KEYCLOAK_PUBLIC_BASE_URL: http://localhost:${KEYCLOAK_PORT:-8080}
-      DMS_KEYCLOAK_CLIENT_ID: dms-api
+      DMS_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-dms-api}
+      # P105-S43 (ADR 0288): see auth-service.
+      DMS_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-dms}
+      DMS_KEYCLOAK_TENANT: ${KEYCLOAK_TENANT:-}
       # Auth decoupling from Keycloak (phase 18, ADR 0063) - JWKS of local
       # technical accounts (superusers/domain admins), see
       # `_build_token_validator` in main.py.

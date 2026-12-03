@@ -68,6 +68,7 @@ spec:
             {{- if $svc.usesKeycloak }}
             - name: DMS_KEYCLOAK_BASE_URL
               value: {{ include "dms.keycloakBaseUrl" $ | quote }}
+            {{- include "dms.keycloakTenantEnv" (dict "root" $ "name" $name) | nindent 12 }}
             {{- end }}
             {{- if $svc.usesRedis }}
             - name: DMS_REDIS_URL

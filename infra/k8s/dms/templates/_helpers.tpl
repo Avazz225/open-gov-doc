@@ -279,6 +279,48 @@ http://{{ include "dms.fullname" . }}-keycloak:8080
 {{- end -}}
 {{- end -}}
 
+{{/*
+Realm, client and tenant for the services with usesKeycloak (P105-S43,
+ADR 0288). auth-service also gets the client secret from a secret when given,
+and on a shared realm its tenant service account instead of the master admin.
+Expects dict "root" $ "name" $serviceName.
+*/}}
+{{- define "dms.keycloakTenantEnv" -}}
+{{- $kc := .root.Values.keycloak -}}
+- name: DMS_KEYCLOAK_REALM
+  value: {{ (ternary "dms" $kc.external.realm $kc.enabled) | quote }}
+- name: DMS_KEYCLOAK_CLIENT_ID
+  value: {{ $kc.clientId | quote }}
+{{- if $kc.tenant }}
+{{- if $kc.enabled }}
+{{- fail "keycloak.tenant needs the platform's shared Keycloak (keycloak.enabled=false)" }}
+{{- end }}
+{{- if not (regexMatch "^[a-z0-9-]+$" $kc.tenant) }}
+{{- fail "keycloak.tenant may only contain a-z, 0-9 and -" }}
+{{- end }}
+- name: DMS_KEYCLOAK_TENANT
+  value: {{ $kc.tenant | quote }}
+{{- end }}
+{{- if eq .name "auth-service" }}
+{{- if $kc.clientSecretExistingSecret }}
+- name: DMS_KEYCLOAK_CLIENT_SECRET
+  valueFrom:
+    secretKeyRef:
+      name: {{ $kc.clientSecretExistingSecret }}
+      key: client-secret
+{{- end }}
+{{- if $kc.tenant }}
+- name: DMS_KEYCLOAK_ADMIN_CLIENT_ID
+  value: {{ printf "%s-auth-admin" $kc.tenant | quote }}
+- name: DMS_KEYCLOAK_ADMIN_CLIENT_SECRET
+  valueFrom:
+    secretKeyRef:
+      name: {{ required "keycloak.tenantAdminExistingSecret is required with keycloak.tenant" $kc.tenantAdminExistingSecret }}
+      key: client-secret
+{{- end }}
+{{- end }}
+{{- end -}}
+
 {{/* Name/Key des Kubernetes-Secret mit dem Keycloak-Admin-Passwort (nur für
 die bundled Instanz relevant, siehe templates/keycloak.yaml — ein externes
 Keycloak verwaltet seine Admin-Zugangsdaten selbst, dieses Chart braucht sie

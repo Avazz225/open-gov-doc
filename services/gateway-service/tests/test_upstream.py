@@ -250,3 +250,22 @@ async def test_bulkhead_refuses_fast_when_a_share_is_full_and_spares_others():
     # Each service type has its own client (own connection pool).
     assert bulkhead.client("workflow-service") is not bulkhead.client("folder-service")
     await bulkhead.aclose()
+
+
+def test_roles_on_a_shared_realm_come_from_the_tenants_client(monkeypatch):
+    """P105-S43 (ADR 0288): with a tenant, X-DMS-Roles are the tenant's client
+    roles for Keycloak tokens; this installation's local tokens keep theirs."""
+    from gateway_service import main
+
+    claims = {
+        "iss": "http://keycloak:8080/realms/mandanten",
+        "realm_access": {"roles": ["offline_access"]},
+        "resource_access": {"t2-dms-api": {"roles": ["dms-admin"]}, "t3-dms-api": {"roles": ["x"]}},
+    }
+    monkeypatch.setattr(main.settings, "keycloak_tenant", "t2")
+    monkeypatch.setattr(main.settings, "keycloak_client_id", "t2-dms-api")
+    assert main._token_roles(claims) == ["dms-admin"]
+    local = {"iss": main._LOCAL_TOKEN_ISSUER, "realm_access": {"roles": ["superuser"]}}
+    assert main._token_roles(local) == ["superuser"]
+    monkeypatch.setattr(main.settings, "keycloak_tenant", None)
+    assert main._token_roles(claims) == ["offline_access"]

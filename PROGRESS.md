@@ -72,6 +72,64 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S43, shared Keycloak I
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S43").
+**Next: P105-S44**, shared Keycloak II:
+- AD/LDAP federation and SAML IdP per tenant, Kerberos limits, the `groups` claim per tenant;
+- mode „Keycloak per installation" checked unchanged.
+
+**Decision refined:** a tenant's roles are client roles of its own client instead of prefixed realm
+roles (needs no realm-wide `manage-realm`). The platform's tenants share the realm `mandanten`, and the
+platform installation keeps `dms`.
+
+**What changed:**
+- **dms-auth-client:** `TokenValidator(tenant=…)`, `keycloak_validators(…, tenant=…)`, `token_roles`,
+  `token_tenants`.
+- **gateway-service:** `DMS_KEYCLOAK_TENANT` (tenant check, `X-DMS-Roles` from the tenant's client).
+- **auth-service:**
+  - `tenancy.py` (new: `TenantKeycloakAdmin`, mappers, `tenant_client_id`);
+  - `bootstrap.py`: `ensure_shared_realm`, `tenant_client_payload`, `ensure_tenant_admin_account`,
+    `ensure_tenant_client`;
+  - settings `keycloak_tenant`/`keycloak_admin_client_*`; lifespan in tenant mode;
+  - `_require_tenant` at every grant; `/me` roles; password reset `409` for a shared person;
+  - Fachverfahren client ids per tenant.
+- **`scripts/platform/tenant-keycloak.py`** (new, executable): `add`, `remove`.
+- **Compose:** Keycloak on `dms-platform`, the Keycloak variables, `KEYCLOAK_ADMIN*` with `-`; tenant
+  override with a `keycloak` relay. `t2.env` is self-contained, and `tenant-up.sh` no longer reads
+  `infra/.env`.
+- **Helm:** `keycloak.clientId`, `clientSecretExistingSecret`, `tenant`, `tenantAdminExistingSecret`;
+  `external.realm` used.
+- **Docs:** auth-service and gateway service docs, platform README, `.env.example`.
+
+**Checks:**
+- **Unit:** dms-auth-client 17 (+3), auth-service `test_tenancy.py` 9 (new; facade against an
+  in-memory admin), gateway 44 (+1).
+- **Standalone regression:** `scripts/run-tests.sh auth-service gateway-service` green (228, 44).
+- **Helm:** default render only adds `DMS_KEYCLOAK_REALM`/`_CLIENT_ID` with the old values, no
+  duplicate variables; the tenant variant renders realm, tenant, service account and secrets; three
+  misconfigurations fail with a message; kubeconform 297 valid.
+- **Live, t2 on the shared Keycloak (28/28):**
+  - t2 creates a person (with `og_tenant` t2) and lists only its own;
+  - another tenant's person: `404` on read, password reset and delete; a person in t2 and t3: password
+    reset `409`;
+  - sign-in: anna (t2) and carl (t2+t3) get in, and the token carries `og_tenant` and audience
+    `t2-dms-api`; bert (t3) is refused with exactly the wrong-password answer;
+  - bert's token fetched from Keycloak directly with t2's client: gateway `401`;
+  - a role is a client role of `t2-dms-api`, not a realm role; assigning it to bert gives `404`;
+    anna's `/me` shows it;
+  - Fachverfahren client `fv-t2-probe-bau` with `og_tenant` t2 signs in, and the list shows only t2's;
+  - removing carl from t2 keeps him in t3 and keeps him out of t2.
+- **Found and fixed:**
+  - platform passwords reached tenants through `infra/.env`;
+  - the facade's fixed tenant claim on the own client would have admitted every person of the realm;
+  - the refusal text differed from the wrong-password text.
+- ruff, `versions.py check` green (dms-auth-client, auth-service and gateway-service are already
+  bumped in this cycle).
+- **Cleaned up:** t2's containers, volumes, Keycloak clients and people, NATS account, bucket and
+  database removed. The realm `mandanten` stays (empty, the platform's), as does the platform's
+  Keycloak on `dms-platform`.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S42, shared NATS and S3
 ([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S42").
 **Next: P105-S43**, shared Keycloak I:

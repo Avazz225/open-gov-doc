@@ -12,6 +12,7 @@ from dms_auth_client import (
     MultiIssuerTokenValidator,
     TokenValidator,
     keycloak_validators,
+    token_roles,
 )
 from dms_common import configure_logging
 from dms_common.otel import setup_observability
@@ -56,6 +57,18 @@ _PROXY_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"]
 _LOCAL_TOKEN_ISSUER = "dms-auth-service-local"
 
 
+def _token_roles(claims: dict) -> list[str]:
+    """Roles for X-DMS-Roles. On a shared realm (P105-S43, ADR 0288) a
+    Keycloak token's roles are this tenant's client roles; this
+    installation's own local tokens keep theirs."""
+    tenant_client = (
+        settings.keycloak_client_id
+        if settings.keycloak_tenant and claims.get("iss") != _LOCAL_TOKEN_ISSUER
+        else None
+    )
+    return token_roles(claims, tenant_client)
+
+
 def _build_token_validator(settings: Settings) -> MultiIssuerTokenValidator:
     # Since P105-S10 also the realm's public issuer: tokens from a browser
     # redirect (SSO, SAML brokering) carry the address the browser used.
@@ -64,6 +77,7 @@ def _build_token_validator(settings: Settings) -> MultiIssuerTokenValidator:
         settings.keycloak_realm,
         settings.keycloak_client_id,
         settings.keycloak_public_base_url,
+        tenant=settings.keycloak_tenant or None,
     )
     local_validator = TokenValidator(
         issuer=_LOCAL_TOKEN_ISSUER,
@@ -415,7 +429,7 @@ async def proxy(service_type: str, path: str, request: Request) -> Response:
             {
                 "X-DMS-Principal": claims.get("sub", ""),
                 "X-DMS-Username": claims.get("preferred_username", ""),
-                "X-DMS-Roles": ",".join(claims.get("realm_access", {}).get("roles", [])),
+                "X-DMS-Roles": ",".join(_token_roles(claims)),
             }
         )
 

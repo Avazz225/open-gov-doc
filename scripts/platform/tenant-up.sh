@@ -27,8 +27,9 @@ compose=(
     -f "$root/infra/docker-compose.yml"
     -f "$root/infra/platform/docker-compose.tenant.yml"
 )
-# The platform's dev settings first, the tenant's on top.
-[[ -f "$root/infra/.env" ]] && compose+=(--env-file "$root/infra/.env")
+# Only the tenant's own settings (P105-S43): the platform's infra/.env holds
+# the platform's passwords (Keycloak master, MinIO root, Postgres superuser),
+# which must never reach a tenant.
 compose+=(--env-file "$env_file")
 
 build=(--build)

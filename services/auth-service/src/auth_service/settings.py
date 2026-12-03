@@ -35,6 +35,16 @@ class Settings(BaseServiceSettings):
     keycloak_client_secret: str = "dms-api-dev-secret"
     keycloak_admin_username: str = "admin"
     keycloak_admin_password: str = "admin_dev_only"
+    # P105-S43 (ADR 0288): set when the realm is shared by several tenant
+    # installations (see tenancy.py). Then this service manages only its
+    # tenant's people, roles (client roles of `keycloak_client_id`) and
+    # Fachverfahren clients, accepts only tokens carrying its tenant, and
+    # works with its own service account (`<tenant>-auth-admin`, created by
+    # scripts/platform/tenant-keycloak.py) instead of the master admin above,
+    # which it never needs in this mode.
+    keycloak_tenant: str | None = None
+    keycloak_admin_client_id: str | None = None
+    keycloak_admin_client_secret: str | None = None
 
     permission_service_base_url: str = "http://localhost:8004"
     monitoring_service_base_url: str = "http://localhost:8026"

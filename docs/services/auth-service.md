@@ -608,6 +608,41 @@ Machine clients for Fachverfahren (`integration_clients.py`), all gated by `admi
   (`service-account-fv-…`), resolved through `GET /users/{id}`. Service accounts aren't in
   `GET /users`.
 
+
+## Tenant on a shared Keycloak realm (P105-S43, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+
+`DMS_KEYCLOAK_TENANT` set: the realm (`DMS_KEYCLOAK_REALM`, `mandanten` on the dev platform) belongs to
+several tenant installations. `tenancy.py`:
+- **Membership:** a person belongs to a tenant through the user attribute `og_tenant` (admin-only,
+  several values for several tenants). The tenant's client puts it into the token.
+- **`TenantKeycloakAdmin`** wraps python-keycloak, so the endpoints stay as they are:
+  - people of other tenants don't exist (`404`), lists and counts are the tenant's, and a new person
+    gets the tenant;
+  - a password can't be reset for a person who also belongs to another tenant (`409`; the password is
+    the realm's);
+  - deleting a person who also belongs to another tenant removes only this tenant and its roles;
+  - the realm-role endpoints work on the **client roles of the tenant's client** (`dms-admin` too);
+  - only the tenant's clients are listed or changed, and Fachverfahren clients are
+    `fv-<tenant>-<name>` with the fixed claim `og_tenant`;
+  - session statistics cover only the tenant's client.
+- **Sign-in:** after the password, client-credentials, refresh or SSO grant the token must carry the
+  tenant. Otherwise the Keycloak session is ended and the answer is Keycloak's own for wrong
+  credentials, word for word, so nothing reveals that the account exists elsewhere.
+- **`/me`:** `realm_roles` are the tenant client's roles.
+- **No master admin:** the service works with its service account `DMS_KEYCLOAK_ADMIN_CLIENT_ID`/
+  `_SECRET` (`<tenant>-auth-admin`). That account may manage users and clients in the realm and view
+  events, nothing realm-wide.
+- **Startup:** at startup it only ensures its own client (`bootstrap.ensure_tenant_client`). The realm
+  and the service account come from `scripts/platform/tenant-keycloak.py`, which the platform runs
+  with the master admin.
+- **Not separated by Keycloak itself:** the service account can technically reach every user and
+  client of the realm. The separation is this service's, and a dedicated Keycloak gives
+  Keycloak-level separation.
+- **Not yet per tenant (P105-S44):** AD/LDAP federation, SAML identity providers, Kerberos, and the
+  `groups` claim (a person's groups from every tenant).
+- **Known gap:** creating a person whose username exists in another tenant gives `409`, which reveals
+  the name; joining such a person to a second tenant comes with P105-S47.
+
 ## Open Points
 
 - ~~**AD group → internal role mapping — partially solved since P24-S2**: simple 1:1 mapping

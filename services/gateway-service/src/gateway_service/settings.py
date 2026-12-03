@@ -17,6 +17,11 @@ class Settings(BaseServiceSettings):
     # browser redirect (SSO, SAML) carry it as their issuer. None: only the
     # internal issuer.
     keycloak_public_base_url: str | None = None
+    # P105-S43 (ADR 0288): set when the Keycloak realm is shared by several
+    # tenant installations - only tokens carrying this tenant (`og_tenant`)
+    # get in, and roles come from this tenant's client (`keycloak_client_id`)
+    # instead of the realm. Unset for a standalone or dedicated Keycloak.
+    keycloak_tenant: str | None = None
 
     # Auth decoupling from Keycloak (post-roadmap feature, Phase 18, ADR
     # 0063): since Phase 18, `auth-service` can issue tokens for local

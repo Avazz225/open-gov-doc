@@ -6738,6 +6738,15 @@ reward integration, migration, identity and evidence more than single features.
       consumers); t2 on shared Postgres, NATS and S3; isolation checked for all three.
 - **P105-S43 — Shared Keycloak I.** Claim `og_tenant`, gateway admission, auth-service limited to its
   tenant (users, sessions, realm roles, Fachverfahren clients), tenant prefixes.
+  - ✅ **Result** (ADR 0288, "Built in P105-S43"):
+    - roles as client roles of the tenant's client instead of prefixed realm roles (no
+      `manage-realm`); tenants in their own realm (`mandanten`), the platform keeps `dms`;
+    - dms-auth-client tenant check and `token_roles`; gateway and auth-service with `DMS_KEYCLOAK_TENANT`;
+      `tenancy.TenantKeycloakAdmin`; service account `<tenant>-auth-admin` instead of master admin;
+    - `scripts/platform/tenant-keycloak.py`; Keycloak relay; Helm `keycloak.tenant` and secrets;
+    - live 28/28 (people, sign-in, direct Keycloak token, roles, Fachverfahren client, shared person);
+      found: platform passwords reaching tenants, a fixed tenant claim on the own client, a revealing
+      refusal text.
 - **P105-S44 — Shared Keycloak II.** AD/LDAP federation and SAML IdP per tenant, Kerberos limits; the
   mode „Keycloak per installation" checked unchanged.
 - **P105-S45 — Tenants in fleet-management.** Tenant registry, choice per component, quotas, tenant

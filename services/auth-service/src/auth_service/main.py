@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import contextlib
 import logging
 import time
 import uuid
@@ -15,6 +16,7 @@ from dms_auth_client import (
     TokenValidator,
     keycloak_validators,
     make_current_user_dependency,
+    token_roles,
 )
 from dms_common import configure_logging
 from dms_common.api_contract import BETA, PUBLIC
@@ -47,10 +49,15 @@ from auth_service import (
     metrics,
     saml,
     superuser,
+    tenancy,
     tracking,
 )
 from auth_service.admin_users import UserAlreadyExistsError, UserNotFoundError, build_admin_client
-from auth_service.bootstrap import DOMAIN_ADMIN_ACCOUNTS, ensure_realm_and_client
+from auth_service.bootstrap import (
+    DOMAIN_ADMIN_ACCOUNTS,
+    ensure_realm_and_client,
+    ensure_tenant_client,
+)
 from auth_service.consumer import start_consuming
 from auth_service.directory_federation import CONTACT_DIRECTORY_CAPABILITY
 from auth_service.federation_hub_client import FederationHubClient
@@ -356,8 +363,14 @@ async def _ensure_federation_identity(
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
-    ensure_realm_and_client(settings)
-    app.state.keycloak_admin = build_admin_client(settings)
+    if settings.keycloak_tenant:
+        # A shared realm (P105-S43, ADR 0288): only the tenant's own client,
+        # with its own service account; the realm is the platform's.
+        app.state.keycloak_admin = tenancy.build_tenant_admin(settings)
+        ensure_tenant_client(app.state.keycloak_admin, settings)
+    else:
+        ensure_realm_and_client(settings)
+        app.state.keycloak_admin = build_admin_client(settings)
     app.state.permission_client = PermissionServiceClient(settings.permission_service_base_url)
     app.state.license_limit_client = LicenseLimitClient(
         settings.license_service_base_url, settings.license_limit_cache_ttl_seconds
@@ -402,6 +415,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 settings.keycloak_realm,
                 settings.keycloak_client_id,
                 settings.keycloak_public_base_url,
+                tenant=settings.keycloak_tenant or None,
             ),
             TokenValidator(
                 issuer=local_token_issuer.LOCAL_ISSUER,
@@ -576,8 +590,34 @@ _keycloak_validator = MultiIssuerTokenValidator(
         settings.keycloak_realm,
         settings.keycloak_client_id,
         settings.keycloak_public_base_url,
+        tenant=settings.keycloak_tenant or None,
     )
 )
+
+
+# Keycloak's own answers to a failed grant - a tenant's refusal repeats them
+# word for word, so it can't tell anyone that an account exists elsewhere.
+KEYCLOAK_REFUSAL_PASSWORD = "Invalid user credentials"
+KEYCLOAK_REFUSAL_CLIENT = "Invalid client or Invalid client credentials"
+KEYCLOAK_REFUSAL_REFRESH = "Token is not active"
+KEYCLOAK_REFUSAL_CODE = "Code not valid"
+
+
+async def _require_tenant(raw_tokens: dict, refusal: str = KEYCLOAK_REFUSAL_PASSWORD) -> None:
+    """On a shared realm (P105-S43, ADR 0288) Keycloak signs in every person
+    of the realm - only members of this tenant may get tokens here. Anyone
+    else gets exactly Keycloak's answer for wrong credentials (`refusal`;
+    nothing tells them the account exists), and the session Keycloak opened
+    is ended."""
+    if not settings.keycloak_tenant:
+        return
+    try:
+        _keycloak_validator.validate(raw_tokens["access_token"])
+    except InvalidTokenError as exc:
+        if raw_tokens.get("refresh_token"):
+            with contextlib.suppress(Exception):
+                await keycloak_client.end_session(settings, raw_tokens["refresh_token"])
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=refusal) from exc
 
 
 class _LazyValidator:
@@ -787,6 +827,7 @@ async def login(
         except InvalidCredentialsError as exc:
             metrics.count_login("integration_client", "rejected")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+        await _require_tenant(raw_tokens, KEYCLOAK_REFUSAL_CLIENT)
         tokens = TokenResponse(**raw_tokens)
         auth_method = "integration_client"
     else:
@@ -795,6 +836,7 @@ async def login(
         except InvalidCredentialsError as exc:
             metrics.count_login("keycloak", "rejected")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+        await _require_tenant(raw_tokens)
         tokens = TokenResponse(**raw_tokens)
         auth_method = "keycloak"
     metrics.count_login(auth_method, "success")
@@ -850,6 +892,7 @@ async def refresh_token(
             raw_tokens = await keycloak_client.refresh(settings, payload.refresh_token)
         except InvalidCredentialsError as exc:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+        await _require_tenant(raw_tokens, KEYCLOAK_REFUSAL_REFRESH)
         tokens = TokenResponse(**raw_tokens)
         auth_method = "keycloak"
     await _maybe_track_session_event(
@@ -883,7 +926,14 @@ async def me(
     was assigned directly as a Keycloak realm role or derived via a group
     membership - duplicates (e.g. the same role both assigned directly and
     derived via a group) are deduplicated."""
-    realm_roles = list(user.get("realm_access", {}).get("roles", []))
+    # On a shared realm (P105-S43) a Keycloak token's roles are this
+    # tenant's client roles; local tokens keep their own.
+    tenant_client = (
+        settings.keycloak_client_id
+        if settings.keycloak_tenant and user.get("iss") != local_token_issuer.LOCAL_ISSUER
+        else None
+    )
+    realm_roles = token_roles(user, tenant_client)
     mapped_roles = await ad_group_mapping.resolve_roles_for_groups(
         session, user.get("groups", []) or []
     )
@@ -1318,6 +1368,9 @@ async def reset_user_password(
         )
     except UserNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except tenancy.SharedPersonError as exc:
+        # P105-S43: the password is the realm's - another tenant's person too.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     await publish_event(
         "auth.user.password_reset",
         {"user_id": user_id, "temporary": payload.temporary, "reset_by": user["sub"]},
@@ -1406,6 +1459,7 @@ async def import_integration_clients(
         app.state.keycloak_admin,
         [entry.model_dump() for entry in payload],
         audience=settings.keycloak_client_id,
+        tenant=settings.keycloak_tenant or None,
     )
     imported = {entry.client_id for entry in payload}
     for client in await asyncio.to_thread(
@@ -1475,6 +1529,7 @@ async def create_integration_client(
             rate_limit=payload.rate_limit,
             audience=settings.keycloak_client_id,
             certificate=payload.certificate,
+            tenant=settings.keycloak_tenant or None,
             client_id=payload.client_id,
         )
     except integration_clients.IntegrationClientExistsError as exc:
@@ -2168,6 +2223,7 @@ async def oidc_callback(
     except InvalidCredentialsError as exc:
         metrics.count_login("sso", "rejected")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+    await _require_tenant(raw_tokens, KEYCLOAK_REFUSAL_CODE)
 
     if x_dms_maintenance_active.lower() == "true":
         claims = _keycloak_validator.validate(raw_tokens["access_token"])

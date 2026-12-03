@@ -164,6 +164,17 @@ confirms that this path has since required a bearer token.
 - **Why:** a token from a browser redirect (SSO, SAML brokering) carries the issuer the browser used.
   Before, the gateway answered `401 Unbekannter Issuer` to every SSO login in the compose stack.
 
+## Tenant on a shared Keycloak realm (P105-S43, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+
+With `DMS_KEYCLOAK_TENANT` set (a tenant installation on the platform's shared realm):
+- a Keycloak token is only valid when its claim `og_tenant` contains the tenant; another tenant's person
+  or Fachverfahren client gets `401 Token gehört nicht zu diesem Mandanten`
+  (`dms_auth_client.TokenValidator(tenant=…)`);
+- `X-DMS-Roles` are the client roles of this tenant's client (`DMS_KEYCLOAK_CLIENT_ID`, e.g.
+  `t2-dms-api`), not the realm roles. This installation's local tokens keep their roles.
+
+Unset (standalone or a dedicated Keycloak), nothing changes.
+
 ## Method-Scoped Public Routes (P69-S2, [ADR 0202](../adr/0202-p69s2-branding-config-and-role-dependent-dashboard.md))
 
 Every `public_routes`/`maintenance_mode_allowed_routes` entry before this session was either strictly

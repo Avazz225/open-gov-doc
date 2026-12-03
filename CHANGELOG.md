@@ -22,6 +22,14 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Tenants on a shared Keycloak realm** (P105-S43, ADR 0288) — auth-service, gateway-service,
+  dms-auth-client:
+  - a person belongs to tenants through `og_tenant`; each installation admits only its tenant's
+    people and Fachverfahren clients, and refuses others exactly like a wrong password;
+  - each tenant manages only its people, roles (client roles of its own client) and Fachverfahren
+    clients, with its own service account instead of the master admin;
+  - `scripts/platform/tenant-keycloak.py`; Helm `keycloak.tenant`, `keycloak.clientId` and secrets.
+  - Without `KEYCLOAK_TENANT` nothing changes.
 - **Tenants on a shared NATS and S3 store** (P105-S42, ADR 0288):
   - NATS with an account per tenant (`infra/nats/platform.conf`, `scripts/platform/tenant-nats.py`);
     in this mode there is no anonymous access, and the platform's own installation connects with a

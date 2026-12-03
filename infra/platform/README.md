@@ -4,16 +4,17 @@ Tenant installations on a shared platform ([ADR 0288](../../docs/adr/0288-multi-
 A tenant is a complete OG Doc installation. What tenants can share is the infrastructure:
 - the PostgreSQL cluster (since P105-S41);
 - NATS and the S3 object store (since P105-S42);
-- Keycloak follows in P105-S43/S44.
+- Keycloak (since P105-S43; directory and SAML per tenant follow in S44).
 
-In development the main Compose project (`dms`) is the platform. Its Postgres, NATS and MinIO join
-the network `dms-platform` as `platform-postgres`, `platform-nats` and `platform-minio`.
+In development the main Compose project (`dms`) is the platform. Its Postgres, NATS, MinIO and
+Keycloak join the network `dms-platform` as `platform-postgres`, `platform-nats`, `platform-minio`
+and `platform-keycloak`.
 
-Each further tenant is its own Compose project (`dms-<tenant>`) with its own network, services,
-Keycloak and Redis.
+Each further tenant is its own Compose project (`dms-<tenant>`) with its own network, services and
+Redis.
 - The tenant's services stay on the tenant's network only.
-- Its `postgres`, `nats` and `minio` are TCP relays (socat) to the platform's components, and only
-  these three relays join `dms-platform`.
+- Its `postgres`, `nats`, `minio` and `keycloak` are TCP relays (socat) to the platform's components, and only
+  these relays join `dms-platform`.
 - So no tenant service name appears on the shared network, where two tenants' `registry-service`
   would collide and could reach each other. Every container also keeps a single IP.
 - The relays carry no credentials. The separation lies inside the shared components, as described
@@ -62,6 +63,29 @@ Keycloak and Redis.
 - storage-service gets the bucket and the user through `STORAGE_SERVICE_TARGETS` in the tenant's env
   file (Helm: `storageService.targetsExistingSecret`).
 
+## Shared Keycloak: how tenants are separated
+
+- **One realm for the platform's tenants** (`mandanten`). The platform's own installation keeps its
+  realm `dms`: it doesn't check tenants, so tenant people must never be in its realm.
+- **A person belongs to a tenant** through the user attribute `og_tenant`, which only admins can
+  edit; a person in several tenants has several values. The tenant's client puts it into the token.
+  - The tenant's gateway and auth-service accept only tokens carrying their tenant.
+  - Anyone else trying to sign in gets the same answer as for a wrong password.
+- **A client per tenant** (`t2-dms-api`), with its own redirect URIs and sessions.
+- **Roles are client roles of that client**, not realm roles: they are separate per tenant by
+  nature, and `dms-admin` and the rest keep their names.
+- **Fachverfahren clients** are `fv-<tenant>-<name>`, with the tenant as a fixed claim.
+- **No master admin for a tenant.** Its auth-service works with the service account
+  `<tenant>-auth-admin`, which may manage users and clients in the realm but nothing realm-wide.
+  The platform's `infra/.env` (with the master password) is never read for a tenant.
+- **What Keycloak itself doesn't separate:** that service account could technically reach every
+  user and client of the realm. Separation inside the realm is enforced by auth-service, which shows
+  and changes only its tenant's people, roles and clients. A tenant that needs separation at the
+  Keycloak level gets its own Keycloak.
+- **A person's password belongs to the realm.** A tenant can't reset the password of a person who
+  also belongs to another tenant (409). Removing such a person from a tenant removes only that
+  tenant.
+
 ## Adding a tenant
 
 1. Write the tenant's env file, like [`tenants/t2.env`](tenants/t2.env):
@@ -74,8 +98,10 @@ Keycloak and Redis.
    PLATFORM_POSTGRES_PASSWORD=<platform admin password> \
      scripts/platform/tenant-postgres.sh infra/platform/tenants/t2.env
    ```
-   Then its NATS account and its bucket (each safe to run again):
+   Then its Keycloak client and service account, NATS account and bucket (each safe to run again):
    ```bash
+   PLATFORM_KEYCLOAK_ADMIN_PASSWORD=<platform Keycloak master password> \
+     .venv/bin/python scripts/platform/tenant-keycloak.py add infra/platform/tenants/t2.env
    .venv/bin/python scripts/platform/tenant-nats.py add infra/platform/tenants/t2.env
    PLATFORM_S3_ROOT_PASSWORD=<platform MinIO root password> \
      scripts/platform/tenant-s3.sh infra/platform/tenants/t2.env
@@ -90,7 +116,8 @@ Keycloak and Redis.
 4. Other compose commands go through the same script:
    `scripts/platform/tenant-up.sh infra/platform/tenants/t2.env ps|logs|down -v`.
 5. Removing the tenant: `scripts/platform/tenant-postgres.sh … --drop` (asks for the database
-   name), `tenant-nats.py remove …` (deletes its streams), `tenant-s3.sh … --drop` (asks for the bucket
+   name), `tenant-keycloak.py remove …` (its clients; its people, except those still in another tenant),
+   `tenant-nats.py remove …` (deletes its streams), `tenant-s3.sh … --drop` (asks for the bucket
    name).
 
 ## Kubernetes
