@@ -72,6 +72,40 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S39, rehearsal and close of candidate 6
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S39").
+**Candidate 6 (integration surface for Fachverfahren) is closed.** Next: the next Phase 105 candidate
+from the product work list (multi-tenancy, operations hardening, Geschäftsgang verbs, …), to be scoped
+with the user.
+
+**What changed:**
+- **`scripts/fachverfahren-rehearsal.py`** (new, executable): a building-permit case for a simulated
+  „Bauamt-Software" through every channel against the simulator — setup (connection, role on its area
+  only, webhook subscription, FVDaten exchange folder, HTTP hand-over target restricted to the area),
+  SGOErstellen through the exchange folder, REST find/file/version with the template's client, signed
+  webhooks at the simulator, FVDaten over HTTP (0609, 0607, 0608, 0602), a hand-over by a person
+  acknowledged by the simulator and in the document's history, OData, then the boundaries (foreign folder
+  `404` over OData and `0000004` over FVDaten, audit actor = the connection, sensors at 0). Prints a
+  result table and removes everything it set up.
+- **`docs/operations/fachverfahren.md`** (new): channels, what the operator provides, set-up in six steps,
+  checking a connection, alert rules, troubleshooting, test environment. Linked from
+  `connectors/templates/README.md` and `docs/services/integration-service.md`.
+- **Admin skill:** recipe `23-fachverfahren.md` (set-up and diagnosis with `dms integration-client`,
+  `dms role assignment`, `dms webhook`, `dms permission explain`), index row in `SKILL.md`, scenario T21.
+
+**Checks:**
+- **Rehearsal:** 19 of 19 checks green (twice; the second after a refactor of the script).
+- **Full regression (candidate end):** 34 services, 3,904 tests green, ruff green, API contract 50 operations without change. Libraries and tools: dms-xdomea 46, dms-odata 25, dms-common 51, CLI 431, connector templates 4 (offline). The debris cleanup removed the usual test leftovers (folders, roles, groups, approval requests, instances).
+- ruff (whole repository), `versions.py check` green. No service changed, API contract unchanged.
+- **Found, not fixed:** plain-text documents (`text/plain`) aren't full-text searchable — search-service
+  only indexes OCR or substitute text, which scans, office formats and e-invoices have; a 0608 or REST
+  search finds them by title only. The rehearsal puts its marker in the title. Candidate for a later
+  session.
+- **Cleaned up:** the rehearsal removes its client, role, assignments, subscription, connection, target
+  and exchange folder and puts the probe folder in the trash; this session's hand-over and FVDaten log
+  rows were deleted as well.
+- No `graphify update` (end of the plan; Phase 105 continues).
+
 **Last completed:** P105-S38, connector templates
 ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S38").
 **Next: P105-S39**, rehearsal and close of candidate 6:

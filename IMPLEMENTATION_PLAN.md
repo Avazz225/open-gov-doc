@@ -6688,6 +6688,13 @@ reward integration, migration, identity and evidence more than single features.
     - offline tests and `scripts/connector-templates-check.py` against the stack, all green.
 - **P105-S39 — Rehearsal and close.** End-to-end rehearsal with the simulated Fachverfahren; operator
   guide `docs/operations/fachverfahren.md`; skill recipe; full regression; candidate 6 closed.
+  - ✅ **Result** (ADR 0287, "Built in P105-S39 — rehearsal and close of candidate 6"):
+    - `scripts/fachverfahren-rehearsal.py`: a building-permit case through FVDaten (exchange folder and
+      HTTP), REST, webhooks, hand-over and OData, with rights boundaries, audit actor and sensors; 19
+      checks green, cleans up after itself;
+    - operator guide `docs/operations/fachverfahren.md`; skill recipe 23 and scenario T21;
+    - found: `text/plain` documents aren't full-text indexed (no OCR or substitute text); not fixed;
+    - full regression: 34 services, 3,904 tests green, ruff green; dms-xdomea 46, dms-odata 25, dms-common 51, CLI 431, connector templates 4. **Candidate 6 closed.**
 
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk

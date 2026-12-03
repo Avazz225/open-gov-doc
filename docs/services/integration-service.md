@@ -252,6 +252,8 @@ FVDaten: `SEARCH_SERVICE_BASE_URL` (0608), `FVDATEN_EXCHANGE_ROOT`, `FVDATEN_POL
 
 ## Operations
 
+- **Operator guide** for setting up, checking and monitoring a Fachverfahren connection:
+  [operations/fachverfahren.md](../operations/fachverfahren.md).
 - **Upgrade of an existing installation:** the role `svc_integration` and schema `integration` come from
   `infra/postgres-init/002-service-roles.sh`, which only runs on a fresh cluster. On an existing one,
   create them once (password from `POSTGRES_PASSWORD_INTEGRATION`):

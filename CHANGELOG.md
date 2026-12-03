@@ -22,6 +22,13 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Operator guide for Fachverfahren connections and an end-to-end rehearsal** (P105-S39, ADR 0287):
+  - `docs/operations/fachverfahren.md`: what the operator provides, setting up a connection step by step,
+    checking it, alert rules on the integration sensors, troubleshooting;
+  - `scripts/fachverfahren-rehearsal.py` plays a building-permit case through every channel (FVDaten
+    exchange folder and HTTP, REST, webhooks, hand-over, OData) against the simulated Fachverfahren and
+    checks the rights boundaries and the audit trail;
+  - admin skill recipe 23 „Fachverfahren anbinden" with an evaluation scenario.
 - **Connector templates and a simulated Fachverfahren** (P105-S38, ADR 0287):
   - `connectors/templates/` with four runnable examples and German READMEs — a Fachverfahren client
     (sign-in, find or create the Akte, file, version, webhooks with signature check), CMIS with cmislib,

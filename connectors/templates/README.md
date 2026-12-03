@@ -40,6 +40,7 @@ Das Compose-Profil `fachverfahren-sim` startet ein simuliertes Fachverfahren
 docker compose -f infra/docker-compose.yml --profile fachverfahren-sim up -d fachverfahren-sim
 .venv/bin/python scripts/connector-templates-check.py   # alle Vorlagen gegen die laufende Installation
 .venv/bin/python -m pytest connectors/templates/tests   # ohne Installation
+.venv/bin/python scripts/fachverfahren-rehearsal.py   # ein ganzer Bauantrag über alle Kanäle
 ```
 
 Der Simulator zeigt unter `http://localhost:8037/eingang`, was angekommen ist. Er ist eine Testhilfe und
@@ -47,6 +48,7 @@ nie Teil einer Installation.
 
 ## Weiterführend
 
+- Einrichtung und Betrieb einer Anbindung: [docs/operations/fachverfahren.md](../../docs/operations/fachverfahren.md)
 - REST-API: `GET /api/docs` am Gateway; Stabilitätsregel: [docs/api/stability.md](../../docs/api/stability.md)
 - OData: [docs/api/odata.md](../../docs/api/odata.md)
 - CMIS: [docs/cmis-conformity.md](../../docs/cmis-conformity.md)

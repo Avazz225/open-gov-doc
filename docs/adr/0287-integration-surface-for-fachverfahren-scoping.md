@@ -710,3 +710,30 @@ messages.
   webhooks, the exchange folder and a hand-over against the running stack.
 - **Found by the tests:** the CSV export passed empty query parameters with the next link, which made
   httpx drop its query string and loop on the first page.
+
+## Built in P105-S39 — rehearsal and close of candidate 6
+
+- **Rehearsal** (`scripts/fachverfahren-rehearsal.py`): one building-permit case for a simulated
+  „Bauamt-Software" through every channel, 19 checks, all passed:
+  - setup as an operator would do it: connection, a role on the Fachverfahren's area only, a webhook
+    subscription to the simulator, an FVDaten exchange folder, an HTTP hand-over target restricted to the
+    area;
+  - the Akte created with SGOErstellen through the exchange folder (the 0630 read back from `ausgang/`);
+  - the application found by the Fachverfahren's reference, filed and versioned over REST with the
+    template's client; the webhooks arrive at the simulator with valid signatures;
+  - FVDaten over HTTP: 0609 metadata, 0607 protocol entry, 0608 search, 0602 direct link;
+  - a person hands the Akte over; the simulator acknowledges, the hand-over history shows it;
+  - OData lists the Akte's documents;
+  - boundaries: a folder outside the area is `404` over OData and rejected over FVDaten; the
+    audit trail names the connection's service account; the integration sensors show no failure.
+  - Everything it set up is removed again.
+- **Operator guide** `docs/operations/fachverfahren.md` (channels, what the operator provides, set-up,
+  checks, alert rules, troubleshooting, test environment); linked from the templates and the service doc.
+- **Admin skill:** recipe 23 „Fachverfahren anbinden" (set-up and diagnosis with the CLI), scenario T21.
+- **Found by the rehearsal, not fixed:** plain-text documents are not full-text searchable. search-service
+  indexes the OCR and substitute text of a document, which exists for scans, office formats and
+  e-invoices but not for `text/plain`; a 0608 or REST search finds such a document by its title only.
+  Recorded for a later session.
+- **Full regression:** 34 services, 3,904 tests green, ruff green, API contract (50 operations) unchanged; dms-xdomea 46, dms-odata 25, dms-common 51, CLI 431, connector templates 4; the debris cleanup removed the usual test leftovers.
+- **Candidate 6 is closed:** the CMIS 1.1 Browser Binding, machine clients, the published API contract,
+  webhooks, OData, „An Fachverfahren übergeben", xdomea FVDaten 0601–0613 and the connector templates.
