@@ -1,6 +1,7 @@
 from datetime import datetime
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ManagedInstallationCreate(BaseModel):
@@ -186,3 +187,80 @@ class OperatorOut(BaseModel):
 class OperatorCreateOut(OperatorOut):
     # Returned exactly once, at creation - only its sha256 is stored.
     token: str
+
+
+# --- Tenants (P105-S45, ADR 0288) ------------------------------------------
+
+ComponentMode = Literal["shared", "dedicated"]
+
+
+class TenantComponents(BaseModel):
+    postgres: ComponentMode = "shared"
+    nats: ComponentMode = "shared"
+    s3: ComponentMode = "shared"
+    keycloak: ComponentMode = "shared"
+
+
+class TenantQuotas(BaseModel):
+    users: int | None = Field(default=None, ge=1)
+    storage_gb: int | None = Field(default=None, ge=1)
+
+
+class TenantCreate(BaseModel):
+    id: str = Field(pattern=r"^[a-z][a-z0-9-]{1,30}$")
+    display_name: str = Field(min_length=1, max_length=256)
+    gateway_base_url: str = Field(min_length=1, max_length=512)
+    components: TenantComponents = TenantComponents()
+    quotas: TenantQuotas = TenantQuotas()
+    template: dict | None = None
+    # Development platform only: the tenant's host ports are the stack's plus
+    # this offset (a Compose env file is part of the bundle when given).
+    compose_port_offset: int | None = Field(default=None, ge=100, le=50000)
+
+
+class TenantUsage(BaseModel):
+    users: int | None = None
+    users_over_quota: bool = False
+
+
+class TenantOut(BaseModel):
+    id: str
+    display_name: str
+    status: str
+    components: TenantComponents
+    quotas: TenantQuotas
+    installation_id: str | None
+    has_template: bool
+    template_applied_at: datetime | None
+    identity_applied_at: datetime | None
+    identity_result: dict | None
+    suspended_at: datetime | None
+    suspended_by: str | None
+    deletion_requested_by: str | None
+    deletion_requested_at: datetime | None
+    deleted_by: str | None
+    deleted_at: datetime | None
+    created_by: str
+    created_at: datetime
+    updated_at: datetime
+    usage: TenantUsage | None = None
+
+
+class TenantBundle(BaseModel):
+    """Shown once: it carries the tenant's passwords."""
+
+    compose_env: str | None
+    helm_values: dict
+    kubernetes_secrets: list[dict]
+    steps: list[str]
+
+
+class TenantCreated(BaseModel):
+    tenant: TenantOut
+    bundle: TenantBundle
+
+
+class TenantDeleted(BaseModel):
+    tenant: TenantOut
+    keycloak: dict | None
+    removal_steps: list[str]

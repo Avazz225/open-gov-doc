@@ -32,6 +32,7 @@ from dms_cli.commands import (
     monitoring,
     object_type,
     permission,
+    platform,
     plugin_orchestration,
     preservation,
     query,
@@ -109,6 +110,8 @@ imports.register(app)
 integration_client.register(app)
 # P105-S33 (ADR 0287): webhook subscriptions.
 webhook.register(app)
+# P105-S45 (ADR 0288): the platform's tenants in fleet-management.
+platform.register(app)
 
 
 def run() -> None:

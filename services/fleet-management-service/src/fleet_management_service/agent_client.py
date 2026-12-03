@@ -98,3 +98,24 @@ class FleetAgentClient:
                 status_code=response.status_code,
             )
         return response.json()
+
+    async def get_identity(self) -> dict:
+        """``GET /api/auth-service/platform/identity`` (P105-S44/S45): a
+        tenant's directory and SAML settings for the platform to apply."""
+        response = await self._client.get("/api/auth-service/platform/identity")
+        if response.is_error:
+            raise AgentError(
+                f"Identitätseinstellungen nicht lesbar: {response.text}",
+                status_code=response.status_code,
+            )
+        return response.json()
+
+    async def report_identity(self, report: dict) -> None:
+        """``POST /api/auth-service/platform/identity/result``."""
+        response = await self._client.post(
+            "/api/auth-service/platform/identity/result", json=report
+        )
+        if response.is_error:
+            raise AgentError(
+                f"Ergebnis nicht übermittelt: {response.text}", status_code=response.status_code
+            )

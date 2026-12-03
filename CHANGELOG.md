@@ -22,6 +22,13 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Tenants in fleet-management** (P105-S45, ADR 0288) — fleet-management-service 1.1.0, CLI, new
+  library dms-tenant-identity:
+  - `dms platform tenant create` registers a tenant, sets up its Keycloak client and service account
+    and hands out its bundle once (Compose env file, Helm values, Kubernetes secrets, setup steps);
+  - suspend and resume, its directory and SAML settings and its configuration template applied
+    through fleet-management, deletion approved by a second operator;
+  - the number of a tenant's people is shown against its quota (not enforced yet).
 - **AD/LDAP, SAML and Kerberos for tenants on a shared Keycloak** (P105-S44, ADR 0288) — auth-service:
   - a tenant configures its directory and SAML providers as before, and the platform applies them to
     the shared realm (`scripts/platform/tenant-keycloak.py apply`); until then admin-ui shows „wartet

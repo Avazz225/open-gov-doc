@@ -147,3 +147,44 @@ class FleetOperator(Base):
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Tenant(Base):
+    """A tenant of the platform (P105-S45, ADR 0288 Decision 4): a complete
+    OG Doc installation (`installation_id`, reached like any managed
+    installation) whose infrastructure is shared or dedicated per component.
+
+    `status`: `active`, `suspended` (its Keycloak clients switched off),
+    `deletion_requested` (four-eyes: a second operator approves), `deleted`.
+    `template` is the 7.3 configuration document it starts from. Its
+    passwords are never stored here - only in the bundle shown once."""
+
+    __tablename__ = "tenant"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(256))
+    status: Mapped[str] = mapped_column(String(24), default="active")
+    components: Mapped[dict] = mapped_column(JSON)
+    quotas: Mapped[dict] = mapped_column(JSON, default=dict)
+    installation_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("fleet.managed_installation.id", ondelete="SET NULL"), nullable=True
+    )
+    template: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    template_applied_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    identity_applied_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    identity_result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    suspended_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    deletion_requested_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    deletion_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    deleted_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

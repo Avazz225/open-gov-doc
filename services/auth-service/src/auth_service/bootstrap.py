@@ -1,3 +1,14 @@
+from dms_tenant_identity.flows import (  # noqa: F401 - moved there in P105-S45
+    _KERBEROS_FLOW_ALIAS,
+    ensure_spnego_browser_flow,
+    reset_browser_flow,
+)
+from dms_tenant_identity.tenant import (  # noqa: F401 - moved there in P105-S45
+    TENANT_ADMIN_ROLES,
+    ensure_tenant_admin_account,
+    tenant_admin_client_id,
+    tenant_client_payload,
+)
 from keycloak import KeycloakAdmin
 
 from auth_service import integration_clients, tenancy
@@ -93,7 +104,6 @@ DOMAIN_ADMIN_ACCOUNTS: list[tuple[str, str]] = [
 ]
 
 
-_KERBEROS_FLOW_ALIAS = "dms-browser-kerberos"
 _KERBEROS_COMPONENT_NAME = "dms-kerberos"
 
 
@@ -165,33 +175,6 @@ def standalone_kerberos_configured(settings: Settings) -> bool:
         and settings.kerberos_server_principal
         and settings.kerberos_keytab_path
     )
-
-
-def ensure_spnego_browser_flow(admin: KeycloakAdmin, realm: str) -> None:
-    """The realm's browser flow with SPNEGO as an alternative to the form -
-    shared by the Kerberos federation of ADR 0062 and, since P105-S11, the
-    directory's Kerberos (ADR 0284 Decision 5). Without a valid ticket the
-    browser simply gets the form."""
-    existing_flows = admin.get_authentication_flows()
-    if not any(flow.get("alias") == _KERBEROS_FLOW_ALIAS for flow in existing_flows):
-        admin.copy_authentication_flow(
-            payload={"newName": _KERBEROS_FLOW_ALIAS}, flow_alias="browser"
-        )
-
-    executions = admin.get_authentication_flow_executions(_KERBEROS_FLOW_ALIAS)
-    kerberos_execution = next((e for e in executions if e.get("providerId") == "auth-spnego"), None)
-    if kerberos_execution is not None and kerberos_execution.get("requirement") != "ALTERNATIVE":
-        kerberos_execution["requirement"] = "ALTERNATIVE"
-        admin.update_authentication_flow_executions(kerberos_execution, _KERBEROS_FLOW_ALIAS)
-
-    admin.update_realm(realm, payload={"browserFlow": _KERBEROS_FLOW_ALIAS})
-
-
-def reset_browser_flow(admin: KeycloakAdmin, realm: str) -> None:
-    """Back to Keycloak's plain browser flow when no Kerberos is configured
-    any more (P105-S11)."""
-    if admin.get_realm(realm).get("browserFlow") == _KERBEROS_FLOW_ALIAS:
-        admin.update_realm(realm, payload={"browserFlow": "browser"})
 
 
 def _ensure_kerberos(admin: KeycloakAdmin, settings: Settings) -> None:
@@ -311,21 +294,6 @@ def ensure_realm_and_client(settings: Settings) -> None:
 # tenant's auth-service then only runs `ensure_tenant_client` with its own,
 # narrower service account, never the master admin.
 
-TENANT_ADMIN_ROLES = (
-    "view-users",
-    "query-users",
-    "manage-users",
-    "query-groups",
-    "view-clients",
-    "query-clients",
-    "manage-clients",
-    "view-events",
-)
-
-
-def tenant_admin_client_id(tenant: str) -> str:
-    return f"{tenant}-auth-admin"
-
 
 def ensure_shared_realm(admin: KeycloakAdmin, realm: str) -> None:
     """Realm-wide parts, once per platform (master admin): the realm, the
@@ -350,66 +318,6 @@ def ensure_shared_realm(admin: KeycloakAdmin, realm: str) -> None:
         admin.update_realm_users_profile(profile)
     _ensure_login_language(admin, realm)
     integration_clients.ensure_client_login_events(admin, realm)
-
-
-def tenant_client_payload(client_id: str, secret: str) -> dict:
-    return {
-        "clientId": client_id,
-        "secret": secret,
-        "publicClient": False,
-        "directAccessGrantsEnabled": True,
-        "standardFlowEnabled": False,
-        "serviceAccountsEnabled": False,
-        "enabled": True,
-        "protocolMappers": [
-            {
-                "name": "audience-mapper",
-                "protocol": "openid-connect",
-                "protocolMapper": "oidc-audience-mapper",
-                "consentRequired": False,
-                "config": {
-                    "included.client.audience": client_id,
-                    "id.token.claim": "false",
-                    "access.token.claim": "true",
-                },
-            },
-            tenancy.user_attribute_mapper(),
-        ],
-    }
-
-
-def ensure_tenant_admin_account(
-    admin: KeycloakAdmin, realm: str, tenant: str, secret: str | None = None
-) -> str:
-    """The tenant's service account for auth-service (master admin, once per
-    tenant): user and client management in the realm, nothing realm-wide.
-    `secret` sets its secret (else Keycloak generates one); returns it."""
-    admin.change_current_realm(realm)
-    client_id = tenant_admin_client_id(tenant)
-    admin.create_client(
-        payload={
-            **({"secret": secret} if secret else {}),
-            "clientId": client_id,
-            "publicClient": False,
-            "serviceAccountsEnabled": True,
-            "standardFlowEnabled": False,
-            "directAccessGrantsEnabled": False,
-            "enabled": True,
-            "attributes": {tenancy.CLIENT_TENANT_ATTRIBUTE: tenant},
-        },
-        skip_exists=True,
-    )
-    client_uuid = admin.get_client_id(client_id)
-    account = admin.get_client_service_account_user(client_uuid)
-    management = admin.get_client_id("realm-management")
-    wanted = [
-        role for role in admin.get_client_roles(management) if role["name"] in TENANT_ADMIN_ROLES
-    ]
-    admin.assign_client_role(account["id"], management, wanted)
-    if secret and admin.get_client_secrets(client_uuid).get("value") != secret:
-        client = admin.get_client(client_uuid)
-        admin.update_client(client_uuid, payload={**client, "secret": secret})
-    return admin.get_client_secrets(client_uuid)["value"]
 
 
 def ensure_tenant_client(admin: tenancy.TenantKeycloakAdmin, settings: Settings) -> None:

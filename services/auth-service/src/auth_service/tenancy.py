@@ -26,14 +26,22 @@ from __future__ import annotations
 
 from typing import Any
 
+from dms_tenant_identity.naming import (  # noqa: F401 - moved there in P105-S45
+    CLIENT_TENANT_ATTRIBUTE,
+    INTEGRATION_MARKER,
+    TENANT_ATTRIBUTE,
+    TENANT_CLAIM,
+    directory_component_name,
+    group_root,
+    idp_alias,
+    tenant_claim_mapper,
+    tenant_client_id,
+    tenant_groups,
+    user_attribute_mapper,
+    user_tenants,
+)
 from keycloak import KeycloakAdmin
 from keycloak.exceptions import KeycloakDeleteError, KeycloakGetError, KeycloakPutError
-
-TENANT_ATTRIBUTE = "og_tenant"
-TENANT_CLAIM = "og_tenant"
-CLIENT_TENANT_ATTRIBUTE = "dms.tenant"
-# integration_clients.MARKER_ATTRIBUTE (not imported: that module imports this one).
-INTEGRATION_MARKER = "dms.integration"
 
 
 class SharedPersonError(Exception):
@@ -46,75 +54,6 @@ class SharedPersonError(Exception):
 # What a tenant has in the realm carries its id: its directory component, its
 # SAML identity providers and its groups (below the group `/<tenant>`). The
 # tenant's own database keeps the short names its admins see.
-
-
-def group_root(tenant: str) -> str:
-    return f"/{tenant}"
-
-
-def directory_component_name(tenant: str) -> str:
-    return f"og-doc-directory-{tenant}"
-
-
-def idp_alias(tenant: str, alias: str) -> str:
-    return f"{tenant}-{alias}"
-
-
-def tenant_groups(groups: list[str], tenant: str) -> list[str]:
-    """The tenant's group names from a token's `groups` claim (full paths on a
-    shared realm): `/t2/Bauamt` -> `Bauamt`; other tenants' groups drop out."""
-    prefix = f"{group_root(tenant)}/"
-    return [g[len(prefix) :] for g in groups if g.startswith(prefix)]
-
-
-def user_tenants(raw: dict) -> list[str]:
-    return list((raw.get("attributes") or {}).get(TENANT_ATTRIBUTE, []))
-
-
-def tenant_client_id(client_id: str, tenant: str) -> str:
-    """`fv-bauamt` -> `fv-t2-bauamt`: Fachverfahren client ids are realm-wide,
-    so each tenant's carry its id (and still start with `fv-`)."""
-    prefix = f"fv-{tenant}-"
-    if client_id.startswith(prefix):
-        return client_id
-    rest = client_id[3:] if client_id.startswith("fv-") else client_id
-    return f"{prefix}{rest}"
-
-
-def tenant_claim_mapper(tenant: str) -> dict:
-    """A hard-coded `og_tenant` claim, for clients that act for exactly one
-    tenant (its Fachverfahren clients)."""
-    return {
-        "name": TENANT_CLAIM,
-        "protocol": "openid-connect",
-        "protocolMapper": "oidc-hardcoded-claim-mapper",
-        "config": {
-            "claim.name": TENANT_CLAIM,
-            "claim.value": tenant,
-            "jsonType.label": "String",
-            "access.token.claim": "true",
-            "id.token.claim": "false",
-            "userinfo.token.claim": "false",
-        },
-    }
-
-
-def user_attribute_mapper() -> dict:
-    """The person's `og_tenant` attribute (all values) as the token claim."""
-    return {
-        "name": TENANT_CLAIM,
-        "protocol": "openid-connect",
-        "protocolMapper": "oidc-usermodel-attribute-mapper",
-        "config": {
-            "user.attribute": TENANT_ATTRIBUTE,
-            "claim.name": TENANT_CLAIM,
-            "jsonType.label": "String",
-            "multivalued": "true",
-            "access.token.claim": "true",
-            "id.token.claim": "true",
-            "userinfo.token.claim": "true",
-        },
-    }
 
 
 def _not_found(kind: type[Exception], what: str) -> Exception:

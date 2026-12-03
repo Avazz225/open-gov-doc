@@ -72,6 +72,49 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S45, tenants in fleet-management
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S45").
+**Next: P105-S46**, admin-ui platform view:
+- tenants with status, components and people vs. quota;
+- creation wizard with bundle download;
+- suspend/resume, identity and template apply, deletion with four-eyes.
+
+**What changed:**
+- **`libs/dms-tenant-identity`** (new, 1.0.0): `directory`, `saml`, `flows`, `naming`, `tenant` -
+  moved out of auth-service (`directory.py`, `saml.py`, `bootstrap.py`, `tenancy.py` import them back
+  under their names); used by auth-service, fleet-management and `tenant-keycloak.py`.
+- **fleet-management-service 1.1.0:** `bundle.py` (new), model `Tenant`, settings
+  `platform_keycloak_*`, `platform_tenant_realm`, platform hosts; agent client
+  `get_identity`/`report_identity`; endpoints `/tenants…` (create, list, show with usage,
+  suspend/resume, identity/apply, template/apply, deletion request/approve/cancel).
+- **CLI:** `dms platform tenant …` (`commands/platform.py`, new), talks to fleet-management with
+  `DMS_FLEET_URL`/`DMS_FLEET_OPERATOR_TOKEN`.
+- **`scripts/platform/tenant-keycloak.py`:** `add`, `apply` and `remove` through the library.
+- **Compose:** fleet-management with `DMS_PLATFORM_KEYCLOAK_*` and `host.docker.internal`.
+- **Docs:** fleet-management service doc, `docs/tools/cli.md`, `libs/README.md`, platform README.
+
+**Checks:**
+- **fleet-management:** 61 green (+6 API with stand-ins for Keycloak and the tenant, +3 bundle; the
+  schema list checked against `002-service-roles.sh`).
+- **CLI:** 434 (+3). **auth-service:** 236 after the extraction (twice). ruff green.
+- **Bundle:** the generated Helm values render with the chart, and kubeconform validates 139 resources
+  including the secrets list.
+- **Live, tenant t3 created by `dms platform tenant create` (19/19):**
+  - fleet set up `t3-dms-api` and `t3-auth-admin`, and the bundle was written with mode 0600;
+  - the database, NATS account and bucket came from the bundle's steps, and t3 started with the
+    generated env file;
+  - `template-apply`: object type and role from the template in t3;
+  - 4 people against quota 3: `users_over_quota`;
+  - `identity-apply`: a pending SAML provider applied, and later removed again;
+  - `suspend`: sign-in refused; `resume`: sign-in works;
+  - `delete` and `delete-approve` by the same operator: `409`; by a second operator: deleted, 4
+    people and 2 clients removed from the shared realm, sign-in refused, removal steps printed and run.
+- `versions.py check` green (fleet-management 1.1.0, dms-tenant-identity 1.0.0, `uv lock`).
+- **Cleaned up:** t3 removed by the removal steps; its fleet record and the second operator deleted;
+  the bundle files with passwords deleted from the scratchpad.
+- **Not done:** quota enforcement, storage measurement, fetching the bundle again.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S44, shared Keycloak II
 ([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S44").
 **Next: P105-S45**, tenants in fleet-management:

@@ -19,9 +19,11 @@ dependencies = [
     "dms-db-base",
     "dms-metrics-client",
     "dms-permission-client",
+    "dms-tenant-identity",
 ]
 
 [tool.uv.sources]
+dms-tenant-identity = { workspace = true }
 dms-common = { workspace = true }
 dms-auth-client = { workspace = true }
 dms-registry-client = { workspace = true }

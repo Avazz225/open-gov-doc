@@ -6762,6 +6762,14 @@ reward integration, migration, identity and evidence more than single features.
 - **P105-S45 — Tenants in fleet-management.** Tenant registry, choice per component, quotas, tenant
   bundle (Helm values, secrets list, bootstrap), template application through „provision",
   suspend/resume, deletion with four-eyes; CLI `dms platform`.
+  - ✅ **Result** (ADR 0288, "Built in P105-S45"):
+    - `libs/dms-tenant-identity` (Keycloak building blocks shared by auth-service, fleet-management
+      and the platform script);
+    - fleet-management 1.1.0: tenants, bundle once (Compose env, Helm values, secrets, steps), people
+      vs. quota, suspend/resume via the tenant's Keycloak clients, identity and template apply,
+      deletion with a second operator; CLI `dms platform tenant …`;
+    - live 19/19 with tenant t3 created by fleet; the bundle's Helm values render and validate;
+    - not done: quota enforcement, storage measurement, fetching the bundle again.
 - **P105-S46 — admin-ui platform view.** Tenants, creation wizard with bundle download, status, quotas,
   suspend/resume.
 - **P105-S47 — People in several tenants.** Tenant list per person, switcher in user-ui and admin-ui;

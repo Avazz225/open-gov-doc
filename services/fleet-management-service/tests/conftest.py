@@ -46,6 +46,8 @@ async def engine():
         await conn.execute(text("DELETE FROM fleet.update_plan"))
         await conn.execute(text("DELETE FROM fleet.installation_group_member"))
         await conn.execute(text("DELETE FROM fleet.installation_group"))
+        # P105-S45: tenants point at their managed installation.
+        await conn.execute(text("DELETE FROM fleet.tenant"))
         await conn.execute(text("DELETE FROM fleet.managed_installation"))
         await conn.execute(text("DELETE FROM fleet.fleet_operator"))
     await eng.dispose()

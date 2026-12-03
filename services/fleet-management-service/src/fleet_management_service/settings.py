@@ -37,3 +37,21 @@ class Settings(BaseServiceSettings):
     # `federation-hub-service.settings.Settings.cors_allowed_origins`, never
     # needed before this session since no admin-ui ever called this service.
     cors_allowed_origins: list[str] = ["http://localhost:3000", "http://localhost:3001"]
+
+    # --- Tenant platform (P105-S45, ADR 0288) -------------------------------
+    # The platform's shared Keycloak, reached with the master realm's admin,
+    # which only the platform holds: fleet-management sets up a tenant's
+    # client and service account, applies its directory and SAML settings,
+    # and suspends or removes it. Unset: tenants with a shared Keycloak can't
+    # be created (`409`).
+    platform_keycloak_url: str | None = None
+    platform_keycloak_public_url: str | None = None
+    platform_keycloak_admin_username: str = "admin"
+    platform_keycloak_admin_password: str | None = None
+    platform_tenant_realm: str = "mandanten"
+    # How a tenant's Kubernetes release reaches the shared components (Helm
+    # values in the bundle); the development platform's relays need none.
+    platform_postgres_host: str = "platform-postgres"
+    platform_nats_host: str = "platform-nats"
+    platform_s3_endpoint: str = "http://platform-minio:9000"
+    platform_keycloak_internal_url: str = "http://platform-keycloak:8080"

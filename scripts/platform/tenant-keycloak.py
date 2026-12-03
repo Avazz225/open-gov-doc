@@ -51,13 +51,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "services" / "auth-service" / "src"))
 
-from types import SimpleNamespace  # noqa: E402
-
 import httpx  # noqa: E402
-from auth_service import bootstrap, directory, saml, tenancy  # noqa: E402
-from auth_service.models import DirectoryConfig, SamlIdp  # noqa: E402
+from auth_service import bootstrap  # noqa: E402
+from dms_tenant_identity import tenant as identity_tenant  # noqa: E402
 from keycloak import KeycloakAdmin  # noqa: E402
-from keycloak.exceptions import KeycloakError  # noqa: E402
 
 TENANT_ID = re.compile(r"^[a-z0-9-]+$")
 
@@ -111,36 +108,19 @@ def add(env_file: str) -> None:
     tenant, realm = env["KEYCLOAK_TENANT"], env["KEYCLOAK_REALM"]
     admin = master_admin()
     bootstrap.ensure_shared_realm(admin, realm)
-    admin.change_current_realm(realm)
-    client_id = env["KEYCLOAK_CLIENT_ID"]
-    payload = bootstrap.tenant_client_payload(client_id, env["AUTH_SERVICE_CLIENT_SECRET"])
-    payload["attributes"] = {tenancy.CLIENT_TENANT_ATTRIBUTE: tenant}
-    admin.create_client(payload=payload, skip_exists=True)
-    client_uuid = admin.get_client_id(client_id)
-    client = admin.get_client(client_uuid)
-    if (client.get("attributes") or {}).get(tenancy.CLIENT_TENANT_ATTRIBUTE) != tenant:
-        sys.exit(f"client {client_id!r} exists and belongs to another tenant")
-    if admin.get_client_secrets(client_uuid).get("value") != env["AUTH_SERVICE_CLIENT_SECRET"]:
-        admin.update_client(
-            client_uuid, payload={**client, "secret": env["AUTH_SERVICE_CLIENT_SECRET"]}
+    try:
+        identity_tenant.ensure_platform_client(
+            admin, realm, tenant, env["KEYCLOAK_CLIENT_ID"], env["AUTH_SERVICE_CLIENT_SECRET"]
         )
-    bootstrap.ensure_tenant_admin_account(
+    except ValueError as exc:
+        sys.exit(str(exc))
+    identity_tenant.ensure_tenant_admin_account(
         admin, realm, tenant, secret=env["KEYCLOAK_ADMIN_CLIENT_SECRET"]
     )
     print(
-        f"realm {realm}: client {client_id} and service account "
-        f"{bootstrap.tenant_admin_client_id(tenant)} for tenant {tenant}"
+        f"realm {realm}: client {env['KEYCLOAK_CLIENT_ID']} and service account "
+        f"{identity_tenant.tenant_admin_client_id(tenant)} for tenant {tenant}"
     )
-
-
-def _error(exc: Exception) -> str:
-    if isinstance(exc, KeycloakError):
-        body = exc.error_message
-        if isinstance(body, bytes):
-            body = body.decode(errors="replace")
-        return f"Keycloak: {str(body)[:300]}"
-    message = getattr(exc, "message", None) or str(exc)
-    return message[:300]
 
 
 def tenant_api(env: dict[str, str]) -> httpx.Client:
@@ -164,56 +144,19 @@ def apply(env_file: str, apply_all: bool = False) -> None:
     identity = response.json()
     if identity["tenant"] != tenant or identity["realm"] != realm:
         sys.exit(f"the tenant answered as {identity['tenant']}/{identity['realm']}")
-    admin = master_admin()
-    admin.change_current_realm(realm)
-    settings = SimpleNamespace(
-        keycloak_realm=realm,
-        keycloak_tenant=tenant,
+    report = identity_tenant.apply_identity(
+        master_admin(),
+        identity,
         keycloak_base_url=os.environ.get("PLATFORM_KEYCLOAK_URL", "http://localhost:8080"),
         keycloak_public_base_url=env.get("KEYCLOAK_PUBLIC_URL")
         or f"http://localhost:{env.get('KEYCLOAK_PORT', '8080')}",
+        apply_all=apply_all,
     )
-    report: dict = {"saml": {}}
-
-    wanted = identity["directory"]
-    if apply_all or wanted.get("platform_state") in ("pending", "failed"):
-        config = DirectoryConfig(
-            **{f: wanted[f] for f in directory.FIELDS},
-            component_id=wanted.get("component_id"),
-            group_mapper_id=wanted.get("group_mapper_id"),
-        )
-        if not config.enabled and not config.component_id:
-            report["directory"] = {"component_id": None, "group_mapper_id": None}
-        else:
-            try:
-                directory.apply(admin, realm, config, wanted["bind_password"] or "", tenant=tenant)
-                result = {
-                    "component_id": config.component_id,
-                    "group_mapper_id": config.group_mapper_id,
-                }
-                if config.enabled:
-                    result["sync"] = directory.sync(admin, realm, config, "full")
-                report["directory"] = result
-            except Exception as exc:  # noqa: BLE001 - reported to the tenant
-                report["directory"] = {"error": _error(exc)}
+    if "directory" in report:
         print(f"directory: {report['directory'].get('error') or 'applied'}")
-
-    for item in identity["saml"]:
-        alias, state = item["alias"], item.get("platform_state")
-        if not apply_all and state not in ("pending", "failed", "delete"):
-            continue
-        try:
-            if state == "delete":
-                saml.remove(admin, alias, settings)
-                report["saml"][alias] = {"removed": True}
-            else:
-                idp = SamlIdp(alias=alias, **{f: item[f] for f in saml.FIELDS})
-                saml.apply(admin, settings, idp)
-                report["saml"][alias] = {"idp_entity_id": idp.idp_entity_id, "sso_url": idp.sso_url}
-        except Exception as exc:  # noqa: BLE001 - reported to the tenant
-            report["saml"][alias] = {"error": _error(exc)}
-        print(f"saml {alias}: {report['saml'][alias].get('error') or 'applied'}")
-
+    for alias, result in report["saml"].items():
+        outcome = result.get("error") or ("removed" if result.get("removed") else "applied")
+        print(f"saml {alias}: {outcome}")
     api.post("/platform/identity/result", json=report).raise_for_status()
     print(f"tenant {tenant}: result reported")
 
@@ -233,44 +176,11 @@ def kerberos(switch: str, env_file: str) -> None:
 def remove(env_file: str) -> None:
     env = tenant_settings(env_file)
     tenant, realm = env["KEYCLOAK_TENANT"], env["KEYCLOAK_REALM"]
-    admin = master_admin()
-    admin.change_current_realm(realm)
-    parent = directory.realm_id(admin, realm)
-    for component in admin.get_components(query={"parent": parent, "type": directory.STORAGE_TYPE}):
-        if component.get("name") == tenancy.directory_component_name(tenant):
-            admin.delete_component(component["id"])
-    for provider in admin.get_idps():
-        if provider["alias"].startswith(f"{tenant}-"):
-            admin.delete_idp(provider["alias"])
-    try:
-        root = admin.get_group_by_path(tenancy.group_root(tenant))
-        admin.delete_group(root["id"])
-    except KeycloakError:
-        pass
-    clients = [
-        c
-        for c in admin.get_clients()
-        if (c.get("attributes") or {}).get(tenancy.CLIENT_TENANT_ATTRIBUTE) == tenant
-    ]
-    for client in clients:
-        admin.delete_client(client["id"])
-    deleted = kept = 0
-    for user in admin.get_users({"q": f"{tenancy.TENANT_ATTRIBUTE}:{tenant}"}):
-        tenants = tenancy.user_tenants(user)
-        if tenant not in tenants:
-            continue
-        remaining = [t for t in tenants if t != tenant]
-        if remaining:
-            attributes = dict(user.get("attributes") or {})
-            attributes[tenancy.TENANT_ATTRIBUTE] = remaining
-            admin.update_user(user["id"], payload={**user, "attributes": attributes})
-            kept += 1
-        else:
-            admin.delete_user(user["id"])
-            deleted += 1
+    result = identity_tenant.remove_tenant(master_admin(), realm, tenant)
     print(
-        f"realm {realm}: {len(clients)} clients of tenant {tenant} removed, "
-        f"{deleted} accounts deleted, {kept} kept for their other tenants"
+        f"realm {realm}: {result['clients']} clients and {result['identity_providers']} identity "
+        f"providers of tenant {tenant} removed, {result['people_deleted']} accounts deleted, "
+        f"{result['people_kept']} kept for their other tenants"
     )
 
 

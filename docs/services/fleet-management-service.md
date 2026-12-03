@@ -135,6 +135,37 @@ None — this service does not belong to any single installation, so no `dms-reg
 
 `services/fleet-management-service/tests/` — **52 tests since P88-S1** (+9: duplicate group name, memberships deleted with group or installation, group/plan/installation blocked by a rollout and freed by deleting it, completion and its deletion, a rollout staying running while one run is open, unknown plan/rollout `404`, cancel-then-delete with frozen runs, run actions refused on a draft). Before that, **43 since P87-S3**; **42 tests since P84-S4** (+8 operator tests: bootstrap identity, minted token works and is never listed, admin-only mint/revoke, revoked token stops working, unique and reserved names, bootstrap not revocable via the API, removing the env key locks bootstrap but not minted operators, verified `started_by`; the four-eyes test now uses two minted operators and proves a spoofed body `actor` is ignored). Before that, **33 tests since P54-S1** (+3: `test_installations_requires_fleet_operator_key`/`test_installations_with_wrong_operator_key_returns_403` — the new gate's regression proof, and `test_healthz_stays_ungated_without_operator_key` confirming the one deliberate exception — see [ADR 0172](../adr/0172-fleet-management-service-operator-key-gate.md)). The shared `client` fixture now sets `settings.fleet_operator_key` and applies the resulting bearer header as a `TestClient`-level default (not per call site) — every one of this service's tests needed the header once the whole API was gated, so a global fixture default was used instead of `federation-hub-service`'s own per-test set/reset pattern (ADR 0162), which only ever had to cover two endpoints. Before P54-S1, 30 tests (previously 26, +4 since **Post-Roadmap Phase 21 Session 1**, [ADR 0084](../adr/0084-fleet-license-key-rotation.md): default generation of a new key, operator-supplied value, actual use of the new value on an outgoing call, `404` for an unknown installation), before that 26 (since P13-S2b, previously 13), in-process `TestClient` against an ASGI stub of the target installation (`httpx.ASGITransport`, same pattern as `federation-hub-service`): installation CRUD including key-shown-only-once, status retrieval (reachable/unreachable), aggregation across multiple installations, license push, provisioning, 404 cases, as well as (P13-S2b) group membership, plan validation, rollout resolution (group/include/exclude, empty target set), a complete rollout happy path across all step types including four-eyes, `recoverable_failed`→`retry`, `fatal_contract`→`acknowledge-fatal`, `verify` for an unreachable installation → `retry_later`, rejection of an approval. The P13-S2 capabilities additionally verified live against the running Docker Compose stack (self-loopback). **Since P54-S1**: live-verified directly against the real, rebuilt container — every previously-open endpoint now returns `403` with no header and with a wrong key (confirmed for both a read, `GET /installations`, and the most sensitive write, `POST /installations`); a temporarily-configured `DMS_FLEET_OPERATOR_KEY` (added to `infra/docker-compose.yml`, then removed again immediately after verification) passed the gate and reached the real `200`; `/healthz` confirmed still reachable with no header throughout.
 
+
+## Tenants of the platform (P105-S45, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+
+A tenant is a managed installation with a platform record (table `tenant`). It holds:
+- the choice per component (`postgres`, `nats`, `s3`, `keycloak`: `shared` or `dedicated`);
+- quotas (`users`, `storage_gb`);
+- its configuration template (a 7.3 document);
+- the state `active` → `suspended` → `deletion_requested` → `deleted`.
+
+Its passwords are never stored. Only its platform key is kept, as the managed installation's
+`fleet_agent_api_key`.
+
+| Method | Path | |
+|---|---|---|
+| `POST` | `/tenants` | Creates the tenant and its managed installation. With a shared Keycloak it also sets up the tenant's client `<id>-dms-api` and service account `<id>-auth-admin` in the shared realm (`dms_tenant_identity.tenant`). Returns the **bundle**, once: a Compose env file (development platform, with `compose_port_offset`), Helm values and the Kubernetes secrets they name, and the steps for the database, NATS account and bucket (`scripts/platform/tenant-*`; ADR 0038: no remote control). `409` when the tenant exists, the shared realm is missing or the platform Keycloak isn't configured |
+| `GET` | `/tenants`, `/tenants/{id}` | The single tenant with `usage.users` (people with its `og_tenant`) and `users_over_quota`; storage isn't measured yet |
+| `POST` | `/tenants/{id}/suspend`, `/resume` | Switches its clients in the shared realm off or on, so nobody of it gets a token (issued tokens run out within minutes). Maintenance mode on the installation stays an operator gate there. With a dedicated Keycloak only the state changes |
+| `POST` | `/tenants/{id}/identity/apply[?all=true]` | Fetches its directory and SAML settings (`/api/auth-service/platform/identity` with the platform key), applies them to the shared realm and reports back (P105-S44) |
+| `POST` | `/tenants/{id}/template/apply` | Its template through the provisioning path (config-service `config/fleet-import`) |
+| `POST` | `/tenants/{id}/deletion`, `/deletion/approve`, `/deletion/cancel` | Four-eyes: one operator asks, another approves (`409` for the same person). Approving removes its Keycloak side (people too, except those in another tenant) and the managed installation, and returns the removal steps. The record stays as `deleted` |
+
+**Settings:**
+- `DMS_PLATFORM_KEYCLOAK_URL`, `_PUBLIC_URL`, `_ADMIN_USERNAME` and `_ADMIN_PASSWORD`: the master realm's
+  admin, which only the platform holds;
+- `DMS_PLATFORM_TENANT_REALM` (default `mandanten`);
+- `DMS_PLATFORM_POSTGRES_HOST`, `_NATS_HOST`, `_S3_ENDPOINT` and `_KEYCLOAK_INTERNAL_URL`, for the Helm
+  values.
+
+**In development:** fleet reaches tenant gateways as `http://host.docker.internal:<port>`. CLI:
+`dms platform tenant …`.
+
 ## Open Points
 
 - ~~No key rotation~~ — **partially resolved in Post-Roadmap Phase 21 Session 1** ([ADR 0084](../adr/0084-fleet-license-key-rotation.md)): `POST /installations/{id}/rotate-key` replaces the stored value immediately. **Remaining, deliberately documented limitation**: this service only PRESENTS the key, never verifies it itself — the target installation still checks against its own value, statically configured via `DMS_FLEET_AGENT_API_KEY`. A compromised key therefore still requires a manual change on the installation side (env var + restart); the rotation endpoint only makes this service's own side more secure/easier to operate, but does not replace the second, manual step.

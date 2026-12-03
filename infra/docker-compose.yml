@@ -2156,6 +2156,17 @@ services:
       # see docs/services/fleet-management-service.md). Same `_dev_only`
       # placeholder-secret convention already used throughout this file.
       DMS_FLEET_OPERATOR_KEY: ${FLEET_OPERATOR_KEY:-fleet-operator-dev-only-key}
+      # P105-S45 (ADR 0288): the platform's shared Keycloak with its master
+      # admin - fleet-management sets up, applies the identity settings of,
+      # suspends and removes tenants there. Tenants never see these.
+      DMS_PLATFORM_KEYCLOAK_URL: http://keycloak:8080
+      DMS_PLATFORM_KEYCLOAK_PUBLIC_URL: http://localhost:${KEYCLOAK_PORT:-8080}
+      DMS_PLATFORM_KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      DMS_PLATFORM_KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin_dev_only}
+    # Development platform: tenant installations publish their gateway on the
+    # host, so a tenant is registered as http://host.docker.internal:<port>.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:${FLEET_MANAGEMENT_SERVICE_PORT:-8031}:8000"
     depends_on:

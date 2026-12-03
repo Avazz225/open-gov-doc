@@ -97,6 +97,31 @@ Redis.
   also belongs to another tenant (409). Removing such a person from a tenant removes only that
   tenant.
 
+## Tenants in fleet-management (P105-S45)
+
+fleet-management keeps the platform's tenants and does the Keycloak side with the master admin, which
+only it holds. Its settings are `DMS_PLATFORM_KEYCLOAK_*`, set in Compose from the platform's
+`infra/.env`.
+
+```bash
+export DMS_FLEET_OPERATOR_TOKEN=<operator token>
+dms platform tenant create t3 --name "Mandant t3" --gateway http://host.docker.internal:28009 \
+  --users 50 --template vorlage.json --compose-port-offset 20000 --bundle-dir ./t3
+```
+
+- **`create`** sets up the tenant's Keycloak client and service account and writes the **bundle**
+  once: `t3.env` for this platform, `t3-values.json` and `t3-secrets.json` for Kubernetes, all with the
+  tenant's generated passwords and mode 0600. It also prints the steps below (database, NATS
+  account, bucket, start).
+- **`template-apply`** loads the tenant's template once it answers.
+- **`identity-apply`** applies its directory and SAML settings, instead of `tenant-keycloak.py apply`.
+- **`suspend` / `resume`** switch its Keycloak clients off or on.
+- **`delete`, then `delete-approve` by a second operator**, removes its Keycloak side and prints the
+  removal steps.
+
+The scripts below stay for a platform without fleet-management, and for the parts fleet-management
+doesn't do (ADR 0038).
+
 ## Adding a tenant
 
 1. Write the tenant's env file, like [`tenants/t2.env`](tenants/t2.env):

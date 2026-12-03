@@ -1,0 +1,253 @@
+"""Tenants of the platform (P105-S45, ADR 0288 Decision 4): the bundle, and the
+API against a stand-in tenant installation, with the shared Keycloak's side
+replaced by recorders (the live check runs against the real one)."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from types import SimpleNamespace
+
+import httpx
+import pytest
+from fastapi import FastAPI, Header, Request
+from fastapi.testclient import TestClient
+from fleet_management_service import bundle, main
+from fleet_management_service.main import app, settings
+
+OPERATOR_KEY = "test-operator-key"
+REAL_KEYCLOAK_ADMIN = main._keycloak_admin
+REPO = Path(__file__).resolve().parents[3]
+
+
+# --- the bundle --------------------------------------------------------------
+
+
+def test_schemas_match_the_postgres_init_script():
+    script = (REPO / "infra" / "postgres-init" / "002-service-roles.sh").read_text()
+    listed = re.search(r"SCHEMAS=\(\n(.*?)\n\)", script, re.S).group(1).split()
+    assert listed == bundle.SCHEMAS
+
+
+def test_compose_env_holds_the_tenants_settings_and_ports():
+    passwords = bundle.generate_secrets("t3")
+    env = bundle.compose_env("t3", "Mandant t3", passwords, realm="mandanten", port_offset=20000)
+    values = dict(line.split("=", 1) for line in env.splitlines() if line and not line[0] == "#")
+    assert values["DMS_TENANT_ID"] == "t3"
+    assert values["KEYCLOAK_TENANT"] == "t3" and values["KEYCLOAK_CLIENT_ID"] == "t3-dms-api"
+    assert values["POSTGRES_DB"] == "dms_t3" and values["POSTGRES_ROLE_PREFIX"] == "t3_"
+    assert values["GATEWAY_SERVICE_PORT"] == "28009"
+    assert values["DMS_TENANT_GATEWAY_URL"] == "http://localhost:28009"
+    assert values["NATS_URL"] == f"nats://t3:{passwords['nats']}@nats:4222"
+    assert values["DMS_FLEET_AGENT_API_KEY"] == passwords["platform_key"]
+    assert all(f"POSTGRES_PASSWORD_{s.upper()}" in values for s in bundle.SCHEMAS)
+    # Never the platform's own master admin.
+    assert values["KEYCLOAK_ADMIN"] == "" and values["KEYCLOAK_ADMIN_PASSWORD"] == ""
+
+
+def test_helm_values_reference_secrets_and_keep_dedicated_components_bundled():
+    passwords = bundle.generate_secrets("t3")
+    platform = {
+        "postgres_host": "pg",
+        "nats_host": "nats",
+        "s3_endpoint": "http://s3:9000",
+        "keycloak_url": "http://kc:8080",
+    }
+    shared = dict.fromkeys(bundle.COMPONENTS, "shared")
+    values, secrets_list = bundle.helm(
+        "t3", "T3", passwords, shared, realm="mandanten", platform=platform
+    )
+    names = {s["name"] for s in secrets_list}
+    assert values["postgresql"]["external"]["existingSecret"] in names
+    assert set(values["postgresql"]["serviceExistingSecrets"].values()) <= names
+    assert values["keycloak"]["tenant"] == "t3"
+    assert values["keycloak"]["tenantAdminExistingSecret"] in names
+    tenant_secret = next(s for s in secrets_list if s["name"] == "t3-keycloak-tenant")
+    assert tenant_secret["stringData"]["platform-key"] == passwords["platform_key"]
+    targets = json.loads(
+        next(s for s in secrets_list if s["name"] == "t3-storage-targets")["stringData"]["targets"]
+    )
+    assert targets[0]["bucket"] == "t3-dms-storage"
+    # A dedicated component isn't configured as external.
+    mixed = {**shared, "nats": "dedicated", "keycloak": "dedicated"}
+    values, secrets_list = bundle.helm(
+        "t3", "T3", passwords, mixed, realm="mandanten", platform=platform
+    )
+    assert "nats" not in values and "keycloak" not in values
+    assert values["postgresql"]["external"]["keycloakUsername"] == "t3_keycloak"
+    assert "steps" and bundle.steps("t3", mixed, compose=False)[-2].startswith("kubectl apply")
+
+
+# --- the API -----------------------------------------------------------------
+
+
+class Recorder:
+    def __init__(self) -> None:
+        self.calls: list[tuple] = []
+        self.people = 2
+
+    def ensure_platform_client(self, admin, realm, tenant, client_id, secret):
+        self.calls.append(("client", tenant, client_id))
+
+    def ensure_tenant_admin_account(self, admin, realm, tenant, secret=None):
+        self.calls.append(("admin-account", tenant))
+
+    def set_clients_enabled(self, admin, realm, tenant, enabled):
+        self.calls.append(("enabled", tenant, enabled))
+        return 3
+
+    def tenant_people(self, admin, realm, tenant):
+        return [{"id": str(i)} for i in range(self.people)]
+
+    def remove_tenant(self, admin, realm, tenant):
+        self.calls.append(("remove", tenant))
+        return {"clients": 2, "identity_providers": 0, "people_deleted": 2, "people_kept": 0}
+
+    def apply_identity(self, admin, identity, **kwargs):
+        self.calls.append(("apply", identity["tenant"], kwargs.get("apply_all")))
+        return {"directory": {"component_id": "c1", "group_mapper_id": None}, "saml": {}}
+
+
+def _stub(received: dict) -> FastAPI:
+    stub = FastAPI()
+
+    @stub.get("/api/auth-service/platform/identity")
+    def _identity(authorization: str = Header(default="")) -> dict:
+        received["identity_auth"] = authorization
+        return {"tenant": "t3", "realm": "mandanten", "directory": {}, "saml": []}
+
+    @stub.post("/api/auth-service/platform/identity/result", status_code=204)
+    async def _result(request: Request) -> None:
+        received["report"] = await request.json()
+
+    @stub.post("/api/config-service/config/fleet-import")
+    async def _import(request: Request) -> dict:
+        received["template"] = await request.json()
+        return {"status": "applied"}
+
+    return stub
+
+
+@pytest.fixture
+def platform(engine, monkeypatch):
+    recorder = Recorder()
+    received: dict = {}
+    for name in (
+        "ensure_platform_client",
+        "ensure_tenant_admin_account",
+        "set_clients_enabled",
+        "tenant_people",
+        "remove_tenant",
+        "apply_identity",
+    ):
+        monkeypatch.setattr(main.tenant_identity, name, getattr(recorder, name))
+    monkeypatch.setattr(
+        main, "_keycloak_admin", lambda: SimpleNamespace(get_realm=lambda realm: {"realm": realm})
+    )
+    monkeypatch.setattr(settings, "platform_keycloak_url", "http://kc:8080")
+    settings.fleet_operator_key = OPERATOR_KEY
+    try:
+        with TestClient(app, headers={"Authorization": f"Bearer {OPERATOR_KEY}"}) as client:
+            app.state.agent_transport = httpx.ASGITransport(app=_stub(received))
+            yield client, recorder, received
+    finally:
+        settings.fleet_operator_key = None
+
+
+def _create(client, **overrides):
+    payload = {
+        "id": "t3",
+        "display_name": "Mandant t3",
+        "gateway_base_url": "http://tenant-t3",
+        "quotas": {"users": 1},
+        "template": {"object_types": []},
+        "compose_port_offset": 20000,
+        **overrides,
+    }
+    return client.post("/tenants", json=payload)
+
+
+def test_create_returns_the_bundle_once_and_sets_up_keycloak(platform):
+    client, recorder, _ = platform
+    response = _create(client)
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["tenant"]["status"] == "active" and body["tenant"]["has_template"]
+    assert "KEYCLOAK_TENANT=t3" in body["bundle"]["compose_env"]
+    assert body["bundle"]["kubernetes_secrets"]
+    assert recorder.calls[:2] == [("client", "t3", "t3-dms-api"), ("admin-account", "t3")]
+    assert _create(client).status_code == 409
+    # Nothing of the passwords is kept: the tenant record carries none.
+    shown = client.get("/tenants/t3").json()
+    assert "bundle" not in shown
+    assert shown["usage"] == {"users": 2, "users_over_quota": True}
+    assert [t["id"] for t in client.get("/tenants").json()] == ["t3"]
+
+
+def test_a_tenant_with_a_dedicated_keycloak_needs_no_platform_keycloak(platform, monkeypatch):
+    client, recorder, _ = platform
+    monkeypatch.setattr(settings, "platform_keycloak_url", None)
+    monkeypatch.setattr(main, "_keycloak_admin", REAL_KEYCLOAK_ADMIN)
+    dedicated = {"postgres": "shared", "nats": "shared", "s3": "shared", "keycloak": "dedicated"}
+    response = _create(client, components=dedicated, compose_port_offset=None)
+    assert response.status_code == 201, response.text
+    assert "keycloak" not in response.json()["bundle"]["helm_values"]
+    assert recorder.calls == []
+
+
+def test_suspend_resume_switch_the_tenants_clients(platform):
+    client, recorder, _ = platform
+    _create(client)
+    assert client.post("/tenants/t3/resume").status_code == 409
+    suspended = client.post("/tenants/t3/suspend").json()
+    assert suspended["status"] == "suspended" and suspended["suspended_by"] == "bootstrap"
+    assert client.post("/tenants/t3/resume").json()["status"] == "active"
+    assert [c for c in recorder.calls if c[0] == "enabled"] == [
+        ("enabled", "t3", False),
+        ("enabled", "t3", True),
+    ]
+
+
+def test_identity_and_template_reach_the_tenant(platform):
+    client, recorder, received = platform
+    created = _create(client).json()
+    response = client.post("/tenants/t3/identity/apply")
+    assert response.status_code == 200, response.text
+    assert response.json()["identity_result"]["directory"]["component_id"] == "c1"
+    assert received["report"]["directory"]["component_id"] == "c1"
+    assert received["identity_auth"].startswith("Bearer ") and len(received["identity_auth"]) > 20
+    assert ("apply", "t3", False) in recorder.calls
+    assert created["tenant"]["template_applied_at"] is None
+    applied = client.post("/tenants/t3/template/apply").json()
+    assert applied["template_applied_at"] and received["template"] == {"object_types": []}
+
+
+def test_deletion_needs_a_second_operator(platform):
+    client, recorder, _ = platform
+    _create(client)
+    assert client.post("/tenants/t3/deletion/approve").status_code == 409  # nothing requested
+    requested = client.post("/tenants/t3/deletion").json()
+    assert requested["status"] == "deletion_requested"
+    assert client.post("/tenants/t3/suspend").status_code == 409
+    same = client.post("/tenants/t3/deletion/approve")
+    assert same.status_code == 409 and "dieselbe Person" in same.json()["detail"]
+    token = client.post("/operators", json={"name": "zweite", "is_admin": False}).json()["token"]
+    approved = client.post(
+        "/tenants/t3/deletion/approve", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert approved.status_code == 200, approved.text
+    body = approved.json()
+    assert body["tenant"]["status"] == "deleted" and body["tenant"]["deleted_by"] == "zweite"
+    assert body["tenant"]["installation_id"] is None
+    assert body["keycloak"]["people_deleted"] == 2 and ("remove", "t3") in recorder.calls
+    assert any("tenant-postgres.sh" in step and "--drop" in step for step in body["removal_steps"])
+    assert client.get("/installations").json() == []
+
+
+def test_cancel_returns_to_the_previous_state(platform):
+    client, _, _ = platform
+    _create(client)
+    client.post("/tenants/t3/suspend")
+    client.post("/tenants/t3/deletion")
+    assert client.post("/tenants/t3/deletion/cancel").json()["status"] == "suspended"

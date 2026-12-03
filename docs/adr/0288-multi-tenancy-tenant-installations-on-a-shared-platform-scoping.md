@@ -406,3 +406,40 @@ dedicated is always allowed, for example for a tenant with stricter protection n
 - **Limit, documented:** usernames are realm-wide, so two tenants' directories must not bring the
   same username.
 
+## Built in P105-S45 — tenants in fleet-management
+
+- **`libs/dms-tenant-identity`** (new): the Keycloak building blocks moved out of auth-service, so
+  fleet-management applies exactly what auth-service and the platform script apply:
+  - `directory`, `saml` and `flows`;
+  - `naming`, the tenant names and mappers;
+  - `tenant`: client and service account, `apply_identity`, `set_clients_enabled`, `tenant_people`,
+    `remove_tenant`.
+
+  auth-service imports them back under the old names, so its tests and four-eyes paths are unchanged.
+- **fleet-management 1.1.0:**
+  - table `tenant`: components, quotas, template, state, managed installation;
+  - `POST /tenants`: the shared Keycloak's client and service account, plus the bundle shown once.
+    The bundle holds a Compose env file, Helm values and Kubernetes secrets with generated passwords,
+    and the steps for database, NATS account and bucket. No passwords are kept, only the platform
+    key as the installation's agent key;
+  - `GET /tenants[/{id}]` with the number of people against the quota;
+  - `suspend`/`resume` switch the tenant's clients in the shared realm;
+  - `identity/apply` replaces `tenant-keycloak.py apply`; `template/apply` goes through provisioning;
+  - `deletion`, `approve` (second operator) and `cancel`.
+- **CLI:** `dms platform tenant list|show|create|suspend|resume|identity-apply|template-apply|delete|
+  delete-approve|delete-cancel`, against fleet-management with an operator token. `create` writes the
+  bundle files with mode 0600.
+- **Compose:** fleet-management gets the platform Keycloak and `host.docker.internal` for tenant
+  gateways.
+- **Decisions in this session, within the ADR:**
+  - suspension switches the tenant's Keycloak clients off. Maintenance mode on its installation stays
+    an operator gate (ADR 0038), and with a dedicated Keycloak only the state changes;
+  - fleet-management sets up the shared Keycloak itself, because it is the platform's own component.
+    Database, NATS and bucket stay operator steps, because fleet holds no credentials for them;
+  - the Compose bundle exists only with four shared components (development platform). Helm covers
+    mixed choices.
+- **Not done:**
+  - quotas are recorded and the number of people is compared, but nothing is enforced;
+  - storage use isn't measured;
+  - the bundle can't be fetched again (rotating a tenant's passwords would be a later step).
+

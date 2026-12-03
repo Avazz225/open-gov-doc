@@ -1,6 +1,6 @@
 [project]
 name = "fleet-management-service"
-version = "1.0.2"
+version = "1.1.0"
 description = "Fleet-/Lizenz-Management: uebergeordnete, installationsunabhaengige Verwaltungsebene fuer mehrere Installationen (Konzept 3a, P13-S2)"
 requires-python = ">=3.12"
 dependencies = [
@@ -9,9 +9,11 @@ dependencies = [
     "httpx>=0.27",
     "dms-common",
     "dms-db-base",
+    "dms-tenant-identity",
 ]
 
 [tool.uv.sources]
+dms-tenant-identity = { workspace = true }
 dms-common = { workspace = true }
 dms-db-base = { workspace = true }
 

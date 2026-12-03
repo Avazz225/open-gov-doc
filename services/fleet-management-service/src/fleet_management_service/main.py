@@ -4,24 +4,29 @@ import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from dms_common import configure_logging
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
 from dms_db_base import build_engine, make_session_factory
+from dms_tenant_identity import tenant as tenant_identity
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import text
+from keycloak import KeycloakAdmin
+from keycloak.exceptions import KeycloakError
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fleet_management_service import orchestration, repository
+from fleet_management_service import bundle, orchestration, repository
 from fleet_management_service.agent_client import AgentError, FleetAgentClient
 from fleet_management_service.models import (
     Base,
     FleetOperator,
     InstallationRun,
     ManagedInstallation,
+    Tenant,
     UpdatePlan,
 )
 from fleet_management_service.schemas import (
@@ -44,6 +49,14 @@ from fleet_management_service.schemas import (
     RolloutCreate,
     RolloutOut,
     RolloutStart,
+    TenantBundle,
+    TenantComponents,
+    TenantCreate,
+    TenantCreated,
+    TenantDeleted,
+    TenantOut,
+    TenantQuotas,
+    TenantUsage,
     UpdatePlanCreate,
     UpdatePlanOut,
 )
@@ -918,3 +931,414 @@ async def acknowledge_fatal_installation_run(
     await repository.set_run_status(session, run, status="wait_external")
     await session.commit()
     return await _run_out(session, run, plan)
+
+
+# --- Tenants of the platform (P105-S45, ADR 0288 Decision 4) ---------------
+#
+# A tenant is a managed installation with a platform record: which shared
+# components it uses, quotas, its configuration template, its state. Its
+# Keycloak side (client, service account, directory, SAML, suspension) is
+# done here with the platform's master admin; its database, NATS account and
+# bucket by the operator with the bundle's steps (ADR 0038: no remote control).
+
+
+def _keycloak_admin() -> KeycloakAdmin:
+    if not settings.platform_keycloak_url or not settings.platform_keycloak_admin_password:
+        raise HTTPException(
+            status_code=409,
+            detail="Das gemeinsame Keycloak der Plattform ist nicht eingerichtet "
+            "(DMS_PLATFORM_KEYCLOAK_URL, DMS_PLATFORM_KEYCLOAK_ADMIN_PASSWORD)",
+        )
+    return KeycloakAdmin(
+        server_url=settings.platform_keycloak_url,
+        username=settings.platform_keycloak_admin_username,
+        password=settings.platform_keycloak_admin_password,
+        realm_name="master",
+        user_realm_name="master",
+    )
+
+
+def _keycloak_message(exc: KeycloakError) -> str:
+    body = exc.error_message
+    if isinstance(body, bytes):
+        body = body.decode(errors="replace")
+    return f"Keycloak: {str(body)[:300]}"
+
+
+def _shared_keycloak(tenant: Tenant) -> bool:
+    return tenant.components.get("keycloak") == "shared"
+
+
+def _tenant_out(tenant: Tenant, usage: TenantUsage | None = None) -> TenantOut:
+    return TenantOut(
+        id=tenant.id,
+        display_name=tenant.display_name,
+        status=tenant.status,
+        components=TenantComponents(**tenant.components),
+        quotas=TenantQuotas(**(tenant.quotas or {})),
+        installation_id=tenant.installation_id,
+        has_template=tenant.template is not None,
+        template_applied_at=tenant.template_applied_at,
+        identity_applied_at=tenant.identity_applied_at,
+        identity_result=tenant.identity_result,
+        suspended_at=tenant.suspended_at,
+        suspended_by=tenant.suspended_by,
+        deletion_requested_by=tenant.deletion_requested_by,
+        deletion_requested_at=tenant.deletion_requested_at,
+        deleted_by=tenant.deleted_by,
+        deleted_at=tenant.deleted_at,
+        created_by=tenant.created_by,
+        created_at=tenant.created_at,
+        updated_at=tenant.updated_at,
+        usage=usage,
+    )
+
+
+async def _get_tenant(session: AsyncSession, tenant_id: str) -> Tenant:
+    tenant = await session.get(Tenant, tenant_id)
+    if tenant is None:
+        raise HTTPException(status_code=404, detail=f"Mandant {tenant_id!r} unbekannt")
+    return tenant
+
+
+async def _tenant_installation(session: AsyncSession, tenant: Tenant) -> ManagedInstallation:
+    if tenant.installation_id is None:
+        raise HTTPException(status_code=409, detail="Der Mandant hat keine Installation mehr")
+    return await repository.get_managed_installation(session, tenant.installation_id)
+
+
+def _require_state(tenant: Tenant, *allowed: str) -> None:
+    if tenant.status not in allowed:
+        raise HTTPException(status_code=409, detail=f"Mandant ist im Status {tenant.status!r}")
+
+
+@app.post("/tenants", response_model=TenantCreated, status_code=status.HTTP_201_CREATED)
+async def create_tenant(
+    payload: TenantCreate,
+    operator: FleetOperator = Depends(_require_fleet_operator),
+    session: AsyncSession = Depends(get_session),
+) -> TenantCreated:
+    """Registers the tenant and its installation, sets up its Keycloak side
+    when Keycloak is shared, and returns the bundle - the only time its
+    passwords are shown."""
+    if await session.get(Tenant, payload.id) is not None:
+        raise HTTPException(status_code=409, detail=f"Mandant {payload.id!r} existiert bereits")
+    components = payload.components.model_dump()
+    passwords = bundle.generate_secrets(payload.id)
+    names = bundle.names(payload.id)
+    realm = settings.platform_tenant_realm
+    if components["keycloak"] == "shared":
+        admin = _keycloak_admin()
+
+        def setup() -> None:
+            try:
+                admin.get_realm(realm)
+            except KeycloakError as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Der gemeinsame Realm {realm!r} fehlt "
+                    "(scripts/platform/tenant-keycloak.py legt ihn mit dem ersten Mandanten an)",
+                ) from exc
+            tenant_identity.ensure_platform_client(
+                admin, realm, payload.id, names["keycloak_client"], passwords["keycloak_client"]
+            )
+            tenant_identity.ensure_tenant_admin_account(
+                admin, realm, payload.id, secret=passwords["keycloak_admin_client"]
+            )
+
+        try:
+            await asyncio.to_thread(setup)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except KeycloakError as exc:
+            raise HTTPException(status_code=502, detail=_keycloak_message(exc)) from exc
+    installation, _ = await repository.create_managed_installation(
+        session,
+        ManagedInstallationCreate(
+            display_name=payload.display_name,
+            gateway_base_url=payload.gateway_base_url,
+            fleet_agent_api_key=passwords["platform_key"],
+        ),
+    )
+    now = datetime.now(UTC)
+    tenant = Tenant(
+        id=payload.id,
+        display_name=payload.display_name,
+        status="active",
+        components=components,
+        quotas=payload.quotas.model_dump(),
+        installation_id=installation.id,
+        template=payload.template,
+        created_by=operator.name,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(tenant)
+    await session.commit()
+    values, secrets_list = bundle.helm(
+        payload.id,
+        payload.display_name,
+        passwords,
+        components,
+        realm=realm,
+        platform={
+            "postgres_host": settings.platform_postgres_host,
+            "nats_host": settings.platform_nats_host,
+            "s3_endpoint": settings.platform_s3_endpoint,
+            "keycloak_url": settings.platform_keycloak_internal_url,
+        },
+    )
+    compose = None
+    if payload.compose_port_offset is not None:
+        if any(mode != "shared" for mode in components.values()):
+            raise HTTPException(
+                status_code=422,
+                detail="Die Compose-Datei der Entwicklungsplattform gibt es nur mit vier "
+                "gemeinsamen Bestandteilen",
+            )
+        compose = bundle.compose_env(
+            payload.id,
+            payload.display_name,
+            passwords,
+            realm=realm,
+            port_offset=payload.compose_port_offset,
+        )
+    return TenantCreated(
+        tenant=_tenant_out(tenant),
+        bundle=TenantBundle(
+            compose_env=compose,
+            helm_values=values,
+            kubernetes_secrets=secrets_list,
+            steps=bundle.steps(payload.id, components, compose=compose is not None),
+        ),
+    )
+
+
+@app.get(
+    "/tenants", response_model=list[TenantOut], dependencies=[Depends(_require_fleet_operator)]
+)
+async def list_tenants(session: AsyncSession = Depends(get_session)) -> list[TenantOut]:
+    rows = (await session.execute(select(Tenant).order_by(Tenant.id))).scalars().all()
+    return [_tenant_out(t) for t in rows]
+
+
+@app.get(
+    "/tenants/{tenant_id}",
+    response_model=TenantOut,
+    dependencies=[Depends(_require_fleet_operator)],
+)
+async def get_tenant(tenant_id: str, session: AsyncSession = Depends(get_session)) -> TenantOut:
+    """With the number of the tenant's people against its quota (from the
+    shared realm; storage isn't measured yet)."""
+    tenant = await _get_tenant(session, tenant_id)
+    usage = None
+    if _shared_keycloak(tenant) and tenant.status != "deleted" and settings.platform_keycloak_url:
+        admin = _keycloak_admin()
+        try:
+            people = await asyncio.to_thread(
+                tenant_identity.tenant_people, admin, settings.platform_tenant_realm, tenant.id
+            )
+            limit = (tenant.quotas or {}).get("users")
+            usage = TenantUsage(
+                users=len(people), users_over_quota=bool(limit) and len(people) > limit
+            )
+        except KeycloakError:
+            usage = TenantUsage()
+    return _tenant_out(tenant, usage)
+
+
+async def _set_suspended(
+    tenant_id: str, operator: FleetOperator, session: AsyncSession, suspend: bool
+):
+    tenant = await _get_tenant(session, tenant_id)
+    _require_state(tenant, "active" if suspend else "suspended")
+    if _shared_keycloak(tenant):
+        admin = _keycloak_admin()
+        try:
+            await asyncio.to_thread(
+                tenant_identity.set_clients_enabled,
+                admin,
+                settings.platform_tenant_realm,
+                tenant.id,
+                not suspend,
+            )
+        except KeycloakError as exc:
+            raise HTTPException(status_code=502, detail=_keycloak_message(exc)) from exc
+    now = datetime.now(UTC)
+    tenant.status = "suspended" if suspend else "active"
+    tenant.suspended_at = now if suspend else None
+    tenant.suspended_by = operator.name if suspend else None
+    tenant.updated_at = now
+    await session.commit()
+    return _tenant_out(tenant)
+
+
+@app.post("/tenants/{tenant_id}/suspend", response_model=TenantOut)
+async def suspend_tenant(
+    tenant_id: str,
+    operator: FleetOperator = Depends(_require_fleet_operator),
+    session: AsyncSession = Depends(get_session),
+) -> TenantOut:
+    """Nobody of the tenant gets a token any more: its clients in the shared
+    realm are switched off (tokens already issued run out within minutes).
+    Its installation keeps running; maintenance mode on it stays a gate the
+    operator sets there (ADR 0038). A dedicated Keycloak: only the state."""
+    return await _set_suspended(tenant_id, operator, session, True)
+
+
+@app.post("/tenants/{tenant_id}/resume", response_model=TenantOut)
+async def resume_tenant(
+    tenant_id: str,
+    operator: FleetOperator = Depends(_require_fleet_operator),
+    session: AsyncSession = Depends(get_session),
+) -> TenantOut:
+    return await _set_suspended(tenant_id, operator, session, False)
+
+
+@app.post("/tenants/{tenant_id}/identity/apply", response_model=TenantOut)
+async def apply_tenant_identity(
+    tenant_id: str,
+    all: bool = False,  # noqa: A002 - the query parameter's name
+    operator: FleetOperator = Depends(_require_fleet_operator),
+    session: AsyncSession = Depends(get_session),
+) -> TenantOut:
+    """Applies the tenant's directory and SAML settings to the shared realm
+    (P105-S44: the tenant can't, it has no realm-wide rights) and reports
+    the result back to it."""
+    tenant = await _get_tenant(session, tenant_id)
+    _require_state(tenant, "active", "suspended")
+    if not _shared_keycloak(tenant):
+        raise HTTPException(status_code=409, detail="Der Mandant hat ein eigenes Keycloak")
+    installation = await _tenant_installation(session, tenant)
+    client = _agent_client(installation)
+    try:
+        identity = await client.get_identity()
+        if (
+            identity.get("tenant") != tenant.id
+            or identity.get("realm") != settings.platform_tenant_realm
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Die Installation antwortet als {identity.get('tenant')!r}/"
+                f"{identity.get('realm')!r}",
+            )
+        admin = _keycloak_admin()
+        report = await asyncio.to_thread(
+            tenant_identity.apply_identity,
+            admin,
+            identity,
+            keycloak_base_url=settings.platform_keycloak_url,
+            keycloak_public_base_url=settings.platform_keycloak_public_url
+            or settings.platform_keycloak_url,
+            apply_all=all,
+        )
+        await client.report_identity(report)
+    except AgentError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    finally:
+        await client.close()
+    tenant.identity_applied_at = tenant.updated_at = datetime.now(UTC)
+    tenant.identity_result = report
+    await session.commit()
+    return _tenant_out(tenant)
+
+
+@app.post("/tenants/{tenant_id}/template/apply", response_model=TenantOut)
+async def apply_tenant_template(
+    tenant_id: str,
+    operator: FleetOperator = Depends(_require_fleet_operator),
+    session: AsyncSession = Depends(get_session),
+) -> TenantOut:
+    """The tenant's configuration template (object types, Aktenplan, roles,
+    retention …) through the existing provisioning path (config-service's
+    fleet import)."""
+    tenant = await _get_tenant(session, tenant_id)
+    _require_state(tenant, "active", "suspended")
+    if tenant.template is None:
+        raise HTTPException(status_code=409, detail="Der Mandant hat keine Vorlage")
+    installation = await _tenant_installation(session, tenant)
+    client = _agent_client(installation)
+    try:
+        await client.provision_config(tenant.template, categories=None)
+    except AgentError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    finally:
+        await client.close()
+    tenant.template_applied_at = tenant.updated_at = datetime.now(UTC)
+    await session.commit()
+    return _tenant_out(tenant)
+
+
+@app.post("/tenants/{tenant_id}/deletion", response_model=TenantOut)
+async def request_tenant_deletion(
+    tenant_id: str,
+    operator: FleetOperator = Depends(_require_fleet_operator),
+    session: AsyncSession = Depends(get_session),
+) -> TenantOut:
+    """Deleting a tenant needs four eyes (ADR 0288 Decision 4): this asks,
+    a second operator approves."""
+    tenant = await _get_tenant(session, tenant_id)
+    _require_state(tenant, "active", "suspended")
+    now = datetime.now(UTC)
+    tenant.status = "deletion_requested"
+    tenant.deletion_requested_by = operator.name
+    tenant.deletion_requested_at = tenant.updated_at = now
+    await session.commit()
+    return _tenant_out(tenant)
+
+
+@app.post("/tenants/{tenant_id}/deletion/cancel", response_model=TenantOut)
+async def cancel_tenant_deletion(
+    tenant_id: str,
+    operator: FleetOperator = Depends(_require_fleet_operator),
+    session: AsyncSession = Depends(get_session),
+) -> TenantOut:
+    tenant = await _get_tenant(session, tenant_id)
+    _require_state(tenant, "deletion_requested")
+    tenant.status = "suspended" if tenant.suspended_at else "active"
+    tenant.deletion_requested_by = tenant.deletion_requested_at = None
+    tenant.updated_at = datetime.now(UTC)
+    await session.commit()
+    return _tenant_out(tenant)
+
+
+@app.post("/tenants/{tenant_id}/deletion/approve", response_model=TenantDeleted)
+async def approve_tenant_deletion(
+    tenant_id: str,
+    operator: FleetOperator = Depends(_require_fleet_operator),
+    session: AsyncSession = Depends(get_session),
+) -> TenantDeleted:
+    """A second operator approves: the tenant's Keycloak side is removed (its
+    people too, except those still in another tenant), its installation is
+    no longer managed, and the steps that remove its database, NATS account
+    and bucket are returned. The record stays, as `deleted`."""
+    tenant = await _get_tenant(session, tenant_id)
+    _require_state(tenant, "deletion_requested")
+    if operator.name == tenant.deletion_requested_by:
+        raise HTTPException(
+            status_code=409,
+            detail="Freigabe durch dieselbe Person wie der Antrag ist nicht erlaubt (4.3)",
+        )
+    keycloak = None
+    if _shared_keycloak(tenant):
+        admin = _keycloak_admin()
+        try:
+            keycloak = await asyncio.to_thread(
+                tenant_identity.remove_tenant, admin, settings.platform_tenant_realm, tenant.id
+            )
+        except KeycloakError as exc:
+            raise HTTPException(status_code=502, detail=_keycloak_message(exc)) from exc
+    if tenant.installation_id is not None:
+        installation_id, tenant.installation_id = tenant.installation_id, None
+        await session.flush()
+        await repository.delete_managed_installation(session, installation_id)
+    now = datetime.now(UTC)
+    tenant.status = "deleted"
+    tenant.deleted_by = operator.name
+    tenant.deleted_at = tenant.updated_at = now
+    await session.commit()
+    return TenantDeleted(
+        tenant=_tenant_out(tenant),
+        keycloak=keycloak,
+        removal_steps=bundle.removal_steps(tenant.id, tenant.components),
+    )
