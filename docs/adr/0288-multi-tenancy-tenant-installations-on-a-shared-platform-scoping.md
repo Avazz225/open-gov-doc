@@ -1,0 +1,225 @@
+# 0288 — Multi-tenancy: tenant installations on a shared platform — scoping
+
+**Status:** accepted (P105-S40, scoping only; the build is P105-S41 to P105-S51)
+
+## Context
+
+This is Phase 105, candidate 5. In P105-S26 it was set aside for candidate 6, and now it is taken up.
+P103-S5's tender research:
+- **State:** 3 of 4 detailed system tenders ask for multi-tenancy. NRW writes it into the
+  Leistungsbeschreibung: „BSI-konforme Mandantentrennung" for at least 25 tenants and at least 25,000
+  users per system. The multi-Land BAföG E-Akte needs rights across Länder and a delegated central
+  administration.
+- **Shared frameworks:** one framework covers all 79 chambers of a kind, a municipal joint procurement
+  covers its members, and a framework is already rolled out at 25 members of a municipal IT association.
+  Each wants one supplier serving many organisations.
+- **Single municipalities:** not needed.
+- The research calls it a **blocker** for state and framework tenders. Konzept §3a declined
+  multi-tenancy by design: one installation per customer, plus fleet management.
+- OK-EVA's glossary defines Mandantenfähigkeit as serving several organisations with separate data,
+  configuration and administration.
+
+**User decisions this session:**
+1. **Model: hybrid, one installation per tenant on a shared platform.** §3a stays: a tenant is a complete
+   OG Doc installation with its own services and data. What changes is that many tenant installations
+   can run on one platform, provisioned and administered centrally. A single standalone installation
+   stays the default.
+2. **Every infrastructure component is shareable or dedicated, as the customer chooses:**
+   - Keycloak;
+   - PostgreSQL (and with it full-text search, which lives in Postgres);
+   - the S3 object store;
+   - NATS.
+
+   „Shared" means one component for the platform with per-tenant separation inside it. „Dedicated"
+   means one per tenant installation, as today.
+3. **Identity:** with a shared Keycloak, one realm with the tenant as a token claim. Each installation
+   admits only tokens of its own tenant, plus guests of other tenants on explicit shares. With a
+   Keycloak per installation, the realm per installation stays as today.
+4. **Across tenants, all four:**
+   - a central operator administration with delegated tenant administrators;
+   - people in several tenants;
+   - shares across tenants;
+   - new tenants from a configuration template.
+
+The question „tenant column plus row-level security" was asked for the in-installation model. With the
+hybrid model it doesn't apply: separation is by installation, and inside shared components by database,
+realm claim, bucket and account.
+
+## What exists
+
+- **Konzept §3a:** isolated installations, each with its own database (or set of schemas), event bus,
+  registry and storage targets. An optional fleet/licence layer has no access to document content.
+  Configuration export and import (7.3) is the way to clone an installation's configuration.
+- **fleet-management-service** (ADR 0037, 0038, 0212, 0234, 0242):
+  - managed installations reached only through their gateway with an agent key;
+  - health and licence overview, licence assignment;
+  - „provision": a 7.3 configuration document pushed into an existing installation;
+  - groups, versioned update plans and waves;
+  - per-operator bearer tokens and four-eyes on rollout steps;
+  - an admin-ui fleet view.
+  - Principle from ADR 0038: it doesn't remote-control installations. Actions outside it are gates that
+    an operator confirms.
+  - Nothing creates the infrastructure of a new installation.
+- **federation-hub-service** (7.4, ADR 0028, 0039, 0085): document hand-overs and federated workflow
+  steps between installations, encrypted end-to-end, audited on both sides.
+- **admin-ui** keeps sessions for several installations at once (ADR 0008); user-ui knows one.
+- **Helm chart** (`infra/k8s/dms`, ADR 0099–0103):
+  - Postgres, Keycloak and MinIO each have `enabled` or `external` (host, realm, endpoint and bucket,
+    `existingSecret`);
+  - NATS and Redis are bundled only, and NATS runs without authentication;
+  - per-service database roles are named `svc_<schema>`. These names are cluster-wide, so they would
+    collide between two tenants on one Postgres;
+  - the storage targets' S3 credentials are plaintext defaults, not yet wired to a secret (open since
+    P26-S3);
+  - NetworkPolicies are optional.
+- **Keycloak:** one realm `dms`. auth-service manages it through the admin API:
+  - users, password reset, sessions;
+  - realm roles (role management, AD group → role mapping);
+  - LDAP federation, the SAML IdP, Kerberos;
+  - Fachverfahren clients `fv-…`.
+
+  All of this is realm-wide. On a shared realm, one tenant's administrators would see and change
+  another's users, roles and clients.
+- **Rights:** the domain admin roles (4.6) are installation-wide. Inside a tenant installation they
+  already are the delegated tenant administration.
+- **Footprint, measured on the dev stack:** about 55 containers and 7.5 GiB RAM at idle, of which
+  Keycloak is about 1 GiB. 25 dedicated installations would need about 150 GiB.
+  - Sharing Keycloak, Postgres, MinIO and NATS, and running platform services (fleet-management,
+    federation-hub, observability) once, lowers this. S51 measures it.
+- **Kubernetes:** the chart has never run on a real cluster. That is candidate 7.
+
+## Decision
+
+### 1. A tenant is an installation; the platform is new
+
+- A **platform** is a set of tenant installations with its shared components, its platform services and
+  a tenant registry.
+- A **tenant installation** is an unchanged OG Doc installation: own services, own databases or
+  schemas, own registry, own audit trail.
+- **Konzept §3a is amended, not reversed:** isolation stays at the installation boundary, and shared
+  infrastructure separates per tenant inside itself.
+- **Platform services run once per platform:** fleet-management, federation-hub, the observability
+  stack, and Keycloak, Postgres, S3 and NATS when shared.
+
+### 2. Shared or dedicated per component
+
+The platform's configuration says, per component, shared or dedicated. Each tenant can override this:
+dedicated is always allowed, for example for a tenant with stricter protection needs.
+
+| Component | Shared: separation inside | Dedicated |
+|---|---|---|
+| PostgreSQL | a database per tenant; roles prefixed per tenant (`<tenant>_svc_<schema>`), `CONNECT` only to their own database; `pg_hba` per database; connection budget per tenant | as today |
+| S3 object store | a bucket per tenant (and per storage target); access key and policy per tenant; storage targets from a secret | as today |
+| NATS | an account per tenant; JetStream streams per account; services authenticate with credentials | as today, now optionally with credentials |
+| Keycloak | one realm; a group `/mandanten/<tenant>` and claim `og_tenant`; realm roles and clients prefixed per tenant; auth-service limited to its tenant | as today (realm per installation) |
+| Redis | always per installation (transient rate-limit store, about 64 MiB) | — |
+
+### 3. Identity on a shared Keycloak
+
+- **Gateway:** only admits tokens whose `og_tenant` contains its tenant. Tokens of other tenants are
+  admitted only for principals holding a cross-tenant share (Decision 5). Machine clients carry their
+  tenant like people.
+- **auth-service:** works only inside its tenant:
+  - user lists, creation, deletion, password reset and sessions are limited to members of
+    `/mandanten/<tenant>`;
+  - realm roles and AD/SAML mappings use the tenant prefix;
+  - `fv-…` clients get a tenant prefix;
+  - a tenant's AD/LDAP federation and SAML IdP tag their users with the tenant.
+- **Platform operators** create tenants and their first administrators. They are not users of any
+  tenant.
+- With a **dedicated Keycloak,** nothing changes. People in several tenants then come through identity
+  brokering (Decision 5).
+
+### 4. Central and delegated administration; templates
+
+- fleet-management gets **tenants**: id, name, status (active, suspended, deleted), the choice per
+  component, quotas (users, storage), and the managed installation behind them.
+- **„Mandant anlegen"** produces a **tenant bundle** and doesn't remote-control the cluster (ADR 0038):
+  - a Helm values file for the tenant's release;
+  - the list of secrets to create;
+  - a bootstrap for the shared components: database and roles, bucket and policy, NATS account,
+    Keycloak group, prefixes and first administrator.
+
+  The operator applies it (helm or GitOps). The installation registers with fleet-management, which
+  then applies the chosen **configuration template** through the existing „provision" path: object
+  types, Aktenplan, roles, retention.
+- **Suspend:** maintenance mode on the tenant installation (4.8) and its sign-in blocked; **resume**
+  lifts both. Deleting a tenant needs four-eyes. It produces a removal bundle and keeps the existing
+  data-retention rules: no silent data loss.
+- **Delegated tenant administrators** are the existing domain admin roles inside the tenant
+  installation. The platform operator holds none of them by default and has no access to content
+  (§3a).
+- **admin-ui:** a platform view with tenants, status, quotas, the creation wizard (bundle download),
+  suspend and resume.
+
+### 5. People in several tenants; shares across tenants
+
+- **People in several tenants:**
+  - on a shared Keycloak, a person belongs to several tenant groups. The UIs show a tenant switcher
+    fed by the platform's tenant list for that person. Each tenant installation has its own principal
+    for that person, with its own rights;
+  - with dedicated Keycloaks, a tenant's realm brokers to another tenant's realm.
+- **Shares across tenants:** a tenant shares a folder or case with people or groups of another tenant.
+  The guests act inside the sharing installation as **guest principals:**
+  - only on the shared objects;
+  - with a role of at most „Bearbeiten";
+  - never with admin roles;
+  - visibly marked as guests.
+
+  The sharing installation audits the share and every access. The guest's home installation receives
+  a notice („geteilt aus Mandant X") and audits the share's receipt and end. Revoking a share ends the
+  access immediately.
+  - With dedicated Keycloaks, guests come through brokering.
+  - Document hand-overs between tenants stay with the federation hub (7.4).
+
+### 6. Evidence of separation
+
+- A **tenant separation concept** (`docs/security/mandantentrennung.md`) states per component how
+  tenants are separated, mapped to the BSI IT-Grundschutz requirements a buyer asks about. It doesn't
+  claim a certification.
+- An **isolation test suite** on a test platform proves that tenant A reaches none of B's data through
+  any channel: REST, CMIS, OData, WebDAV, search, events, storage, webhooks, the federation hub, and
+  admin endpoints. It runs with shared and with dedicated components.
+- The Helm chart's **NetworkPolicies per tenant release** allow only the tenant's own pods and the
+  shared components on their ports.
+
+### 7. Test environment
+
+- A **test platform in Compose:** the dev stack as tenant „A" plus a second tenant installation as its
+  own Compose project, sharing Postgres, Keycloak, MinIO and NATS. A third tenant with dedicated
+  components arrives in S51.
+- Helm is checked with `helm template` and the chart tests. A real Kubernetes run stays with candidate
+  7.
+
+## Plan
+
+| Session | Content |
+|---|---|
+| P105-S41 | Shared Postgres: database per tenant and role prefix in services, init scripts, Compose and Helm; bootstrap for a shared cluster; second tenant installation as a Compose project on the shared Postgres |
+| P105-S42 | Shared S3 and NATS: bucket and credentials per tenant, storage targets from a secret; NATS credentials in the event-bus client, accounts per tenant, Helm `enabled`/`external` for NATS |
+| P105-S43 | Shared Keycloak I: claim `og_tenant`, gateway admission, auth-service limited to its tenant (users, sessions, realm roles, clients), prefixes |
+| P105-S44 | Shared Keycloak II: AD/LDAP federation and SAML IdP per tenant, Kerberos limits; mode „Keycloak per installation" checked unchanged |
+| P105-S45 | Tenants in fleet-management: registry, choice per component, quotas, tenant bundle, template application, suspend/resume, deletion with four-eyes; CLI `dms platform` |
+| P105-S46 | admin-ui platform view: tenants, creation wizard, status, quotas, suspend/resume |
+| P105-S47 | People in several tenants: tenant list, switcher in user-ui and admin-ui; brokering for dedicated Keycloaks |
+| P105-S48 | Shares across tenants I: guest principals, shares of folders and cases, gateway admission, audit on both sides, revocation |
+| P105-S49 | Shares across tenants II: share dialog with tenant choice, „Geteilt aus Mandant X" in user-ui, notices, the brokering variant |
+| P105-S50 | Separation evidence: `docs/security/mandantentrennung.md`, isolation test suite over every channel, NetworkPolicies per tenant release, chart tests |
+| P105-S51 | Rehearsal and close: test platform with three tenants (two shared, one dedicated), a tenant from a template, a person in two tenants, a share, suspension; footprint measured; operator guide, skill recipe, full regression |
+
+## Consequences
+
+- OG Doc can answer „Mandantenfähigkeit" for state and framework tenders with a platform of tenant
+  installations. Separation is strong by construction, because tenants share no OG Doc service and no
+  table. Where infrastructure is shared, separation rests on that component's own mechanisms.
+- **Cost per tenant stays higher** than a single installation with a tenant column. S51 measures it.
+  A tender that literally demands one application instance for all tenants needs an explanation in the
+  bid.
+- **Rolling updates across many tenants** use the existing fleet orchestration (waves).
+- **The same principal is a different principal in each tenant.** Rights never carry over between
+  tenants, except through explicit shares.
+- **Not in scope:**
+  - several tenants inside one installation (tenant column, row-level security);
+  - a real Kubernetes run and geo-redundancy (candidate 7);
+  - billing;
+  - a platform self-service portal for tenants.

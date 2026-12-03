@@ -6696,6 +6696,46 @@ reward integration, migration, identity and evidence more than single features.
     - found: `text/plain` documents aren't full-text indexed (no OCR or substitute text); not fixed;
     - full regression: 34 services, 3,904 tests green, ruff green; dms-xdomea 46, dms-odata 25, dms-common 51, CLI 431, connector templates 4. **Candidate 6 closed.**
 
+**Candidate 5, multi-tenancy
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md)):**
+- **P105-S40 — Scoping.** ✅ ADR 0288. User decisions:
+  - hybrid: a tenant is a complete OG Doc installation on a shared platform; Konzept §3a amended, not
+    reversed; a standalone installation stays the default;
+  - Keycloak, PostgreSQL (with search), S3 and NATS each shared or dedicated, as the customer chooses
+    (per platform, overridable per tenant);
+  - shared Keycloak: one realm, tenant as claim `og_tenant`; otherwise a realm per installation as today;
+  - across tenants: central operator administration with delegated tenant admins, people in several
+    tenants, shares across tenants, tenants from configuration templates.
+  - Inventory: fleet-management provisions configuration only, not infrastructure; Helm has
+    `external` for Postgres, Keycloak and MinIO but not NATS (no auth); role names `svc_<schema>` would
+    collide on a shared Postgres; auth-service works realm-wide; about 55 containers and 7.5 GiB per
+    installation at idle.
+- **P105-S41 — Shared Postgres.** Database per tenant and role prefix (`<tenant>_svc_<schema>`) in
+  services, init scripts, Compose and Helm; bootstrap for a shared cluster; a second tenant installation
+  as its own Compose project on the shared Postgres.
+- **P105-S42 — Shared S3 and NATS.** Bucket and credentials per tenant, storage targets from a secret;
+  NATS credentials in the event-bus client, an account per tenant, Helm `enabled`/`external` for NATS.
+- **P105-S43 — Shared Keycloak I.** Claim `og_tenant`, gateway admission, auth-service limited to its
+  tenant (users, sessions, realm roles, Fachverfahren clients), tenant prefixes.
+- **P105-S44 — Shared Keycloak II.** AD/LDAP federation and SAML IdP per tenant, Kerberos limits; the
+  mode „Keycloak per installation" checked unchanged.
+- **P105-S45 — Tenants in fleet-management.** Tenant registry, choice per component, quotas, tenant
+  bundle (Helm values, secrets list, bootstrap), template application through „provision",
+  suspend/resume, deletion with four-eyes; CLI `dms platform`.
+- **P105-S46 — admin-ui platform view.** Tenants, creation wizard with bundle download, status, quotas,
+  suspend/resume.
+- **P105-S47 — People in several tenants.** Tenant list per person, switcher in user-ui and admin-ui;
+  identity brokering for dedicated Keycloaks.
+- **P105-S48 — Shares across tenants I.** Guest principals, shares of folders and cases (at most
+  „Bearbeiten"), gateway admission, audit on both sides, revocation.
+- **P105-S49 — Shares across tenants II.** Share dialog with tenant choice, „Geteilt aus Mandant X" in
+  user-ui, notices to the home tenant, the brokering variant.
+- **P105-S50 — Separation evidence.** `docs/security/mandantentrennung.md`, isolation test suite over
+  every channel (shared and dedicated), NetworkPolicies per tenant release, chart tests.
+- **P105-S51 — Rehearsal and close.** Test platform with three tenants (two shared, one dedicated), a
+  tenant from a template, a person in two tenants, a share, a suspension; footprint measured; operator
+  guide, skill recipe, full regression; candidate 5 closed.
+
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk
    xdomea 3.x/4.0 packages and CMIS pull from a legacy DMS, keeping history and rights; test migrations

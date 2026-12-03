@@ -72,6 +72,39 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S40, scoping of candidate 5, multi-tenancy
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md)).
+**Next: P105-S41**, shared Postgres:
+- database per tenant and role prefix (`<tenant>_svc_<schema>`) in services, init scripts, Compose and
+  Helm;
+- bootstrap for a shared cluster;
+- a second tenant installation as its own Compose project on the shared Postgres.
+
+**User decisions:**
+- **hybrid model:** a tenant is a complete OG Doc installation on a shared platform; Konzept §3a amended
+  (pointer added), not reversed; a standalone installation stays the default;
+- **Keycloak, PostgreSQL (with search), S3 and NATS each shared or dedicated**, as the customer chooses;
+- **shared Keycloak:** one realm, tenant as claim `og_tenant`; otherwise a realm per installation as
+  today;
+- **across tenants:** central operator administration with delegated tenant admins, people in several
+  tenants, shares across tenants, tenants from configuration templates.
+- The question on row-level security was asked for the in-installation model and doesn't apply.
+
+**Inventory** (ADR 0288, „What exists"):
+- **fleet-management** pushes configuration into existing installations; nothing creates infrastructure
+  (and ADR 0038 forbids remote control, so a tenant becomes a bundle the operator applies).
+- **Helm:** `external` for Postgres, Keycloak and MinIO; NATS and Redis bundled only, NATS without
+  auth; role names `svc_<schema>` collide on a shared cluster; S3 credentials of the storage targets not
+  yet from a secret.
+- **auth-service** manages the realm wide (users, realm roles, LDAP, SAML, `fv-…` clients), so it must
+  be limited to its tenant on a shared realm.
+- **Footprint:** about 55 containers and 7.5 GiB RAM per installation at idle (Keycloak about 1 GiB).
+
+**Plan:** 11 build sessions, P105-S41 to P105-S51, ending with a rehearsal on a test platform with three
+tenants.
+
+**Checks:** scoping only, no code changed.
+
 **Last completed:** P105-S39, rehearsal and close of candidate 6
 ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S39").
 **Candidate 6 (integration surface for Fachverfahren) is closed.** Next: the next Phase 105 candidate
