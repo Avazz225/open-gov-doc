@@ -2589,7 +2589,7 @@
   },
   "handover": {
     "heading": "Übergabeziele („An Fachverfahren übergeben“)",
-    "intro": "Personen mit dem Recht „An Fachverfahren übergeben“ (Rolle handover-users) senden Dokumente, Akten oder Vorgänge an diese Ziele – mit Original, PDF-Fassung und Metadaten nach Wahl. Ein HTTP-Ziel erhält einen signierten Multipart-Aufruf (wie Webhooks), ein Austauschordner einen Unterordner je Übergabe mit manifest.json. Jede Übergabe wird protokolliert und beim Dokument bzw. Vorgang angezeigt.",
+    "intro": "Personen mit dem Recht „An Fachverfahren übergeben“ (Rolle handover-users) senden Dokumente, Akten oder Vorgänge an diese Ziele – mit Original, PDF-Fassung und Metadaten nach Wahl. Ein HTTP-Ziel erhält einen signierten Multipart-Aufruf (wie Webhooks), ein Austauschordner einen Unterordner je Übergabe mit manifest.json, ein xdomea-Ziel ein Abgabe-Paket (0401) als ZIP in seinen Austauschordner. Jede Übergabe wird protokolliert und beim Dokument bzw. Vorgang angezeigt.",
     "empty": "Noch kein Übergabeziel.",
     "name": "Name",
     "description": "Beschreibung",
@@ -2645,11 +2645,12 @@
     "status_acknowledged": "bestätigt",
     "status_failed": "fehlgeschlagen",
     "retry": "Erneut übergeben",
-    "retried": "Übergabe wird erneut versucht."
+    "retried": "Übergabe wird erneut versucht.",
+    "transport_xdomea": "xdomea-Abgabe (0401)"
   },
   "fvdaten": {
     "heading": "xdomea FVDaten",
-    "intro": "Fachverfahren senden xdomea-FVDaten-Nachrichten (4.0.0) über HTTP (POST /api/integration-service/xdomea/fvdaten) oder über einen Austauschordner. OG Doc führt SGOErstellen (0604), SGOAblegen (0605), DokumentAktualisieren (0601) und die Metadaten-Nachrichten (0609–0612) mit den Rechten der jeweiligen Anbindung aus und antwortet mit Empfangs- (0629) und Importbestätigung (0630).",
+    "intro": "Fachverfahren senden xdomea-FVDaten-Nachrichten (4.0.0) über HTTP (POST /api/integration-service/xdomea/fvdaten) oder über einen Austauschordner. OG Doc führt 0601–0613 mit den Rechten der jeweiligen Anbindung aus – Anlegen, Ablegen, Aktualisieren, Metadaten, Ansehen, Bearbeiten und Drucken (mit Direktlink), Protokolleintrag, Suchen und Löschmarkierung (Papierkorb) – und antwortet mit Empfangs- (0629) und Importbestätigung (0630).",
     "empty": "Noch kein Austauschordner.",
     "name": "Name",
     "client": "Anbindung",

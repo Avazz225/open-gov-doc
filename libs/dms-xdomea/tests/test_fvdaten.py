@@ -15,13 +15,15 @@ def _request(code, items, **kw):
     return fv.build_request(code, items, sender=FV, recipient=DMS, **kw)
 
 
-def test_the_group_has_32_messages_and_seven_are_carried_out():
+def test_the_group_has_32_messages_and_0601_to_0613_are_carried_out():
     assert len(fv.MESSAGES) == 32 and fv.MESSAGES["0604"] == "SGOErstellen"
-    assert (
-        fv.MESSAGES["0601"] == "DokumentAktualisieren"
-        and fv.MESSAGES["0630"] == "ImportBestaetigen"
-    )
-    assert fv.SUPPORTED == ("0601", "0604", "0605", "0609", "0610", "0611", "0612")
+    assert fv.MESSAGES["0601"] == "DokumentAktualisieren"
+    assert fv.MESSAGES["0630"] == "ImportBestaetigen"
+    assert fv.SUPPORTED == tuple(f"06{n:02d}" for n in range(1, 14))
+    # The error matrix names only codes of each message's own list.
+    for code, entries in fv.ERROR_MATRIX.items():
+        assert code in fv.SUPPORTED
+        assert all(key.startswith(code) and len(key) == 7 for key in entries)
 
 
 def test_create_and_file_requests_are_read_with_their_records_and_files():
@@ -149,3 +151,47 @@ def test_answers_are_valid_and_carry_ids_codes_and_parameters():
     assert params[3].findtext(".//x:SonstigeFehlermeldung", namespaces=NS) == "Kein Leserecht"
     general = fv.build_import_confirmation(request, [], sender=DMS, general=fv.INVALID_XML)
     assert b"0000008" in general
+
+
+def test_view_edit_print_protocol_search_and_delete_requests():
+    items = {
+        "0602": [{"dms_id": "d1", "version": "2"}],
+        "0603": [{"dms_id": "d1"}],
+        "0606": [{"dms_id": "d1", "printer": "Etage 3", "metadata": True}, {"dms_id": "d2"}],
+        "0607": [
+            {
+                "dms_id": "d1",
+                "bearbeiter": "Bauamt-Software",
+                "datum": "2026-12-03",
+                "uhrzeit": "10:15:00",
+                "notiz": "Bescheid versandt",
+            }
+        ],
+        "0608": [{"terms": "Bauantrag Müller", "fulltext": False}],
+        "0613": [{"dms_id": "d1"}, {"dms_id": "d2"}],
+    }
+    read = {code: fv.read_request(_request(code, value)) for code, value in items.items()}
+    view = read["0602"].items[0]
+    assert isinstance(view, fv.FvOpen) and (view.dms_id, view.version) == ("d1", "2")
+    printing = read["0606"].items[0]
+    assert printing.printer == "Etage 3" and printing.metadata and printing.primary
+    protocol = read["0607"].items[0]
+    assert (protocol.bearbeiter, protocol.datum, protocol.notiz) == (
+        "Bauamt-Software",
+        "2026-12-03",
+        "Bescheid versandt",
+    )
+    search = read["0608"].items[0]
+    assert search.terms == "Bauantrag Müller" and not search.fulltext
+    assert [d.nummer for d in read["0613"].items] == [1, 2]
+    answer = fv.build_import_confirmation(
+        read["0613"],
+        [
+            fv.FvResult(1, True, "d1", deletion_marked=True),
+            fv.FvResult(2, False, "d2", codes=["0613002"], deletion_marked=False),
+        ],
+        sender=DMS,
+    )
+    root = etree.fromstring(answer)
+    marks = [e.text for e in root.iter(f"{{{fv.NS}}}ZumLoeschenMarkiert")]
+    assert marks == ["1", "0"]

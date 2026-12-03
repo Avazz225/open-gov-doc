@@ -6673,6 +6673,11 @@ reward integration, migration, identity and evidence more than single features.
       Fachverfahren client's rights, duplicate and batch checks, message log; admin-ui „xdomea FVDaten“.
 - **P105-S37 — FVDaten II.** Ansehen/Bearbeiten/Drucken/Suchen, Protokolleintrag, LoeschenMarkieren, error
   answers, conformity matrix, the xdomea hand-over transport.
+  - ✅ **Result** (ADR 0287, "Built in P105-S37"):
+    - 0602/0603/0606 with the direct link, 0607 as an audit entry, 0608 through search-service, 0613 into
+      the trash (four-eyes when configured); OG Doc carries out 0601–0613;
+    - error matrix per message in the lib and on the conformity page, conformity rows updated;
+    - xdomea hand-over transport as an Abgabe (0401) package — FVDaten has no DMS→Fachverfahren message.
 - **P105-S38 — Connector templates.** Four templates with READMEs; compose profile `fachverfahren-sim`;
   tests running them against the stack.
 - **P105-S39 — Rehearsal and close.** End-to-end rehearsal with the simulated Fachverfahren; operator

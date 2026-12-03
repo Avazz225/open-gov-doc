@@ -157,3 +157,28 @@ describe("HandoverTargets", () => {
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("token-123", "hot_1"));
   });
 });
+
+describe("HandoverTargets – xdomea", () => {
+  it("creates an xdomea target with an exchange path", async () => {
+    mocks.create.mockResolvedValue({
+      ...TARGET,
+      name: "Abgabe",
+      transport: "xdomea",
+      secret: null,
+    });
+    renderSection();
+    await screen.findAllByText("Bauamt-Software");
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Abgabe" } });
+    fireEvent.change(screen.getByLabelText("Transport"), { target: { value: "xdomea" } });
+    fireEvent.change(screen.getByLabelText("Austauschpfad (relativ)"), {
+      target: { value: "bauamt/xdomea" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Anlegen" }));
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith(
+        "token-123",
+        expect.objectContaining({ transport: "xdomea", url: null, exchange_path: "bauamt/xdomea" })
+      )
+    );
+  });
+});

@@ -50,3 +50,14 @@ def test_fvdaten_entries_follow_the_library():
     for entry in conformity.FVDATEN:
         if entry.code in fvdaten.MESSAGES:
             assert entry.message == f"FVDaten.{fvdaten.MESSAGES[entry.code]}.{entry.code}"
+
+
+def test_the_published_page_carries_the_fvdaten_error_matrix():
+    """P105-S37: every specific code OG Doc answers with is explained."""
+    from dms_xdomea import fvdaten
+
+    text = DOC.read_text(encoding="utf-8")
+    assert "FVDaten-Rückmeldungen" in text
+    for entries in fvdaten.ERROR_MATRIX.values():
+        for code in entries:
+            assert code in text, code

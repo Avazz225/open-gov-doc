@@ -146,7 +146,7 @@ def test_target_management_and_validation(client, receiver):
     assert folder["exchange_path"] == "bauamt/eingang" and folder["secret"] is None
 
     for bad, text in [
-        ({"transport": "xdomea"}, "P105-S37"),
+        ({"transport": "xdomea", "exchange_path": "../x"}, ".."),
         ({"transport": "ftp"}, "Transport"),
         ({"transport": "http", "url": "http://169.254.169.254/x"}, "gesperrt"),
         ({"transport": "folder", "exchange_path": "../etc"}, ".."),
@@ -356,3 +356,35 @@ def test_case_handover_with_responsibility_note_failure_and_retry(client, receiv
         ]
         == 1
     )
+
+
+def test_xdomea_target_writes_an_abgabe_package(client, tmp_path):
+    """P105-S37: the xdomea transport hands over as an Abgabe (0401), valid
+    against the schema, with the files under `dokumente/`."""
+    import io
+    import zipfile
+
+    from dms_xdomea import reader, schema
+
+    target = _target(client, name="Bauamt xdomea", transport="xdomea", exchange_path="xd/ein")
+    assert target["transport"] == "xdomea"
+    response = client.post(
+        "/handover/transfers",
+        json={"target_id": target["id"], "kind": "document", "id": "d-1"},
+        headers=HEADERS_USER,
+    )
+    done = _wait(client, response.json()["id"])
+    assert done["status"] == "sent", done
+    package = tmp_path / "xd" / "ein" / f"{done['id']}.zip"
+    with zipfile.ZipFile(io.BytesIO(package.read_bytes())) as archive:
+        names = archive.namelist()
+        message = archive.read("abgabe.xml")
+        assert schema.validate(message) == "4.0.0"
+        read = reader.read_message(message)
+        assert read.message_type == "Abgabe.Abgabe.0401"
+        record = next(r for r in read.walk() if r.kind == "dokument")
+        assert record.betreff == "Antrag"
+        file_ref = record.versions[0].primary
+        assert f"dokumente/{file_ref.dateiname}" in names
+        assert file_ref.original_name == "antrag.docx"
+        assert archive.read(f"dokumente/{file_ref.dateiname}") == b"%DOCX-Inhalt"

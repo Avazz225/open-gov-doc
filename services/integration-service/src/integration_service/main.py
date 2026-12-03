@@ -158,10 +158,28 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         document_service_base_url=settings.document_service_base_url,
         folder_service_base_url=settings.folder_service_base_url,
         object_type_service_base_url=settings.object_type_service_base_url,
+        search_service_base_url=settings.search_service_base_url,
     )
+
+    async def can_write(principal: str, object_id: str, kind: str) -> bool:
+        try:
+            return await app.state.permission_client.check(
+                principal_id=principal,
+                resource_id=object_id,
+                permission=f"{kind}.write",
+                access_type="write",
+            )
+        except Exception:  # noqa: BLE001 - fail closed
+            return False
+
     app.state.fvdaten = FvIntake(
         session_factory=app.state.session_factory,
-        processor=FvProcessor(app.state.fvdaten_dms),
+        processor=FvProcessor(
+            app.state.fvdaten_dms,
+            can_write=can_write,
+            publish=publish_event,
+            link_base=settings.odata_link_base_url,
+        ),
         publish=publish_event,
         settings=settings,
     )

@@ -39,21 +39,71 @@ Stand der Spalte „Umsetzung":
 | 0507 | Aussonderung.AussonderungEmpfangBestaetigen.0507 | Empfangsbestätigung zur Aussonderung | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
 | 0511-0515 | Aktenplan zur Bewertung, Bewertungskatalog | Austausch von Aktenplan und Bewertungskatalog | – | – | – | nicht unterstützt (folgt mit Kandidat 9) |
 | 0601 | FVDaten.DokumentAktualisieren.0601 | Neue Version und Betreff eines Dokuments | empfängt | – | 4.0.0 | Produkt (seit P105-S36): eine Datei wird immer eine neue Version, OG Doc überschreibt keine |
-| 0602 | FVDaten.SGOAnsehen.0602 | Schriftgutobjekt ansehen | empfängt | – | – | nicht unterstützt (folgt mit P105-S37) |
-| 0603 | FVDaten.SGOBearbeiten.0603 | Schriftgutobjekt bearbeiten | empfängt | – | – | nicht unterstützt (folgt mit P105-S37) |
+| 0602 | FVDaten.SGOAnsehen.0602 | Dokument ansehen | empfängt | – | 4.0.0 | Produkt (seit P105-S37): Antwort mit dem Direktlink und der Versionsnummer |
+| 0603 | FVDaten.SGOBearbeiten.0603 | Dokument bearbeiten | empfängt | – | 4.0.0 | Produkt (seit P105-S37): Direktlink, nur mit Schreibrecht der Anbindung |
 | 0604 | FVDaten.SGOErstellen.0604 | Akte, Vorgang oder Dokument anlegen | empfängt | – | 4.0.0 | Produkt (seit P105-S36): Akte/Vorgang als Ordner, Dokument mit Primärdokument; eine wiederholte `FachverfahrenObjektID` liefert das schon angelegte Objekt |
 | 0605 | FVDaten.SGOAblegen.0605 | Dokument mit Primärdokument ablegen | empfängt | – | 4.0.0 | Produkt (seit P105-S36): immer ein neues Dokument, wie der Standard verlangt |
-| 0606 | FVDaten.SGODrucken.0606 | Schriftgutobjekt drucken | empfängt | – | – | nicht unterstützt (folgt mit P105-S37) |
-| 0607 | FVDaten.ProtokolleintragErstellen.0607 | Protokolleintrag erstellen | empfängt | – | – | nicht unterstützt (folgt mit P105-S37) |
-| 0608 | FVDaten.SGOSuchen.0608 | Schriftgutobjekte suchen | empfängt | – | – | nicht unterstützt (folgt mit P105-S37) |
+| 0606 | FVDaten.SGODrucken.0606 | Schriftgutobjekt drucken | empfängt | – | 4.0.0 | Produkt (seit P105-S37): kein Serverdruck; Antwort mit dem Direktlink, aus dem gedruckt wird; der genannte Drucker wird zurückgemeldet, nicht angesteuert |
+| 0607 | FVDaten.ProtokolleintragErstellen.0607 | Protokolleintrag zu einem Objekt | empfängt | – | 4.0.0 | Produkt (seit P105-S37): Eintrag im Audit-Protokoll des Objekts mit Bearbeiter, Datum, Uhrzeit und Notiz |
+| 0608 | FVDaten.SGOSuchen.0608 | Schriftgutobjekte suchen | empfängt | – | 4.0.0 | Produkt (seit P105-S37): Dokumente, die die Anbindung lesen darf; Titel, Metadaten und Volltext, höchstens 100 Treffer |
 | 0609 | FVDaten.MetadatenAnlegen.0609 | Metadaten eines Objekts anlegen | empfängt | – | 4.0.0 | Produkt (seit P105-S36): Attribute eines Dokuments oder Ordners, in die Typen des Objekttyps umgewandelt; ein vorhandenes wird nicht überschrieben |
 | 0610 | FVDaten.MetadatenAktualisieren.0610 | Metadaten eines Objekts ändern | empfängt | – | 4.0.0 | Produkt (seit P105-S36): Attribute eines Dokuments oder Ordners, nur vorhandene |
 | 0611 | FVDaten.MetadatenAnsehen.0611 | Metadaten eines Objekts lesen | empfängt | – | 4.0.0 | Produkt (seit P105-S36): Attribute eines Dokuments oder Ordners; die Werte stehen in der Importbestätigung |
 | 0612 | FVDaten.MetadatenLoeschen.0612 | Metadaten eines Objekts löschen | empfängt | – | 4.0.0 | Produkt (seit P105-S36): Attribute eines Dokuments oder Ordners |
-| 0613 | FVDaten.SGOLoeschenMarkieren.0613 | Zum Löschen markieren | empfängt | – | – | nicht unterstützt (folgt mit P105-S37) |
+| 0613 | FVDaten.SGOLoeschenMarkieren.0613 | Zum Löschen markieren | empfängt | – | 4.0.0 | Produkt (seit P105-S37): in den Papierkorb (wiederherstellbar, regulärer Löschweg), mit Vier-Augen-Freigabe, wenn konfiguriert; Rückgabe `ZumLoeschenMarkiert` |
 | 0614-0628, 0631, 0632 | FVDaten (Löschstatus, Vertretung, Zuständigkeit, Konfiguration u. a.) | Weitere Nachrichten der Gruppe | – | – | – | nicht unterstützt (nicht im Umfang von ADR 0287); mit einer Ablehnung beantwortet |
 | 0629 | FVDaten.EmpfangBestaetigen.0629 | Empfangsbestätigung an das Fachverfahren | sendet | 4.0.0 | – | Produkt (seit P105-S36), wenn angefordert |
 | 0630 | FVDaten.ImportBestaetigen.0630 | Importbestätigung je Objekt mit DMS-ID und Rückgabeparametern | sendet | 4.0.0 | – | Produkt (seit P105-S36), wenn angefordert, bei 0611 immer; auch für Ablehnungen |
+
+## FVDaten-Rückmeldungen
+
+Jede FVDaten-Antwort (0630) trägt eine allgemeine Rückmeldung (Codeliste Allgemeine Rückmeldung 1.1) und je Objekt
+`Erfolgreich`, die DMS-ID, Rückgabeparameter und bei einem Fehler einen spezifischen Code. Allgemein: `0000000`
+ausgeführt, `0000008` kein gültiges FVDaten 4.0.0, `0000009` bereits verarbeitet (`nachrichtenUUID`), `0000010`/`0000011`
+Stapellänge falsch. Fehlen der Anbindung Rechte an einem Objekt, steht das je Objekt als Freitext „0000004: …“ (ein
+Objekt darf laut Schema nur spezifische Codes tragen). Nicht ausgeführte Nachrichten der Gruppe werden mit einem Freitext
+beantwortet, der sie nennt.
+
+| Nachricht | Code | Wann |
+|---|---|---|
+| 0601 DokumentAktualisieren | 0601001 | Das Dokument gibt es nicht (oder es ist ein Ordner). |
+| 0601 DokumentAktualisieren | 0601002 | Der Ablageort ist kein gültiges Verzeichnis. |
+| 0601 DokumentAktualisieren | 0601003 | Die URL des Ablageorts ist ungültig oder gesperrt. |
+| 0601 DokumentAktualisieren | 0601004 | Die Datei liegt nicht am Ablageort. |
+| 0601 DokumentAktualisieren | 0601005 | Die neue Version wurde abgelehnt (gesperrt, Viren, Speicher). |
+| 0601 DokumentAktualisieren | 0601007 | Der neue Titel wurde abgelehnt. |
+| 0602 SGOAnsehen | 0602001 | Das Dokument gibt es nicht. |
+| 0602 SGOAnsehen | 0602003 | Die Versionsnummer gibt es nicht. |
+| 0603 SGOBearbeiten | 0603001 | Das Dokument gibt es nicht. |
+| 0603 SGOBearbeiten | 0603003 | Die Versionsnummer gibt es nicht. |
+| 0604 SGOErstellen | 0604001 | Das übergeordnete Objekt gibt es nicht. |
+| 0604 SGOErstellen | 0604003 | Objekt abgelehnt, oder ein Dokument hat kein lesbares Primärdokument. |
+| 0605 SGOAblegen | 0605001 | Den Ordner, in den abgelegt wird, gibt es nicht. |
+| 0605 SGOAblegen | 0605002 | Der Ablageort ist kein gültiges Verzeichnis. |
+| 0605 SGOAblegen | 0605003 | Die URL des Ablageorts ist ungültig oder gesperrt. |
+| 0605 SGOAblegen | 0605004 | Die Datei liegt nicht am Ablageort (oder es gibt kein Primärdokument). |
+| 0605 SGOAblegen | 0605005 | Das Dokument wurde abgelehnt (z. B. Virenfund, Pflichtattribute). |
+| 0606 SGODrucken | 0606001 | Das Objekt gibt es nicht. |
+| 0606 SGODrucken | 0606006 | Die Versionsnummer gibt es nicht. |
+| 0607 ProtokolleintragErstellen | 0607001 | Das Objekt gibt es nicht. |
+| 0607 ProtokolleintragErstellen | 0607002 | Bearbeiter oder Notiz fehlen oder sind zu lang. |
+| 0608 SGOSuchen | – | kein spezifischer Fehler; ohne Treffer der Parameter `Treffer` = 0 |
+| 0609 MetadatenAnlegen | 0609001 | Das Objekt gibt es nicht. |
+| 0609 MetadatenAnlegen | 0609002 | Der Name ist leer oder „Kennzeichen“. |
+| 0609 MetadatenAnlegen | 0609005 | Der Wert passt nicht zum Attributtyp. |
+| 0609 MetadatenAnlegen | 0609006 | Das Metadatum gibt es schon. |
+| 0609 MetadatenAnlegen | 0609008 | Der Wert fehlt. |
+| 0610 MetadatenAktualisieren | 0610001 | Das Objekt gibt es nicht. |
+| 0610 MetadatenAktualisieren | 0610002 | Das Metadatum gibt es nicht (oder der Name ist „Kennzeichen“). |
+| 0610 MetadatenAktualisieren | 0610004 | Der Wert passt nicht zum Attributtyp. |
+| 0610 MetadatenAktualisieren | 0610007 | Der Wert fehlt. |
+| 0611 MetadatenAnsehen | 0611001 | Das Objekt gibt es nicht. |
+| 0611 MetadatenAnsehen | 0611002 | Das Metadatum gibt es nicht. |
+| 0612 MetadatenLoeschen | 0612001 | Das Objekt gibt es nicht. |
+| 0612 MetadatenLoeschen | 0612002 | Das Metadatum gibt es nicht. |
+| 0612 MetadatenLoeschen | 0612003 | Das Löschen wurde abgelehnt. |
+| 0613 SGOLoeschenMarkieren | 0613001 | Das Objekt gibt es nicht. |
+| 0613 SGOLoeschenMarkieren | 0613002 | Das Objekt kann nicht markiert werden (gesperrt, Aufbewahrung, Legal Hold). |
 
 ## Festlegungen
 

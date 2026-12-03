@@ -94,5 +94,7 @@ class Settings(BaseServiceSettings):
     # Size limits of a message (XML or ZIP over HTTP) and of one file.
     fvdaten_max_message_bytes: int = 200 * 1024 * 1024
     fvdaten_max_file_bytes: int = 200 * 1024 * 1024
+    # SGOSuchen (0608, P105-S37): permission-filtered search.
+    search_service_base_url: str = "http://localhost:8013"
     # The name OG Doc uses as author of its answers.
     fvdaten_sender_name: str = "OG Doc"

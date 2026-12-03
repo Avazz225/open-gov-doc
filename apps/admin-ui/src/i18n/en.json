@@ -2589,7 +2589,7 @@
   },
   "handover": {
     "heading": "Hand-over targets (“Hand over to application”)",
-    "intro": "People with the right “Hand over to application” (role handover-users) send documents, folders or cases to these targets – with original, PDF version and metadata as they choose. An HTTP target gets a signed multipart call (like webhooks), an exchange folder a subfolder per hand-over with manifest.json. Every hand-over is recorded and shown with the document or case.",
+    "intro": "People with the right “Hand over to application” (role handover-users) send documents, folders or cases to these targets – with original, PDF version and metadata as they choose. An HTTP target gets a signed multipart call (like webhooks), an exchange folder a subfolder per hand-over with manifest.json, an xdomea target an Abgabe package (0401) as a ZIP in its exchange folder. Every hand-over is recorded and shown with the document or case.",
     "empty": "No hand-over target yet.",
     "name": "Name",
     "description": "Description",
@@ -2645,11 +2645,12 @@
     "status_acknowledged": "acknowledged",
     "status_failed": "failed",
     "retry": "Hand over again",
-    "retried": "The hand-over is tried again."
+    "retried": "The hand-over is tried again.",
+    "transport_xdomea": "xdomea Abgabe (0401)"
   },
   "fvdaten": {
     "heading": "xdomea FVDaten",
-    "intro": "Specialist applications send xdomea FVDaten messages (4.0.0) over HTTP (POST /api/integration-service/xdomea/fvdaten) or through an exchange folder. OG Doc carries out SGOErstellen (0604), SGOAblegen (0605), DokumentAktualisieren (0601) and the metadata messages (0609–0612) with the rights of the connection and answers with a receipt (0629) and an import confirmation (0630).",
+    "intro": "Specialist applications send xdomea FVDaten messages (4.0.0) over HTTP (POST /api/integration-service/xdomea/fvdaten) or through an exchange folder. OG Doc carries out 0601–0613 with the rights of the connection – create, file, update, metadata, view, edit and print (with a direct link), protocol entry, search and deletion mark (trash) – and answers with a receipt (0629) and an import confirmation (0630).",
     "empty": "No exchange folder yet.",
     "name": "Name",
     "client": "Connection",

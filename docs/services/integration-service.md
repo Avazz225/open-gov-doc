@@ -125,6 +125,11 @@ user-ui (`HandoverModal`, `HandoverHistory`) and admin-ui (`HandoverTargets`).
   version's content, the PDF version as rendering-service's `pdf_archive` rendition (a PDF original stands
   in, and isn't sent twice when the original goes along). Missing files are listed in the manifest. At
   most `handover_max_documents` (500) documents and `handover_max_bytes` (500 MB).
+- **xdomea transport (P105-S37):** an xdomea 4.0.0 Abgabe (`Abgabe.Abgabe.0401`) as
+  `<transfer id>.zip` (`abgabe.xml`, files under `dokumente/`) written into the target's exchange path,
+  built with `dms_xdomea.messages.abgabe` like archival-service's export: one `Dokument` per document
+  with the original (or the PDF version), title and Kennzeichen when metadata go along. FVDaten has no
+  message from the DMS to a Fachverfahren, hence the Abgabe.
 - **HTTP transport:** one multipart POST: part `metadata` (`metadata.json`, the manifest), parts
   `file1…n`. Signed with Standard Webhooks headers over the whole body (`webhook-id` = transfer id), plus
   `x-og-doc-transfer`; outbound guard, no redirects, `handover_timeout_seconds` (120). 2xx is `sent`; a
@@ -142,8 +147,7 @@ user-ui (`HandoverModal`, `HandoverHistory`) and admin-ui (`HandoverTargets`).
 - **API:** `GET/POST /handover/targets`, `GET/PATCH/DELETE /handover/targets/{id}`,
   `POST /handover/targets/{id}/secret` (admin); `GET /handover/targets/available?kind=&id=`;
   `POST /handover/transfers` (`202`); `GET /handover/transfers?document_id=|case_id=|mine=true` (else
-  admin), `GET /handover/transfers/{id}` and `POST …/retry` (requester or admin). The transport `xdomea`
-  is refused until FVDaten (S37).
+  admin), `GET /handover/transfers/{id}` and `POST …/retry` (requester or admin).
 - **Events:** `integration.handover.target_created|updated|deleted|target_secret_rotated`,
   `integration.handover.requested|sent|acknowledged|failed|retried`, and
   `integration.handover.responsibility_changed` with the case as subject.
@@ -155,10 +159,10 @@ OG Doc is the DMS side of „Fachverfahrensdaten austauschen“ (xdomea 4.0.0, `
 The group has 32 messages (0601–0632, codelist nachrichtentyp 3.0); the conformity page
 `docs/xdomea-conformity.md` lists each.
 
-- **Carried out:** 0604 SGOErstellen, 0605 SGOAblegen, 0601 DokumentAktualisieren, 0609–0612
-  Metadaten anlegen/aktualisieren/ansehen/löschen (`fvdaten_service.FvProcessor`).
-  - With the Fachverfahren's own machine client: folder- and document-service are called with its
-    principal (the cmis-connector pattern), so its role assignments decide and the audit names it.
+- **Carried out:** 0601–0613 (`fvdaten_service.FvProcessor`; 0601/0604/0605/0609–0612 since P105-S36,
+  0602/0603/0606/0607/0608/0613 since P105-S37).
+  - With the Fachverfahren's own machine client: folder-, document- and search-service are called with
+    its principal (the cmis-connector pattern), so its role assignments decide and the audit names it.
   - Akte/Vorgang (also Teil-) → a folder „<Kennzeichen> <Betreff>“; Dokument → a document with the
     newest version's primary file; parent `IDUebergeordnetesSchriftgutobjektDMS`; an xdomea `Typ`
     naming an OG Doc object type sets it (otherwise a `Hinweis` parameter).
@@ -168,6 +172,20 @@ The group has 32 messages (0601–0632, codelist nachrichtentyp 3.0); the confor
     `Betreff` the title.
   - 0609–0612 work on a document's or folder's attributes, converted to the object type's attribute
     types (or the `Datentyp`); `Kennzeichen` is refused; 0611 returns the values as return parameters.
+  - 0602 SGOAnsehen / 0603 SGOBearbeiten: OG Doc opens nothing on a client screen; the answer carries the
+    direct link (ADR 0109, `odata_link_base_url/?document=`) and the version; editing needs the
+    client's `document.write` (permission-service); an unknown version is `0602003`/`0603003`.
+  - 0606 SGODrucken: no server print; the answer carries the direct link (document or folder) and
+    names the printer back as not used (`Druck`, `Drucker` parameters).
+  - 0607 ProtokolleintragErstellen: an audit event `integration.fvdaten.protocol_entry` on the object
+    (Bearbeiter, Datum, Uhrzeit, Notiz, message id), actor the client; empty or too long → `0607002`.
+  - 0608 SGOSuchen: search-service as the client (permission-filtered, title, metadata and full text,
+    at most 100 hits); one return parameter per hit with `Titel` and `Link`, `Treffer = 0` without.
+  - 0613 SGOLoeschenMarkieren: the object goes to OG Doc's trash as the client — restorable, purged by
+    the normal deletion path, four-eyes when `document.delete`/`folder.delete` require approval
+    (then `Freigabe` noted, `ZumLoeschenMarkiert = 0`); locks, holds and retention → `0613002`.
+  - The specific codes per message are `dms_xdomea.fvdaten.ERROR_MATRIX`, published in
+    `docs/xdomea-conformity.md` („FVDaten-Rückmeldungen“).
 - **Files:** `Ablageort` + `Primaerdokument/Dateiname`: a directory below the connection's folder, a path
   inside a ZIP sent over HTTP (or the file name anywhere in it), or an http(s) URL (outbound guard, size
   limit `fvdaten_max_file_bytes`).
@@ -228,7 +246,7 @@ base of context and next links), `ODATA_LINK_BASE_URL` (user-ui, for `Link`), `O
 Hand-over: `RENDERING_SERVICE_BASE_URL`, `HANDOVER_EXCHANGE_ROOT`, `HANDOVER_MAX_DOCUMENTS`,
 `HANDOVER_MAX_BYTES`, `HANDOVER_TIMEOUT_SECONDS`, `HANDOVER_CONCURRENCY`, `HANDOVER_STALE_MINUTES`.
 
-FVDaten: `FVDATEN_EXCHANGE_ROOT`, `FVDATEN_POLL_ENABLED`, `FVDATEN_POLL_INTERVAL_SECONDS` (5),
+FVDaten: `SEARCH_SERVICE_BASE_URL` (0608), `FVDATEN_EXCHANGE_ROOT`, `FVDATEN_POLL_ENABLED`, `FVDATEN_POLL_INTERVAL_SECONDS` (5),
 `FVDATEN_SETTLE_SECONDS` (2), `FVDATEN_MAX_MESSAGE_BYTES`, `FVDATEN_MAX_FILE_BYTES` (200 MB each),
 `FVDATEN_SENDER_NAME` („OG Doc“).
 

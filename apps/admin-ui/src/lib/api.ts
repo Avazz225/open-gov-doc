@@ -5810,7 +5810,7 @@ export interface HandoverTarget {
   id: string;
   name: string;
   description: string;
-  transport: "http" | "folder";
+  transport: "http" | "folder" | "xdomea";
   url: string | null;
   exchange_path: string | null;
   allowed_object_type_ids: number[];
@@ -5826,7 +5826,7 @@ export interface HandoverTarget {
 export interface HandoverTargetInput {
   name: string;
   description: string;
-  transport: "http" | "folder";
+  transport: "http" | "folder" | "xdomea";
   url?: string | null;
   exchange_path?: string | null;
   allowed_object_type_ids: number[];

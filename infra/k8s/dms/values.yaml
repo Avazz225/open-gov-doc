@@ -769,6 +769,8 @@ services:
       - object-type-service
       # Hand-over (P105-S35): PDF renditions.
       - rendering-service
+      # FVDaten SGOSuchen (P105-S37).
+      - search-service
     env:
       # Encrypts the webhook signing secrets (base64 of 32 bytes); a demo
       # value like DMS_IMPORT_CREDENTIALS_KEY - set your own.

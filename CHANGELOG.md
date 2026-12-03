@@ -22,6 +22,14 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **xdomea FVDaten complete for 0601–0613, xdomea hand-over** (P105-S37, ADR 0287) — integration-service,
+  dms-xdomea, admin-ui:
+  - Fachverfahren also view, edit and print documents (answered with the direct link), write protocol
+    entries into the audit trail, search with their own rights and mark objects for deletion (trash,
+    with four-eyes approval where configured);
+  - every error code OG Doc answers with is explained on the conformity page;
+  - hand-over targets of type „xdomea-Abgabe (0401)“ write an xdomea Abgabe package into an exchange
+    folder.
 - **xdomea FVDaten: Fachverfahren legen an, legen ab und pflegen Metadaten** (P105-S36, ADR 0287) —
   integration-service, dms-xdomea, admin-ui:
   - Fachverfahren send xdomea 4.0.0 FVDaten messages over HTTP or through an exchange folder; OG Doc

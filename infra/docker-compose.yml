@@ -1308,6 +1308,8 @@ services:
       DMS_HANDOVER_EXCHANGE_ROOT: /srv/uebergabe
       # xdomea FVDaten (P105-S36): one folder per connection below this.
       DMS_FVDATEN_EXCHANGE_ROOT: /srv/fvdaten
+      # SGOSuchen (P105-S37).
+      DMS_SEARCH_SERVICE_BASE_URL: http://search-service:8000
     volumes:
       - handover-exchange:/srv/uebergabe
       - fvdaten-exchange:/srv/fvdaten

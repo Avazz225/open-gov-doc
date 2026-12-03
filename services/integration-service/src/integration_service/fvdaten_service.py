@@ -170,15 +170,38 @@ class Dms:
         document_service_base_url: str,
         folder_service_base_url: str,
         object_type_service_base_url: str,
+        search_service_base_url: str = "http://localhost:8013",
     ) -> None:
         self.documents = httpx.AsyncClient(base_url=document_service_base_url, timeout=120.0)
         self.folders = httpx.AsyncClient(base_url=folder_service_base_url, timeout=30.0)
         self.types = httpx.AsyncClient(base_url=object_type_service_base_url, timeout=30.0)
+        self.search_client = httpx.AsyncClient(base_url=search_service_base_url, timeout=30.0)
         self._types_cache: tuple[float, list[dict]] | None = None
 
     async def close(self) -> None:
-        for client in (self.documents, self.folders, self.types):
+        for client in (self.documents, self.folders, self.types, self.search_client):
             await client.aclose()
+
+    async def versions(self, principal: str, document_id: str) -> list[dict]:
+        response = await self.documents.get(
+            f"/documents/{document_id}/versions", headers=self._as(principal)
+        )
+        result = self._check(response)
+        return result if isinstance(result, list) else []
+
+    async def trash(self, principal: str, kind: str, object_id: str) -> dict:
+        client, path = (
+            (self.documents, "documents") if kind == "document" else (self.folders, "folders")
+        )
+        return self._check(
+            await client.post(f"/{path}/{object_id}/trash", json={}, headers=self._as(principal))
+        )
+
+    async def search(self, principal: str, terms: str, limit: int) -> list[dict]:
+        response = await self.search_client.get(
+            "/search", params={"q": terms, "limit": limit}, headers=self._as(principal)
+        )
+        return self._check(response).get("results", [])
 
     @staticmethod
     def _check(response: httpx.Response) -> dict:
@@ -327,8 +350,22 @@ def _datentyp(value) -> str:
 
 
 class FvProcessor:
-    def __init__(self, dms: Dms) -> None:
+    def __init__(
+        self,
+        dms: Dms,
+        *,
+        can_write=None,
+        publish=None,
+        link_base: str = "http://localhost:3000",
+        search_limit: int = 100,
+    ) -> None:
         self.dms = dms
+        # `can_write(principal, object_id, kind)` - permission-service, for 0603.
+        self.can_write = can_write
+        # `publish(event_type, subject, payload, actor)` - for 0607.
+        self.publish = publish
+        self.link_base = link_base.rstrip("/")
+        self.search_limit = search_limit
 
     async def _type_for(self, typ: str | None, applies_to: str) -> dict | None:
         if not typ:
@@ -358,18 +395,31 @@ class FvProcessor:
         results = []
         for item in request.items:
             try:
-                if request.code in ("0604", "0605"):
-                    results.append(
-                        await self._create(request.code, item, principal, files, mapping)
-                    )
-                elif request.code == "0601":
+                code = request.code
+                if code in ("0604", "0605"):
+                    results.append(await self._create(code, item, principal, files, mapping))
+                elif code == "0601":
                     results.append(await self._update(item, principal, files))
+                elif code in ("0602", "0603"):
+                    results.append(await self._open(code, item, principal))
+                elif code == "0606":
+                    results.append(await self._print(item, principal))
+                elif code == "0607":
+                    results.append(await self._protocol(item, principal, request))
+                elif code == "0608":
+                    results.extend(await self._search(item, principal))
+                elif code == "0613":
+                    results.append(await self._mark_for_deletion(item, principal))
                 else:
-                    results.append(await self._metadata(request.code, item, principal))
+                    results.append(await self._metadata(code, item, principal))
             except Exception as exc:  # noqa: BLE001 - one item never stops the others
                 logger.exception("fvdaten_item_failed")
                 results.append(
-                    fv.FvResult(item.nummer, False, message=f"Interner Fehler: {exc}"[:500])
+                    fv.FvResult(
+                        getattr(item, "nummer", None),
+                        False,
+                        message=f"Interner Fehler: {exc}"[:500],
+                    )
                 )
         return results
 
@@ -628,6 +678,152 @@ class FvProcessor:
             item.dms_id,
             parameters=parameters or [fv.FvField("Ergebnis", "erfolgreich")],
         )
+
+    # 0602 / 0603 / 0606 ------------------------------------------------------------
+
+    def _link(self, kind: str, object_id: str) -> str:
+        return f"{self.link_base}/?{kind}={object_id}"
+
+    async def _version_known(self, principal: str, document_id: str, version: str) -> bool:
+        versions = await self.dms.versions(principal, document_id)
+        return version.strip() in {str(v.get("version_number")) for v in versions}
+
+    async def _open(self, code: str, item: fv.FvOpen, principal: str) -> fv.FvResult:
+        """View (0602) or edit (0603): OG Doc opens nothing on the client's
+        screen; it answers with the direct link (ADR 0109), which the
+        Fachverfahren opens for its user. Editing needs the write right."""
+        try:
+            kind, current = await self._object(principal, item.dms_id)
+        except DmsError as exc:
+            return fv.FvResult(item.nummer, False, codes=_rights_or(code, exc, "001", "001"))
+        if kind != "document":
+            return fv.FvResult(item.nummer, False, item.dms_id, codes=[f"{code}001"])
+        if code == "0603" and self.can_write is not None:
+            if not await self.can_write(principal, item.dms_id, kind):
+                return fv.FvResult(item.nummer, False, item.dms_id, codes=[fv.NO_RIGHTS])
+        parameters = [fv.FvField("Link", self._link("document", item.dms_id))]
+        if item.version:
+            if not await self._version_known(principal, item.dms_id, item.version):
+                return fv.FvResult(item.nummer, False, item.dms_id, codes=[f"{code}003"])
+            parameters.append(fv.FvField("Versionsnummer", item.version.strip()))
+        else:
+            current_version = str(current.get("current_version_number", ""))
+            parameters.append(fv.FvField("Versionsnummer", current_version))
+        return fv.FvResult(item.nummer, True, item.dms_id, parameters=parameters)
+
+    async def _print(self, item: fv.FvPrint, principal: str) -> fv.FvResult:
+        """OG Doc doesn't print on a server's printer: the answer carries the
+        direct link, from which the user prints (PDF export or the
+        browser). The printer named is reported back, not used."""
+        try:
+            kind, _ = await self._object(principal, item.dms_id)
+        except DmsError as exc:
+            return fv.FvResult(item.nummer, False, codes=_rights_or("0606", exc, "001", "001"))
+        if item.version and kind == "document":
+            if not await self._version_known(principal, item.dms_id, item.version):
+                return fv.FvResult(item.nummer, False, item.dms_id, codes=["0606006"])
+        parameters = [
+            fv.FvField("Link", self._link(kind, item.dms_id)),
+            fv.FvField("Druck", "über den Direktlink in OG Doc (kein Serverdruck)"),
+        ]
+        if item.printer:
+            parameters.append(fv.FvField("Drucker", f"{item.printer} (nicht angesteuert)"))
+        return fv.FvResult(item.nummer, True, item.dms_id, parameters=parameters)
+
+    # 0607 ------------------------------------------------------------------------
+
+    async def _protocol(self, item: fv.FvProtocol, principal: str, request) -> fv.FvResult:
+        """A protocol entry: an audit event on the object, attributed to the
+        Fachverfahren's client, with the editor, date and note given."""
+        too_long = len(item.notiz) > 4000 or len(item.bearbeiter) > 255
+        if not item.bearbeiter or not item.notiz or too_long:
+            return fv.FvResult(item.nummer, False, item.dms_id, codes=["0607002"])
+        try:
+            kind, _ = await self._object(principal, item.dms_id)
+        except DmsError as exc:
+            return fv.FvResult(item.nummer, False, codes=_rights_or("0607", exc, "001", "001"))
+        if self.publish is None:
+            return fv.FvResult(item.nummer, False, item.dms_id, codes=["0607003"])
+        await self.publish(
+            "integration.fvdaten.protocol_entry",
+            item.dms_id,
+            {
+                "object_type": kind,
+                "bearbeiter": item.bearbeiter,
+                "datum": item.datum,
+                "uhrzeit": item.uhrzeit,
+                "notiz": item.notiz,
+                "nachricht": request.message_id,
+            },
+            principal,
+        )
+        return fv.FvResult(
+            item.nummer, True, item.dms_id, parameters=[fv.FvField("Protokolleintrag", "angelegt")]
+        )
+
+    # 0608 ------------------------------------------------------------------------
+
+    async def _search(self, item: fv.FvSearch, principal: str) -> list[fv.FvResult]:
+        """Documents the client may read that match all terms (search-service,
+        permission-filtered); one return parameter per hit with title and
+        link. OG Doc always searches title, metadata and full text."""
+        terms = " ".join(item.terms.split())
+        none_found = [fv.FvResult(None, True, parameters=[fv.FvField("Treffer", "0")])]
+        if not terms:
+            return none_found
+        try:
+            hits = await self.dms.search(principal, terms, self.search_limit)
+        except DmsError as exc:
+            codes = [fv.NO_RIGHTS] if exc.status == 403 else []
+            return [fv.FvResult(None, False, codes=codes, message=exc.detail)]
+        if not hits:
+            return none_found
+        return [
+            fv.FvResult(
+                None,
+                True,
+                hit["id"],
+                parameters=[
+                    fv.FvField("Titel", hit.get("title") or ""),
+                    fv.FvField("Link", self._link("document", hit["id"])),
+                ],
+            )
+            for hit in hits
+        ]
+
+    # 0613 ------------------------------------------------------------------------
+
+    async def _mark_for_deletion(self, item: fv.FvDelete, principal: str) -> fv.FvResult:
+        """OG Doc's deletion mark is its trash: restorable, purged by the
+        normal deletion path, and with the four-eyes principle when
+        `document.delete`/`folder.delete` require approval. Nothing is
+        deleted at once."""
+        try:
+            kind, _ = await self._object(principal, item.dms_id)
+        except DmsError as exc:
+            codes = _rights_or("0613", exc, "001", "001")
+            return fv.FvResult(item.nummer, False, codes=codes, deletion_marked=False)
+        try:
+            answer = await self.dms.trash(principal, kind, item.dms_id)
+        except DmsError as exc:
+            codes = [fv.NO_RIGHTS] if exc.status == 403 else ["0613002"]
+            return fv.FvResult(
+                item.nummer,
+                False,
+                item.dms_id,
+                codes=codes,
+                message=exc.detail,
+                deletion_marked=False,
+            )
+        if answer.get("status") == "pending_approval":
+            return fv.FvResult(
+                item.nummer,
+                True,
+                item.dms_id,
+                parameters=[fv.FvField("Freigabe", "Vier-Augen-Freigabe angefordert")],
+                deletion_marked=False,
+            )
+        return fv.FvResult(item.nummer, True, item.dms_id, deletion_marked=True)
 
 
 def open_zip(data: bytes, max_files: int = 10000) -> tuple[bytes, zipfile.ZipFile]:

@@ -155,39 +155,70 @@ MATRIX: tuple[Entry, ...] = (
 )
 
 # FVDaten (P105-S36, ADR 0287 Decision 7): OG Doc is the DMS side, 4.0.0 only.
+_S36 = "Produkt seit P105-S36"
+_S37 = "Produkt seit P105-S37"
 _FV_RECEIVED = {
-    "0601": ("FVDaten.DokumentAktualisieren.0601", "Neue Version und Betreff eines Dokuments"),
-    "0604": ("FVDaten.SGOErstellen.0604", "Akte, Vorgang oder Dokument anlegen"),
-    "0605": ("FVDaten.SGOAblegen.0605", "Dokument mit Primärdokument ablegen"),
-    "0609": ("FVDaten.MetadatenAnlegen.0609", "Metadaten eines Objekts anlegen"),
-    "0610": ("FVDaten.MetadatenAktualisieren.0610", "Metadaten eines Objekts ändern"),
-    "0611": ("FVDaten.MetadatenAnsehen.0611", "Metadaten eines Objekts lesen"),
-    "0612": ("FVDaten.MetadatenLoeschen.0612", "Metadaten eines Objekts löschen"),
-}
-_FV_PLANNED = {
-    "0602": "FVDaten.SGOAnsehen.0602",
-    "0603": "FVDaten.SGOBearbeiten.0603",
-    "0606": "FVDaten.SGODrucken.0606",
-    "0607": "FVDaten.ProtokolleintragErstellen.0607",
-    "0608": "FVDaten.SGOSuchen.0608",
-    "0613": "FVDaten.SGOLoeschenMarkieren.0613",
+    "0601": (
+        "DokumentAktualisieren",
+        "Neue Version und Betreff eines Dokuments",
+        f"{_S36}; eine Datei wird immer eine neue Version, OG Doc überschreibt keine.",
+    ),
+    "0602": (
+        "SGOAnsehen",
+        "Dokument ansehen",
+        f"{_S37}: Antwort mit dem Direktlink (ADR 0109) und der Versionsnummer.",
+    ),
+    "0603": (
+        "SGOBearbeiten",
+        "Dokument bearbeiten",
+        f"{_S37}: Direktlink, nur mit Schreibrecht der Anbindung.",
+    ),
+    "0604": (
+        "SGOErstellen",
+        "Akte, Vorgang oder Dokument anlegen",
+        f"{_S36}; eine wiederholte FachverfahrenObjektID liefert das angelegte Objekt.",
+    ),
+    "0605": ("SGOAblegen", "Dokument mit Primärdokument ablegen", f"{_S36}; immer neu angelegt."),
+    "0606": (
+        "SGODrucken",
+        "Schriftgutobjekt drucken",
+        f"{_S37}: kein Serverdruck; Antwort mit dem Direktlink, aus dem gedruckt wird.",
+    ),
+    "0607": (
+        "ProtokolleintragErstellen",
+        "Protokolleintrag zu einem Objekt",
+        f"{_S37}: Eintrag im Audit-Protokoll des Objekts, mit Bearbeiter, Datum und Notiz.",
+    ),
+    "0608": (
+        "SGOSuchen",
+        "Schriftgutobjekte suchen",
+        f"{_S37}: Dokumente, die die Anbindung lesen darf; Titel, Metadaten und Volltext, "
+        "höchstens 100 Treffer.",
+    ),
+    "0609": ("MetadatenAnlegen", "Metadaten eines Objekts anlegen", f"{_S36}."),
+    "0610": ("MetadatenAktualisieren", "Metadaten eines Objekts ändern", f"{_S36}."),
+    "0611": ("MetadatenAnsehen", "Metadaten eines Objekts lesen", f"{_S36}."),
+    "0612": ("MetadatenLoeschen", "Metadaten eines Objekts löschen", f"{_S36}."),
+    "0613": (
+        "SGOLoeschenMarkieren",
+        "Zum Löschen markieren",
+        f"{_S37}: in den Papierkorb (wiederherstellbar, regulärer Löschweg); "
+        "mit Vier-Augen-Freigabe, wenn konfiguriert.",
+    ),
 }
 FVDATEN: tuple[Entry, ...] = (
     *(
         Entry(
             code,
-            name,
+            f"FVDaten.{name}.{code}",
             purpose,
             "empfängt",
             (),
             ("4.0.0",),
             "produkt",
-            note=(
-                "Produkt seit P105-S36: über HTTP oder Austauschordner, ausgeführt mit den Rechten "
-                "der Fachverfahren-Anbindung; beantwortet mit 0629/0630."
-            ),
+            note=note,
         )
-        for code, (name, purpose) in _FV_RECEIVED.items()
+        for code, (name, purpose, note) in _FV_RECEIVED.items()
     ),
     Entry(
         "0629",
@@ -208,19 +239,6 @@ FVDATEN: tuple[Entry, ...] = (
         (),
         "produkt",
         note="Seit P105-S36, wenn angefordert (bei 0611 immer); auch für Ablehnungen.",
-    ),
-    *(
-        Entry(
-            code,
-            name,
-            "Fachverfahrensdaten austauschen",
-            "empfängt",
-            (),
-            (),
-            "nicht_unterstuetzt",
-            note="Folgt mit P105-S37; bis dahin mit einer Ablehnung beantwortet.",
-        )
-        for code, name in _FV_PLANNED.items()
     ),
     Entry(
         "0614-0628, 0631, 0632",

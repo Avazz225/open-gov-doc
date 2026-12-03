@@ -47,7 +47,7 @@ export function HandoverTargets() {
   const [secret, setSecret] = useState<{ name: string; secret: string } | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [transport, setTransport] = useState<"http" | "folder">("http");
+  const [transport, setTransport] = useState<"http" | "folder" | "xdomea">("http");
   const [address, setAddress] = useState("");
   const [objectTypes, setObjectTypes] = useState("");
   const [folders, setFolders] = useState("");
@@ -111,7 +111,7 @@ export function HandoverTargets() {
         description: description.trim(),
         transport,
         url: transport === "http" ? address.trim() : null,
-        exchange_path: transport === "folder" ? address.trim() : null,
+        exchange_path: transport !== "http" ? address.trim() : null,
         allowed_object_type_ids: typeIds,
         allowed_folder_ids: list(folders),
         allowed_roles: list(roles),
@@ -299,10 +299,11 @@ export function HandoverTargets() {
             <select
               className={fieldInput}
               value={transport}
-              onChange={(e) => setTransport(e.target.value as "http" | "folder")}
+              onChange={(e) => setTransport(e.target.value as "http" | "folder" | "xdomea")}
             >
               <option value="http">{t("handover.transport_http")}</option>
               <option value="folder">{t("handover.transport_folder")}</option>
+              <option value="xdomea">{t("handover.transport_xdomea")}</option>
             </select>
           </label>
           <label>

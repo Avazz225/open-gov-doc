@@ -72,6 +72,43 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S37, FVDaten II
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S37").
+**Next: P105-S38**, connector templates:
+- four templates with German READMEs (Fachverfahren client, CMIS, OData, FVDaten sender);
+- compose profile `fachverfahren-sim`; tests running them against the stack.
+
+**What changed:**
+- **dms-xdomea:** `fvdaten` reads and builds 0602, 0603, 0606, 0607, 0608, 0613 (`FvOpen`, `FvPrint`,
+  `FvProtocol`, `FvSearch`, `FvDelete`), the return parameter `ZumLoeschenMarkiert`, the codelist
+  versions of their error lists, `ERROR_MATRIX` (every specific code OG Doc sends); conformity rows
+  for 0601–0613 as product, the page with „FVDaten-Rückmeldungen“ (test-bound).
+- **integration-service:** handlers for 0602/0603 (direct link, version; write right for 0603), 0606
+  (direct link, printer named back), 0607 (audit event `integration.fvdaten.protocol_entry`), 0608
+  (search-service as the client), 0613 (trash as the client, four-eyes respected); new setting
+  `search_service_base_url`. Hand-over transport `xdomea`: an Abgabe (0401) ZIP into the exchange folder.
+- **admin-ui:** hand-over transport „xdomea-Abgabe (0401)“; FVDaten intro lists 0601–0613.
+- **Compose/Helm:** search-service for integration-service.
+
+**Checks:**
+- **Suites:** dms-xdomea 46 (+2), integration-service 43 (+3), archival-service 229, admin-ui vitest 495
+  (+1); tsc (admin-ui, user-ui), eslint, ruff, API contract, `versions.py check` green.
+- **Live** (probe client with read/write on a probe folder, two documents it filed itself):
+  - 0602/0603 → direct link and version 1; 0606 for a document and the folder → links, printer
+    „Etage 3 (nicht angesteuert)“; 0607 → audit entry on the document with editor, date, time and note,
+    actor the client; 0608 „Wiesenweg“ → exactly the client's two documents; 0613 → the second document
+    in the trash, `ZumLoeschenMarkiert` 1, actor the client;
+  - xdomea hand-over of a document: `<transfer>.zip` with `abgabe.xml` (0401, schema-valid, read back
+    with title and original name) and the file under `dokumente/`;
+  - admin-ui target form at 1400 and 390 px.
+- **Found live and fixed:** the Abgabe's file lost its extension for `text/plain; charset=utf-8` (media
+  type now without parameters); the transport label was cut at 390 px (shortened).
+- **Decision recorded (ADR):** the xdomea hand-over uses the Abgabe (0401), since FVDaten has no message
+  from the DMS to a Fachverfahren; printing and opening answer with the direct link.
+- **Cleaned up:** probe client, role, the temporary `handover-users` assignment, the xdomea target and
+  its transfers and packages, FVDaten log rows; the probe folder in the trash.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S36, FVDaten I
 ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S36").
 **Next: P105-S37**, FVDaten II:

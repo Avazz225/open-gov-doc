@@ -37,6 +37,9 @@ class FakeDms:
         self.writable = {"akte-1"}
         self.calls = []
         self.counter = 0
+        self.locked: set[str] = set()
+        self.approval: set[str] = set()
+        self.trashed: set[str] = set()
 
     async def close(self):
         pass
@@ -131,6 +134,31 @@ class FakeDms:
             "is_conflict": False,
         }
 
+    async def versions(self, principal, document_id):
+        self._check(principal, document_id)
+        return [
+            {"version_number": n}
+            for n in range(1, self.documents[document_id]["current_version_number"] + 1)
+        ]
+
+    async def trash(self, principal, kind, object_id):
+        self._check(principal, object_id, write=True)
+        if object_id in self.locked:
+            raise DmsError(409, "gesperrt")
+        if object_id in self.approval:
+            return {"status": "pending_approval", "approval_request_id": "apr-1"}
+        self.trashed.add(object_id)
+        return {"status": "trashed"}
+
+    async def search(self, principal, terms, limit):
+        self.calls.append(principal)
+        words = terms.lower().split()
+        return [
+            {"id": d["id"], "title": d["title"]}
+            for d in self.documents.values()
+            if d["id"] in self.readable and all(w in d["title"].lower() for w in words)
+        ][:limit]
+
     async def patch(self, principal, kind, object_id, body):
         self._check(principal, object_id, write=True)
         target = (self.documents if kind == "document" else self.folders)[object_id]
@@ -154,6 +182,17 @@ def client(monkeypatch, tmp_path):
     with TestClient(app) as c:
         fake = FakeDms()
         app.state.fvdaten.processor.dms = fake
+        events = []
+
+        async def publish(event_type, subject, payload, actor):
+            events.append((event_type, subject, payload, actor))
+
+        async def can_write(principal, object_id, kind):
+            return object_id in fake.writable
+
+        monkeypatch.setattr(app.state.fvdaten.processor, "publish", publish)
+        monkeypatch.setattr(app.state.fvdaten.processor, "can_write", can_write)
+        c.events = events
         monkeypatch.setattr(app.state.fvdaten.settings, "fvdaten_exchange_root", str(tmp_path))
         monkeypatch.setattr(app.state.fvdaten.settings, "fvdaten_settle_seconds", 0)
         c.fake = fake
@@ -459,3 +498,130 @@ def test_exchange_folder_answers_into_ausgang_and_moves_the_message(client):
     connections = client.get("/fvdaten/connections", headers={"X-DMS-Principal": ADMIN}).json()
     assert connections[0]["last_polled_at"] is not None
     assert json.loads(json.dumps(log["results"]))[0]["ok"] is True
+
+
+def _doc(fake, title, version=1):
+    doc_id = fake._new("dok")
+    fake.documents[doc_id] = {
+        "id": doc_id,
+        "title": title,
+        "folder_id": "akte-1",
+        "object_type_id": None,
+        "attributes": {},
+        "current_version_number": version,
+        "files": [],
+    }
+    fake.readable.add(doc_id)
+    fake.writable.add(doc_id)
+    return doc_id
+
+
+def _request(code, items):
+    return fv.build_request(code, items, sender=FVP, recipient=DMS)
+
+
+def _values(param):
+    return {
+        p.findtext(".//x:Name", namespaces=NS): p.findtext(".//x:Wert", namespaces=NS)
+        for p in param
+    }
+
+
+def test_view_edit_and_print_answer_with_the_direct_link(client):
+    fake = client.fake
+    doc = _doc(fake, "Bescheid", version=3)
+    _, params = _answer(_send(client, _request("0602", [{"dms_id": doc, "version": "2"}])))
+    assert _ok(params[0])
+    assert _values(params) == {
+        "Link": f"http://localhost:3000/?document={doc}",
+        "Versionsnummer": "2",
+    }
+    _, params = _answer(_send(client, _request("0602", [{"dms_id": doc, "version": "9"}])))
+    assert params[0].findtext(".//x:SpezifischeFehlermeldung0602/code", namespaces=NS) == "0602003"
+    _, params = _answer(_send(client, _request("0602", [{"dms_id": "akte-1"}])))
+    assert params[0].findtext(".//x:SpezifischeFehlermeldung0602/code", namespaces=NS) == "0602001"
+    # Editing needs the write right.
+    fake.writable.discard(doc)
+    _, params = _answer(_send(client, _request("0603", [{"dms_id": doc}])))
+    assert params[0].findtext(".//x:SonstigeFehlermeldung", namespaces=NS).startswith("0000004")
+    fake.writable.add(doc)
+    _, params = _answer(_send(client, _request("0603", [{"dms_id": doc}])))
+    assert _ok(params[0]) and _values(params)["Versionsnummer"] == "3"
+    # Printing: no server print, the link and the printer named back.
+    _, params = _answer(
+        _send(
+            client, _request("0606", [{"dms_id": doc, "printer": "Etage 3"}, {"dms_id": "akte-1"}])
+        )
+    )
+    first = [p for p in params if p.findtext("x:NummerImStapel", namespaces=NS) == "1"]
+    assert _values(first)["Drucker"] == "Etage 3 (nicht angesteuert)"
+    second = [p for p in params if p.findtext("x:NummerImStapel", namespaces=NS) == "2"]
+    assert _values(second)["Link"].endswith("/?folder=akte-1")
+
+
+def test_protocol_entry_search_and_deletion_mark(client):
+    fake = client.fake
+    doc = _doc(fake, "Bauantrag Müller")
+    other = _doc(fake, "Bauantrag Schulz")
+    hidden = _doc(fake, "Bauantrag Geheim")
+    fake.readable.discard(hidden)
+
+    _, params = _answer(
+        _send(
+            client,
+            _request(
+                "0607",
+                [
+                    {
+                        "dms_id": doc,
+                        "bearbeiter": "Bauamt-Software",
+                        "datum": "2026-12-03",
+                        "notiz": "Bescheid versandt",
+                    }
+                ],
+            ),
+        )
+    )
+    assert _ok(params[0])
+    event = client.events[-1]
+    assert (
+        event[0] == "integration.fvdaten.protocol_entry" and event[1] == doc and event[3] == CLIENT
+    )
+    assert event[2]["notiz"] == "Bescheid versandt" and event[2]["bearbeiter"] == "Bauamt-Software"
+
+    _, params = _answer(_send(client, _request("0608", [{"terms": "bauantrag"}])))
+    found = {p.findtext("x:IDSchriftgutobjektDMS", namespaces=NS) for p in params}
+    assert found == {doc, other}  # not the unreadable one
+    _, params = _answer(_send(client, _request("0608", [{"terms": "gibts nicht"}])))
+    assert _values(params) == {"Treffer": "0"}
+
+    fake.locked.add(other)
+    fake.approval.add("akte-1")
+    _, params = _answer(
+        _send(
+            client,
+            _request(
+                "0613",
+                [{"dms_id": doc}, {"dms_id": other}, {"dms_id": "akte-1"}, {"dms_id": "gibts"}],
+            ),
+        )
+    )
+    by_number = {}
+    for param in params:
+        by_number.setdefault(param.findtext("x:NummerImStapel", namespaces=NS), []).append(param)
+    marks = {
+        n: ps[0].findtext(".//x:ZumLoeschenMarkiert", namespaces=NS) for n, ps in by_number.items()
+    }
+    assert marks == {"1": "1", "2": "0", "3": "0", "4": "0"}
+    assert doc in fake.trashed and other not in fake.trashed
+
+    def code_of(number):
+        return by_number[number][0].findtext(
+            ".//x:SpezifischeFehlermeldung0613/code", namespaces=NS
+        )
+
+    assert code_of("2") == "0613002" and code_of("4") == "0613001"
+    # Four-eyes requested: carried out, not yet marked, with a note.
+    assert _ok(by_number["3"][0]) and _values(by_number["3"][1:]) == {
+        "Freigabe": "Vier-Augen-Freigabe angefordert"
+    }

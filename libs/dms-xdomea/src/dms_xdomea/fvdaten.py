@@ -71,11 +71,32 @@ MESSAGES: dict[str, str] = {
     "0631": "PrimaerdokumentExportieren",
     "0632": "SGOZDAAufheben",
 }
-# What OG Doc carries out (P105-S36); the rest is answered as unsupported.
-SUPPORTED = ("0601", "0604", "0605", "0609", "0610", "0611", "0612")
+# What OG Doc carries out (0601/0604/0605/0609-0612 since P105-S36, the
+# rest since P105-S37); everything else is answered as unsupported.
+SUPPORTED = (
+    "0601",
+    "0602",
+    "0603",
+    "0604",
+    "0605",
+    "0606",
+    "0607",
+    "0608",
+    "0609",
+    "0610",
+    "0611",
+    "0612",
+    "0613",
+)
 # The item element of each supported request.
 _ITEMS = {
     "0601": "DokumentZumAktualisieren",
+    "0602": "SchriftgutobjektZumAnsehen",
+    "0603": "SchriftgutobjektZumBearbeiten",
+    "0606": "SchriftgutobjektZumDrucken",
+    "0607": "ProtokolleintragZumErstellen",
+    "0608": "SchriftgutobjektZumSuchen",
+    "0613": "SchriftgutobjektZumLoeschenMarkieren",
     "0604": "SchriftgutobjektZumErstellen",
     "0605": "SchriftgutobjektZumAblegen",
     "0609": "MetadatenZumAnlegen",
@@ -87,6 +108,12 @@ _ITEMS = {
 _LISTS = {
     "allgemeinerueckmeldung": "1.1",
     "spezifischefehlermeldung0601": "1.0",
+    "spezifischefehlermeldung0602": "1.0",
+    "spezifischefehlermeldung0603": "1.0",
+    "spezifischefehlermeldung0606": "1.0",
+    "spezifischefehlermeldung0607": "1.0",
+    "spezifischefehlermeldung0608": "1.0",
+    "spezifischefehlermeldung0613": "1.0",
     "spezifischefehlermeldung0604": "1.0",
     "spezifischefehlermeldung0605": "1.0",
     "spezifischefehlermeldung0609": "1.0",
@@ -119,6 +146,71 @@ GENERAL_TEXTS = {
     URL_INVALID: "Die URL ist ungültig.",
     FILE_NOT_FOUND: "Die Datei kann nicht gefunden werden.",
     UNKNOWN_ERROR: "Unbekannter Fehler.",
+}
+
+
+# The specific codes OG Doc answers with, per message, and when (the error
+# matrix of P105-S37; texts shortened from spezifischefehlermeldung06xx).
+ERROR_MATRIX: dict[str, dict[str, str]] = {
+    "0601": {
+        "0601001": "Das Dokument gibt es nicht (oder es ist ein Ordner).",
+        "0601002": "Der Ablageort ist kein gültiges Verzeichnis.",
+        "0601003": "Die URL des Ablageorts ist ungültig oder gesperrt.",
+        "0601004": "Die Datei liegt nicht am Ablageort.",
+        "0601005": "Die neue Version wurde abgelehnt (gesperrt, Viren, Speicher).",
+        "0601007": "Der neue Titel wurde abgelehnt.",
+    },
+    "0602": {
+        "0602001": "Das Dokument gibt es nicht.",
+        "0602003": "Die Versionsnummer gibt es nicht.",
+    },
+    "0603": {
+        "0603001": "Das Dokument gibt es nicht.",
+        "0603003": "Die Versionsnummer gibt es nicht.",
+    },
+    "0604": {
+        "0604001": "Das übergeordnete Objekt gibt es nicht.",
+        "0604003": "Objekt abgelehnt, oder ein Dokument hat kein lesbares Primärdokument.",
+    },
+    "0605": {
+        "0605001": "Den Ordner, in den abgelegt wird, gibt es nicht.",
+        "0605002": "Der Ablageort ist kein gültiges Verzeichnis.",
+        "0605003": "Die URL des Ablageorts ist ungültig oder gesperrt.",
+        "0605004": "Die Datei liegt nicht am Ablageort (oder es gibt kein Primärdokument).",
+        "0605005": "Das Dokument wurde abgelehnt (z. B. Virenfund, Pflichtattribute).",
+    },
+    "0606": {
+        "0606001": "Das Objekt gibt es nicht.",
+        "0606006": "Die Versionsnummer gibt es nicht.",
+    },
+    "0607": {
+        "0607001": "Das Objekt gibt es nicht.",
+        "0607002": "Bearbeiter oder Notiz fehlen oder sind zu lang.",
+    },
+    "0608": {},
+    "0609": {
+        "0609001": "Das Objekt gibt es nicht.",
+        "0609002": "Der Name ist leer oder „Kennzeichen“.",
+        "0609005": "Der Wert passt nicht zum Attributtyp.",
+        "0609006": "Das Metadatum gibt es schon.",
+        "0609008": "Der Wert fehlt.",
+    },
+    "0610": {
+        "0610001": "Das Objekt gibt es nicht.",
+        "0610002": "Das Metadatum gibt es nicht (oder der Name ist „Kennzeichen“).",
+        "0610004": "Der Wert passt nicht zum Attributtyp.",
+        "0610007": "Der Wert fehlt.",
+    },
+    "0611": {"0611001": "Das Objekt gibt es nicht.", "0611002": "Das Metadatum gibt es nicht."},
+    "0612": {
+        "0612001": "Das Objekt gibt es nicht.",
+        "0612002": "Das Metadatum gibt es nicht.",
+        "0612003": "Das Löschen wurde abgelehnt.",
+    },
+    "0613": {
+        "0613001": "Das Objekt gibt es nicht.",
+        "0613002": "Das Objekt kann nicht markiert werden (gesperrt, Aufbewahrung, Legal Hold).",
+    },
 }
 
 
@@ -206,6 +298,59 @@ class FvMetadata:
 
 
 @dataclass
+class FvOpen:
+    """An object to view (0602) or edit (0603)."""
+
+    nummer: int | None
+    dms_id: str
+    version: str | None = None
+    client: str | None = None
+
+
+@dataclass
+class FvPrint:
+    """An object to print (0606)."""
+
+    nummer: int | None
+    dms_id: str
+    printer: str | None
+    metadata: bool
+    primary: bool
+    children: bool
+    child_types: list[str] = field(default_factory=list)
+    version: str | None = None
+
+
+@dataclass
+class FvProtocol:
+    """A protocol entry for an object (0607)."""
+
+    nummer: int | None
+    dms_id: str
+    bearbeiter: str
+    datum: str
+    uhrzeit: str | None
+    notiz: str
+
+
+@dataclass
+class FvSearch:
+    """A search (0608); the terms are ANDed."""
+
+    terms: str
+    fulltext: bool
+    metadata: bool
+
+
+@dataclass
+class FvDelete:
+    """An object to mark for deletion (0613)."""
+
+    nummer: int | None
+    dms_id: str
+
+
+@dataclass
 class FvRequest:
     code: str
     message_type: str
@@ -236,6 +381,8 @@ class FvResult:
     codes: list[str] = field(default_factory=list)
     message: str | None = None
     parameters: list[FvField] = field(default_factory=list)
+    # 0613: the `ZumLoeschenMarkiert` return parameter instead of a field.
+    deletion_marked: bool | None = None
 
 
 # --- Reading -------------------------------------------------------------------
@@ -295,11 +442,41 @@ def _item(code: str, el: etree._Element):
             new_version=_bool(_child(el, "NeueVersionErstellen")),
             record=_first_record(el),
         )
-    return FvMetadata(
-        nummer=nummer,
-        dms_id=_text(_child(el, "IDSchriftgutobjektDMS")) or "",
-        fields=_fields(el),
-    )
+    dms_id = _text(_child(el, "IDSchriftgutobjektDMS")) or ""
+    if code in ("0602", "0603"):
+        return FvOpen(
+            nummer, dms_id, _text(_child(el, "Versionsnummer")), _text(_child(el, "Client"))
+        )
+    if code == "0606":
+        return FvPrint(
+            nummer=nummer,
+            dms_id=dms_id,
+            printer=_text(_child(el, "Drucker")),
+            metadata=_bool(_child(el, "MetadatenDrucken")),
+            primary=_bool(_child(el, "PrimaerdokumentDrucken")),
+            children=_bool(_child(el, "UnterSGODrucken")),
+            child_types=[_text(c) or "" for c in el if _local(c) == "UnterSGOTyp"],
+            version=_text(_child(el, "Versionsnummer")),
+        )
+    if code == "0607":
+        entry = _child(el, "Protokolleintrag")
+        return FvProtocol(
+            nummer=nummer,
+            dms_id=dms_id,
+            bearbeiter=_text(_child(entry, "Bearbeiter")) or "",
+            datum=_text(_child(entry, "Datum")) or "",
+            uhrzeit=_text(_child(entry, "Uhrzeit")),
+            notiz=_text(_child(entry, "Notiz")) or "",
+        )
+    if code == "0608":
+        return FvSearch(
+            terms=_text(_child(el, "Suchbegriffe")) or "",
+            fulltext=_bool(_child(el, "Volltext")),
+            metadata=_bool(_child(el, "Metadaten")),
+        )
+    if code == "0613":
+        return FvDelete(nummer, dms_id)
+    return FvMetadata(nummer=nummer, dms_id=dms_id, fields=_fields(el))
 
 
 def code_of(xml_bytes: bytes) -> str | None:
@@ -527,7 +704,11 @@ def build_import_confirmation(
         ]
         # One `Parameter` per return parameter element; the schema allows one,
         # so further ones go into further `Rueckgabeparameter` of the item.
-        w.feld(w.sub(param_el, "Parameter"), "AllgemeinerRueckgabeparameter", parameters[0])
+        if result.deletion_marked is not None:
+            parameter_el = w.sub(param_el, "Parameter")
+            w.sub(parameter_el, "ZumLoeschenMarkiert", "1" if result.deletion_marked else "0")
+        else:
+            w.feld(w.sub(param_el, "Parameter"), "AllgemeinerRueckgabeparameter", parameters[0])
         w.sub(param_el, "Erfolgreich", "1" if result.ok else "0")
         for item_code in result.codes:
             # `0000…` are general answers (e.g. no rights for this object). An
@@ -540,7 +721,8 @@ def build_import_confirmation(
                 w.rueckmeldung(param_el, general=None, specific=item_code, text=None)
         if result.message and not result.codes:
             w.rueckmeldung(param_el, general=None, specific=None, text=result.message)
-        for extra in parameters[1:]:
+        marked = result.deletion_marked is not None and result.parameters
+        for extra in parameters if marked else parameters[1:]:
             more = w.sub(outcome, "Rueckgabeparameter")
             if result.nummer is not None:
                 w.sub(more, "NummerImStapel", str(result.nummer))
@@ -632,11 +814,15 @@ def build_request(
     product: str = "Fachverfahren",
     vendor: str = "Fachverfahren",
 ) -> bytes:
-    """A request of `code` (0601, 0604, 0605, 0609-0612). Items are dicts:
+    """A request of `code` (any of `SUPPORTED`). Items are dicts:
 
     - 0604/0605: `fv_object_id`, `parent`, `object` (`FvObject`), `ablageort`;
     - 0601: `dms_id`, `ablageort`, `new_version`, `object`;
-    - 0609-0612: `dms_id`, `fields` (`FvField`)."""
+    - 0609-0612: `dms_id`, `fields` (`FvField`);
+    - 0602/0603: `dms_id`, `version`; 0606: `dms_id`, `printer`, `metadata`,
+      `primary`, `children`, `version`; 0607: `dms_id`, `bearbeiter`, `datum`
+      (ISO date), `uhrzeit`, `notiz`; 0608: `terms`, `fulltext`, `metadata`;
+      0613: `dms_id`."""
     if code not in SUPPORTED:
         raise ValueError(f"Nachricht {code} wird nicht erzeugt")
     w = _Writer(code)
@@ -657,7 +843,7 @@ def build_request(
         w.sub(root, "Stapellaenge", str(batch_length if batch_length is not None else len(items)))
     for index, item in enumerate(items, start=1):
         el = w.sub(root, _ITEMS[code])
-        if is_batch:
+        if is_batch and code not in ("0602", "0603", "0608"):
             w.sub(el, "NummerImStapel", str(index))
         if code in ("0604", "0605"):
             w.sub(el, "FachverfahrenObjektID", item["fv_object_id"])
@@ -694,6 +880,32 @@ def build_request(
                 w.sub(primary, "Dateiname", file.dateiname)
                 if file.original:
                     w.sub(primary, "DateinameOriginal", file.original)
+        elif code in ("0602", "0603"):
+            w.sub(el, "IDSchriftgutobjektDMS", item["dms_id"])
+            if item.get("version"):
+                w.sub(el, "Versionsnummer", item["version"])
+        elif code == "0606":
+            w.sub(el, "IDSchriftgutobjektDMS", item["dms_id"])
+            w.sub(el, "Drucker", item.get("printer", ""))
+            w.sub(el, "MetadatenDrucken", "1" if item.get("metadata") else "0")
+            w.sub(el, "PrimaerdokumentDrucken", "1" if item.get("primary", True) else "0")
+            w.sub(el, "UnterSGODrucken", "1" if item.get("children") else "0")
+            if item.get("version"):
+                w.sub(el, "Versionsnummer", item["version"])
+        elif code == "0607":
+            w.sub(el, "IDSchriftgutobjektDMS", item["dms_id"])
+            entry = w.sub(el, "Protokolleintrag")
+            w.sub(entry, "Bearbeiter", item["bearbeiter"])
+            w.sub(entry, "Datum", item["datum"])
+            if item.get("uhrzeit"):
+                w.sub(entry, "Uhrzeit", item["uhrzeit"])
+            w.sub(entry, "Notiz", item["notiz"])
+        elif code == "0608":
+            w.sub(el, "Suchbegriffe", item["terms"])
+            w.sub(el, "Volltext", "1" if item.get("fulltext", True) else "0")
+            w.sub(el, "Metadaten", "1" if item.get("metadata", True) else "0")
+        elif code == "0613":
+            w.sub(el, "IDSchriftgutobjektDMS", item["dms_id"])
         else:
             w.sub(el, "IDSchriftgutobjektDMS", item["dms_id"])
             for value in item["fields"]:

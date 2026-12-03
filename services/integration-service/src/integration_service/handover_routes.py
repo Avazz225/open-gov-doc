@@ -142,12 +142,8 @@ def _target_out(target: HandoverTarget, secret: str | None = None):
 
 
 async def _validate(transport: str, url: str | None, exchange_path: str | None) -> tuple:
-    if transport == "xdomea":
-        raise HTTPException(
-            status_code=422, detail="Die xdomea-Übergabe (FVDaten) folgt mit P105-S37"
-        )
     if transport not in handover.TRANSPORT_NAMES:
-        raise HTTPException(status_code=422, detail="Transport: http oder folder")
+        raise HTTPException(status_code=422, detail="Transport: http, folder oder xdomea")
     if transport == "http":
         if not url or not url.lower().startswith(("http://", "https://")):
             raise HTTPException(status_code=422, detail="HTTP-Ziel braucht eine http(s)-URL")

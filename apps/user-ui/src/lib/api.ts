@@ -4098,7 +4098,7 @@ export interface HandoverTarget {
   id: string;
   name: string;
   description: string;
-  transport: "http" | "folder";
+  transport: "http" | "folder" | "xdomea";
 }
 
 export interface HandoverTransfer {

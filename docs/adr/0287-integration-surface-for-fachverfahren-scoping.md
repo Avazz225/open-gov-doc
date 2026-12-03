@@ -660,3 +660,31 @@ messages.
 - **Conformity:** the FVDaten rows in `docs/xdomea-conformity.md` and `GET /xdomea/conformity`.
 - **Not done (S37):** 0602, 0603, 0606, 0607, 0608, 0613, the per-message error matrix and the xdomea
   hand-over transport; only the newest version of a document in 0604/0605 is filed.
+
+## Built in P105-S37 — FVDaten II and the xdomea hand-over transport
+
+- **Messages (numbers as verified in S36):** 0602 SGOAnsehen, 0603 SGOBearbeiten, 0606 SGODrucken, 0607
+  ProtokolleintragErstellen, 0608 SGOSuchen and 0613 SGOLoeschenMarkieren are carried out, with the
+  Fachverfahren's machine client as principal; OG Doc now carries out 0601–0613.
+  - **Ansehen/Bearbeiten/Drucken:** the answer carries the direct link (ADR 0109) and the version;
+    editing needs the client's write right. OG Doc doesn't open anything on a client screen and doesn't
+    print on a server printer: printing happens from the link, and the printer named is reported back
+    as not used. These answers count as successful (the object is available); the conformity page says
+    so.
+  - **Protokolleintrag:** an audit event on the object (editor, date, time, note), attributed to the client.
+  - **Suchen:** search-service as the client — permission-filtered, title, metadata and full text, at most
+    100 hits, one return parameter per hit with title and link.
+  - **LoeschenMarkieren:** the object goes to OG Doc's trash — restorable, purged by the normal deletion
+    path, under the four-eyes principle when `document.delete`/`folder.delete` require approval; answered
+    with the standard's `ZumLoeschenMarkiert` parameter. Nothing is deleted at once, as Decision 7 asks.
+- **Error answers:** `dms_xdomea.fvdaten.ERROR_MATRIX` names every specific code OG Doc sends and when; the
+  conformity page publishes it („FVDaten-Rückmeldungen“), a test keeps both in step.
+- **xdomea hand-over transport (Decision 6, deviation):** Decision 6 named FVDaten
+  SGOErstellen/DokumentAktualisieren for it. Verified in S36, those messages ask the DMS to act (0604:
+  „zur Erstellung im DMS“); the group has no message from the DMS to a Fachverfahren. The transport
+  therefore hands over as an xdomea 4.0.0 Abgabe (`Abgabe.Abgabe.0401`), the standard's hand-over message
+  that archival-service already builds: `<transfer id>.zip` with `abgabe.xml` and `dokumente/` in the
+  target's exchange folder, validated against the schema.
+- **Not done:** 0614–0628, 0631, 0632 (outside this ADR), versions older than the newest in 0604/0605,
+  folders and cases as SGOSuchen hits (search-service indexes documents), acknowledgements to xdomea
+  hand-overs (0402 back from the Fachverfahren).

@@ -16,8 +16,15 @@ target's transport:
   with the files and `manifest.json`, written under a temporary name and
   renamed when complete, so a watcher never sees half a hand-over.
 
+- `xdomea` (P105-S37): an xdomea 4.0.0 Abgabe (`Abgabe.Abgabe.0401`) as a
+  ZIP - `abgabe.xml` and the files under `dokumente/` - written as
+  `<transfer id>.zip` into the target's exchange folder. FVDaten has no
+  message from the DMS to a Fachverfahren (its messages ask the DMS to act),
+  so the standard's hand-over message is the Abgabe, built like
+  archival-service's export.
+
 A further transport adds a name to `TRANSPORT_NAMES` and a branch in
-`HandoverService._send` (the xdomea FVDaten transport follows with S37)."""
+`HandoverService._send`."""
 
 from __future__ import annotations
 
@@ -43,7 +50,7 @@ logger = logging.getLogger(__name__)
 
 SELF = "integration-service"
 CAPABILITY = "integration.handover"
-TRANSPORT_NAMES = ("http", "folder")
+TRANSPORT_NAMES = ("http", "folder", "xdomea")
 ID_BATCH = 200
 
 
@@ -410,6 +417,76 @@ def write_folder(
         os.replace(partial, final)
     except OSError as exc:
         shutil.rmtree(partial, ignore_errors=True)
+        return SendResult("failed", error=f"Austauschordner nicht beschreibbar: {exc}"[:1000])
+    return SendResult("sent")
+
+
+def write_xdomea(
+    *, root: str, target, transfer, documents: list[dict], collected: Collected, sender_name: str
+) -> SendResult:
+    """The Abgabe package (0401): one `Dokument` per document with the
+    original (or, without it, the PDF version) as its file."""
+    import io
+    import zipfile
+
+    from dms_xdomea import messages as xm
+
+    by_document: dict[str, list[FilePart]] = {}
+    for part in collected.files:
+        by_document.setdefault(part.document_id, []).append(part)
+    objects, members = [], []
+    for document in documents:
+        parts = by_document.get(document["id"])
+        if not parts:
+            continue
+        part = next((p for p in parts if p.kind == "original"), parts[0])
+        version = document.get("current_version_number") or 1
+        # `text/plain; charset=utf-8` -> `text/plain`, so the file keeps its extension.
+        media_type = (part.content_type or "").split(";", 1)[0].strip() or None
+        dateiname = xm.package_filename(document["id"], version, media_type)
+        objects.append(
+            xm.Sgo(
+                kind="Dokument",
+                uuid=xm.deterministic_uuid("document", document["id"]),
+                betreff=document.get("title") if transfer.include_metadata else None,
+                kennzeichen=(document.get("attributes") or {}).get("Kennzeichen")
+                if transfer.include_metadata
+                else None,
+                versions=[
+                    xm.FileVersion(
+                        nummer=str(version),
+                        dateiname=dateiname,
+                        original_name=part.name,
+                        content_type=media_type,
+                    )
+                ],
+            )
+        )
+        members.append((f"dokumente/{dateiname}", part.data))
+    if not objects:
+        return SendResult("failed", error="Keine Datei für die xdomea-Abgabe")
+    envelope = xm.Envelope(
+        version="4.0.0",
+        process_id=xm.deterministic_uuid("handover", transfer.id),
+        sender=xm.Party(sender_name),
+        recipient=xm.Party(target.name),
+    )
+    try:
+        message = xm.abgabe(envelope, objects)
+    except Exception as exc:  # noqa: BLE001 - a message that doesn't validate isn't sent
+        return SendResult("failed", error=f"xdomea-Abgabe ungültig: {exc}"[:1000])
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("abgabe.xml", message)
+        for name, data in members:
+            archive.writestr(name, data)
+    try:
+        base = Path(root) / safe_relative(target.exchange_path or "")
+        base.mkdir(parents=True, exist_ok=True)
+        partial = base / f".{transfer.id}.zip.partial"
+        partial.write_bytes(buffer.getvalue())
+        os.replace(partial, base / f"{transfer.id}.zip")
+    except OSError as exc:
         return SendResult("failed", error=f"Austauschordner nicht beschreibbar: {exc}"[:1000])
     return SendResult("sent")
 

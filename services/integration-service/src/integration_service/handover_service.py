@@ -318,11 +318,13 @@ class HandoverService:
             link_base=self.settings.odata_link_base_url,
             file_ref=handover.file_ref_for(target.transport, collected),
         )
-        result = await self._send(target, transfer, manifest, collected)
+        result = await self._send(target, transfer, manifest, collected, documents)
         await self._finish(transfer_id, result, manifest=manifest)
         return result.status
 
-    async def _send(self, target, transfer, manifest, collected) -> handover.SendResult:
+    async def _send(
+        self, target, transfer, manifest, collected, documents=()
+    ) -> handover.SendResult:
         if target.transport == "http":
             secret = (
                 secret_box.decrypt(
@@ -349,6 +351,16 @@ class HandoverService:
                 transfer=transfer,
                 manifest=manifest,
                 collected=collected,
+            )
+        if target.transport == "xdomea":
+            return await asyncio.to_thread(
+                handover.write_xdomea,
+                root=self.settings.handover_exchange_root,
+                target=target,
+                transfer=transfer,
+                documents=documents,
+                collected=collected,
+                sender_name=self.settings.fvdaten_sender_name,
             )
         return handover.SendResult("failed", error=f"Unbekannter Transport {target.transport}")
 
