@@ -35,12 +35,21 @@ HANDOVER_FAILED = SensorSpec(
 )
 
 
+FVDATEN_FAILED = SensorSpec(
+    name="integration.fvdaten.messages_failed_24h",
+    group="health",
+    cost=1,
+    description="FVDaten-Nachrichten der letzten 24 Stunden, abgewiesen oder nicht ganz ausgeführt",
+)
+
+
 def sensor_declarations() -> list[dict]:
     return [
         PAUSED.as_dict(),
         PENDING.as_dict(),
         FAILED.as_dict(),
         HANDOVER_FAILED.as_dict(),
+        FVDATEN_FAILED.as_dict(),
         *http_sensor_declarations(),
     ]
 
@@ -51,6 +60,7 @@ def build_gauges(registry: SensorRegistry) -> dict[str, GuardedGauge]:
         "pending": registry.gauge(PENDING),
         "failed_24h": registry.gauge(FAILED),
         "handover_failed_24h": registry.gauge(HANDOVER_FAILED),
+        "fvdaten_failed_24h": registry.gauge(FVDATEN_FAILED),
     }
 
 
@@ -79,5 +89,6 @@ def build_samplers(
             ("pending", PENDING),
             ("failed_24h", FAILED),
             ("handover_failed_24h", HANDOVER_FAILED),
+            ("fvdaten_failed_24h", FVDATEN_FAILED),
         )
     }

@@ -36,6 +36,8 @@ volumes:
   xdomea-exchange:
   # P105-S35: exchange folders of the hand-over targets (integration-service).
   handover-exchange:
+  # P105-S36: xdomea FVDaten exchange folders of the Fachverfahren.
+  fvdaten-exchange:
   # P105-S15: the archive simulator's received packages (profile `archive`).
   xdomea-archive-sim:
   minio-data:
@@ -1304,8 +1306,11 @@ services:
       # exchange folders below the mounted volume.
       DMS_RENDERING_SERVICE_BASE_URL: http://rendering-service:8000
       DMS_HANDOVER_EXCHANGE_ROOT: /srv/uebergabe
+      # xdomea FVDaten (P105-S36): one folder per connection below this.
+      DMS_FVDATEN_EXCHANGE_ROOT: /srv/fvdaten
     volumes:
       - handover-exchange:/srv/uebergabe
+      - fvdaten-exchange:/srv/fvdaten
     ports:
       - "127.0.0.1:${INTEGRATION_SERVICE_PORT:-8036}:8000"
     depends_on:

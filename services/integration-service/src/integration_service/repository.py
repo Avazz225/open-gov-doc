@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from integration_service import signing
 from integration_service.models import (
+    FvMessage,
     HandoverTransfer,
     WebhookAttempt,
     WebhookDelivery,
@@ -249,7 +250,14 @@ async def counts_for_sensors(session: AsyncSession) -> dict[str, float]:
             HandoverTransfer.status == "failed", HandoverTransfer.finished_at >= since
         )
     )
+    # P105-S36: FVDaten messages not (fully) carried out in the last 24 hours.
+    fvdaten_failed = await session.execute(
+        select(func.count()).where(
+            FvMessage.status.in_(("failed", "rejected", "partial")), FvMessage.received_at >= since
+        )
+    )
     return {
+        "fvdaten_failed_24h": float(fvdaten_failed.scalar_one()),
         "paused": float(paused.scalar_one()),
         "pending": float(pending.scalar_one()),
         "failed_24h": float(failed.scalar_one()),

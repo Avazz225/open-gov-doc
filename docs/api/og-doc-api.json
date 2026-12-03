@@ -2112,6 +2112,48 @@
         ]
       }
     },
+    "/api/integration-service/xdomea/fvdaten": {
+      "post": {
+        "summary": "Receive",
+        "operationId": "integration-service.receive_xdomea_fvdaten_post",
+        "parameters": [
+          {
+            "name": "content-type",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "application/xml",
+              "title": "Content-Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "integration-service"
+        ]
+      }
+    },
     "/api/object-type-service/object-types": {
       "get": {
         "summary": "List Object Types",

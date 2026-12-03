@@ -3,8 +3,8 @@
 **Responsibility:** what OG Doc offers to other systems and that isn't a person's work. Since P105-S33:
 webhook subscriptions for Fachverfahren — signed HTTP callbacks when documents, folders or cases change,
 only for objects the subscribing machine client may read. Since P105-S34: the OData v4 read endpoint.
-Since P105-S35: „An Fachverfahren übergeben“ (hand-over targets and transfers). The FVDaten exchange
-follows here ([ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md),
+Since P105-S35: „An Fachverfahren übergeben“ (hand-over targets and transfers). Since P105-S36: the
+xdomea FVDaten exchange (DMS side) ([ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md),
 Decision 4).
 **Concept reference:** 3.5 (API surface), 10.1 (sensors); ADR 0287
 **Own Postgres schema:** `integration` (role `svc_integration`)
@@ -149,6 +149,52 @@ user-ui (`HandoverModal`, `HandoverHistory`) and admin-ui (`HandoverTargets`).
   `integration.handover.responsibility_changed` with the case as subject.
 - **Sensor:** `integration.handover.transfers_failed_24h` (health).
 
+## xdomea FVDaten (P105-S36)
+
+OG Doc is the DMS side of „Fachverfahrensdaten austauschen“ (xdomea 4.0.0, `libs/dms-xdomea` `fvdaten`).
+The group has 32 messages (0601–0632, codelist nachrichtentyp 3.0); the conformity page
+`docs/xdomea-conformity.md` lists each.
+
+- **Carried out:** 0604 SGOErstellen, 0605 SGOAblegen, 0601 DokumentAktualisieren, 0609–0612
+  Metadaten anlegen/aktualisieren/ansehen/löschen (`fvdaten_service.FvProcessor`).
+  - With the Fachverfahren's own machine client: folder- and document-service are called with its
+    principal (the cmis-connector pattern), so its role assignments decide and the audit names it.
+  - Akte/Vorgang (also Teil-) → a folder „<Kennzeichen> <Betreff>“; Dokument → a document with the
+    newest version's primary file; parent `IDUebergeordnetesSchriftgutobjektDMS`; an xdomea `Typ`
+    naming an OG Doc object type sets it (otherwise a `Hinweis` parameter).
+  - 0604 with a known `FachverfahrenObjektID` answers with the object made before (`fvdaten_object`);
+    0605 always files anew.
+  - 0601: a file becomes a new version (never an overwrite, also without `NeueVersionErstellen`), a
+    `Betreff` the title.
+  - 0609–0612 work on a document's or folder's attributes, converted to the object type's attribute
+    types (or the `Datentyp`); `Kennzeichen` is refused; 0611 returns the values as return parameters.
+- **Files:** `Ablageort` + `Primaerdokument/Dateiname`: a directory below the connection's folder, a path
+  inside a ZIP sent over HTTP (or the file name anywhere in it), or an http(s) URL (outbound guard, size
+  limit `fvdaten_max_file_bytes`).
+- **Checks before carrying out** (each answered with a code of allgemeinerueckmeldung 1.1): valid 4.0.0
+  FVDaten (`0000008`), `nachrichtenUUID` not seen from this client (`0000009`), batch length
+  (`0000010`/`0000011`). Messages of the group not carried out get a free text naming them; incoming
+  0629/0630 are logged, not answered.
+- **Answers:** `0629` when `Empfangsbestaetigung`, `0630` when `Importbestaetigung` (always for 0611)
+  with, per item, `NummerImStapel`, the DMS id, `Erfolgreich`, the specific codes
+  (spezifischefehlermeldung06xx) and return parameters (`FachverfahrenObjektID`, `Version`, metadata
+  values). An item can carry only specific codes, so missing rights go as a free text
+  „0000004: …“. `FVSessionID` (required) carries the request's DMS session id or process id.
+- **HTTP:** `POST /xdomea/fvdaten` (beta) for machine clients only; XML or ZIP; the response body is the
+  0630 (else 0629, else `202`); `400` invalid, `409` duplicate.
+- **Exchange folders:** `fvdaten_connection` (name, machine principal, `exchange_path` below
+  `fvdaten_exchange_root`); every `fvdaten_poll_interval_seconds` the settled `*.xml`/`*.zip` in
+  `<path>/eingang/` are taken, answers written to `<path>/ausgang/<nachrichtenUUID>_<code>.xml`, the
+  message moved to `verarbeitet/` or `fehler/`. Compose mounts `fvdaten-exchange` at `/srv/fvdaten`;
+  the Helm chart mounts none.
+- **Log:** `fvdaten_message` (transport, code, uuid, status `processed|partial|rejected|failed`,
+  general code, per-item results, answers sent).
+- **API (admin):** `GET/POST /fvdaten/connections`, `PATCH/DELETE /fvdaten/connections/{id}`,
+  `GET /fvdaten/messages`. admin-ui section „xdomea FVDaten“.
+- **Events:** `integration.fvdaten.message_processed` (code, status, counts, DMS ids),
+  `integration.fvdaten.connection_created|updated|deleted`. **Sensor:**
+  `integration.fvdaten.messages_failed_24h`.
+
 ## Events
 
 - Published (stream `integration`, audited): `integration.webhook.subscription_created|updated|deleted`,
@@ -181,6 +227,10 @@ base of context and next links), `ODATA_LINK_BASE_URL` (user-ui, for `Link`), `O
 
 Hand-over: `RENDERING_SERVICE_BASE_URL`, `HANDOVER_EXCHANGE_ROOT`, `HANDOVER_MAX_DOCUMENTS`,
 `HANDOVER_MAX_BYTES`, `HANDOVER_TIMEOUT_SECONDS`, `HANDOVER_CONCURRENCY`, `HANDOVER_STALE_MINUTES`.
+
+FVDaten: `FVDATEN_EXCHANGE_ROOT`, `FVDATEN_POLL_ENABLED`, `FVDATEN_POLL_INTERVAL_SECONDS` (5),
+`FVDATEN_SETTLE_SECONDS` (2), `FVDATEN_MAX_MESSAGE_BYTES`, `FVDATEN_MAX_FILE_BYTES` (200 MB each),
+`FVDATEN_SENDER_NAME` („OG Doc“).
 
 ## Operations
 

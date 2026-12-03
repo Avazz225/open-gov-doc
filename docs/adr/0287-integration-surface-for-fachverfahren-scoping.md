@@ -626,3 +626,37 @@ messages.
   view's hand-over list.
 - **Not done:** the xdomea transport (S37); acknowledgement from an exchange folder (only HTTP answers);
   hand-over targets in the configuration export; a CLI.
+
+## Built in P105-S36 — FVDaten I
+
+- **Verified against the specification (Decision 7 left this open):** xdomea 4.0.0's group
+  „Fachverfahrensdaten austauschen“ has **32** messages, 0601–0632 (codelist nachrichtentyp 3.0), not
+  13, and numbers them differently from the list above: 0601 DokumentAktualisieren, 0602 SGOAnsehen,
+  0603 SGOBearbeiten, 0604 SGOErstellen, 0605 SGOAblegen, 0606 SGODrucken, 0607
+  ProtokolleintragErstellen, 0608 SGOSuchen, 0609–0612 Metadaten*, 0613 SGOLoeschenMarkieren; then
+  0614–0628 (Löschmarkierung, Löschstatus, Vertretung, Zuständigkeit, Gesamtprotokoll, ZdA, Systemstatus,
+  Konfigurationsparameter), 0629 EmpfangBestaetigen, 0630 ImportBestaetigen, 0631
+  PrimaerdokumentExportieren, 0632 SGOZDAAufheben. There are no per-message answers: the DMS answers
+  with 0629 (receipt) and 0630 (outcome per item, with return parameters). The scope stays Decision 7's
+  (0601–0613 plus the answers); 0614–0628, 0631 and 0632 are declared unsupported and answered with a
+  rejection naming them. The schemas exist for 4.0.0; 3.x FVDaten aren't vendored.
+- **Library:** the two FVDaten schemas vendored unmodified; `dms_xdomea.fvdaten` reads requests (header
+  flags, batch, items with records and files), builds 0629/0630 with codes of allgemeinerueckmeldung 1.1
+  and spezifischefehlermeldung06xx (XRepository), and builds requests for tests and the simulator.
+  Everything is validated against the schema; a reply item may carry only specific codes (a general one
+  goes as free text).
+- **Carried out in integration-service:** 0604, 0605, 0601, 0609–0612 — with the Fachverfahren's machine
+  client as principal towards folder- and document-service (the cmis-connector pattern), so its rights
+  decide and the audit names it.
+- **Transport:** `POST /xdomea/fvdaten` (beta, machine clients, XML or ZIP, the answer in the response) and
+  exchange folders per connection (`eingang/`, `ausgang/`, `verarbeitet/`, `fehler/`), configured in
+  admin-ui. Files through `Ablageort`: below the folder, in the ZIP, or an http(s) URL behind the outbound
+  guard. Duplicate messages (`nachrichtenUUID`) and wrong batch lengths are refused with the general
+  codes.
+- **Deviations:** 0601 never overwrites a version (OG Doc keeps every version), so a file is always a new
+  version; a repeated 0604 with the same Fachverfahren id returns the object made before. `FVSessionID`
+  is required in 0630, and OG Doc has no session with the Fachverfahren: it carries the request's DMS
+  session id or process id.
+- **Conformity:** the FVDaten rows in `docs/xdomea-conformity.md` and `GET /xdomea/conformity`.
+- **Not done (S37):** 0602, 0603, 0606, 0607, 0608, 0613, the per-message error matrix and the xdomea
+  hand-over transport; only the newest version of a document in 0604/0605 is filed.

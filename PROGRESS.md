@@ -72,6 +72,50 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S36, FVDaten I
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S36").
+**Next: P105-S37**, FVDaten II:
+- SGOAnsehen (0602), SGOBearbeiten (0603), SGODrucken (0606), SGOSuchen (0608), ProtokolleintragErstellen
+  (0607), SGOLoeschenMarkieren (0613);
+- the error matrix per message, the conformity rows, the xdomea hand-over transport of S35.
+
+**Verified against the specification:** the 4.0.0 group has 32 messages (0601–0632), numbered differently
+from the ADR's list (0601 = DokumentAktualisieren, 0604 = SGOErstellen, 0613 = SGOLoeschenMarkieren); the
+DMS answers only with 0629/0630. S37's names keep their meaning, its numbers are the ones above; 0614–0628,
+0631, 0632 stay outside the scope (declared unsupported).
+
+**What changed:**
+- **dms-xdomea:** FVDaten schemas vendored (4.0.0, unmodified); family `fvdaten` in `schema.py`
+  (`is_message` keeps Abgabe/Aussonderung as its default); `fvdaten.py` (read requests, build 0629/0630
+  and requests, codelist values, `package_name`); conformity rows for all 32.
+- **integration-service:** `fvdaten_service.py` (files from folder/ZIP/URL, the DMS as the client,
+  0604/0605/0601/0609–0612), `fvdaten_intake.py` (log, duplicate and batch checks, answers, folder
+  polling), `fvdaten_routes.py` (`POST /xdomea/fvdaten`, connections, log); tables `fvdaten_connection`,
+  `fvdaten_message`, `fvdaten_object`; sensor `integration.fvdaten.messages_failed_24h`; events
+  `integration.fvdaten.*`. API contract: 50 operations (+1 beta).
+- **admin-ui:** „xdomea FVDaten“ (`FvdatenConnections.tsx`).
+- **Compose:** volume `fvdaten-exchange` at `/srv/fvdaten`; **Helm:** `DMS_FVDATEN_EXCHANGE_ROOT` (no volume).
+
+**Checks:**
+- **Suites:** dms-xdomea 44 (+7), integration-service 40 (+5), archival-service 229, import-service 100,
+  CLI 418, admin-ui vitest 494 (+2); tsc, eslint, ruff, Helm lint, API contract, `versions.py check` green.
+- **Live** (probe client with read/write on a probe folder):
+  - HTTP with the client's token: 0604 (Akte „BA-2026/0815 Bauantrag Musterweg 1“), 0605 as ZIP
+    (document filed; a second item at the root refused with „0000004“), 0609 (two attributes), 0611 (a
+    value plus `0611002` for an unknown name), 0601 as ZIP (version 2, new title); folder, document and
+    audit entries carry the client's principal;
+  - exchange folder: connection created in the API, 0605 with its file below `Ablageort` and a 0611
+    dropped into `eingang/` → answers `<uuid>_0629.xml`/`_0630.xml` in `ausgang/`, messages moved to
+    `verarbeitet/`/`fehler/`;
+  - the answers validate against the schema; archival-service's `GET /xdomea/conformity` lists the rows;
+  - admin-ui section at 1400 and 390 px without horizontal overflow.
+- **Found while building:** the schema wants `<UUID>_name` file names (`package_name`), `Datentyp` as code
+  001–045, `Importbestaetigung=1` for 0611, and no general code inside a reply item; 0611 now returns the
+  values it could read beside an error.
+- **Cleaned up:** connection, probe client, role, log rows and Fachverfahren-id mappings of the probe; the
+  probe folder with what was created in the trash; the exchange folder removed.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S35, „An Fachverfahren übergeben“
 ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S35").
 **Next: P105-S36**, FVDaten I:

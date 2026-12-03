@@ -786,6 +786,9 @@ services:
       # The chart mounts no volume here: mount the Fachverfahren's exchange
       # share at this path (or use HTTP targets only).
       DMS_HANDOVER_EXCHANGE_ROOT: "/srv/uebergabe"
+      # xdomea FVDaten exchange folders (P105-S36): like the hand-over root,
+      # mount the share at this path yourself (or use HTTP intake only).
+      DMS_FVDATEN_EXCHANGE_ROOT: "/srv/fvdaten"
 
   # DMS_GATEWAY_BASE_URL (settings.py default already "http://localhost:8009",
   # matching infra/docker-compose.yml) is deliberately NOT the

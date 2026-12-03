@@ -154,6 +154,87 @@ MATRIX: tuple[Entry, ...] = (
     ),
 )
 
+# FVDaten (P105-S36, ADR 0287 Decision 7): OG Doc is the DMS side, 4.0.0 only.
+_FV_RECEIVED = {
+    "0601": ("FVDaten.DokumentAktualisieren.0601", "Neue Version und Betreff eines Dokuments"),
+    "0604": ("FVDaten.SGOErstellen.0604", "Akte, Vorgang oder Dokument anlegen"),
+    "0605": ("FVDaten.SGOAblegen.0605", "Dokument mit Primärdokument ablegen"),
+    "0609": ("FVDaten.MetadatenAnlegen.0609", "Metadaten eines Objekts anlegen"),
+    "0610": ("FVDaten.MetadatenAktualisieren.0610", "Metadaten eines Objekts ändern"),
+    "0611": ("FVDaten.MetadatenAnsehen.0611", "Metadaten eines Objekts lesen"),
+    "0612": ("FVDaten.MetadatenLoeschen.0612", "Metadaten eines Objekts löschen"),
+}
+_FV_PLANNED = {
+    "0602": "FVDaten.SGOAnsehen.0602",
+    "0603": "FVDaten.SGOBearbeiten.0603",
+    "0606": "FVDaten.SGODrucken.0606",
+    "0607": "FVDaten.ProtokolleintragErstellen.0607",
+    "0608": "FVDaten.SGOSuchen.0608",
+    "0613": "FVDaten.SGOLoeschenMarkieren.0613",
+}
+FVDATEN: tuple[Entry, ...] = (
+    *(
+        Entry(
+            code,
+            name,
+            purpose,
+            "empfängt",
+            (),
+            ("4.0.0",),
+            "produkt",
+            note=(
+                "Produkt seit P105-S36: über HTTP oder Austauschordner, ausgeführt mit den Rechten "
+                "der Fachverfahren-Anbindung; beantwortet mit 0629/0630."
+            ),
+        )
+        for code, (name, purpose) in _FV_RECEIVED.items()
+    ),
+    Entry(
+        "0629",
+        "FVDaten.EmpfangBestaetigen.0629",
+        "Empfangsbestätigung an das Fachverfahren",
+        "sendet",
+        ("4.0.0",),
+        (),
+        "produkt",
+        note="Seit P105-S36, wenn die Nachricht sie anfordert.",
+    ),
+    Entry(
+        "0630",
+        "FVDaten.ImportBestaetigen.0630",
+        "Importbestätigung je Objekt, mit DMS-ID und Rückgabeparametern",
+        "sendet",
+        ("4.0.0",),
+        (),
+        "produkt",
+        note="Seit P105-S36, wenn angefordert (bei 0611 immer); auch für Ablehnungen.",
+    ),
+    *(
+        Entry(
+            code,
+            name,
+            "Fachverfahrensdaten austauschen",
+            "empfängt",
+            (),
+            (),
+            "nicht_unterstuetzt",
+            note="Folgt mit P105-S37; bis dahin mit einer Ablehnung beantwortet.",
+        )
+        for code, name in _FV_PLANNED.items()
+    ),
+    Entry(
+        "0614-0628, 0631, 0632",
+        "FVDaten (Löschstatus, Vertretung, Zuständigkeit, Konfiguration u. a.)",
+        "Weitere Nachrichten der Gruppe",
+        "–",
+        (),
+        (),
+        "nicht_unterstuetzt",
+        note="Nicht im Umfang von ADR 0287; mit einer Ablehnung beantwortet, die sie nennt.",
+    ),
+)
+MATRIX = MATRIX + FVDATEN
+
 NOTES = (
     "Selbsterklärung von OG Doc; xdomea kennt kein amtliches Zertifizierungsverfahren.",
     "Erzeugt werden 4.0.0 (Standard) und 3.1.0; gelesen werden 3.0.0, 3.1.0 und 4.0.0. "
@@ -161,7 +242,10 @@ NOTES = (
     "Jede erzeugte Nachricht wird vor dem Versand gegen das amtliche Schema ihrer Version "
     "validiert (mitgelieferte Schemas, kein Netzzugriff).",
     "Codelisten: Nachrichtentyp 2.0 (3.1.0) / 3.0 (4.0.0), Aussonderungsart 1.0 (A, B, V), "
-    "Bewertungsvorschlag 1.0 (A, V), Dateiformat 1.0.",
+    "Bewertungsvorschlag 1.0 (A, V), Dateiformat 1.0; für FVDaten Allgemeine Rückmeldung 1.1, "
+    "Spezifische Fehlermeldung 0601/0604/0605/0609/0610/0612 1.0 und 0611 1.1, Datentyp 1.1.",
+    "FVDaten (P105-S36) nur in 4.0.0: über HTTP (POST /xdomea/fvdaten) oder einen "
+    "Austauschordner je Fachverfahren.",
     "Transport: Herunter- und Hochladen sowie ein überwachter Austauschordner; XTA 2 wird "
     "nicht unterstützt (Kandidat 12).",
     "XJustiz (nachricht.gds.uebermittlungSchriftgutobjekte.0005005) wird gesendet und "

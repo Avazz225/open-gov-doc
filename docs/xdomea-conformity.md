@@ -1,7 +1,8 @@
 # xdomea-Konformität von OG Doc
 
-> **Stand P105-S16** (Kandidat 3 abgeschlossen,
-> [ADR 0285](adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md)). Die Daten dieser Seite
+> **Stand P105-S36** (Kandidat 3 abgeschlossen,
+> [ADR 0285](adr/0285-xdomea-completion-aussonderung-abgabe-conformity-scoping.md); FVDaten seit P105-S36,
+> [ADR 0287](adr/0287-integration-surface-for-fachverfahren-scoping.md)). Die Daten dieser Seite
 > stehen maschinenlesbar in `libs/dms-xdomea/src/dms_xdomea/conformity.py`. archival-service liefert sie als
 > JSON unter `GET /xdomea/conformity` (CLI: `dms xdomea conformity`), mit Produkt und Version.
 
@@ -37,6 +38,22 @@ Stand der Spalte „Umsetzung":
 | 0506 | Aussonderung.AussonderungImportBestaetigen.0506 | Importbestätigung des Archivs je Objekt, mit Archivkennung | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
 | 0507 | Aussonderung.AussonderungEmpfangBestaetigen.0507 | Empfangsbestätigung zur Aussonderung | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
 | 0511-0515 | Aktenplan zur Bewertung, Bewertungskatalog | Austausch von Aktenplan und Bewertungskatalog | – | – | – | nicht unterstützt (folgt mit Kandidat 9) |
+| 0601 | FVDaten.DokumentAktualisieren.0601 | Neue Version und Betreff eines Dokuments | empfängt | – | 4.0.0 | Produkt (seit P105-S36): eine Datei wird immer eine neue Version, OG Doc überschreibt keine |
+| 0602 | FVDaten.SGOAnsehen.0602 | Schriftgutobjekt ansehen | empfängt | – | – | nicht unterstützt (folgt mit P105-S37) |
+| 0603 | FVDaten.SGOBearbeiten.0603 | Schriftgutobjekt bearbeiten | empfängt | – | – | nicht unterstützt (folgt mit P105-S37) |
+| 0604 | FVDaten.SGOErstellen.0604 | Akte, Vorgang oder Dokument anlegen | empfängt | – | 4.0.0 | Produkt (seit P105-S36): Akte/Vorgang als Ordner, Dokument mit Primärdokument; eine wiederholte `FachverfahrenObjektID` liefert das schon angelegte Objekt |
+| 0605 | FVDaten.SGOAblegen.0605 | Dokument mit Primärdokument ablegen | empfängt | – | 4.0.0 | Produkt (seit P105-S36): immer ein neues Dokument, wie der Standard verlangt |
+| 0606 | FVDaten.SGODrucken.0606 | Schriftgutobjekt drucken | empfängt | – | – | nicht unterstützt (folgt mit P105-S37) |
+| 0607 | FVDaten.ProtokolleintragErstellen.0607 | Protokolleintrag erstellen | empfängt | – | – | nicht unterstützt (folgt mit P105-S37) |
+| 0608 | FVDaten.SGOSuchen.0608 | Schriftgutobjekte suchen | empfängt | – | – | nicht unterstützt (folgt mit P105-S37) |
+| 0609 | FVDaten.MetadatenAnlegen.0609 | Metadaten eines Objekts anlegen | empfängt | – | 4.0.0 | Produkt (seit P105-S36): Attribute eines Dokuments oder Ordners, in die Typen des Objekttyps umgewandelt; ein vorhandenes wird nicht überschrieben |
+| 0610 | FVDaten.MetadatenAktualisieren.0610 | Metadaten eines Objekts ändern | empfängt | – | 4.0.0 | Produkt (seit P105-S36): Attribute eines Dokuments oder Ordners, nur vorhandene |
+| 0611 | FVDaten.MetadatenAnsehen.0611 | Metadaten eines Objekts lesen | empfängt | – | 4.0.0 | Produkt (seit P105-S36): Attribute eines Dokuments oder Ordners; die Werte stehen in der Importbestätigung |
+| 0612 | FVDaten.MetadatenLoeschen.0612 | Metadaten eines Objekts löschen | empfängt | – | 4.0.0 | Produkt (seit P105-S36): Attribute eines Dokuments oder Ordners |
+| 0613 | FVDaten.SGOLoeschenMarkieren.0613 | Zum Löschen markieren | empfängt | – | – | nicht unterstützt (folgt mit P105-S37) |
+| 0614-0628, 0631, 0632 | FVDaten (Löschstatus, Vertretung, Zuständigkeit, Konfiguration u. a.) | Weitere Nachrichten der Gruppe | – | – | – | nicht unterstützt (nicht im Umfang von ADR 0287); mit einer Ablehnung beantwortet |
+| 0629 | FVDaten.EmpfangBestaetigen.0629 | Empfangsbestätigung an das Fachverfahren | sendet | 4.0.0 | – | Produkt (seit P105-S36), wenn angefordert |
+| 0630 | FVDaten.ImportBestaetigen.0630 | Importbestätigung je Objekt mit DMS-ID und Rückgabeparametern | sendet | 4.0.0 | – | Produkt (seit P105-S36), wenn angefordert, bei 0611 immer; auch für Ablehnungen |
 
 ## Festlegungen
 

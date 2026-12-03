@@ -82,3 +82,17 @@ class Settings(BaseServiceSettings):
     # A transfer still `pending` this long after a restart is marked failed
     # (it was cut off); the user retries it.
     handover_stale_minutes: float = 15.0
+
+    # xdomea FVDaten (P105-S36, ADR 0287 Decision 7).
+    # Exchange folders of the Fachverfahren: `<root>/<path>/eingang|ausgang`.
+    fvdaten_exchange_root: str = "/var/lib/og-doc/fvdaten"
+    fvdaten_poll_interval_seconds: float = 5.0
+    # Tests drive the folder intake directly.
+    fvdaten_poll_enabled: bool = True
+    # A file younger than this may still be written; it waits.
+    fvdaten_settle_seconds: float = 2.0
+    # Size limits of a message (XML or ZIP over HTTP) and of one file.
+    fvdaten_max_message_bytes: int = 200 * 1024 * 1024
+    fvdaten_max_file_bytes: int = 200 * 1024 * 1024
+    # The name OG Doc uses as author of its answers.
+    fvdaten_sender_name: str = "OG Doc"

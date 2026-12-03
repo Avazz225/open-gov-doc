@@ -995,6 +995,10 @@ Under „Sicherheit", gated by `admin.user_management`:
   secret shown once, rotation) and exchange folders (relative path), restricted by object type ids,
   folder ids (with subfolders) and role names; activate/deactivate, delete. Below, all hand-overs with a
   status filter and a retry for failed ones. Test: `handover-targets.test.tsx` (3, axe).
+- **xdomea FVDaten (P105-S36, `FvdatenConnections.tsx`):** below the hand-over targets — exchange folders
+  (name, Fachverfahren connection, relative path; stop/activate, delete) and the log of received messages
+  (time, code and name, transport and file, client, status with objects carried out, answers sent), with a
+  status filter. Test: `fvdaten-connections.test.tsx` (2, axe).
 
 ## Accessibility (P105-S18, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
 

@@ -35,12 +35,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from integration_service import (
     catalog,
     delivery,
+    fvdaten_routes,
     handover_routes,
     matching,
     metrics,
     odata_routes,
     repository,
 )
+from integration_service.fvdaten_intake import FvIntake
+from integration_service.fvdaten_service import Dms, FvProcessor
 from integration_service.handover import Sources
 from integration_service.handover_service import HandoverService
 from integration_service.lookup import Lookup
@@ -149,6 +152,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         publish=publish_event,
         settings=settings,
     )
+    # xdomea FVDaten (P105-S36): carried out with the Fachverfahren's client.
+    app.state.is_machine_principal = lambda principal: _is_machine_principal(principal)
+    app.state.fvdaten_dms = Dms(
+        document_service_base_url=settings.document_service_base_url,
+        folder_service_base_url=settings.folder_service_base_url,
+        object_type_service_base_url=settings.object_type_service_base_url,
+    )
+    app.state.fvdaten = FvIntake(
+        session_factory=app.state.session_factory,
+        processor=FvProcessor(app.state.fvdaten_dms),
+        publish=publish_event,
+        settings=settings,
+    )
     stale = await app.state.handover.mark_stale()
     if stale:
         logger.warning("handover_transfers_marked_stale", extra={"count": stale})
@@ -161,12 +177,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         sensors=metrics.sensor_declarations(),
     )
     worker_task = asyncio.create_task(_delivery_loop())
+    fvdaten_task = asyncio.create_task(_fvdaten_loop()) if settings.fvdaten_poll_enabled else None
 
     logger.info("Startup completed in %s ms.", round((time.time() - startup_start) * 1000, 3))
     yield
 
     worker_task.cancel()
     await bounded_shutdown_step("task worker_task", worker_task)
+    if fvdaten_task is not None:
+        fvdaten_task.cancel()
+        await bounded_shutdown_step("task fvdaten_task", fvdaten_task)
+    await bounded_shutdown_step("fvdaten.close", app.state.fvdaten.close())
+    await bounded_shutdown_step("fvdaten_dms.close", app.state.fvdaten_dms.close())
     sampler_task.cancel()
     await bounded_shutdown_step("task sampler_task", sampler_task)
     sensor_config_proxy.unbind()
@@ -196,6 +218,7 @@ sensor_config_proxy, sensor_registry, _http_requests_sensor, _http_duration_sens
 webhook_gauges = metrics.build_gauges(sensor_registry)
 app.include_router(odata_routes.router)
 app.include_router(handover_routes.router)
+app.include_router(fvdaten_routes.router)
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:
@@ -283,6 +306,17 @@ async def _delivery_loop() -> None:
         except Exception:
             logger.exception("webhook_delivery_tick_failed")
         await asyncio.sleep(settings.delivery_poll_interval_seconds)
+
+
+async def _fvdaten_loop() -> None:
+    """Takes the messages in the FVDaten exchange folders (P105-S36)."""
+    await asyncio.sleep(settings.delivery_poll_initial_delay_seconds)
+    while True:
+        try:
+            await app.state.fvdaten.poll_all()
+        except Exception:
+            logger.exception("fvdaten_poll_failed")
+        await asyncio.sleep(settings.fvdaten_poll_interval_seconds)
 
 
 # --- Who may do what ------------------------------------------------------------

@@ -12,3 +12,8 @@ From the 3.x ZIPs only the Abgabe and Aussonderung families and their dependenci
 (`Baukasten`, `Datentypen`, `Nachrichten-`/`Typen-AbgabeDurchfuehren`, `Nachrichten-`/
 `Typen-AussonderungDurchfuehren`), plus `xoev-code.xsd`, the one external import (identical to 4.0.0's
 copy). `schema.py` resolves the external imports to these files.
+
+For 4.0.0 also the FVDaten family (P105-S36, ADR 0287 Decision 7):
+`xdomea-Nachrichten-FachverfahrensdatenAustauschen.xsd` and
+`xdomea-Typen-FachverfahrensdatenAustauschen.xsd`, unmodified from the same source; it uses the
+vendored `xdomea-Baukasten.xsd` (identical) and the basic-message schema. 3.x FVDaten aren't vendored.

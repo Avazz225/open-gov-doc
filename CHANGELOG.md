@@ -22,6 +22,16 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **xdomea FVDaten: Fachverfahren legen an, legen ab und pflegen Metadaten** (P105-S36, ADR 0287) —
+  integration-service, dms-xdomea, admin-ui:
+  - Fachverfahren send xdomea 4.0.0 FVDaten messages over HTTP or through an exchange folder; OG Doc
+    creates Akten, Vorgänge and documents (SGOErstellen, SGOAblegen), adds versions
+    (DokumentAktualisieren) and creates, changes, reads and deletes metadata — with the rights of the
+    Fachverfahren's connection;
+  - answers with receipt (0629) and import confirmation (0630) per object, refuses invalid, repeated and
+    not yet supported messages with the standard's codes;
+  - admin-ui section „xdomea FVDaten“ with exchange folders and a message log; the conformity page lists
+    the FVDaten group.
 - **„An Fachverfahren übergeben“** (P105-S35, ADR 0287) — integration-service, user-ui, admin-ui,
   permission-service, case-service, rendering-service:
   - hand a document, a folder's or a case's documents over to a Fachverfahren: as a signed HTTP call

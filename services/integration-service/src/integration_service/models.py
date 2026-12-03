@@ -202,3 +202,86 @@ class HandoverTransferDocument(Base):
     )
     document_id: Mapped[str] = mapped_column(String(128), primary_key=True, index=True)
     title: Mapped[str] = mapped_column(String(512), default="")
+
+
+# --- xdomea FVDaten (P105-S36, ADR 0287 Decision 7) ---------------------------
+
+
+def _connection_id() -> str:
+    return f"fvc_{uuid.uuid4().hex}"
+
+
+def new_fv_message_id() -> str:
+    return f"fvm_{uuid.uuid4().hex}"
+
+
+class FvConnection(Base):
+    """An exchange folder of one Fachverfahren: its messages arrive in
+    `<root>/<exchange_path>/eingang/` and are carried out with the rights
+    of `principal` (the Fachverfahren's machine client)."""
+
+    __tablename__ = "fvdaten_connection"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=_connection_id)
+    name: Mapped[str] = mapped_column(String(200))
+    principal: Mapped[str] = mapped_column(String(128))
+    exchange_path: Mapped[str] = mapped_column(String(500), unique=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class FvMessage(Base):
+    """One incoming FVDaten message and how it went."""
+
+    __tablename__ = "fvdaten_message"
+    __table_args__ = (
+        Index("ix_fvdaten_message_received", "received_at"),
+        Index(
+            "uq_fvdaten_message_uuid",
+            "principal",
+            "message_uuid",
+            unique=True,
+            postgresql_where="message_uuid IS NOT NULL",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_fv_message_id)
+    connection_id: Mapped[str | None] = mapped_column(
+        String(40),
+        ForeignKey("integration.fvdaten_connection.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    principal: Mapped[str] = mapped_column(String(128), index=True)
+    transport: Mapped[str] = mapped_column(String(16))  # http | folder
+    file_name: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    message_uuid: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    code: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    process_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # processed | partial | rejected | failed
+    status: Mapped[str] = mapped_column(String(16))
+    general_code: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    items_total: Mapped[int] = mapped_column(Integer, default=0)
+    items_ok: Mapped[int] = mapped_column(Integer, default=0)
+    # Per item: number, ok, DMS id, codes, message.
+    results: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The answers sent (0629, 0630).
+    answers: Mapped[list] = mapped_column(JSON, default=list)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class FvObject(Base):
+    """Which DMS object a Fachverfahren's own id stands for (0604/0605), so
+    a repeated SGOErstellen answers with the object made before."""
+
+    __tablename__ = "fvdaten_object"
+
+    principal: Mapped[str] = mapped_column(String(128), primary_key=True)
+    fv_object_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    dms_id: Mapped[str] = mapped_column(String(128))
+    kind: Mapped[str] = mapped_column(String(16))  # folder | document
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -3,9 +3,9 @@
 The official schemas of xdomea 3.0.0, 3.1.0 and 4.0.0 are vendored under
 `schemas/<version>/`, unmodified. A message names its version through its
 namespace (`urn:xoev-de:xdomea:schema:<version>`); validation picks the
-schema of that version and of the message's family (`Abgabe.*` or
-`Aussonderung.*`). The external `xs:import`s resolve to vendored files, so
-nothing is fetched at runtime.
+schema of that version and of the message's family (`Abgabe.*`,
+`Aussonderung.*` or, for 4.0.0, `FVDaten.*`). The external `xs:import`s
+resolve to vendored files, so nothing is fetched at runtime.
 
 Untrusted XML is parsed without entity resolution and without network
 access (XXE, CWE-611), with lxml's default limits against entity expansion."""
@@ -25,7 +25,12 @@ LATEST = "4.0.0"
 _FAMILIES = {
     "abgabe": "xdomea-Nachrichten-AbgabeDurchfuehren.xsd",
     "aussonderung": "xdomea-Nachrichten-AussonderungDurchfuehren.xsd",
+    # P105-S36 (ADR 0287 Decision 7): Fachverfahrensdaten austauschen
+    # (`FVDaten.*`, 0601-0632), vendored for 4.0.0 only.
+    "fvdaten": "xdomea-Nachrichten-FachverfahrensdatenAustauschen.xsd",
 }
+# Families that exist only from a given version on.
+_FAMILY_VERSIONS = {"fvdaten": ("4.0.0",)}
 # External imports of the schema files → the vendored copy in the version's
 # own directory.
 _EXTERNAL = {
@@ -74,6 +79,8 @@ def compiled_schema(version: str, family: str) -> etree.XMLSchema:
         raise UnsupportedMessageError(f"xdomea {version} wird nicht unterstützt")
     if family not in _FAMILIES:
         raise UnsupportedMessageError(f"Nachrichtenfamilie {family!r} wird nicht unterstützt")
+    if version not in _FAMILY_VERSIONS.get(family, VERSIONS):
+        raise UnsupportedMessageError(f"{family}-Nachrichten in xdomea {version} nicht unterstützt")
     directory = SCHEMA_ROOT / version
     parser = etree.XMLParser()
     parser.resolvers.add(_Resolver(directory))
@@ -99,7 +106,8 @@ def version_of(root: etree._Element) -> str:
 
 
 def family_of(root: etree._Element) -> str:
-    """`abgabe` or `aussonderung`, from the message name (`Abgabe.Abgabe.0401`)."""
+    """`abgabe`, `aussonderung` or `fvdaten`, from the message name
+    (`Abgabe.Abgabe.0401`, `FVDaten.SGOErstellen.0604`)."""
     name = etree.QName(root).localname
     prefix = name.split(".", 1)[0].casefold()
     if prefix not in _FAMILIES:
@@ -107,16 +115,17 @@ def family_of(root: etree._Element) -> str:
     return prefix
 
 
-def is_message(xml_bytes: bytes) -> bool:
-    """Whether the bytes are an xdomea message of a supported version and
-    family (without validating it)."""
+def is_message(xml_bytes: bytes, families: tuple[str, ...] = ("abgabe", "aussonderung")) -> bool:
+    """Whether the bytes are an xdomea message of a supported version and of
+    one of `families` (without validating it). FVDaten (P105-S36) only when
+    asked for, so package handling of the Abgabe and Aussonderung stays as
+    it was."""
     try:
         root = parse_untrusted(xml_bytes)
         version_of(root)
-        family_of(root)
+        return family_of(root) in families
     except UnsupportedMessageError:
         return False
-    return True
 
 
 def validate(message: bytes | etree._Element, *, version: str | None = None) -> str:

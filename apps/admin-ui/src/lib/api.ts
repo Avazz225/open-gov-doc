@@ -5912,3 +5912,79 @@ export async function retryHandoverTransfer(token: string, id: string): Promise<
   );
   return response.json();
 }
+
+// xdomea FVDaten (P105-S36, ADR 0287 Decision 7): exchange-folder connections
+// of the Fachverfahren and the log of the messages taken (folder or HTTP).
+export interface FvConnection {
+  id: string;
+  name: string;
+  principal: string;
+  exchange_path: string;
+  active: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  last_polled_at: string | null;
+}
+
+export interface FvMessage {
+  id: string;
+  connection_id: string | null;
+  principal: string;
+  transport: "http" | "folder";
+  file_name: string | null;
+  message_uuid: string | null;
+  code: string | null;
+  message_name: string | null;
+  process_id: string | null;
+  status: "processed" | "partial" | "rejected" | "failed";
+  general_code: string | null;
+  items_total: number;
+  items_ok: number;
+  results: { nummer: number | null; ok: boolean; dms_id: string | null; codes: string[]; message: string | null }[] | null;
+  error: string | null;
+  answers: string[];
+  received_at: string;
+  finished_at: string | null;
+}
+
+export async function listFvConnections(token: string): Promise<FvConnection[]> {
+  const response = await request("integration-service", "fvdaten/connections", {}, token);
+  return response.json();
+}
+
+export async function createFvConnection(
+  token: string,
+  params: { name: string; principal: string; exchange_path: string }
+): Promise<FvConnection> {
+  const response = await request("integration-service", "fvdaten/connections", jsonInit(params), token);
+  return response.json();
+}
+
+export async function updateFvConnection(
+  token: string,
+  id: string,
+  changes: { name?: string; active?: boolean }
+): Promise<FvConnection> {
+  const response = await request(
+    "integration-service",
+    `fvdaten/connections/${encodeURIComponent(id)}`,
+    { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) },
+    token
+  );
+  return response.json();
+}
+
+export async function deleteFvConnection(token: string, id: string): Promise<void> {
+  await request("integration-service", `fvdaten/connections/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+}
+
+export async function listFvMessages(
+  token: string,
+  status?: string
+): Promise<{ items: FvMessage[]; total: number }> {
+  const query = new URLSearchParams({ limit: "50" });
+  if (status) query.set("status", status);
+  const response = await request("integration-service", `fvdaten/messages?${query}`, {}, token);
+  return response.json();
+}

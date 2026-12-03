@@ -18,6 +18,8 @@ third-party mirror.
 | `xdomea-Typen-AussonderungDurchfuehren.xsd` | `https://schema.kdo.de/schema/urn/xoev-de/xdomea/schema/4.0.0/xdomea-Typen-AussonderungDurchfuehren.xsd` |
 | `xdomea-Nachrichten-AbgabeDurchfuehren.xsd` | `https://schema.kdo.de/schema/urn/xoev-de/xdomea/schema/4.0.0/xdomea-Nachrichten-AbgabeDurchfuehren.xsd` |
 | `xdomea-Typen-AbgabeDurchfuehren.xsd` | `https://schema.kdo.de/schema/urn/xoev-de/xdomea/schema/4.0.0/xdomea-Typen-AbgabeDurchfuehren.xsd` |
+| `xdomea-Nachrichten-FachverfahrensdatenAustauschen.xsd` (P105-S36) | `https://schema.kdo.de/schema/urn/xoev-de/xdomea/schema/4.0.0/xdomea-Nachrichten-FachverfahrensdatenAustauschen.xsd` |
+| `xdomea-Typen-FachverfahrensdatenAustauschen.xsd` (P105-S36) | `https://schema.kdo.de/schema/urn/xoev-de/xdomea/schema/4.0.0/xdomea-Typen-FachverfahrensdatenAustauschen.xsd` |
 | `xoev-code.xsd` | `http://xoev.de/schemata/code/1_0/xoev-code.xsd` |
 | `xoev-basisnachricht-unqualified-g2g_1.1.xsd` | `http://xoev.de/schemata/basisnachricht/unqualified/g2g/1_1/xoev-basisnachricht-unqualified-g2g_1.1.xsd` |
 | `din-norm-91379-datatypes.xsd` | `https://xoev.de/schemata/din/91379/2022-08/din-norm-91379-datatypes.xsd` |

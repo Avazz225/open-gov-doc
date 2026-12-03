@@ -6665,6 +6665,12 @@ reward integration, migration, identity and evidence more than single features.
       manual retry, a sensor.
 - **P105-S36 — FVDaten I.** Vendored schemas, lib models, exchange folder and HTTP intake; SGOErstellen,
   SGOAblegen, DokumentAktualisieren, Metadaten*.
+  - ✅ **Result** (ADR 0287, "Built in P105-S36"):
+    - verified: the 4.0.0 group has 32 messages (0601–0632, 0604 = SGOErstellen), answers are 0629/0630;
+      scope kept, the rest declared unsupported;
+    - schemas vendored, `dms_xdomea.fvdaten` (read, answers, requests), conformity rows;
+    - integration-service: HTTP intake and exchange folders, 0604/0605/0601/0609–0612 with the
+      Fachverfahren client's rights, duplicate and batch checks, message log; admin-ui „xdomea FVDaten“.
 - **P105-S37 — FVDaten II.** Ansehen/Bearbeiten/Drucken/Suchen, Protokolleintrag, LoeschenMarkieren, error
   answers, conformity matrix, the xdomea hand-over transport.
 - **P105-S38 — Connector templates.** Four templates with READMEs; compose profile `fachverfahren-sim`;

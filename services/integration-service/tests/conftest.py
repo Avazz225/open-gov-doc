@@ -20,6 +20,8 @@ os.environ["DMS_DELIVERY_POLL_INITIAL_DELAY_SECONDS"] = "3600"
 os.environ["DMS_INTEGRATION_SECRETS_KEY"] = "u7Qz0m8dJ0X8pG8m2Y0rO1d5mJ6l2a0vX7c3QhK9b2E="
 # The test receiver listens on loopback.
 os.environ["DMS_INTEGRATION_ALLOWED_NETWORKS"] = '["127.0.0.0/8"]'
+# FVDaten folder intake is driven by the tests (P105-S36).
+os.environ["DMS_FVDATEN_POLL_ENABLED"] = "false"
 
 from integration_service.models import Base  # noqa: E402
 
@@ -33,6 +35,12 @@ async def _clean_tables():
         await conn.execute(text("TRUNCATE integration.webhook_subscription CASCADE"))
         await conn.execute(
             text("TRUNCATE integration.handover_target, integration.handover_transfer CASCADE")
+        )
+        await conn.execute(
+            text(
+                "TRUNCATE integration.fvdaten_connection, integration.fvdaten_message,"
+                " integration.fvdaten_object CASCADE"
+            )
         )
     await eng.dispose()
     yield
