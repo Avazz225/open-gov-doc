@@ -317,6 +317,13 @@ Expects dict "root" $ "name" $serviceName.
     secretKeyRef:
       name: {{ required "keycloak.tenantAdminExistingSecret is required with keycloak.tenant" $kc.tenantAdminExistingSecret }}
       key: client-secret
+{{/* P105-S44: the key the platform presents to fetch the tenant's directory
+and SAML settings for applying them (same secret, key "platform-key"). */}}
+- name: DMS_FLEET_AGENT_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ $kc.tenantAdminExistingSecret }}
+      key: platform-key
 {{- end }}
 {{- end }}
 {{- end -}}

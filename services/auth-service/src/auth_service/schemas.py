@@ -393,10 +393,13 @@ class DirectoryConfigOut(BaseModel):
     configured: bool
     updated_at: datetime | None
     updated_by: str | None
+    # P105-S44: the platform's apply step on a shared Keycloak realm.
+    platform_state: str | None = None
+    platform_error: str | None = None
 
 
 class DirectoryConfigActionResult(BaseModel):
-    status: Literal["applied", "pending_approval"]
+    status: Literal["applied", "pending_approval", "pending_platform"]
     config: DirectoryConfigOut | None = None
     approval_request_id: str | None = None
 
@@ -421,6 +424,10 @@ class DirectoryStatusOut(BaseModel):
     last_reconcile: dict | None
     last_mirror: dict | None = None
     last_error: str | None
+    # P105-S44: the platform's apply step on a shared Keycloak realm.
+    platform_state: str | None = None
+    platform_error: str | None = None
+    platform_applied_at: str | None = None
     users: int
     locked: int
     locked_users: list[DirectoryLockedUser]
@@ -482,10 +489,13 @@ class SamlIdpOut(BaseModel):
     updated_at: datetime | None
     updated_by: str | None
     sp: SamlSpInfo
+    # P105-S44: the platform's apply step on a shared Keycloak realm.
+    platform_state: str | None = None
+    platform_error: str | None = None
 
 
 class SamlIdpActionResult(BaseModel):
-    status: Literal["applied", "pending_approval"]
+    status: Literal["applied", "pending_approval", "pending_platform"]
     idp: SamlIdpOut | None = None
     approval_request_id: str | None = None
 
@@ -561,3 +571,25 @@ class IntegrationClientImportResult(BaseModel):
     created: int
     updated: int
     errors: list[str]
+
+
+# --- The platform's apply step on a shared Keycloak realm (P105-S44) --------
+
+
+class PlatformDirectoryResult(BaseModel):
+    error: str | None = None
+    component_id: str | None = None
+    group_mapper_id: str | None = None
+    sync: dict | None = None
+
+
+class PlatformSamlResult(BaseModel):
+    error: str | None = None
+    idp_entity_id: str | None = None
+    sso_url: str | None = None
+    removed: bool = False
+
+
+class PlatformIdentityResult(BaseModel):
+    directory: PlatformDirectoryResult | None = None
+    saml: dict[str, PlatformSamlResult] = {}

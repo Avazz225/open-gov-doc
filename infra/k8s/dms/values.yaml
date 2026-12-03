@@ -1677,7 +1677,10 @@ keycloak:
   # this tenant get in, roles are client roles of clientId, and auth-service
   # works with the service account "<tenant>-auth-admin" (secret with key
   # "client-secret" in tenantAdminExistingSecret) instead of the master
-  # admin. scripts/platform/tenant-keycloak.py sets the tenant up.
+  # admin. scripts/platform/tenant-keycloak.py sets the tenant up. Since
+  # P105-S44 the same secret's key "platform-key" is what the platform
+  # presents to fetch the tenant's directory and SAML settings, which it
+  # applies to the shared realm (`tenant-keycloak.py apply`).
   tenant: ""
   tenantAdminExistingSecret: ""
 

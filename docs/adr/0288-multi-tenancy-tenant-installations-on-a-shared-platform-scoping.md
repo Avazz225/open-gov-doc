@@ -367,3 +367,42 @@ dedicated is always allowed, for example for a tenant with stricter protection n
 - **Left for S44 and S47:** LDAP, SAML and Kerberos per tenant, the `groups` claim; joining an
   existing person to a second tenant (until then `409` on a taken username).
 
+## Built in P105-S44 — shared Keycloak II
+
+**User decisions this session:**
+- **The platform applies a tenant's AD/LDAP and SAML.** Keycloak needs realm-wide rights for both
+  (`manage-realm` for directory components, `manage-identity-providers` for identity providers). The
+  tenant keeps none: its admins configure as before, and the platform applies it with the master admin
+  (now `tenant-keycloak.py apply`, from S45 fleet-management).
+- **Kerberos can be switched on platform-wide.** It is the realm's browser flow, so it is switched for
+  every tenant of the realm. Each tenant's directory carries its own keytab.
+
+**Built:**
+- **auth-service:**
+  - on a shared realm, the directory and SAML providers are stored and checked but not applied
+    (`status: "pending_platform"`, `platform_state`/`platform_error`/`platform_applied_at`);
+  - deleting a provider switches it off and marks it `delete`;
+  - the connection test and „sync now" answer `409`;
+  - `GET /platform/identity` and `POST /platform/identity/result`, with the platform key, only on a
+    tenant installation, public at the gateway;
+  - the login page offers only applied providers; the IdP hint becomes `<tenant>-<alias>`.
+- **Names in the realm:**
+  - component `og-doc-directory-<tenant>` with a hard-coded attribute mapper `og_tenant`;
+  - group mapper path `/<tenant>`;
+  - identity providers `<tenant>-<alias>` with `hardcoded-attribute-idp-mapper` `og_tenant` (IMPORT,
+    so a person's other tenants stay);
+  - SP entity id `…/realms/<realm>/tenants/<tenant>`.
+- **Groups:** the tenant client's `groups` mapper switches to full paths. `/me` keeps only the tenant's
+  groups, by their own name, and the facade lists, reads and resolves only groups below `/<tenant>`
+  (created when missing).
+- **Platform:** `tenant-keycloak.py apply [--all]` (fetch, apply, sync, report), `kerberos on|off`,
+  and `remove` now also deletes the directory component, identity providers and groups.
+- **Helm:** `DMS_FLEET_AGENT_API_KEY` for a tenant's auth-service from `tenantAdminExistingSecret`, key
+  `platform-key`.
+- **admin-ui:** the directory and SAML pages say the setting waits for the platform and show the
+  state per item: waiting, applied, being removed, or refused with the platform's error.
+- **Mode „Keycloak per installation":** checked unchanged. The auth-service suite runs in standalone
+  mode (236 green), and every new path depends on `DMS_KEYCLOAK_TENANT`.
+- **Limit, documented:** usernames are realm-wide, so two tenants' directories must not bring the
+  same username.
+

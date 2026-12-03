@@ -6749,6 +6749,16 @@ reward integration, migration, identity and evidence more than single features.
       refusal text.
 - **P105-S44 — Shared Keycloak II.** AD/LDAP federation and SAML IdP per tenant, Kerberos limits; the
   mode „Keycloak per installation" checked unchanged.
+  - ✅ **Result** (ADR 0288, "Built in P105-S44"):
+    - user decisions: the platform applies a tenant's AD/LDAP and SAML (no realm-wide rights for
+      tenants); Kerberos switchable platform-wide;
+    - auth-service stores with `pending_platform`, `/platform/identity` and `/result` with the
+      platform key; names per tenant in the realm (component, IdPs, groups below `/<tenant>`, SP
+      entity id); `groups` claim with full paths, filtered per tenant;
+    - `tenant-keycloak.py apply|kerberos`; Helm platform key; admin-ui shows the platform's state;
+    - live 31/31 against the test AD and test IdP: AD sign-in with groups `/t2/…`, a SAML sign-in
+      with `og_tenant` from the IdP mapper, removal through the platform; Kerberos switched only in
+      `mandanten`.
 - **P105-S45 — Tenants in fleet-management.** Tenant registry, choice per component, quotas, tenant
   bundle (Helm values, secrets list, bootstrap), template application through „provision",
   suspend/resume, deletion with four-eyes; CLI `dms platform`.

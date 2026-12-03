@@ -72,6 +72,69 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S44, shared Keycloak II
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S44").
+**Next: P105-S45**, tenants in fleet-management:
+- tenant registry, choice per component, quotas;
+- tenant bundle (Helm values, secrets list, bootstrap), template application through „provision";
+- suspend/resume, deletion with four-eyes, CLI `dms platform`;
+- the identity apply step of `tenant-keycloak.py apply` moves into fleet-management.
+
+**User decisions:**
+- the platform applies a tenant's AD/LDAP and SAML with master rights; the tenant keeps no realm-wide
+  rights;
+- Kerberos can be switched on platform-wide, for the whole shared realm.
+
+**What changed:**
+- **auth-service:**
+  - `directory.py` and `saml.py` with a tenant path: names per tenant, `og_tenant` mappers, groups
+    below `/<tenant>`, SP entity id per tenant; stored with `platform_state` instead of applied in
+    tenant mode; test and sync `409`;
+  - new columns `platform_state`/`platform_error`/`platform_applied_at` in `directory_config` and
+    `saml_idp` (ad-hoc migration);
+  - `GET /platform/identity`, `POST /platform/identity/result`;
+  - login page and IdP hint per tenant; `/me` groups filtered per tenant;
+  - `tenancy.py` group methods and names; `bootstrap.ensure_tenant_client`: groups claim with full
+    paths, the tenant's root group.
+- **gateway-service:** public routes `GET auth-service:platform/identity`,
+  `POST auth-service:platform/identity/result`.
+- **`scripts/platform/tenant-keycloak.py`:** `apply [--all]`, `kerberos on|off`; `remove` also clears
+  the component, IdPs and groups.
+- **Compose:** `DMS_FLEET_AGENT_API_KEY` for auth-service; `t2.env` with gateway URL, platform key and
+  directory key.
+- **Helm:** a tenant's platform key from `tenantAdminExistingSecret` (`platform-key`).
+- **admin-ui:** directory and SAML pages say „Gespeichert. Im gemeinsamen Keycloak wendet die
+  Plattform die Einstellungen an …" and show the state per item (new `PlatformStateNote`: waiting,
+  applied, being removed, refused with the platform's error), in German and English.
+- **Docs:** auth-service, `docs/operations/ad-adfs.md`, platform README.
+
+**Checks:**
+- **admin-ui:** vitest 498 (+3, `platform-state-note.test.tsx` incl. axe), tsc and eslint green.
+- **Unit:** `test_tenant_identity.py` 8 (new: names, mappers, groups facade, the tenant's side of the
+  apply step, platform endpoints only for tenants), SAML tests 17.
+- **Standalone regression:** auth-service 236 and gateway 44 green.
+- **Helm:** default render unchanged; the tenant variant gets the platform key from the secret;
+  kubeconform 297 valid.
+- **Live against the test AD (compose profile `directory`) and the test IdP (realm `ogdoc-idp`),
+  31/31:**
+  - AD: saving gives `pending_platform`; the connection test `409`; after the platform's apply the
+    component `og-doc-directory-t2` exists, anna.amt is imported with `og_tenant` t2 and the groups
+    are below `/t2`; anna.amt signs in with her AD password and her token carries `/t2/Bauamt`;
+    from t2's view the Bauamt members are anna.amt and bernd.bau, and t2 sees only `/t2/…`;
+  - SAML: SP details with the tenant; not offered before the apply, offered after; IdP `t2-testidp`
+    exists; a scripted browser sign-in through the IdP returns a code, which t2 exchanges for a token
+    with `og_tenant` t2 (IdP mapper) and group `/t2/Extern`; deleting switches the provider off at
+    once, and the platform removes it from Keycloak and t2 drops the entry;
+  - Kerberos on/off changes the browser flow of `mandanten` only; `dms` stays on `browser`.
+- **Found in the check, not in the code:** the test IdP's metadata must be fetched by its public
+  address (`localhost:8080`). With the internal one it advertises a login endpoint the browser can't
+  reach, the same as in S10.
+- ruff, `versions.py check` green.
+- **Cleaned up:** t2 removed completely, including its Keycloak component, IdP, groups and imported
+  people, NATS account, bucket and database; the t2 SP client in the test IdP removed; the test
+  directory stopped again. `mandanten` is empty.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S43, shared Keycloak I
 ([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S43").
 **Next: P105-S44**, shared Keycloak II:

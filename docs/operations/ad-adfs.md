@@ -154,3 +154,19 @@ settings). It creates users from tickets.
   - Rerunning `samba-dc-seed` restores that state.
 - `docker compose --profile saml run --rm saml-idp-seed` adds the realm `ogdoc-idp` in the same Keycloak,
   an ADFS stand-in. Metadata: `http://localhost:8080/realms/ogdoc-idp/protocol/saml/descriptor`.
+
+## Tenant on the platform's shared Keycloak (P105-S44)
+
+A tenant installation on a platform with a shared Keycloak realm
+([ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md)) configures
+its AD/LDAP directory and its SAML providers on the same pages. The platform applies them, because
+Keycloak needs realm-wide rights for both:
+- after saving, the page shows „wartet auf die Plattform", and „Verbindung testen" and „Jetzt
+  abgleichen" are the platform's;
+- give the ADFS operator the service-provider details the page shows. They carry the tenant
+  (`…/tenants/<tenant>`, `…/broker/<tenant>-<alias>/endpoint`);
+- Kerberos is switched by the platform for the whole realm;
+- the directory's usernames must be unique across the platform's tenants.
+
+The platform's side is in `infra/platform/README.md`.
+

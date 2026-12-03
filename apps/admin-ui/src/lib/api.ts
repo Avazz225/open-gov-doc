@@ -5215,7 +5215,8 @@ export type DirectoryConfigInput = Omit<
 > & { bind_password: string | null };
 
 export interface DirectoryConfigActionResult {
-  status: "applied" | "pending_approval";
+  // `pending_platform` (P105-S44): on a shared Keycloak the platform applies it.
+  status: "applied" | "pending_approval" | "pending_platform";
   config: DirectoryConfig | null;
   approval_request_id: string | null;
 }
@@ -5235,9 +5236,14 @@ export interface DirectoryLockedUser {
   since: string;
 }
 
+// P105-S44: the platform's apply step on a shared Keycloak (null when standalone).
+export type PlatformState = "pending" | "applied" | "failed" | "delete" | null;
+
 export interface DirectoryStatus {
   enabled: boolean;
   configured: boolean;
+  platform_state?: PlatformState;
+  platform_error?: string | null;
   last_sync: { mode: string; at: string; users: DirectorySyncCounts; groups?: DirectorySyncCounts } | null;
   last_reconcile: { at: string; seen: number; locked: unknown[]; unlocked: unknown[] } | null;
   last_mirror?: {
@@ -5327,10 +5333,12 @@ export interface SamlIdp extends Omit<SamlIdpInput, "metadata_xml"> {
   updated_at: string | null;
   updated_by: string | null;
   sp: { entity_id: string; acs_url: string; metadata_url: string };
+  platform_state?: PlatformState;
+  platform_error?: string | null;
 }
 
 export interface SamlIdpActionResult {
-  status: "applied" | "pending_approval";
+  status: "applied" | "pending_approval" | "pending_platform";
   idp: SamlIdp | null;
   approval_request_id: string | null;
 }

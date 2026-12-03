@@ -82,6 +82,17 @@ Redis.
   user and client of the realm. Separation inside the realm is enforced by auth-service, which shows
   and changes only its tenant's people, roles and clients. A tenant that needs separation at the
   Keycloak level gets its own Keycloak.
+- **AD/LDAP and SAML per tenant** (P105-S44): the tenant's admins configure them in admin-ui as in a
+  standalone installation, and the platform applies them, because Keycloak needs realm-wide rights
+  for both. Until then they show „wartet auf die Plattform".
+  - `tenant-keycloak.py apply …` fetches the settings through the tenant's gateway with the platform
+    key and applies them: component `og-doc-directory-<tenant>`, identity providers
+    `<tenant>-<alias>`, groups below `/<tenant>`, and every person they bring tagged with the tenant.
+    It then syncs the directory and reports the result back.
+  - From P105-S45 fleet-management does this.
+  - Usernames are realm-wide: two tenants' directories must not bring the same username.
+- **Kerberos** is the realm's browser flow and therefore switched for all tenants at once by the
+  platform (`tenant-keycloak.py kerberos on|off`). Each tenant's directory carries its own keytab.
 - **A person's password belongs to the realm.** A tenant can't reset the password of a person who
   also belongs to another tenant (409). Removing such a person from a tenant removes only that
   tenant.

@@ -302,6 +302,14 @@ class DirectoryConfig(Base):
     last_mirror: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     full_sync_seconds: Mapped[int] = mapped_column(Integer, default=86400)
     changed_sync_seconds: Mapped[int] = mapped_column(Integer, default=300)
+    # P105-S44 (ADR 0288): on a Keycloak realm shared by tenants the platform
+    # applies the configuration (`pending` until then, `applied` or `failed`
+    # with the error; `delete` for a SAML provider being removed).
+    platform_state: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    platform_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    platform_applied_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # Keycloak's components, once created.
     component_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     group_mapper_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -359,6 +367,14 @@ class SamlIdp(Base):
     # automatically (else only create, and a duplicate is refused).
     link_existing: Mapped[bool] = mapped_column(Boolean, default=True)
     # From the metadata, for the admin to check.
+    # P105-S44 (ADR 0288): on a Keycloak realm shared by tenants the platform
+    # applies the configuration (`pending` until then, `applied` or `failed`
+    # with the error; `delete` for a SAML provider being removed).
+    platform_state: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    platform_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    platform_applied_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     idp_entity_id: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     sso_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     imported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

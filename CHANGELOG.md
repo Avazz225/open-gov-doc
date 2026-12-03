@@ -22,6 +22,12 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **AD/LDAP, SAML and Kerberos for tenants on a shared Keycloak** (P105-S44, ADR 0288) — auth-service:
+  - a tenant configures its directory and SAML providers as before, and the platform applies them to
+    the shared realm (`scripts/platform/tenant-keycloak.py apply`); until then admin-ui shows „wartet
+    auf die Plattform", and afterwards whether it was applied or refused;
+  - the people they bring belong to the tenant, and their groups appear only in that tenant;
+  - Kerberos is switched for the whole shared realm by the platform.
 - **Tenants on a shared Keycloak realm** (P105-S43, ADR 0288) — auth-service, gateway-service,
   dms-auth-client:
   - a person belongs to tenants through `og_tenant`; each installation admits only its tenant's

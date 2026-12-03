@@ -2687,5 +2687,14 @@
     "status_rejected": "abgewiesen",
     "status_failed": "fehlgeschlagen",
     "items": "{ok} von {total} Objekten"
+  },
+  "platformApply": {
+    "pendingPlatform": "Gespeichert. Im gemeinsamen Keycloak wendet die Plattform die Einstellungen an; bis dahin gelten die bisherigen.",
+    "state": {
+      "pending": "Wartet auf die Plattform",
+      "delete": "Wird entfernt, sobald die Plattform es anwendet",
+      "failed": "Die Plattform konnte es nicht anwenden: {error}",
+      "applied": "Von der Plattform angewendet"
+    }
   }
 }

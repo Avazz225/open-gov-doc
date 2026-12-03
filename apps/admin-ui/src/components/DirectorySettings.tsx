@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
+import { PlatformStateNote } from "./PlatformStateNote";
 import {
   ApiError,
   getDirectoryConfig,
@@ -163,6 +164,7 @@ export function DirectorySettings() {
       const result = await putDirectoryConfig(accessToken, toInput(draft));
       if (result.status === "pending_approval") return t("directory.pending");
       await reload();
+      if (result.status === "pending_platform") return t("platformApply.pendingPlatform");
       return t("directory.saved");
     });
   }
@@ -213,6 +215,9 @@ export function DirectorySettings() {
             {status?.enabled && status.configured ? t("directory.on") : t("directory.off")}
           </span>
         </div>
+        {status?.platform_state && (
+          <PlatformStateNote state={status.platform_state} error={status.platform_error} />
+        )}
         <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
           <dt className="opacity-70">{t("directory.users")}</dt>
           <dd className="m-0">

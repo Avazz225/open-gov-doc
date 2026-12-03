@@ -605,6 +605,9 @@ services:
       DMS_KEYCLOAK_TENANT: ${KEYCLOAK_TENANT:-}
       DMS_KEYCLOAK_ADMIN_CLIENT_ID: ${KEYCLOAK_ADMIN_CLIENT_ID:-}
       DMS_KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:-}
+      # P105-S44: the platform's key for `/platform/identity` (a tenant on a
+      # shared realm only; the same key fleet-management uses elsewhere).
+      DMS_FLEET_AGENT_API_KEY: ${DMS_FLEET_AGENT_API_KEY:-dev-fleet-agent-key}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://auth-service:8000
       DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000

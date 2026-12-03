@@ -41,6 +41,32 @@ class SharedPersonError(Exception):
     password is the realm's, not the tenant's)."""
 
 
+# --- Names in the shared realm (P105-S44) -------------------------------------
+#
+# What a tenant has in the realm carries its id: its directory component, its
+# SAML identity providers and its groups (below the group `/<tenant>`). The
+# tenant's own database keeps the short names its admins see.
+
+
+def group_root(tenant: str) -> str:
+    return f"/{tenant}"
+
+
+def directory_component_name(tenant: str) -> str:
+    return f"og-doc-directory-{tenant}"
+
+
+def idp_alias(tenant: str, alias: str) -> str:
+    return f"{tenant}-{alias}"
+
+
+def tenant_groups(groups: list[str], tenant: str) -> list[str]:
+    """The tenant's group names from a token's `groups` claim (full paths on a
+    shared realm): `/t2/Bauamt` -> `Bauamt`; other tenants' groups drop out."""
+    prefix = f"{group_root(tenant)}/"
+    return [g[len(prefix) :] for g in groups if g.startswith(prefix)]
+
+
 def user_tenants(raw: dict) -> list[str]:
     return list((raw.get("attributes") or {}).get(TENANT_ATTRIBUTE, []))
 
@@ -195,8 +221,36 @@ class TenantKeycloakAdmin:
         return self._admin.user_logout(user_id)
 
     def get_group_members(self, group_id: str, query: dict | None = None) -> list[dict]:
+        self._own_group(group_id)
         members = self._admin.get_group_members(group_id, query or {})
         return [raw for raw in members if self._belongs(raw)]
+
+    # --- groups: the tenant's live below `/<tenant>` (P105-S44) ------------
+
+    def tenant_root_id(self) -> str:
+        """The group `/<tenant>`, created when missing."""
+        try:
+            return self._admin.get_group_by_path(group_root(self.tenant))["id"]
+        except KeycloakGetError as exc:
+            if exc.response_code != 404:
+                raise
+        self._admin.create_group({"name": self.tenant}, skip_exists=True)
+        return self._admin.get_group_by_path(group_root(self.tenant))["id"]
+
+    def get_groups(self, query: dict | None = None, full_hierarchy: bool = False) -> list[dict]:
+        return self._admin.get_group_children(self.tenant_root_id(), query or {})
+
+    def get_group_by_path(self, path: str) -> dict:
+        return self._admin.get_group_by_path(f"{group_root(self.tenant)}/{path.lstrip('/')}")
+
+    def _own_group(self, group_id: str) -> dict:
+        group = self._admin.get_group(group_id)
+        if not (group.get("path") or "").startswith(f"{group_root(self.tenant)}/"):
+            raise _not_found(KeycloakGetError, "Group")
+        return group
+
+    def get_group(self, group_id: str, full_hierarchy: bool = False) -> dict:
+        return self._own_group(group_id)
 
     def get_client_sessions_stats(self) -> list[dict]:
         return [

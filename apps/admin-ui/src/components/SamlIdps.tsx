@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
+import { PlatformStateNote } from "./PlatformStateNote";
 import {
   ApiError,
   deleteSamlIdp,
@@ -156,6 +157,7 @@ export function SamlIdps() {
       setDraft(null);
       setEditing(null);
       await reload();
+      if (result.status === "pending_platform") return t("platformApply.pendingPlatform");
       return t("saml.saved");
     });
   }
@@ -193,6 +195,9 @@ export function SamlIdps() {
               {idp.enabled ? t("saml.on") : t("saml.off")}
             </span>
           </div>
+          {idp.platform_state && (
+            <PlatformStateNote state={idp.platform_state} error={idp.platform_error} />
+          )}
           <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
             <dt className="opacity-70">{t("saml.idpEntityId")}</dt>
             <dd className="m-0 break-all font-mono">{idp.idp_entity_id ?? "–"}</dd>

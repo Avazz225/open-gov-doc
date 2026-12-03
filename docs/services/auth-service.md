@@ -638,8 +638,29 @@ several tenant installations. `tenancy.py`:
 - **Not separated by Keycloak itself:** the service account can technically reach every user and
   client of the realm. The separation is this service's, and a dedicated Keycloak gives
   Keycloak-level separation.
-- **Not yet per tenant (P105-S44):** AD/LDAP federation, SAML identity providers, Kerberos, and the
-  `groups` claim (a person's groups from every tenant).
+- **Directory, SAML and Kerberos (P105-S44):** directory components and identity providers need
+  realm-wide rights, so the platform applies them:
+  - `PUT /directory-config` and `PUT /saml-idps/{alias}` store and check as before and answer
+    `status: "pending_platform"`, `platform_state: "pending"`;
+  - `DELETE /saml-idps/{alias}` switches the provider off at once (`platform_state: "delete"`);
+  - the connection test and „sync now" answer `409` (the platform tests while applying; Keycloak
+    syncs on its schedule);
+  - `GET /platform/identity` hands the platform the settings (bind password decrypted);
+    `POST /platform/identity/result` takes back per item applied, failed (with the error) or removed;
+  - both are public at the gateway, checked against `DMS_FLEET_AGENT_API_KEY`, and exist only on a
+    tenant installation;
+  - the login page offers only providers the platform has applied.
+  - In the realm the tenant's things carry its id: component `og-doc-directory-<tenant>` with a
+    mapper setting `og_tenant` on every imported person, identity providers `<tenant>-<alias>` with a
+    mapper setting `og_tenant` once at creation (IMPORT), groups below `/<tenant>`, and SP entity id
+    `…/realms/<realm>/tenants/<tenant>` (two tenants trusting one ADFS are two relying parties).
+  - **Groups:** the tenant client's `groups` claim carries full paths. `/me` keeps only `/<tenant>/…`,
+    by its own name, for the AD group mapping. The facade lists, reads and resolves only groups below
+    `/<tenant>`.
+  - **Kerberos** is the realm's browser flow: the platform switches it for all tenants
+    (`tenant-keycloak.py kerberos on|off`), and each tenant's directory carries its keytab.
+  - **Limit:** usernames are realm-wide, so two tenants' directories must not bring the same username.
+    A person can't be imported by two directories.
 - **Known gap:** creating a person whose username exists in another tenant gives `409`, which reveals
   the name; joining such a person to a second tenant comes with P105-S47.
 

@@ -33,13 +33,17 @@ from keycloak.exceptions import KeycloakError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth_service import bootstrap
+from auth_service import bootstrap, tenancy
 from auth_service.models import DirectoryConfig, DirectoryUser
 
 logger = logging.getLogger(__name__)
 
 COMPONENT_NAME = "og-doc-directory"
 GROUP_MAPPER_NAME = "og-doc-directory-groups"
+# P105-S44 (ADR 0288): on a shared realm every user the tenant's directory
+# brings gets the tenant (`og_tenant`) when Keycloak imports it.
+TENANT_MAPPER_NAME = "og-doc-directory-tenant"
+PLATFORM_PENDING = "pending"
 STORAGE_TYPE = "org.keycloak.storage.UserStorageProvider"
 MAPPER_TYPE = "org.keycloak.storage.ldap.mappers.LDAPStorageMapper"
 SECRET_SETTING = "DMS_DIRECTORY_CREDENTIALS_KEY"
@@ -164,7 +168,7 @@ def component_config(config: DirectoryConfig, password: str) -> dict:
     return {key: _list(value) for key, value in values.items() if value is not None}
 
 
-def group_mapper_config(config: DirectoryConfig) -> dict:
+def group_mapper_config(config: DirectoryConfig, tenant: str | None = None) -> dict:
     ad = config.vendor == "ad"
     values = {
         "groups.dn": config.groups_dn,
@@ -180,7 +184,8 @@ def group_mapper_config(config: DirectoryConfig) -> dict:
         "user.roles.retrieve.strategy": "LOAD_GROUPS_BY_MEMBER_ATTRIBUTE",
         "memberof.ldap.attribute": "memberOf",
         "drop.non.existing.groups.during.sync": "false",
-        "groups.path": "/",
+        # On a shared realm below the tenant's group (P105-S44).
+        "groups.path": tenancy.group_root(tenant) if tenant else "/",
         # P105-S9: the directory's object id lands on the Keycloak group as
         # an attribute - it marks the group as a directory group and is the
         # mirror's stable external id (a rename in AD keeps it).
@@ -202,28 +207,46 @@ def decrypt_password(config: DirectoryConfig, key: str | None) -> str | None:
         raise DirectoryError(str(exc), 400) from exc
 
 
+def tenant_mapper_config(tenant: str) -> dict:
+    return {
+        "user.model.attribute": [tenancy.TENANT_ATTRIBUTE],
+        "attribute.value": [tenant],
+    }
+
+
 def apply(
     admin: KeycloakAdmin,
     realm: str,
     config: DirectoryConfig,
     password: str,
     standalone_kerberos: bool = False,
+    tenant: str | None = None,
 ) -> None:
     """Creates or updates Keycloak's components to match `config` (blocking;
     run in a thread). OG Doc always sends its own copy of the bind password,
     so a Keycloak rebuilt from scratch gets the full configuration back on
     the next apply. Disabling keeps the component (and its imported users)
     and only switches it off: deleting it would remove every directory user
-    from Keycloak."""
+    from Keycloak.
+
+    `tenant` (P105-S44, ADR 0288): applied by the platform into the realm its
+    tenants share - the component is the tenant's own
+    (`og-doc-directory-<tenant>`), its users get the tenant, its groups live
+    below `/<tenant>`. Kerberos is switched on for the realm when a tenant
+    asks for it and only switched off by the platform (it is the realm's
+    browser flow, shared by every tenant)."""
     parent = realm_id(admin, realm)
+    name = tenancy.directory_component_name(tenant) if tenant else COMPONENT_NAME
+    if tenant:
+        admin.create_group({"name": tenant}, skip_exists=True)
     payload = {
-        "name": COMPONENT_NAME,
+        "name": name,
         "providerId": "ldap",
         "providerType": STORAGE_TYPE,
         "parentId": parent,
         "config": component_config(config, password),
     }
-    existing = _find(admin, parent, STORAGE_TYPE, COMPONENT_NAME)
+    existing = _find(admin, parent, STORAGE_TYPE, name)
     if existing is None:
         config.component_id = admin.create_component(payload)
     else:
@@ -236,7 +259,7 @@ def apply(
             "providerId": "group-ldap-mapper",
             "providerType": MAPPER_TYPE,
             "parentId": config.component_id,
-            "config": group_mapper_config(config),
+            "config": group_mapper_config(config, tenant),
         }
         if mapper is None:
             config.group_mapper_id = admin.create_component(mapper_payload)
@@ -246,11 +269,26 @@ def apply(
     elif mapper is not None:
         admin.delete_component(mapper["id"])
         config.group_mapper_id = None
+    if tenant:
+        tenant_mapper = _find(admin, config.component_id, MAPPER_TYPE, TENANT_MAPPER_NAME)
+        tenant_payload = {
+            "name": TENANT_MAPPER_NAME,
+            "providerId": "hardcoded-attribute-mapper",
+            "providerType": MAPPER_TYPE,
+            "parentId": config.component_id,
+            "config": tenant_mapper_config(tenant),
+        }
+        if tenant_mapper is None:
+            admin.create_component(tenant_payload)
+        else:
+            admin.update_component(
+                tenant_mapper["id"], {**tenant_payload, "id": tenant_mapper["id"]}
+            )
     # Kerberos (P105-S11): the browser flow offers SPNEGO while the
     # directory (or ADR 0062's standalone federation) does Kerberos.
     if config.enabled and config.kerberos_enabled:
         bootstrap.ensure_spnego_browser_flow(admin, realm)
-    elif not standalone_kerberos:
+    elif not standalone_kerberos and not tenant:
         bootstrap.reset_browser_flow(admin, realm)
 
 
@@ -453,7 +491,16 @@ async def save_and_apply(
             allow_insecure=config.allow_insecure,
             start_tls=config.start_tls,
         )
-    if config.enabled or config.component_id:
+    if settings.keycloak_tenant:
+        # A shared realm (P105-S44, ADR 0288): the platform applies it with
+        # realm-wide rights this tenant doesn't have.
+        if config.enabled:
+            require_complete(config)
+            if decrypt_password(config, settings.directory_credentials_key) is None:
+                raise DirectoryError("Das Bind-Passwort fehlt")
+        config.platform_state = PLATFORM_PENDING
+        config.platform_error = None
+    elif config.enabled or config.component_id:
         require_complete(config)
         password = decrypt_password(config, settings.directory_credentials_key)
         if password is None:
@@ -481,6 +528,10 @@ async def test_connection(
 ) -> None:
     """Tests the stored configuration, or the form's unsaved values with
     the stored password when none is typed in. Nothing is stored."""
+    if settings.keycloak_tenant:
+        raise DirectoryError(
+            "Im gemeinsamen Keycloak prüft die Plattform die Verbindung beim Anwenden", 409
+        )
     stored = await get_config(session)
     probe = DirectoryConfig(**{field: getattr(stored, field) for field in FIELDS})
     for field, value in (values or {}).items():
@@ -532,6 +583,14 @@ async def sync_and_reconcile(
     config = await get_config(session)
     if not config.enabled:
         raise DirectoryError("Das Verzeichnis ist ausgeschaltet", 409)
+    if settings.keycloak_tenant:
+        # Keycloak's sync needs realm-wide rights; its own schedule
+        # (full/changed sync periods) and the platform's apply sync it.
+        raise DirectoryError(
+            "Im gemeinsamen Keycloak gleicht Keycloak nach Zeitplan ab, die Plattform beim "
+            "Anwenden",
+            409,
+        )
     try:
         result = await asyncio.to_thread(sync, admin, settings.keycloak_realm, config, mode)
     except KeycloakError as exc:
@@ -552,6 +611,12 @@ async def status(session: AsyncSession) -> dict:
         "last_reconcile": config.last_reconcile,
         "last_mirror": config.last_mirror,
         "last_error": config.last_error,
+        # P105-S44: on a shared realm, the platform's apply step.
+        "platform_state": config.platform_state,
+        "platform_error": config.platform_error,
+        "platform_applied_at": (
+            config.platform_applied_at.isoformat() if config.platform_applied_at else None
+        ),
         "users": len(rows),
         "locked": len(locked),
         "locked_users": [

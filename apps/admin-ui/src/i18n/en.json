@@ -2687,5 +2687,14 @@
     "status_rejected": "rejected",
     "status_failed": "failed",
     "items": "{ok} of {total} objects"
+  },
+  "platformApply": {
+    "pendingPlatform": "Saved. On the shared Keycloak the platform applies the settings; until then the previous ones apply.",
+    "state": {
+      "pending": "Waiting for the platform",
+      "delete": "Removed once the platform applies it",
+      "failed": "The platform couldn't apply it: {error}",
+      "applied": "Applied by the platform"
+    }
   }
 }

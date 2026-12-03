@@ -429,4 +429,11 @@ def ensure_tenant_client(admin: tenancy.TenantKeycloakAdmin, settings: Settings)
         admin.add_mapper_to_client(client_uuid, payload=tenancy.user_attribute_mapper())
     _ensure_client_updated(admin, settings)
     _ensure_groups_mapper(admin, settings)
+    # The tenant's groups live below `/<tenant>`, so its token carries full
+    # paths and auth-service keeps only its own (P105-S44).
+    for mapper in admin.get_mappers_from_client(client_uuid):
+        if mapper.get("name") == "groups" and mapper["config"].get("full.path") != "true":
+            mapper["config"]["full.path"] = "true"
+            admin.update_client_mapper(client_uuid, mapper["id"], mapper)
+    admin.tenant_root_id()
     _ensure_dms_admin_role(admin)

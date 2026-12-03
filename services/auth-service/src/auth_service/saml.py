@@ -33,6 +33,7 @@ from keycloak import KeycloakAdmin
 from keycloak.exceptions import KeycloakError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from auth_service import tenancy
 from auth_service.models import SamlIdp
 
 ALIAS = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
@@ -47,6 +48,22 @@ NAME_ID_FORMATS = {
     "transient": "urn:oasis:names:tc:SAML:2.0:nameid-format:transient",
 }
 DIRECTORY_GROUP_ATTRIBUTES = ("objectGUID", "entryUUID")
+PLATFORM_PENDING = "pending"
+PLATFORM_DELETE = "delete"
+
+
+def _tenant(settings) -> str | None:
+    """The tenant on a shared realm (P105-S44, ADR 0288), else None."""
+    return getattr(settings, "keycloak_tenant", None) or None
+
+
+def keycloak_alias(settings, alias: str) -> str:
+    """The identity provider's alias in Keycloak: on a shared realm the
+    tenant's id in front (`t2-adfs`), the tenant's admins keep `adfs`."""
+    tenant = _tenant(settings)
+    return tenancy.idp_alias(tenant, alias) if tenant else alias
+
+
 FIELDS = (
     "display_name",
     "enabled",
@@ -81,10 +98,14 @@ def sp_info(settings, alias: str) -> dict:
     relying party trust)."""
     base = (settings.keycloak_public_base_url or settings.keycloak_base_url).rstrip("/")
     realm = f"{base}/realms/{settings.keycloak_realm}"
+    kc_alias = keycloak_alias(settings, alias)
+    tenant = _tenant(settings)
     return {
-        "entity_id": realm,
-        "acs_url": f"{realm}/broker/{alias}/endpoint",
-        "metadata_url": f"{realm}/broker/{alias}/endpoint/descriptor",
+        # On a shared realm every tenant is its own service provider: two
+        # tenants trusting the same ADFS need two relying parties.
+        "entity_id": f"{realm}/tenants/{tenant}" if tenant else realm,
+        "acs_url": f"{realm}/broker/{kc_alias}/endpoint",
+        "metadata_url": f"{realm}/broker/{kc_alias}/endpoint/descriptor",
     }
 
 
@@ -152,9 +173,17 @@ def ensure_flows(admin: KeycloakAdmin) -> None:
             admin.update_authentication_flow_executions(execution, alias)
 
 
-def _directory_group_names(admin: KeycloakAdmin) -> set[str]:
+def _tenant_groups(admin: KeycloakAdmin, tenant: str | None) -> list[dict]:
+    if not tenant:
+        return admin.get_groups(query={"briefRepresentation": "false"})
+    admin.create_group({"name": tenant}, skip_exists=True)
+    root = admin.get_group_by_path(tenancy.group_root(tenant))["id"]
+    return admin.get_group_children(root, {"briefRepresentation": "false"})
+
+
+def _directory_group_names(admin: KeycloakAdmin, tenant: str | None = None) -> set[str]:
     names = set()
-    for group in admin.get_groups(query={"briefRepresentation": "false"}):
+    for group in _tenant_groups(admin, tenant):
         attributes = group.get("attributes") or {}
         if any(attributes.get(a) for a in DIRECTORY_GROUP_ATTRIBUTES):
             names.add(group["name"])
@@ -175,7 +204,7 @@ def idp_payload(settings, idp: SamlIdp, imported: dict) -> dict:
         "hideOnLoginPage": "true" if idp.hide_on_login else "false",
     }
     return {
-        "alias": idp.alias,
+        "alias": keycloak_alias(settings, idp.alias),
         "displayName": idp.display_name,
         "providerId": "saml",
         "enabled": idp.enabled,
@@ -189,11 +218,14 @@ def idp_payload(settings, idp: SamlIdp, imported: dict) -> dict:
     }
 
 
-def mappers(idp: SamlIdp) -> list[dict]:
+def mappers(idp: SamlIdp, settings=None) -> list[dict]:
+    tenant = _tenant(settings)
+    kc_alias = keycloak_alias(settings, idp.alias) if settings is not None else idp.alias
+    group_prefix = tenancy.group_root(tenant) if tenant else ""
     result = [
         {
             "name": f"{MAPPER_PREFIX}{user_attribute}",
-            "identityProviderAlias": idp.alias,
+            "identityProviderAlias": kc_alias,
             "identityProviderMapper": "saml-user-attribute-idp-mapper",
             "config": {
                 "attribute.name": attribute,
@@ -212,13 +244,29 @@ def mappers(idp: SamlIdp) -> list[dict]:
         result.append(
             {
                 "name": f"{MAPPER_PREFIX}group-{name}"[:255],
-                "identityProviderAlias": idp.alias,
+                "identityProviderAlias": kc_alias,
                 "identityProviderMapper": "saml-advanced-group-idp-mapper",
                 "config": {
                     "attributes": json.dumps([{"key": idp.groups_attribute, "value": name}]),
                     "are.attribute.values.regex": "false",
-                    "group": f"/{name}",
+                    "group": f"{group_prefix}/{name}",
                     "syncMode": "FORCE",
+                },
+            }
+        )
+    if tenant:
+        # A person this IdP creates belongs to the tenant (P105-S44). IMPORT:
+        # set once at creation - FORCE would overwrite a person's other
+        # tenants on every login.
+        result.append(
+            {
+                "name": f"{MAPPER_PREFIX}tenant",
+                "identityProviderAlias": kc_alias,
+                "identityProviderMapper": "hardcoded-attribute-idp-mapper",
+                "config": {
+                    "attribute": tenancy.TENANT_ATTRIBUTE,
+                    "attribute.value": tenant,
+                    "syncMode": "IMPORT",
                 },
             }
         )
@@ -226,9 +274,14 @@ def mappers(idp: SamlIdp) -> list[dict]:
 
 
 def apply(admin: KeycloakAdmin, settings, idp: SamlIdp) -> None:
-    """Creates or updates the Keycloak identity provider and its mappers."""
+    """Creates or updates the Keycloak identity provider and its mappers. On
+    a shared realm (P105-S44) the platform calls this with the tenant in
+    `settings`: the provider is `<tenant>-<alias>`, its groups live below
+    `/<tenant>`, the people it creates get the tenant."""
     realm = settings.keycloak_realm
-    directory_groups = _directory_group_names(admin)
+    tenant = _tenant(settings)
+    kc_alias = keycloak_alias(settings, idp.alias)
+    directory_groups = _directory_group_names(admin, tenant)
     refused = sorted(set(idp.groups or []) & directory_groups)
     if refused:
         raise SamlError(
@@ -237,30 +290,35 @@ def apply(admin: KeycloakAdmin, settings, idp: SamlIdp) -> None:
         )
     imported = import_metadata(admin, realm, idp)
     ensure_flows(admin)
+    parent = admin.get_group_by_path(tenancy.group_root(tenant))["id"] if tenant else None
     for name in idp.groups or []:
-        admin.create_group({"name": name}, skip_exists=True)
+        if parent:
+            admin.create_group({"name": name}, parent=parent, skip_exists=True)
+        else:
+            admin.create_group({"name": name}, skip_exists=True)
     payload = idp_payload(settings, idp, imported)
-    if any(p["alias"] == idp.alias for p in admin.get_idps()):
-        admin.update_idp(idp.alias, payload)
+    if any(p["alias"] == kc_alias for p in admin.get_idps()):
+        admin.update_idp(kc_alias, payload)
     else:
         admin.create_idp(payload)
-    for mapper in admin.get_idp_mappers(idp.alias):
+    for mapper in admin.get_idp_mappers(kc_alias):
         if mapper["name"].startswith(MAPPER_PREFIX):
             admin.connection.raw_delete(
-                f"admin/realms/{realm}/identity-provider/instances/{idp.alias}/mappers/{mapper['id']}"
+                f"admin/realms/{realm}/identity-provider/instances/{kc_alias}/mappers/{mapper['id']}"
             )
-    for mapper in mappers(idp):
-        admin.add_mapper_to_idp(idp.alias, mapper)
+    for mapper in mappers(idp, settings):
+        admin.add_mapper_to_idp(kc_alias, mapper)
     idp.idp_entity_id = imported.get("idpEntityId")
     idp.sso_url = imported.get("singleSignOnServiceUrl")
     idp.imported_at = utcnow()
 
 
-def remove(admin: KeycloakAdmin, alias: str) -> None:
+def remove(admin: KeycloakAdmin, alias: str, settings=None) -> None:
     """Deletes the Keycloak identity provider. Accounts it created or linked
     stay; only their link to this IdP goes."""
-    if any(p["alias"] == alias for p in admin.get_idps()):
-        admin.delete_idp(alias)
+    kc_alias = keycloak_alias(settings, alias) if settings is not None else alias
+    if any(p["alias"] == kc_alias for p in admin.get_idps()):
+        admin.delete_idp(kc_alias)
 
 
 # --- The steps the API and the four-eyes consumer share ---------------------
@@ -302,20 +360,35 @@ async def save_and_apply(
     idp.groups = sorted({g.strip() for g in (idp.groups or []) if g and g.strip()})
     if idp.metadata_url:
         check_metadata_url(idp.metadata_url, settings.saml_allowed_networks)
-    try:
-        await asyncio.to_thread(apply, admin, settings, idp)
-    except KeycloakError as exc:
-        raise SamlError(_keycloak_message(exc), 502) from exc
+    if _tenant(settings):
+        # A shared realm (P105-S44, ADR 0288): the platform applies it.
+        if not idp.metadata_url and not idp.metadata_xml:
+            raise SamlError("Metadaten fehlen: URL oder XML angeben")
+        idp.platform_state = PLATFORM_PENDING
+        idp.platform_error = None
+    else:
+        try:
+            await asyncio.to_thread(apply, admin, settings, idp)
+        except KeycloakError as exc:
+            raise SamlError(_keycloak_message(exc), 502) from exc
     idp.updated_at = utcnow()
     idp.updated_by = updated_by
     await session.flush()
     return idp
 
 
-async def delete(session: AsyncSession, admin: KeycloakAdmin, alias: str) -> SamlIdp:
+async def delete(session: AsyncSession, admin: KeycloakAdmin, alias: str, settings=None) -> SamlIdp:
     idp = await session.get(SamlIdp, alias)
     if idp is None:
         raise SamlError(f"Kein Identity Provider {alias!r}", 404)
+    if _tenant(settings):
+        # Off at once for the login page; the platform removes it from
+        # Keycloak and then the row (P105-S44).
+        idp.enabled = False
+        idp.platform_state = PLATFORM_DELETE
+        idp.platform_error = None
+        await session.flush()
+        return idp
     try:
         await asyncio.to_thread(remove, admin, alias)
     except KeycloakError as exc:

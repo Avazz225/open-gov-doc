@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import contextlib
+import hmac
 import logging
 import time
 import uuid
@@ -107,6 +108,7 @@ from auth_service.schemas import (
     OidcAuthorizeOut,
     OidcCallbackRequest,
     PasswordReset,
+    PlatformIdentityResult,
     PreferencesUpdate,
     RealmRoleAssignmentIn,
     RealmRoleOut,
@@ -396,6 +398,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await conn.execute(
                 text(f"ALTER TABLE auth.directory_config ADD COLUMN IF NOT EXISTS {column}")
             )
+        # P105-S44: the platform's apply step on a shared realm.
+        for table in ("directory_config", "saml_idp"):
+            for column in (
+                "platform_state VARCHAR(16)",
+                "platform_error TEXT",
+                "platform_applied_at TIMESTAMPTZ",
+            ):
+                await conn.execute(
+                    text(f"ALTER TABLE auth.{table} ADD COLUMN IF NOT EXISTS {column}")
+                )
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
     app.state.federation_hub_client = await _ensure_federation_identity(app.state.session_factory)
@@ -934,9 +946,12 @@ async def me(
         else None
     )
     realm_roles = token_roles(user, tenant_client)
-    mapped_roles = await ad_group_mapping.resolve_roles_for_groups(
-        session, user.get("groups", []) or []
-    )
+    groups = user.get("groups", []) or []
+    if settings.keycloak_tenant and user.get("iss") != local_token_issuer.LOCAL_ISSUER:
+        # A shared realm (P105-S44): full group paths; only this tenant's
+        # count, by their own name.
+        groups = tenancy.tenant_groups(groups, settings.keycloak_tenant)
+    mapped_roles = await ad_group_mapping.resolve_roles_for_groups(session, groups)
     return {
         "sub": user.get("sub"),
         "username": user.get("preferred_username"),
@@ -2190,7 +2205,10 @@ async def oidc_authorize(
     state_param = state or str(uuid.uuid4())
     return OidcAuthorizeOut(
         authorization_url=keycloak_client.authorization_url(
-            settings, redirect_uri=redirect_uri, state=state_param, idp_hint=idp
+            settings,
+            redirect_uri=redirect_uri,
+            state=state_param,
+            idp_hint=saml.keycloak_alias(settings, idp) if idp is not None else None,
         )
     )
 
@@ -2284,6 +2302,8 @@ def _directory_out(config) -> DirectoryConfigOut:
         configured=config.component_id is not None,
         updated_at=config.updated_at,
         updated_by=config.updated_by,
+        platform_state=config.platform_state,
+        platform_error=config.platform_error,
     )
 
 
@@ -2363,7 +2383,11 @@ async def put_directory_config(
     )
     # Mirror on, off or narrowed: the groups follow right away (P105-S9).
     await _mirror_directory_groups(only_if_active=False)
-    return DirectoryConfigActionResult(status="applied", config=_directory_out(config))
+    return DirectoryConfigActionResult(
+        # P105-S44: on a shared realm the platform still has to apply it.
+        status="pending_platform" if settings.keycloak_tenant else "applied",
+        config=_directory_out(config),
+    )
 
 
 @app.post("/directory-config/test", status_code=status.HTTP_204_NO_CONTENT)
@@ -2443,6 +2467,8 @@ def _saml_out(idp: SamlIdp) -> SamlIdpOut:
         updated_at=idp.updated_at,
         updated_by=idp.updated_by,
         sp=SamlSpInfo(**saml.sp_info(settings, idp.alias)),
+        platform_state=idp.platform_state,
+        platform_error=idp.platform_error,
     )
 
 
@@ -2466,7 +2492,10 @@ async def list_public_saml_idps(session: AsyncSession = Depends(get_session)) ->
     return [
         SamlIdpPublic(alias=r.alias, display_name=r.display_name)
         for r in rows
-        if r.enabled and not r.hide_on_login
+        if r.enabled
+        and not r.hide_on_login
+        # On a shared realm only what the platform has applied (P105-S44).
+        and (not settings.keycloak_tenant or r.platform_state == "applied")
     ]
 
 
@@ -2513,7 +2542,9 @@ async def put_saml_idp(
         raise HTTPException(status_code=exc.status, detail=exc.message) from exc
     await session.commit()
     await publish_event("auth.saml_idp.updated", _saml_event(idp), actor=user.get("sub"))
-    return SamlIdpActionResult(status="applied", idp=_saml_out(idp))
+    return SamlIdpActionResult(
+        status="pending_platform" if settings.keycloak_tenant else "applied", idp=_saml_out(idp)
+    )
 
 
 @app.delete("/saml-idps/{alias}", status_code=status.HTTP_204_NO_CONTENT)
@@ -2526,7 +2557,7 @@ async def delete_saml_idp(
     they log in by other means (directory password, another IdP)."""
     await _require_user_management(user)
     try:
-        idp = await saml.delete(session, app.state.keycloak_admin, alias)
+        idp = await saml.delete(session, app.state.keycloak_admin, alias, settings)
     except saml.SamlError as exc:
         await session.rollback()
         raise HTTPException(status_code=exc.status, detail=exc.message) from exc
@@ -2552,6 +2583,99 @@ async def _apply_approved_saml_idp(payload: dict, initiated_by, actor) -> None:
         await session.commit()
         event = _saml_event(idp)
     await publish_event("auth.saml_idp.updated", event, actor=actor)
+
+
+# --- The platform's apply step on a shared Keycloak realm (P105-S44, ADR 0288) --
+#
+# On a realm shared by tenants this tenant can't create directory components or
+# identity providers (realm-wide rights). The platform fetches what the tenant's
+# admins configured and applies it with the master admin
+# (scripts/platform/tenant-keycloak.py apply; fleet-management from P105-S45),
+# then reports back. Both endpoints answer only on a tenant installation and only
+# to the platform's key (DMS_FLEET_AGENT_API_KEY, as for license and
+# configuration); public at the gateway like those.
+
+
+def _require_platform(authorization: str | None) -> None:
+    key = settings.fleet_agent_api_key
+    if not settings.keycloak_tenant or not key:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+    if not authorization or not hmac.compare_digest(authorization, f"Bearer {key}"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Plattform-Schlüssel fehlt"
+        )
+
+
+@app.get("/platform/identity")
+async def platform_identity(
+    authorization: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """The tenant's directory and SAML providers as the platform applies them -
+    the bind password decrypted (the platform holds Keycloak's master admin
+    anyway, and Keycloak needs the password)."""
+    _require_platform(authorization)
+    config = await directory.get_config(session)
+    password = directory.decrypt_password(config, settings.directory_credentials_key)
+    rows = (await session.execute(select(SamlIdp).order_by(SamlIdp.alias))).scalars().all()
+    await session.commit()
+    return {
+        "tenant": settings.keycloak_tenant,
+        "realm": settings.keycloak_realm,
+        "directory": {
+            **{field: getattr(config, field) for field in directory.FIELDS},
+            "bind_password": password,
+            "component_id": config.component_id,
+            "group_mapper_id": config.group_mapper_id,
+            "platform_state": config.platform_state,
+        },
+        "saml": [
+            {
+                **{field: getattr(r, field) for field in saml.FIELDS},
+                "alias": r.alias,
+                "platform_state": r.platform_state,
+            }
+            for r in rows
+        ],
+    }
+
+
+@app.post("/platform/identity/result", status_code=status.HTTP_204_NO_CONTENT)
+async def platform_identity_result(
+    payload: PlatformIdentityResult,
+    authorization: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """What the platform's apply did, per item."""
+    _require_platform(authorization)
+    now = datetime.now(UTC)
+    if payload.directory is not None:
+        config = await directory.get_config(session)
+        result = payload.directory
+        if result.error:
+            config.platform_state, config.platform_error = "failed", result.error
+        else:
+            config.platform_state, config.platform_error = "applied", None
+            config.platform_applied_at = now
+            config.component_id = result.component_id
+            config.group_mapper_id = result.group_mapper_id
+            if result.sync is not None:
+                config.last_sync = result.sync
+    for alias, result in payload.saml.items():
+        idp = await session.get(SamlIdp, alias)
+        if idp is None:
+            continue
+        if result.error:
+            idp.platform_state, idp.platform_error = "failed", result.error
+        elif result.removed:
+            await session.delete(idp)
+        else:
+            idp.platform_state, idp.platform_error = "applied", None
+            idp.platform_applied_at = now
+            idp.idp_entity_id = result.idp_entity_id
+            idp.sso_url = result.sso_url
+            idp.imported_at = now
+    await session.commit()
 
 
 # --- Fine-grained user tracking (5.5, Post-Roadmap Phase 41 Session 3, ADR
