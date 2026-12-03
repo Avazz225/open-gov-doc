@@ -91,6 +91,9 @@ while url:
 print(len(rows))
 ```
 
+Lauffähige Fassungen dieser Beispiele (curl, CSV-Export) liegen in
+[`connectors/templates/03-odata`](../../connectors/templates/03-odata/).
+
 ## Excel und Power BI
 
 **Excel (Microsoft 365):** Daten → Daten abrufen → Aus anderen Quellen → Aus OData-Feed → die Adresse

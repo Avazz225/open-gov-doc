@@ -688,3 +688,25 @@ messages.
 - **Not done:** 0614–0628, 0631, 0632 (outside this ADR), versions older than the newest in 0604/0605,
   folders and cases as SGOSuchen hits (search-service indexes documents), acknowledgements to xdomea
   hand-overs (0402 back from the Fachverfahren).
+
+## Built in P105-S38 — connector templates and the simulated Fachverfahren
+
+- **Templates** in `connectors/templates/`, each with a German README, using no OG Doc code (standard
+  library plus `httpx` or `cmislib`), so a vendor can copy them:
+  1. `01-fachverfahren-client`: sign-in by client credentials (gateway login), the Akte found by the
+     Fachverfahren's reference through OData or created, a document filed and versioned, a webhook
+     subscription for the Akte; `webhook_receiver.py` checks Standard Webhooks signatures (rotation,
+     replay window) and deduplicates on `webhook-id`.
+  2. `02-cmis-client`: cmislib — open and list an Akte, create, check out and check in, CMIS QL.
+  3. `03-odata`: curl examples and a CSV export following `@odata.nextLink`.
+  4. `04-fvdaten-sender`: SGOErstellen/SGOAblegen built with `xml.etree`, sent through the exchange
+     folder or over HTTP, the 0630 read back.
+- **Simulated Fachverfahren** (`infra/fachverfahren-sim/`, compose profile `fachverfahren-sim`): receives
+  webhooks and HTTP hand-overs, checks their signatures, acknowledges hand-overs (`FV-SIM-<n>`), shows
+  what arrived at `/eingang`, and carries the templates with the FVDaten exchange folder mounted.
+- **Tests:** `connectors/templates/tests` (offline: the signature check against the Standard Webhooks
+  reference vector and OG Doc's signer, the FVDaten messages against the xdomea schema and OG Doc's reader,
+  OData paging, the simulator) and `scripts/connector-templates-check.py`, which runs all four templates,
+  webhooks, the exchange folder and a hand-over against the running stack.
+- **Found by the tests:** the CSV export passed empty query parameters with the next link, which made
+  httpx drop its query string and loop on the first page.

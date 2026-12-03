@@ -38,6 +38,8 @@ volumes:
   handover-exchange:
   # P105-S36: xdomea FVDaten exchange folders of the Fachverfahren.
   fvdaten-exchange:
+  # P105-S38: what the simulated Fachverfahren received (profile `fachverfahren-sim`).
+  fachverfahren-sim:
   # P105-S15: the archive simulator's received packages (profile `archive`).
   xdomea-archive-sim:
   minio-data:
@@ -1468,6 +1470,27 @@ services:
     volumes:
       - xdomea-exchange:/srv/xdomea-austausch
       - xdomea-archive-sim:/var/lib/xdomea-archive-sim
+    networks:
+      - dms-net
+
+  # P105-S38 (ADR 0287 Decision 8): a simulated Fachverfahren. It receives
+  # webhooks and hand-overs (signatures checked, hand-overs acknowledged) at
+  # http://fachverfahren-sim:8080/webhooks and /uebergabe, and carries the
+  # connector templates to send FVDaten through the shared exchange folder.
+  # Only with `--profile fachverfahren-sim`; never part of a real installation.
+  fachverfahren-sim:
+    build:
+      context: ..
+      dockerfile: infra/fachverfahren-sim/Dockerfile
+    profiles: ["fachverfahren-sim"]
+    restart: unless-stopped
+    environment:
+      SIM_DATA_DIR: /var/lib/fachverfahren-sim
+    volumes:
+      - fachverfahren-sim:/var/lib/fachverfahren-sim
+      - fvdaten-exchange:/srv/fvdaten
+    ports:
+      - "127.0.0.1:${FACHVERFAHREN_SIM_PORT:-8037}:8080"
     networks:
       - dms-net
 

@@ -1,0 +1,2 @@
+# Only for --http; the exchange folder needs nothing beyond the standard library.
+httpx>=0.27

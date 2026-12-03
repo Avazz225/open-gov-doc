@@ -6680,6 +6680,12 @@ reward integration, migration, identity and evidence more than single features.
     - xdomea hand-over transport as an Abgabe (0401) package — FVDaten has no DMS→Fachverfahren message.
 - **P105-S38 — Connector templates.** Four templates with READMEs; compose profile `fachverfahren-sim`;
   tests running them against the stack.
+  - ✅ **Result** (ADR 0287, "Built in P105-S38"):
+    - `connectors/templates/`: Fachverfahren client with webhook receiver, CMIS (cmislib), OData (curl,
+      CSV export), FVDaten sender — German READMEs, no OG Doc code;
+    - `infra/fachverfahren-sim/` (profile `fachverfahren-sim`): webhooks and hand-overs received and
+      checked, hand-overs acknowledged, templates on board;
+    - offline tests and `scripts/connector-templates-check.py` against the stack, all green.
 - **P105-S39 — Rehearsal and close.** End-to-end rehearsal with the simulated Fachverfahren; operator
   guide `docs/operations/fachverfahren.md`; skill recipe; full regression; candidate 6 closed.
 

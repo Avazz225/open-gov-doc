@@ -22,6 +22,12 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Connector templates and a simulated Fachverfahren** (P105-S38, ADR 0287):
+  - `connectors/templates/` with four runnable examples and German READMEs — a Fachverfahren client
+    (sign-in, find or create the Akte, file, version, webhooks with signature check), CMIS with cmislib,
+    OData with curl and a CSV export, an xdomea FVDaten sender;
+  - compose profile `fachverfahren-sim`: a test Fachverfahren that receives webhooks and hand-overs and
+    acknowledges them; `scripts/connector-templates-check.py` runs all templates against an installation.
 - **xdomea FVDaten complete for 0601–0613, xdomea hand-over** (P105-S37, ADR 0287) — integration-service,
   dms-xdomea, admin-ui:
   - Fachverfahren also view, edit and print documents (answered with the direct link), write protocol

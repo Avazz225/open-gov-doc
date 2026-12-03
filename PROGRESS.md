@@ -72,6 +72,42 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S38, connector templates
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S38").
+**Next: P105-S39**, rehearsal and close of candidate 6:
+- end-to-end rehearsal with the simulated Fachverfahren (client, webhooks, hand-over, OData, FVDaten);
+- operator guide `docs/operations/fachverfahren.md`, skill recipe, full regression.
+
+**What changed:**
+- **`connectors/templates/`** (new): `01-fachverfahren-client` (`fachverfahren_client.py`,
+  `webhook_receiver.py`), `02-cmis-client` (`cmis_client.py`), `03-odata` (`odata.sh`, `odata_export.py`),
+  `04-fvdaten-sender` (`fvdaten_sender.py`), each with a German README and `requirements.txt`; an overview
+  README; offline tests in `tests/`.
+- **`infra/fachverfahren-sim/`** (new): simulated Fachverfahren (webhooks and hand-overs received with
+  signature check, hand-overs acknowledged `FV-SIM-<n>`, `/eingang`, templates on board); compose service
+  `fachverfahren-sim` (profile `fachverfahren-sim`, port 8037, volumes `fachverfahren-sim` and
+  `fvdaten-exchange`).
+- **`scripts/connector-templates-check.py`** (new): all templates against the running stack.
+- `docs/api/odata.md` links the templates.
+
+**Checks:**
+- **Offline:** `connectors/templates/tests` 4 (reference vector and OG Doc's signer incl. rotation; FVDaten
+  messages schema-valid and read by `dms_xdomea.fvdaten`; OData paging; simulator signatures and
+  acknowledgement).
+- **Against the stack** (`scripts/connector-templates-check.py`, all green): 01 creates the Akte, files,
+  versions to 2, subscribes; a second run finds the Akte by reference; the simulator receives the
+  webhooks with valid signatures; 02 cmislib lists, creates, checks in (versions 2, 1), finds the document
+  by name; 03 curl and the CSV export (3 documents); 04 FVDaten over HTTP with a file and through the
+  exchange folder from inside the simulator; a hand-over by users-admin acknowledged by the simulator
+  (`FV-SIM-1`).
+- ruff (whole repository), `versions.py check` green. No service changed, API contract unchanged.
+- **Found by the tests:** the CSV export looped on the first page (httpx drops a next link's query when
+  `params={}` is passed); fixed and explained in the README.
+- **Cleaned up:** the check removes its client, role, assignments, subscription, connection, target and
+  exchange folder and puts the probe folder in the trash; the records of this session's runs (hand-over,
+  FVDaten log) were deleted as well. The simulator container keeps running (profile).
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S37, FVDaten II
 ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S37").
 **Next: P105-S38**, connector templates:
