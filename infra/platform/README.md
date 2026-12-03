@@ -1,13 +1,23 @@
 # Tenant platform (development)
 
 Tenant installations on a shared platform ([ADR 0288](../../docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md)).
-A tenant is a complete OG Doc installation. What tenants can share is the infrastructure: since
-P105-S41 the PostgreSQL cluster. S3, NATS and Keycloak follow in P105-S42 to S44.
+A tenant is a complete OG Doc installation. What tenants can share is the infrastructure:
+- the PostgreSQL cluster (since P105-S41);
+- NATS and the S3 object store (since P105-S42);
+- Keycloak follows in P105-S43/S44.
 
-In development the main Compose project (`dms`) is the platform: its Postgres joins the network
-`dms-platform` as `platform-postgres`. Each further tenant is its own Compose project (`dms-<tenant>`)
-with its own network, services, Keycloak, NATS, MinIO and Redis. Only its services with a database
-role, and its Keycloak, also join `dms-platform`.
+In development the main Compose project (`dms`) is the platform. Its Postgres, NATS and MinIO join
+the network `dms-platform` as `platform-postgres`, `platform-nats` and `platform-minio`.
+
+Each further tenant is its own Compose project (`dms-<tenant>`) with its own network, services,
+Keycloak and Redis.
+- The tenant's services stay on the tenant's network only.
+- Its `postgres`, `nats` and `minio` are TCP relays (socat) to the platform's components, and only
+  these three relays join `dms-platform`.
+- So no tenant service name appears on the shared network, where two tenants' `registry-service`
+  would collide and could reach each other. Every container also keeps a single IP.
+- The relays carry no credentials. The separation lies inside the shared components, as described
+  below.
 
 ## Shared Postgres: how tenants are separated
 
@@ -24,6 +34,34 @@ role, and its Keycloak, also join `dms-platform`.
   holds about 40 connections, and its full budget is in the chart's `postgresql.maxConnections`
   comment.
 
+## Shared NATS: how tenants are separated
+
+- **An account per tenant** (`T_T2`): its own subjects, JetStream streams and consumers. Nothing of
+  another account is visible or reachable.
+- The tenant connects as user `t2` with a password. The server stores only its bcrypt hash, in the
+  volume `nats-accounts`.
+- **The platform's own installation** is account `DMS`. It also connects with a user and password,
+  `NATS_URL` in `infra/.env`.
+  - There is no anonymous access, so a tenant reaching the server can never land in `DMS`.
+  - Without the password file the server doesn't start.
+  - `scripts/run-tests.sh` takes the user from `infra/.env`. For library tests run directly, set
+    `TEST_NATS_URL=nats://dms:<password>@localhost:4222`.
+- **Switching to this mode** is a one-time step per platform: `scripts/platform/tenant-nats.py init`.
+  - It moves the JetStream data from the global account to `DMS`, generates the `DMS` user and sets
+    `NATS_CONFIG` and `NATS_URL` in `infra/.env`.
+  - Then `docker compose -f infra/docker-compose.yml up -d --no-build` restarts NATS and the services.
+  - Never switch back to `standalone` afterwards.
+- **Adding or removing a tenant** reloads the server (SIGHUP) without a restart. The script checks
+  the server log and fails if the server rejected the new configuration.
+
+## Shared S3: how tenants are separated
+
+- **A bucket per tenant** (`t2-dms-storage`), created with object lock (storage-service's governance
+  mode needs it, and it can't be enabled later).
+- **An S3 user per tenant** whose policy allows that one bucket and its objects, nothing else.
+- storage-service gets the bucket and the user through `STORAGE_SERVICE_TARGETS` in the tenant's env
+  file (Helm: `storageService.targetsExistingSecret`).
+
 ## Adding a tenant
 
 1. Write the tenant's env file, like [`tenants/t2.env`](tenants/t2.env):
@@ -36,16 +74,24 @@ role, and its Keycloak, also join `dms-platform`.
    PLATFORM_POSTGRES_PASSWORD=<platform admin password> \
      scripts/platform/tenant-postgres.sh infra/platform/tenants/t2.env
    ```
+   Then its NATS account and its bucket (each safe to run again):
+   ```bash
+   .venv/bin/python scripts/platform/tenant-nats.py add infra/platform/tenants/t2.env
+   PLATFORM_S3_ROOT_PASSWORD=<platform MinIO root password> \
+     scripts/platform/tenant-s3.sh infra/platform/tenants/t2.env
+   ```
 3. Start the tenant:
    ```bash
    scripts/platform/tenant-up.sh infra/platform/tenants/t2.env
    ```
    It builds and starts every service except the ones that run once per platform (fleet-management,
-   observability) and the UIs.
+   the federation hub, observability) and the UIs. With `--no-build` it uses the images already
+   built.
 4. Other compose commands go through the same script:
    `scripts/platform/tenant-up.sh infra/platform/tenants/t2.env ps|logs|down -v`.
-5. Removing the tenant's database and roles asks for the database name:
-   `scripts/platform/tenant-postgres.sh infra/platform/tenants/t2.env --drop`.
+5. Removing the tenant: `scripts/platform/tenant-postgres.sh … --drop` (asks for the database
+   name), `tenant-nats.py remove …` (deletes its streams), `tenant-s3.sh … --drop` (asks for the bucket
+   name).
 
 ## Kubernetes
 
@@ -56,7 +102,13 @@ The Helm chart takes the same model:
   their passwords in `postgresql.servicePasswords` or `serviceExistingSecrets`;
 - `postgresql.external.keycloakUsername` and `keycloakExistingSecret` for Keycloak's role.
 
-`infra/postgres-init/002-service-roles.sh` (as run by `tenant-postgres.sh`) creates the database and
-roles on the cluster beforehand.
+- `nats.enabled=false` and `nats.external.existingSecret`, a secret whose key `url` holds the
+  tenant's account URL;
+- `minio.enabled=false` and `storageService.targetsExistingSecret`, a secret whose key `targets`
+  holds the JSON target list with the tenant's bucket and S3 user.
+
+The scripts above create the database and roles, the NATS account and the bucket beforehand. On
+Kubernetes, the platform NATS's tenant accounts are its operator's configuration (the same
+`accounts` block as `infra/nats/platform.conf`).
 
 Never part of a real installation as is: the env file here holds dev-only passwords.

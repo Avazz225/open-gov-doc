@@ -81,10 +81,10 @@ async def start_consuming(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     """Subscribes to every configured subject. If no stream exists (yet) for
-    one - e.g. because the Folder Service has never run - the subject is
-    skipped instead of preventing the entire service from starting. **Known
-    limitation**: if the stream appears later, this service does not pick
-    it up automatically without a restart (no retry loop implemented).
+    one - e.g. because the Folder Service has never run - the event-bus client
+    keeps looking in the background and subscribes once it appears (P105-S42,
+    ADR 0288); the warning below only shows with
+    DMS_EVENTBUS_WAIT_FOR_STREAM=false.
     """
     handler = make_handler(session_factory)
     for subject in subjects:

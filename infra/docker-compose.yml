@@ -19,7 +19,7 @@ networks:
   dms-net:
     driver: bridge
   # P105-S41 (ADR 0288): the tenant platform's network, created by this
-  # project. Only the shared components join it (today Postgres); tenant
+  # project. Only the shared components join it (Postgres, NATS, MinIO); tenant
   # installations started with infra/platform/docker-compose.tenant.yml use
   # it as an external network.
   platform:
@@ -34,6 +34,8 @@ volumes:
   # directory.
   postgres-wal-archive:
   nats-data:
+  # P105-S42 (ADR 0288): tenant accounts of a platform NATS.
+  nats-accounts:
   keycloak-data:
   # P105-S8: the test directory (profile `directory`).
   samba-dc-data:
@@ -329,19 +331,31 @@ services:
   nats:
     image: nats:2.10-alpine
     restart: "no"
-    command: ["-js", "-sd", "/data", "-m", "8222"]
+    # P105-S42 (ADR 0288): configuration from infra/nats/. `standalone` is the
+    # former `-js -sd /data -m 8222`; `platform` gives every tenant its own
+    # account (tenants from the volume nats-accounts, see
+    # scripts/platform/tenant-nats.py, which also switches an existing NATS
+    # over once - never back to `standalone` afterwards, its streams then
+    # live in account DMS).
+    command: ["-c", "/etc/nats/${NATS_CONFIG:-standalone}.conf"]
     ports:
       - "${INFRA_BIND_ADDRESS:-127.0.0.1}:${NATS_CLIENT_PORT:-4222}:4222"
       - "${INFRA_UI_BIND_ADDRESS:-127.0.0.1}:${NATS_MONITOR_PORT:-8222}:8222"
     volumes:
       - nats-data:/data
+      - ./nats:/etc/nats:ro
+      - nats-accounts:/etc/nats-accounts:ro
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz"]
       interval: 5s
       timeout: 5s
       retries: 10
+    # P105-S42 (ADR 0288): reachable by tenant installations as platform-nats.
     networks:
-      - dms-net
+      dms-net:
+      platform:
+        aliases:
+          - platform-nats
 
   minio:
     image: minio/minio:RELEASE.2024-06-13T22-53-53Z
@@ -360,8 +374,12 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    # P105-S42 (ADR 0288): reachable by tenant installations as platform-minio.
     networks:
-      - dms-net
+      dms-net:
+      platform:
+        aliases:
+          - platform-minio
 
   # Azure Blob emulator for storage-service (post-roadmap phase 24 session 1,
   # concept 1a) - Azurite stands in analogously to MinIO above for the real
@@ -452,7 +470,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_registry:${POSTGRES_PASSWORD_REGISTRY:-registry_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       # Registers itself since P4-S3 with itself, so the gateway can also
       # resolve "registry-service" as a service_type (e.g. admin UI).
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
@@ -498,6 +516,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       license-service:
         condition: service_started
     networks:
@@ -515,7 +535,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_audit:${POSTGRES_PASSWORD_AUDIT:-audit_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       # Self-registration with the registry (3.2a, since P4-S1) - basis for
       # gateway routing (3.5). Address is the internal Compose DNS name
       # under which other containers reach this service.
@@ -543,6 +563,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       permission-service:
         condition: service_started
     networks:
@@ -580,7 +602,7 @@ services:
       # in this block (the `Settings` default `localhost:8032` only
       # resolves for tests run via `scripts/run-tests.sh` outside Docker).
       DMS_TEAMSPACE_SERVICE_BASE_URL: http://teamspace-service:8000
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       # Directory/contacts (2.5/4.4, P15-S4) - first own Postgres schema
       # of this service (federation identity for the optional federated
       # contact search, see below).
@@ -612,6 +634,8 @@ services:
         condition: service_started
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       postgres:
         condition: service_healthy
         # P105-S41 (ADR 0288): false in a tenant installation on a shared
@@ -637,7 +661,7 @@ services:
       # connections are closed after use and reopened under load.
       DMS_DB_POOL_SIZE: "20"
       DMS_DB_MAX_OVERFLOW: "10"
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       # `{ip}` (P95-S2b): each instance registers under its own address, so
       # with extra replicas (see permission-service-replica) monitoring
@@ -658,6 +682,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
     networks:
       - dms-net
 
@@ -696,7 +722,7 @@ services:
       DMS_DB_MAX_OVERFLOW: "6"
       # First event bus connection this service has ever needed (P71-S1,
       # replication/fixity-mismatch alerting).
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       # Target set (3.6, since P5b-S6 a real list instead of fixed backend/
       # secondary_backend slots - see ADR 0004/0017): default a single
       # local target (stands in for NFS/PVC mount). Any number of targets,
@@ -752,8 +778,12 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       minio:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's S3.
+        required: ${MINIO_BUNDLED:-true}
       permission-service:
         condition: service_started
     networks:
@@ -774,7 +804,7 @@ services:
       # P95-S1d (ADR 0263): 20 at most as before, 12 kept open.
       DMS_DB_POOL_SIZE: "12"
       DMS_DB_MAX_OVERFLOW: "8"
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_STORAGE_SERVICE_BASE_URL: http://storage-service:8000
       DMS_FOLDER_SERVICE_BASE_URL: http://folder-service:8000
       DMS_OBJECT_TYPE_SERVICE_BASE_URL: http://object-type-service:8000
@@ -823,6 +853,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       storage-service:
         condition: service_started
       folder-service:
@@ -848,7 +880,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_virus_scan:${POSTGRES_PASSWORD_VIRUS_SCAN:-virus_scan_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_STORAGE_SERVICE_BASE_URL: http://storage-service:8000
       DMS_SCAN_ENGINE: ${VIRUS_SCAN_ENGINE:-eicar}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
@@ -872,6 +904,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       storage-service:
         condition: service_started
       permission-service:
@@ -891,7 +925,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_rendering:${POSTGRES_PASSWORD_RENDERING:-rendering_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_STORAGE_SERVICE_BASE_URL: http://storage-service:8000
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
       DMS_OCR_SERVICE_BASE_URL: http://ocr-service:8000
@@ -908,6 +942,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       storage-service:
         condition: service_started
       document-service:
@@ -938,7 +974,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_ocr:${POSTGRES_PASSWORD_OCR:-ocr_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_STORAGE_SERVICE_BASE_URL: http://storage-service:8000
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
@@ -960,6 +996,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       storage-service:
         condition: service_started
       document-service:
@@ -983,7 +1021,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_search:${POSTGRES_PASSWORD_SEARCH:-search_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
       DMS_FOLDER_SERVICE_BASE_URL: http://folder-service:8000
       DMS_OBJECT_TYPE_SERVICE_BASE_URL: http://object-type-service:8000
@@ -1002,6 +1040,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       document-service:
         condition: service_started
       folder-service:
@@ -1031,7 +1071,7 @@ services:
       # load test - 75 % of request time went to waiting for a connection.
       DMS_DB_POOL_SIZE: "8"
       DMS_DB_MAX_OVERFLOW: "4"
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://workflow-service:8000
       DMS_SLA_POLL_INTERVAL_SECONDS: ${WORKFLOW_SLA_POLL_INTERVAL_SECONDS:-30}
@@ -1077,6 +1117,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       permission-service:
         condition: service_started
       signature-service:
@@ -1103,7 +1145,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_notification:${POSTGRES_PASSWORD_NOTIFICATION:-notification_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://notification-service:8000
       DMS_SMTP_HOST: mailpit
@@ -1132,6 +1174,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       mailpit:
         condition: service_started
       auth-service:
@@ -1155,7 +1199,7 @@ services:
       # Pool budget (P95-S1e, ADR 0263): case creation peaks filled the default 2 + 3.
       DMS_DB_POOL_SIZE: "4"
       DMS_DB_MAX_OVERFLOW: "4"
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_WORKFLOW_SERVICE_BASE_URL: http://workflow-service:8000
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
       DMS_OBJECT_TYPE_SERVICE_BASE_URL: http://object-type-service:8000
@@ -1180,6 +1224,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       workflow-service:
         condition: service_started
       document-service:
@@ -1203,7 +1249,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_signature:${POSTGRES_PASSWORD_SIGNATURE:-signature_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
       DMS_OBJECT_TYPE_SERVICE_BASE_URL: http://object-type-service:8000
       DMS_AUTH_SERVICE_BASE_URL: http://auth-service:8000
@@ -1226,6 +1272,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       document-service:
         condition: service_started
       object-type-service:
@@ -1285,7 +1333,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_favorite:${POSTGRES_PASSWORD_FAVORITE:-favorite_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://favorite-service:8000
       # Watch subscriptions (P90-S4, ADR 0256): read checks.
@@ -1300,6 +1348,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
     networks:
       - dms-net
 
@@ -1317,7 +1367,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_import:${POSTGRES_PASSWORD_IMPORT:-import_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://import-service:8000
       DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000
@@ -1346,6 +1396,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
     networks:
       - dms-net
 
@@ -1362,7 +1414,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_integration:${POSTGRES_PASSWORD_INTEGRATION:-integration_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://integration-service:8000
       DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000
@@ -1401,6 +1453,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
     networks:
       - dms-net
 
@@ -1416,7 +1470,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_reporting:${POSTGRES_PASSWORD_REPORTING:-reporting_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://reporting-service:8000
       DMS_WORKFLOW_SERVICE_BASE_URL: http://workflow-service:8000
@@ -1446,6 +1500,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       workflow-service:
         condition: service_started
       audit-service:
@@ -1495,7 +1551,7 @@ services:
       DMS_ARCHIVE_ENCRYPTION_KEY: ${ARCHIVAL_SERVICE_ENCRYPTION_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
       # Evidence-preserving storage (P104-S2, ADR 0279): preservation triggers
       # from document/case events, audit events, signatures for the packages.
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_SIGNATURE_SERVICE_BASE_URL: http://signature-service:8000
       # Aussonderung to the competent archive (P105-S14, ADR 0285): folder-
       # service's hooks, the run's message files, and the watched exchange
@@ -1530,6 +1586,8 @@ services:
         condition: service_started
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       signature-service:
         condition: service_started
     networks:
@@ -1591,7 +1649,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_query:${POSTGRES_PASSWORD_QUERY:-query_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://query-service:8000
       DMS_AUDIT_SERVICE_BASE_URL: http://audit-service:8000
@@ -1618,6 +1676,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       audit-service:
         condition: service_started
       document-service:
@@ -1643,7 +1703,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_license:${POSTGRES_PASSWORD_LICENSE:-license_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://license-service:8000
       DMS_STORAGE_SERVICE_BASE_URL: http://storage-service:8000
@@ -1675,6 +1735,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       storage-service:
         condition: service_started
       document-service:
@@ -1698,7 +1760,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_orchestration:${POSTGRES_PASSWORD_ORCHESTRATION:-orchestration_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://plugin-orchestration-service:8000
       DMS_AUTH_SERVICE_BASE_URL: http://auth-service:8000
@@ -1713,6 +1775,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       registry-service:
         condition: service_started
       auth-service:
@@ -1733,7 +1797,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_monitoring:${POSTGRES_PASSWORD_MONITORING:-monitoring_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       # Scrape proxy (10.1, P11-S1): asks registry-service for all
       # currently active instances and itself calls their own /metrics
       # endpoints - Prometheus scrapes exclusively this service.
@@ -1759,6 +1823,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       registry-service:
         condition: service_started
       auth-service:
@@ -1857,7 +1923,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_mail_connector:${POSTGRES_PASSWORD_MAIL_CONNECTOR:-mail_connector_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_STORAGE_SERVICE_BASE_URL: http://storage-service:8000
       DMS_VIRUS_SCAN_SERVICE_BASE_URL: http://virus-scan-service:8000
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
@@ -1922,6 +1988,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       mailpit:
         condition: service_started
       storage-service:
@@ -1949,7 +2017,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_migration:${POSTGRES_PASSWORD_MIGRATION:-migration_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://migration-service:8000
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
@@ -1971,6 +2039,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       document-service:
         condition: service_started
       folder-service:
@@ -2017,12 +2087,14 @@ services:
       # for deferred `config.import`) - without this variable
       # `BaseServiceSettings` falls back to `nats://localhost:4222`, which
       # does not reach the `nats` service in the container (P17-S3 finding).
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
     ports:
       - "127.0.0.1:${CONFIG_SERVICE_PORT:-8029}:8000"
     depends_on:
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       object-type-service:
         condition: service_started
       workflow-service:
@@ -2089,7 +2161,7 @@ services:
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_teamspace:${POSTGRES_PASSWORD_TEAMSPACE:-teamspace_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://teamspace-service:8000
       DMS_FOLDER_SERVICE_BASE_URL: http://folder-service:8000
@@ -2107,6 +2179,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       folder-service:
         condition: service_started
       permission-service:
@@ -2303,7 +2377,7 @@ services:
       # P95-S1d (ADR 0263): 20 at most as before, 12 kept open.
       DMS_DB_POOL_SIZE: "12"
       DMS_DB_MAX_OVERFLOW: "8"
-      DMS_NATS_URL: nats://nats:4222
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_OBJECT_TYPE_SERVICE_BASE_URL: http://object-type-service:8000
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://folder-service:8000
@@ -2332,6 +2406,8 @@ services:
         required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
+        # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
       object-type-service:
         condition: service_started
       permission-service:

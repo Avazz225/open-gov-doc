@@ -1,6 +1,6 @@
 [project]
 name = "dms-eventbus-client"
-version = "1.0.1"
+version = "1.1.0"
 description = "Austauschbares Event-Bus-Interface (Konzept 3.4), Werkseinstellung NATS JetStream"
 requires-python = ">=3.12"
 dependencies = [

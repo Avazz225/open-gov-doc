@@ -3,6 +3,7 @@ import contextlib
 import logging
 import socket
 import uuid
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -165,15 +166,39 @@ class RegistryRegistration:
         await self._client.aclose()
 
 
-def resolve_self_address(self_address: str) -> str:
+def resolve_self_address(self_address: str, toward: str | None = None) -> str:
     """`{ip}` in the address becomes this instance's own IP (P95-S2b): with
     several replicas behind one service name, each must register where it
     itself is reachable - otherwise monitoring scrapes (and the gateway
     routes to) whichever replica the shared name resolves to, and every
-    replica's sensors look like one instance's."""
+    replica's sensors look like one instance's.
+
+    `toward` (P105-S42, ADR 0288): the registry's URL. A container on two
+    networks (a tenant installation's service also on the platform network)
+    has two IPs, and the hostname may resolve to the one the rest of the
+    installation can't reach. The IP this instance uses to reach the registry
+    is on the installation's own network, so that one is taken."""
     if "{ip}" not in self_address:
         return self_address
-    return self_address.replace("{ip}", socket.gethostbyname(socket.gethostname()))
+    ip = _source_ip_toward(toward) or socket.gethostbyname(socket.gethostname())
+    return self_address.replace("{ip}", ip)
+
+
+def _source_ip_toward(url: str | None) -> str | None:
+    """The local address the route to `url`'s host leaves from. A UDP
+    `connect` only selects the route; no packet is sent."""
+    if not url:
+        return None
+    parts = urlsplit(url)
+    if not parts.hostname:
+        return None
+    try:
+        target = socket.gethostbyname(parts.hostname)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect((target, parts.port or 80))
+            return probe.getsockname()[0]
+    except OSError:
+        return None
 
 
 async def maybe_start_registration(
@@ -198,7 +223,7 @@ async def maybe_start_registration(
         registry_base_url=registry_service_base_url,
         service_type=service_type,
         version=version,
-        address=resolve_self_address(self_address),
+        address=resolve_self_address(self_address, toward=registry_service_base_url),
         health_endpoint=health_endpoint,
         capabilities=capabilities,
         sensors=sensors,

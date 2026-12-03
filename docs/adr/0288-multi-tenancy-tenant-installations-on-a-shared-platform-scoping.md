@@ -271,3 +271,51 @@ dedicated is always allowed, for example for a tenant with stricter protection n
 - **Not done:** per-tenant backup and restore on a shared cluster (`scripts/backup.sh` covers a dedicated
   Postgres), and moving a tenant between clusters.
 
+## Built in P105-S42 — shared NATS and S3, streams that appear later
+
+- **Consumers wait for their stream** (dms-eventbus-client 1.1.0):
+  - `subscribe()` no longer gives up when no stream covers the subject. It keeps looking in the
+    background (2 s, doubling up to 60 s) and then subscribes from the stream's start, because the
+    stream is newer than the service and nothing may be skipped;
+  - `DMS_EVENTBUS_WAIT_FOR_STREAM=false` or `wait_for_stream=False` restores the error;
+  - `close()` stops waiting.
+
+  This fixes the loss S41 found: on a fresh event bus, which every new tenant has, permission-service
+  learnt of no folder until restarted. Now it found its streams after 6 s and 30 s.
+- **NATS** (`infra/nats/`):
+  - `standalone.conf` is the former command line;
+  - `platform.conf` has an account per tenant (`T_<ID>`, from the volume `nats-accounts`, reloaded
+    with SIGHUP) and account `DMS` for the platform's own installation;
+  - no anonymous access at all. A first version kept the platform installation anonymous
+    (`no_auth_user`), so a tenant reaching the server without credentials would have landed in `DMS`.
+    Now `DMS` has a user whose bcrypt hash is in `platform-user.conf`, and the server doesn't start
+    without it;
+  - `scripts/platform/tenant-nats.py`: `init` moves the JetStream data from the global account to
+    `DMS` and sets `NATS_CONFIG` and `NATS_URL` in `infra/.env`. `add` and `remove` manage a tenant's
+    account (bcrypt) and check the reload in the server log;
+  - Compose: `${NATS_URL}` for every service, `required: ${NATS_BUNDLED}`;
+  - `scripts/run-tests.sh` takes the user from `infra/.env` for `TEST_NATS_URL` and `DMS_NATS_URL`.
+- **S3:** `scripts/platform/tenant-s3.sh` creates a bucket per tenant (with object lock) and an S3 user
+  whose policy covers only that bucket; `--drop` asks for the bucket name. storage-service gets them
+  through `STORAGE_SERVICE_TARGETS` in the tenant's env file.
+- **Tenant project redesigned:** in S41 every tenant service with a database role joined the shared
+  network. Two tenants' services would have shared names (`registry-service`) there and could reach
+  each other, and two IPs per container made permission-service register an address the gateway
+  couldn't reach. Now:
+  - the tenant's `postgres`, `nats` and `minio` are socat relays to the platform's components, and
+    only these join `dms-platform`;
+  - the services connect as in a standalone installation.
+
+  This is the shape of an ExternalName service on Kubernetes.
+- **dms-registry-client 1.1.0:** `{ip}` in `DMS_SELF_ADDRESS` is the address on the route to the
+  registry, not whichever IP the hostname resolves to.
+- **Helm:**
+  - `nats.enabled`/`nats.external.existingSecret`: a secret with key `url` carrying the account's
+    credentials. NATS was bundled-only by ADR 0099;
+  - `storageService.targetsExistingSecret`. `DMS_TARGETS` now always comes from a secret (generated
+    from `storageService.targets` by default), which closes P26-S3's open point of credentials in the
+    pod spec.
+- **Not done:** the platform NATS on Kubernetes stays its operator's configuration (the same
+  `accounts` block). JetStream limits per account (storage, streams) aren't set yet; they belong with
+  quotas in S45.
+

@@ -22,6 +22,18 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Tenants on a shared NATS and S3 store** (P105-S42, ADR 0288):
+  - NATS with an account per tenant (`infra/nats/platform.conf`, `scripts/platform/tenant-nats.py`);
+    in this mode there is no anonymous access, and the platform's own installation connects with a
+    user too;
+  - a bucket and an S3 user per tenant (`scripts/platform/tenant-s3.sh`);
+  - Helm: external NATS (`nats.external.existingSecret`) and storage targets from a secret
+    (`storageService.targetsExistingSecret`).
+  - **Upgrade note (Helm):** storage-service's `DMS_TARGETS` now comes from a secret
+    (`<release>-storage-targets`, generated from `storageService.targets`).
+- **Events are no longer lost on a fresh event bus** (dms-eventbus-client 1.1.0): a service that
+  starts before the producer of its events waits for the stream and then reads it from the start;
+  before, it ignored those events until restarted.
 - **Tenants on a shared PostgreSQL** (P105-S41,
   [ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md)):
   - several OG Doc installations (tenants) can share one PostgreSQL cluster, each with its own database

@@ -1694,9 +1694,6 @@ minio:
     # plaintext password field here (ADR 0100).
     existingSecret: ""
 
-# Bundled-only, no enabled/external toggle (an explicit user decision,
-# see ADR 0099). No password/secret needed — NATS runs here without auth,
-# analogous to infra/docker-compose.yml.
 # ---------------------------------------------------------------------------
 # NetworkPolicies (P94-S3, found in P90-S6 / ADR 0248). Off by default: the
 # cluster's CNI must enforce NetworkPolicy, and a deny-by-default rollout on an
@@ -1851,7 +1848,17 @@ logging:
   grafanaDatasource:
     enabled: true
 
+# NATS. Bundled (default, no authentication, as in infra/docker-compose.yml)
+# or, since P105-S42 (ADR 0288), external: a tenant on a platform NATS uses its
+# own account there (scripts/platform/tenant-nats.py). ADR 0099 had left NATS
+# bundled-only; the tenant platform needs the external case.
 nats:
+  enabled: true
+  external:
+    # Name of an existing secret with key "url":
+    # nats://<user>:<password>@<host>:4222 - the URL carries the account's
+    # credentials, so it never appears as a plain value.
+    existingSecret: ""
   image:
     repository: nats
     tag: 2.10-alpine
@@ -1941,6 +1948,12 @@ storageService:
       region: us-east-1
   writeStrategy: primary_async
   quorumCount: 1
+  # P105-S42 (ADR 0288): DMS_TARGETS comes from a secret, since the targets
+  # carry S3/Azure credentials. Empty = the chart writes `targets` above into
+  # the secret "<fullname>-storage-targets" (dev default); set = an existing
+  # secret with key "targets" holding the JSON list (production, and a tenant
+  # whose bucket and S3 user come from scripts/platform/tenant-s3.sh).
+  targetsExistingSecret: ""
 
 # ---------------------------------------------------------------------------
 # storageCronJob (P26-S4) — an external periodic trigger for the

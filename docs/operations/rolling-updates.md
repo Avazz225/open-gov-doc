@@ -62,6 +62,8 @@ reachable — no time window with no service at all.
   ([ADR 0265](../adr/0265-permission-hot-path-and-replicas.md)):
   - **Helm:** the pod IP (`DMS_POD_IP`);
   - **compose:** `{ip}` in `DMS_SELF_ADDRESS`, for permission-service and its optional replicas.
+    Since P105-S42 the IP is the one on the route to the registry, so a container on two networks
+    registers where the rest of its installation reaches it.
 
   With several instances behind one name, monitoring now scrapes each of them, and the gateway routes to
   each.

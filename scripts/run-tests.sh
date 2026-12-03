@@ -198,7 +198,20 @@ docker exec "$POSTGRES_CONTAINER" psql -U dms -d "$TEST_DB" -v ON_ERROR_STOP=1 -
   "GRANT CREATE ON DATABASE $TEST_DB TO svc_archival; GRANT CREATE ON DATABASE $TEST_DB TO svc_audit; GRANT CREATE ON DATABASE $TEST_DB TO svc_auth; GRANT CREATE ON DATABASE $TEST_DB TO svc_case; GRANT CREATE ON DATABASE $TEST_DB TO svc_document; GRANT CREATE ON DATABASE $TEST_DB TO svc_favorite; GRANT CREATE ON DATABASE $TEST_DB TO svc_federation; GRANT CREATE ON DATABASE $TEST_DB TO svc_fleet; GRANT CREATE ON DATABASE $TEST_DB TO svc_import; GRANT CREATE ON DATABASE $TEST_DB TO svc_integration; GRANT CREATE ON DATABASE $TEST_DB TO svc_folder; GRANT CREATE ON DATABASE $TEST_DB TO svc_license; GRANT CREATE ON DATABASE $TEST_DB TO svc_mail_connector; GRANT CREATE ON DATABASE $TEST_DB TO svc_migration; GRANT CREATE ON DATABASE $TEST_DB TO svc_monitoring; GRANT CREATE ON DATABASE $TEST_DB TO svc_notification; GRANT CREATE ON DATABASE $TEST_DB TO svc_object_type; GRANT CREATE ON DATABASE $TEST_DB TO svc_ocr; GRANT CREATE ON DATABASE $TEST_DB TO svc_orchestration; GRANT CREATE ON DATABASE $TEST_DB TO svc_permission; GRANT CREATE ON DATABASE $TEST_DB TO svc_query; GRANT CREATE ON DATABASE $TEST_DB TO svc_registry; GRANT CREATE ON DATABASE $TEST_DB TO svc_rendering; GRANT CREATE ON DATABASE $TEST_DB TO svc_reporting; GRANT CREATE ON DATABASE $TEST_DB TO svc_search; GRANT CREATE ON DATABASE $TEST_DB TO svc_signature; GRANT CREATE ON DATABASE $TEST_DB TO svc_storage; GRANT CREATE ON DATABASE $TEST_DB TO svc_teamspace; GRANT CREATE ON DATABASE $TEST_DB TO svc_virus_scan; GRANT CREATE ON DATABASE $TEST_DB TO svc_workflow;"
 
 export TEST_POSTGRES_DSN="postgresql+asyncpg://dms:dms_dev_only@localhost:5432/${TEST_DB}"
+# P105-S42 (ADR 0288): a platform NATS has no anonymous access - the tests use
+# the platform installation's user from infra/.env (NATS_URL), on localhost.
+if [[ -z "${TEST_NATS_URL:-}" && -f "$REPO_ROOT/infra/.env" ]]; then
+  platform_nats_url="$(grep -E '^NATS_URL=nats://[^@]+@' "$REPO_ROOT/infra/.env" | tail -1 | cut -d= -f2-)"
+  if [[ -n "$platform_nats_url" ]]; then
+    nats_credentials="${platform_nats_url#nats://}"
+    nats_credentials="${nats_credentials%@*}"
+    TEST_NATS_URL="nats://${nats_credentials}@localhost:${NATS_CLIENT_PORT:-4222}"
+  fi
+fi
 export TEST_NATS_URL="${TEST_NATS_URL:-nats://localhost:4222}"
+# The in-process apps of the suites read DMS_NATS_URL (default localhost without
+# credentials) - the same URL as the tests.
+export DMS_NATS_URL="${DMS_NATS_URL:-$TEST_NATS_URL}"
 
 declare -A RESULT_STATUS
 declare -A RESULT_SUMMARY

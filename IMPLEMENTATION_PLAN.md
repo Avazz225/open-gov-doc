@@ -6725,6 +6725,17 @@ reward integration, migration, identity and evidence more than single features.
   NATS credentials in the event-bus client, an account per tenant, Helm `enabled`/`external` for NATS;
   consumers that find no stream at startup keep looking instead of waiting for a restart (found in S41:
   a fresh tenant loses its first events).
+  - ✅ **Result** (ADR 0288, "Built in P105-S42"):
+    - dms-eventbus-client 1.1.0: a missing stream is awaited in the background and read from its
+      start; dms-registry-client 1.1.0: `{ip}` on the route to the registry;
+    - NATS `standalone`/`platform` configurations, an account per tenant, no anonymous access (also
+      the platform installation has a user); `tenant-nats.py` (init, add, remove);
+    - `tenant-s3.sh`: bucket with object lock and a user limited to it;
+    - tenant project with socat relays instead of tenant services on the shared network (found: name
+      collisions and wrong registry addresses);
+    - Helm: external NATS from a secret, storage targets from a secret;
+    - live: platform switched without losing a stream (26 streams, 2.3 million messages, 128
+      consumers); t2 on shared Postgres, NATS and S3; isolation checked for all three.
 - **P105-S43 — Shared Keycloak I.** Claim `og_tenant`, gateway admission, auth-service limited to its
   tenant (users, sessions, realm roles, Fachverfahren clients), tenant prefixes.
 - **P105-S44 — Shared Keycloak II.** AD/LDAP federation and SAML IdP per tenant, Kerberos limits; the

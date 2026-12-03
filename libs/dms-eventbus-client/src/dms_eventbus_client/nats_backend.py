@@ -41,6 +41,20 @@ REPLAY_MAX_AGE_SECONDS = 7 * 86400
 DEFAULT_MAX_DELIVER = int(os.environ.get("DMS_EVENTBUS_MAX_DELIVER", "12"))
 DLQ_MAX_AGE_SECONDS = int(os.environ.get("DMS_EVENTBUS_DLQ_MAX_AGE_DAYS", "90")) * 86400
 MAX_RETRY_DELAY_SECONDS = 300.0
+# Waiting for a stream (P105-S42, ADR 0288): a consumer that starts before the
+# producer of its stream used to skip the subject until its next restart. On a
+# fresh event bus - every new tenant installation - that lost the first events
+# (permission-service missed new folders). Now it keeps looking in the
+# background: first after STREAM_WAIT_FIRST_SECONDS, doubling up to
+# STREAM_WAIT_MAX_SECONDS. `DMS_EVENTBUS_WAIT_FOR_STREAM=false` restores the
+# old behaviour (SubjectNotFoundError right away).
+WAIT_FOR_STREAM = os.environ.get("DMS_EVENTBUS_WAIT_FOR_STREAM", "true").lower() not in (
+    "0",
+    "false",
+    "no",
+)
+STREAM_WAIT_FIRST_SECONDS = 2.0
+STREAM_WAIT_MAX_SECONDS = 60.0
 _ERROR_TEXT_LIMIT = 500
 
 
@@ -98,6 +112,7 @@ class NatsEventBusClient(EventBusClient):
         self._ensure_stream = ensure_stream
         self._max_deliver = max(1, max_deliver or DEFAULT_MAX_DELIVER)
         self._dlq_ready = False
+        self._stream_waiters: set[asyncio.Task] = set()
         self._nc: nats.NATS | None = None
         self._js: JetStreamContext | None = None
 
@@ -130,8 +145,81 @@ class NatsEventBusClient(EventBusClient):
         durable: str | None,
         deliver_new: bool = False,
         max_concurrency: int | Callable[[], Awaitable[int]] = 1,
+        wait_for_stream: bool | None = None,
     ) -> None:
         assert self._js is not None, "connect() muss vor subscribe() aufgerufen werden"
+        wait = WAIT_FOR_STREAM if wait_for_stream is None else wait_for_stream
+        try:
+            await self._subscribe_now(
+                subject,
+                handler,
+                durable=durable,
+                deliver_new=deliver_new,
+                max_concurrency=max_concurrency,
+            )
+        except SubjectNotFoundError:
+            if not wait:
+                raise
+            logger.warning(
+                "eventbus_stream_missing_waiting",
+                extra={"subject": subject, "durable": durable},
+            )
+            task = asyncio.create_task(
+                self._wait_for_stream(subject, handler, durable, max_concurrency)
+            )
+            self._stream_waiters.add(task)
+            task.add_done_callback(self._stream_waiters.discard)
+
+    async def _wait_for_stream(
+        self,
+        subject: str,
+        handler: MessageHandler,
+        durable: str | None,
+        max_concurrency: int | Callable[[], Awaitable[int]],
+    ) -> None:
+        """Subscribes as soon as a stream covers the subject. Always from the
+        stream's start (not `deliver_new`): the stream didn't exist when this
+        service started, so everything in it is newer than the service and
+        nothing may be skipped."""
+        delay = STREAM_WAIT_FIRST_SECONDS
+        while True:
+            await asyncio.sleep(delay)
+            try:
+                await self._subscribe_now(
+                    subject,
+                    handler,
+                    durable=durable,
+                    deliver_new=False,
+                    max_concurrency=max_concurrency,
+                )
+            except SubjectNotFoundError:
+                delay = min(delay * 2, STREAM_WAIT_MAX_SECONDS)
+                continue
+            except Exception:  # noqa: BLE001 - keep trying, e.g. through a reconnect
+                logger.warning(
+                    "eventbus_stream_wait_failed",
+                    extra={"subject": subject, "durable": durable},
+                    exc_info=True,
+                )
+                delay = min(delay * 2, STREAM_WAIT_MAX_SECONDS)
+                continue
+            logger.info("eventbus_stream_found", extra={"subject": subject, "durable": durable})
+            return
+
+    @property
+    def waiting_subjects(self) -> int:
+        """Subjects still waiting for their stream (for checks and tests)."""
+        return sum(1 for task in self._stream_waiters if not task.done())
+
+    async def _subscribe_now(
+        self,
+        subject: str,
+        handler: MessageHandler,
+        *,
+        durable: str | None,
+        deliver_new: bool,
+        max_concurrency: int | Callable[[], Awaitable[int]],
+    ) -> None:
         # `durable=None` (P91-S2b): an ephemeral consumer the server removes
         # once the subscription is gone - for tests and other short-lived
         # listeners. A durable one outlives its process by design and keeps
@@ -542,5 +630,7 @@ class NatsEventBusClient(EventBusClient):
         every subscription before the connection is closed, and fixes the
         race at its root - with a built-in timeout (nats-py default 30s), no
         risk of a hanging shutdown."""
+        for task in list(self._stream_waiters):
+            task.cancel()
         if self._nc is not None and not self._nc.is_closed:
             await self._nc.drain()

@@ -1,22 +1,30 @@
-# Tenant installation on a shared platform (P105-S41, ADR 0288).
+# Tenant installation on a shared platform (P105-S41/S42, ADR 0288).
 #
 # Used together with infra/docker-compose.yml as a SEPARATE Compose project,
 # never on its own:
 #
 #   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env
 #
-# What it changes against a standalone installation:
-# - no Postgres of its own: the `postgres` service is only started with the
-#   profile `dedicated-postgres`, and the env file sets POSTGRES_BUNDLED=false
-#   (relaxes every depends_on on it) and POSTGRES_HOST=platform-postgres;
-# - fleet-management and the federation hub run once per platform, so the
-#   tenant project only starts them with the profile `platform-services`;
-# - every service with a database role, and Keycloak, also joins the
-#   platform network (created by the platform project, `dms` in development)
-#   to reach the shared Postgres. Nothing else of the tenant is on it, and the
-#   tenant's own network stays private to the tenant.
-# The database, the role prefix and the passwords come from the env file;
-# scripts/platform/tenant-postgres.sh creates them on the shared cluster first.
+# The tenant's services stay on the tenant's own network only. Its `postgres`,
+# `nats` and `minio` aren't servers but TCP relays (socat) to the platform's
+# shared components; only these three relays also join the platform network.
+# So the services connect to postgres:5432, nats:4222 and minio:9000 as in a
+# standalone installation, no tenant service name ever appears on the shared
+# network (two tenants' `registry-service` would collide there and could reach
+# each other), and every container keeps a single IP (registry addresses).
+# Kubernetes has the same shape: an ExternalName service per shared component.
+#
+# The relays carry no credentials. What separates the tenants is inside the
+# shared components: a database and roles of its own (tenant-postgres.sh), a
+# NATS account (tenant-nats.py), a bucket and S3 user (tenant-s3.sh); the
+# env file holds the tenant's side of each.
+#
+# For a tenant with a dedicated component, drop its relay from this file's
+# copy and keep the bundled service.
+#
+# fleet-management and the federation hub run once per platform: here only
+# with the profile `platform-services` (the env file sets
+# FEDERATION_HUB_BUNDLED=false for workflow-service's dependency on the hub).
 
 name: dms-tenant
 
@@ -25,48 +33,55 @@ networks:
     name: ${DMS_PLATFORM_NETWORK:-dms-platform}
     external: true
 
-x-platform-member: &platform-member
-  networks:
-    - dms-net
-    - platform
-
 services:
   postgres:
-    profiles: ["dedicated-postgres"]
+    image: alpine/socat:1.8.0.1
+    environment: !reset {}
+    volumes: !reset []
+    ports: !reset []
+    depends_on: !reset {}
+    networks: !override
+      - dms-net
+      - platform
+    command: ["TCP-LISTEN:5432,fork,reuseaddr", "TCP:platform-postgres:5432"]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "platform-postgres", "5432"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
   postgres-wal-archive-init:
     profiles: ["dedicated-postgres"]
-  # Runs once per platform (ADR 0288 Decision 1); the env file sets
-  # FEDERATION_HUB_BUNDLED=false for workflow-service's dependency on it.
+  nats:
+    image: alpine/socat:1.8.0.1
+    environment: !reset {}
+    volumes: !reset []
+    ports: !reset []
+    depends_on: !reset {}
+    networks: !override
+      - dms-net
+      - platform
+    command: ["TCP-LISTEN:4222,fork,reuseaddr", "TCP:platform-nats:4222"]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "platform-nats", "4222"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  minio:
+    image: alpine/socat:1.8.0.1
+    environment: !reset {}
+    volumes: !reset []
+    ports: !reset []
+    depends_on: !reset {}
+    networks: !override
+      - dms-net
+      - platform
+    command: ["TCP-LISTEN:9000,fork,reuseaddr", "TCP:platform-minio:9000"]
+    healthcheck:
+      test: ["CMD", "nc", "-z", "platform-minio", "9000"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
   federation-hub-service:
     profiles: ["platform-services"]
   fleet-management-service:
     profiles: ["platform-services"]
-  archival-service: *platform-member
-  audit-service: *platform-member
-  auth-service: *platform-member
-  case-service: *platform-member
-  document-service: *platform-member
-  favorite-service: *platform-member
-  folder-service: *platform-member
-  import-service: *platform-member
-  integration-service: *platform-member
-  license-service: *platform-member
-  mail-connector: *platform-member
-  migration-service: *platform-member
-  monitoring-service: *platform-member
-  notification-service: *platform-member
-  object-type-service: *platform-member
-  ocr-service: *platform-member
-  permission-service: *platform-member
-  plugin-orchestration-service: *platform-member
-  query-service: *platform-member
-  registry-service: *platform-member
-  rendering-service: *platform-member
-  reporting-service: *platform-member
-  search-service: *platform-member
-  signature-service: *platform-member
-  storage-service: *platform-member
-  teamspace-service: *platform-member
-  virus-scan-service: *platform-member
-  workflow-service: *platform-member
-  keycloak: *platform-member

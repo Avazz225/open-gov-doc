@@ -203,6 +203,24 @@ def test_self_address_with_ip_placeholder_resolves_to_this_instance():
     )
 
 
+def test_self_address_takes_the_ip_on_the_route_to_the_registry():
+    """P105-S42: on two networks the instance registers with the address it
+    reaches the registry from, not whichever its hostname resolves to."""
+    from dms_registry_client.client import resolve_self_address
+
+    assert resolve_self_address("http://{ip}:8000", toward="http://127.0.0.1:8001") == (
+        "http://127.0.0.1:8000"
+    )
+    # An unresolvable registry falls back to the hostname's address.
+    import socket
+
+    own_ip = socket.gethostbyname(socket.gethostname())
+    assert (
+        resolve_self_address("http://{ip}:8000", toward="http://registry.invalid:8000")
+        == f"http://{own_ip}:8000"
+    )
+
+
 def test_logger_catalog_holds_own_package_libraries_and_known_third_party():
     """P97-S1 (ADR 0267): the catalog offered for per-logger log levels."""
     import logging

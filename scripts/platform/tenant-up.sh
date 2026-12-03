@@ -4,7 +4,8 @@
 # whose Postgres is shared; create the tenant's database first with
 # scripts/platform/tenant-postgres.sh.
 #
-#   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env          # start
+#   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env          # build and start
+#   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env --no-build  # start with the built images
 #   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env ps       # any compose command
 #   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env down -v  # stop and remove
 #
@@ -30,6 +31,11 @@ compose=(
 [[ -f "$root/infra/.env" ]] && compose+=(--env-file "$root/infra/.env")
 compose+=(--env-file "$env_file")
 
+build=(--build)
+if [[ "${1:-}" == "--no-build" ]]; then
+    build=()
+    shift
+fi
 if [[ $# -gt 0 ]]; then
     exec "${compose[@]}" "$@"
 fi
@@ -42,4 +48,4 @@ while read -r service; do
     services+=("$service")
 done < <("${compose[@]}" config --services)
 
-"${compose[@]}" up -d --build --wait "${services[@]}"
+"${compose[@]}" up -d "${build[@]}" --remove-orphans --wait "${services[@]}"

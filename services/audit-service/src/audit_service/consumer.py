@@ -54,8 +54,9 @@ async def start_consuming(
     If a stream does not (yet) exist for a subject - e.g. because the
     respective producer service has never run - it is skipped instead of
     blocking service startup (analogous to permission-service, ADR 0001).
-    **Known limitation**: if the stream appears later, it is not
-    automatically caught up without a restart of this service.
+    Since P105-S42 (ADR 0288) the event-bus client keeps looking in the
+    background and subscribes from the stream's start once it appears, so
+    the chain stays complete on a fresh event bus too.
     """
     handler = make_handler(session_factory, deletion_ledger_path)
     for subject in subjects:

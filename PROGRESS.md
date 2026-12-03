@@ -72,6 +72,73 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S42, shared NATS and S3
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S42").
+**Next: P105-S43**, shared Keycloak I:
+- claim `og_tenant`, gateway admission;
+- auth-service limited to its tenant (users, sessions, realm roles, Fachverfahren clients), prefixes.
+
+**What changed:**
+- **dms-eventbus-client 1.1.0:** a consumer whose stream doesn't exist yet keeps looking (2 s → 60 s)
+  and subscribes from the stream's start; `DMS_EVENTBUS_WAIT_FOR_STREAM=false` for the old behaviour.
+  Docstrings and docs no longer promise „until the next restart".
+- **dms-registry-client 1.1.0:** `{ip}` resolves to the address on the route to the registry.
+- **NATS:**
+  - `infra/nats/standalone.conf` and `platform.conf`; compose `NATS_CONFIG`, `${NATS_URL}`,
+    `required: ${NATS_BUNDLED}`, volume `nats-accounts`, NATS and MinIO on `dms-platform`
+    (`platform-nats`, `platform-minio`);
+  - `scripts/platform/tenant-nats.py` (new, executable): `init` (JetStream global → `DMS`, the `DMS`
+    user, `infra/.env`), `add`, `remove` (streams deleted, reload checked).
+- **S3:** `scripts/platform/tenant-s3.sh` (new, executable).
+- **Tenant project:**
+  - `docker-compose.tenant.yml` rewritten: socat relays `postgres`/`nats`/`minio`, the tenant's
+    services only on its own network;
+  - `t2.env` with NATS account and bucket;
+  - `tenant-up.sh --no-build`, `--remove-orphans`.
+- **Helm:** `nats.enabled`/`nats.external.existingSecret`, `storageService.targetsExistingSecret`,
+  `DMS_TARGETS` from a secret.
+- `scripts/run-tests.sh`: `TEST_NATS_URL` and `DMS_NATS_URL` from the platform user in `infra/.env`.
+- **Local, not in the repository:** `infra/.env` now has `NATS_CONFIG=platform` and `NATS_URL` (the
+  platform installation's NATS user). The dev NATS runs in platform mode.
+
+**Checks:**
+- **Libraries:** dms-eventbus-client 24 (+2: waiting for a stream that appears later, close stops
+  waiting), dms-registry-client 13 (+1).
+- **Services:** `scripts/run-tests.sh permission-service integration-service` green with the
+  authenticated NATS (249, 43).
+- **NATS on a throwaway server:** global → account move keeps streams, messages and consumer state;
+  includes, SIGHUP reload, bcrypt; anonymous access refused; without `platform-user.conf` no start.
+- **Live on the platform:**
+  - `standalone.conf` equivalent to the old command line;
+  - `init` kept all 26 streams, 2,301,659 messages and 128 consumers;
+  - A's event path (folder → permission-service in 1 s) before and after the new password.
+- **Live t2** on shared Postgres, NATS and S3:
+  - t2's permission-service waited for its streams and found them after 6 s and 30 s, without a
+    restart; event path in 1 s;
+  - a document landed in bucket `t2-dms-storage`;
+  - t2's S3 user lists only its bucket, can't read or write `platform-probe` and can't create
+    buckets;
+  - t2 sees only its 25 streams and A only its 26; core subjects are separate; a wrong password and
+    anonymous access (also from t2's network) are refused.
+- **Helm:** default render changes only in `DMS_TARGETS` (now from the new secret); tenant variant
+  with external NATS and storage-target secrets; a missing NATS secret fails with a message;
+  kubeconform 287 resources valid.
+- **Found and fixed:**
+  - tenant services on the shared network: name collisions and an unreachable registry address
+    (permission-service registered its platform-network IP);
+  - anonymous access would have put tenants into the platform installation's account;
+  - the tenant index included `platform-user.conf`, and NATS kept the old configuration silently.
+    Tenant files are now `tenant-<id>.conf`, and the reload is checked.
+  - `run-tests.sh`: in-process apps need `DMS_NATS_URL` with the credentials;
+  - ruff ASYNC110 in the new test.
+- ruff, `versions.py check` green (dms-eventbus-client and dms-registry-client 1.1.0, `uv lock`).
+- **Cleaned up:** t2's containers and volumes, database and roles, NATS account (25 streams), bucket
+  and S3 user removed; on `dms-platform` only the platform's three components. The platform stays in
+  NATS platform mode (intended).
+- **Not rebuilt:** the platform's own containers run the images from before this session. The
+  event-bus and registry fixes reach them with their next build.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S41, shared Postgres
 ([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S41").
 **Next: P105-S42**, shared S3 and NATS:

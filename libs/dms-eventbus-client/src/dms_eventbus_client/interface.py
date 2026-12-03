@@ -33,8 +33,15 @@ class EventBusClient(ABC):
         durable: str | None,
         deliver_new: bool = False,
         max_concurrency: int | Callable[[], Awaitable[int]] = 1,
+        wait_for_stream: bool | None = None,
     ) -> None:
-        """``durable=None`` (P91-S2b) creates an ephemeral consumer the server
+        """``wait_for_stream`` (P105-S42, ADR 0288): when no stream covers the
+        subject yet, keep looking in the background and subscribe once one
+        appears (from the stream's start), instead of raising
+        ``SubjectNotFoundError``. ``None`` = ``DMS_EVENTBUS_WAIT_FOR_STREAM``
+        (default on); ``False`` raises right away as before.
+
+        ``durable=None`` (P91-S2b) creates an ephemeral consumer the server
         removes when the subscription ends - for tests and short-lived
         listeners; services keep a fixed durable name.
 

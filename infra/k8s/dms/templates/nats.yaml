@@ -1,10 +1,11 @@
 {{/*
-Bundled NATS (P26-S3) — bundled-only, NO enabled/external toggle
-(explicit user decision, see ADR 0099/values.yaml comment), hence
-unlike postgresql.yaml/keycloak.yaml/minio.yaml without a surrounding
-{{- if }}. PVC for JetStream (-js -sd /data): streams/consumer state should
-survive a pod restart (event bus, concept 3.4).
+Bundled NATS (P26-S3). Since P105-S42 (ADR 0288) only rendered with
+nats.enabled=true; with nats.external the services connect to the URL from
+nats.external.existingSecret instead (a tenant's account on a platform NATS).
+PVC for JetStream (-js -sd /data): streams/consumer state should survive a pod
+restart (event bus, concept 3.4).
 */}}
+{{- if .Values.nats.enabled }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -98,3 +99,4 @@ spec:
       port: {{ .Values.nats.monitorPort }}
       targetPort: monitor
       protocol: TCP
+{{- end }}

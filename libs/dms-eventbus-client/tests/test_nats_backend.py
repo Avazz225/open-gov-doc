@@ -207,10 +207,66 @@ async def test_subscribe_without_existing_stream_raises_subject_not_found():
     try:
         with pytest.raises(SubjectNotFoundError):
             await consumer.subscribe(
-                f"nonexistent_{uuid.uuid4().hex[:8]}.>", handler, durable="consumer-test"
+                f"nonexistent_{uuid.uuid4().hex[:8]}.>",
+                handler,
+                durable="consumer-test",
+                wait_for_stream=False,
             )
     finally:
         await consumer.close()
+
+
+async def test_subscribe_waits_for_a_stream_that_appears_later(monkeypatch):
+    """P105-S42: on a fresh event bus the consumer starts first. It keeps
+    looking and, once the producer has created the stream, receives every
+    message - also those published before it found the stream."""
+    from dms_eventbus_client import nats_backend
+
+    monkeypatch.setattr(nats_backend, "STREAM_WAIT_FIRST_SECONDS", 0.2)
+    stream = f"test_{uuid.uuid4().hex[:8]}"
+    consumer = NatsEventBusClient(NATS_URL, ensure_stream=False)
+    await consumer.connect()
+    received: list[bytes] = []
+    got_both = asyncio.Event()
+
+    async def handler(payload: bytes) -> None:
+        received.append(payload)
+        if len(received) == 2:
+            got_both.set()
+
+    producer = NatsEventBusClient(NATS_URL, stream)
+    try:
+        await consumer.subscribe(
+            f"{stream}.created", handler, durable="waiting-consumer", deliver_new=True
+        )
+        assert consumer.waiting_subjects == 1
+        await producer.connect()  # creates the stream
+        await producer.publish(f"{stream}.created", b"first")  # before the consumer is bound
+        assert await _wait_until(lambda: consumer.waiting_subjects == 0, timeout_seconds=10)
+        await producer.publish(f"{stream}.created", b"second")
+        await asyncio.wait_for(got_both.wait(), timeout=10)
+        assert received == [b"first", b"second"]
+    finally:
+        await consumer.close()
+        await producer._js.delete_stream(stream)
+        await producer.close()
+
+
+async def test_close_stops_waiting(monkeypatch):
+    from dms_eventbus_client import nats_backend
+
+    monkeypatch.setattr(nats_backend, "STREAM_WAIT_FIRST_SECONDS", 0.1)
+    consumer = NatsEventBusClient(NATS_URL, ensure_stream=False)
+    await consumer.connect()
+
+    async def handler(payload: bytes) -> None:
+        pass
+
+    await consumer.subscribe(f"nonexistent_{uuid.uuid4().hex[:8]}.>", handler, durable=None)
+    assert consumer.waiting_subjects == 1
+    await consumer.close()
+    await asyncio.sleep(0.05)
+    assert consumer.waiting_subjects == 0
 
 
 async def test_consumer_pending_counts_unseen_and_unacked_messages(client):

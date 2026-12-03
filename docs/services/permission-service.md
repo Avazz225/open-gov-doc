@@ -387,7 +387,7 @@ The Folder Service (P3-S3) implements exactly the contract provisionally assumed
 
 Verified live end-to-end (P3-S3): a folder created via the real Folder Service API immediately appears as a `ResourceNode` in this service, including the correct `parent_id`.
 
-**Known limitation**: if no stream exists yet at startup for a configured subject (no producer has ever run), the subject is skipped (`SubjectNotFoundError` caught, see `dms-eventbus-client`/ADR 0001) instead of blocking service startup — but there is no retry loop that later picks up the stream automatically; a restart is then needed. In practice uncritical, since the Folder Service now exists and creates its stream on its own startup.
+**No stream at startup** (since P105-S42, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md)): if no stream exists yet for a configured subject (no producer has run - a fresh event bus, e.g. a new tenant installation), `dms-eventbus-client` keeps looking in the background and subscribes from the stream's start once it appears, so no structure event is lost. Before, the subject was skipped until the next restart, which lost a fresh tenant's first folders.
 
 **Second producer since Post-Roadmap Phase 35 Session 2** ([ADR 0144](../adr/0144-case-per-case-resource-type.md)): `case-service` now also publishes `case.resource.created` per case (`resource_type="case"`, `parent_id="root"`), the identical contract above under the `case.>` prefix — `structure_consumer.py` itself needed no code change, only the `structure_subjects` config addition, confirming the contract's own "any producer can plug in" design.
 

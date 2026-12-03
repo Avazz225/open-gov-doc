@@ -265,7 +265,7 @@ postgresql+asyncpg://{{ include "dms.postgresUsername" .root }}:$(DMS_POSTGRES_P
 {{- end -}}
 {{- end -}}
 
-{{/* DMS_NATS_URL — bundled-only, kein external-Escape-Hatch (siehe values.yaml). */}}
+{{/* DMS_NATS_URL of the bundled NATS; an external one comes from a secret (dms.baseEnv, P105-S42). */}}
 {{- define "dms.natsUrl" -}}
 nats://{{ include "dms.fullname" . }}-nats:{{ .Values.nats.port }}
 {{- end -}}
@@ -350,8 +350,18 @@ unverändert beim globalen Secret. */}}
 {{- end }}
 - name: DMS_POSTGRES_DSN
   value: {{ include "dms.postgresDsn" (dict "root" .root "name" .name) | quote }}
+{{- if .root.Values.nats.enabled }}
 - name: DMS_NATS_URL
   value: {{ include "dms.natsUrl" .root | quote }}
+{{- else }}
+{{/* P105-S42 (ADR 0288): external NATS - the URL carries the account's
+credentials, so it comes from a secret. */}}
+- name: DMS_NATS_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ required "nats.external.existingSecret is required with nats.enabled=false" .root.Values.nats.external.existingSecret }}
+      key: url
+{{- end }}
 - name: DMS_REGISTRY_SERVICE_BASE_URL
   value: {{ printf "http://%s-registry-service:8000" (include "dms.fullname" .root) | quote }}
 {{/* P95-S2b: each pod registers under its own IP, not the Service name -
@@ -424,6 +434,10 @@ DMS_TARGETS vs. STORAGE_SERVICE_TARGETS), plus DMS_WRITE_STRATEGY/
 DMS_QUORUM_COUNT. Nur eingebunden, wenn services.<name>.storageTargetsEnv
 true ist. Erwartet den Chart-Root ($).
 */}}
+{{- define "dms.storageTargetsSecretName" -}}
+{{- .Values.storageService.targetsExistingSecret | default (printf "%s-storage-targets" (include "dms.fullname" .)) -}}
+{{- end -}}
+
 {{- define "dms.storageServiceTargetsEnv" -}}
 {{/*
 Seit P26-S3: storageService.targets[].endpoint_url darf den Platzhalter
@@ -437,8 +451,13 @@ Platzhalter steht darin wie jeder andere Feldwert als Text - kein
 JSON-Escaping-Sonderfall, da dms.minioEndpoint selbst kein JSON-Sonderzeichen
 enthält.
 */}}
+{{/* Since P105-S42 (ADR 0288) from a secret - the targets carry S3/Azure
+credentials (open since P26-S3). The generated secret is in templates/secrets.yaml. */}}
 - name: DMS_TARGETS
-  value: {{ toJson .Values.storageService.targets | replace "__DMS_MINIO_ENDPOINT__" (include "dms.minioEndpoint" .) | quote }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "dms.storageTargetsSecretName" . }}
+      key: targets
 - name: DMS_WRITE_STRATEGY
   value: {{ .Values.storageService.writeStrategy | quote }}
 - name: DMS_QUORUM_COUNT
