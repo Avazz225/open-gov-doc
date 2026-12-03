@@ -6713,8 +6713,18 @@ reward integration, migration, identity and evidence more than single features.
 - **P105-S41 — Shared Postgres.** Database per tenant and role prefix (`<tenant>_svc_<schema>`) in
   services, init scripts, Compose and Helm; bootstrap for a shared cluster; a second tenant installation
   as its own Compose project on the shared Postgres.
+  - ✅ **Result** (ADR 0288, "Built in P105-S41"):
+    - `002-service-roles.sh` idempotent with role prefix, standalone bootstrap switches, `PUBLIC`
+      without `CONNECT`; `scripts/platform/tenant-postgres.sh` (create, `--drop`);
+    - Compose: DSN prefix and host, optional dependencies on Postgres and the hub, Keycloak's own login,
+      network `dms-platform`; tenant project `infra/platform/` with `tenant-up.sh` and tenant `t2`;
+    - Helm: `rolePrefix`, `external.serviceRoles`, Keycloak's own login; default render unchanged;
+    - live: t2 (38 containers, about 6.4 GiB) on the shared Postgres, document only in `dms_t2`, no
+      connection across tenants; found and fixed: `PUBLIC` `CONNECT` on the pre-existing `dms`.
 - **P105-S42 — Shared S3 and NATS.** Bucket and credentials per tenant, storage targets from a secret;
-  NATS credentials in the event-bus client, an account per tenant, Helm `enabled`/`external` for NATS.
+  NATS credentials in the event-bus client, an account per tenant, Helm `enabled`/`external` for NATS;
+  consumers that find no stream at startup keep looking instead of waiting for a restart (found in S41:
+  a fresh tenant loses its first events).
 - **P105-S43 — Shared Keycloak I.** Claim `og_tenant`, gateway admission, auth-service limited to its
   tenant (users, sessions, realm roles, Fachverfahren clients), tenant prefixes.
 - **P105-S44 — Shared Keycloak II.** AD/LDAP federation and SAML IdP per tenant, Kerberos limits; the

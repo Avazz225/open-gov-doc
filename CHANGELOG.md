@@ -22,6 +22,16 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Tenants on a shared PostgreSQL** (P105-S41,
+  [ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md)):
+  - several OG Doc installations (tenants) can share one PostgreSQL cluster, each with its own database
+    and its own roles (`<prefix>svc_<schema>`); no tenant can connect to another's database;
+  - `scripts/platform/tenant-postgres.sh` creates a tenant's database and roles on the cluster;
+  - Helm: `postgresql.rolePrefix`, `postgresql.external.serviceRoles` and a separate database login for
+    Keycloak;
+  - development: a second tenant as its own Compose project (`scripts/platform/tenant-up.sh`,
+    `infra/platform/`).
+  - Existing installations need nothing: without the new settings everything stays as it was.
 - **Operator guide for Fachverfahren connections and an end-to-end rehearsal** (P105-S39, ADR 0287):
   - `docs/operations/fachverfahren.md`: what the operator provides, setting up a connection step by step,
     checking it, alert rules on the integration sensors, troubleshooting;

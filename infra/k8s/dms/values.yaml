@@ -1541,6 +1541,22 @@ postgresql:
     # secret with key "postgres-password" (see dms.postgresSecretName in
     # templates/_helpers.tpl). No plaintext password field here (ADR 0100).
     existingSecret: ""
+    # P105-S41 (ADR 0288): true = every service connects with its own role
+    # <rolePrefix>svc_<schema> (as with the bundled Postgres), its password
+    # from servicePasswords/serviceExistingSecrets below. This is the mode for
+    # a tenant on a shared platform Postgres, bootstrapped beforehand with
+    # scripts/platform/tenant-postgres.sh. false = the single user above for
+    # all services (unchanged default).
+    serviceRoles: false
+    # Keycloak's own role for a tenant on a shared cluster (<prefix>keycloak,
+    # owner of schema keycloak); empty = the single user above.
+    keycloakUsername: ""
+    # Secret with key "postgres-password" for keycloakUsername.
+    keycloakExistingSecret: ""
+  # P105-S41 (ADR 0288): prefix of the per-service role names. Role names are
+  # cluster-wide, so tenants sharing one Postgres need different prefixes
+  # (e.g. "t2_"); empty for a standalone installation. Only a-z, 0-9 and _.
+  rolePrefix: ""
   # Per-service DB roles (Konzept 3.1, P68-S1) - each service connects with
   # its own role, GRANT restricted to its own schema, instead of the shared
   # superuser above. Dev-only default passwords (parity with

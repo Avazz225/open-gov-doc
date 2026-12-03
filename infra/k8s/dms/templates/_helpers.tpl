@@ -136,6 +136,24 @@ values.yaml-Kommentar).
 UND ein per existingSecret referenziertes Secret müssen diesen Key liefern. */}}
 {{- define "dms.postgresSecretKey" -}}postgres-password{{- end -}}
 
+{{/* Keycloak's database login (P105-S41, ADR 0288): its own role on a shared
+platform Postgres when postgresql.external.keycloakUsername is set, else the
+single user above. */}}
+{{- define "dms.keycloakDbUsername" -}}
+{{- if and (not .Values.postgresql.enabled) .Values.postgresql.external.keycloakUsername -}}
+{{ .Values.postgresql.external.keycloakUsername }}
+{{- else -}}
+{{ include "dms.postgresUsername" . }}
+{{- end -}}
+{{- end -}}
+{{- define "dms.keycloakDbSecretName" -}}
+{{- if and (not .Values.postgresql.enabled) .Values.postgresql.external.keycloakUsername -}}
+{{ required "postgresql.external.keycloakExistingSecret is required with keycloakUsername" .Values.postgresql.external.keycloakExistingSecret }}
+{{- else -}}
+{{ include "dms.postgresSecretName" . }}
+{{- end -}}
+{{- end -}}
+
 {{/*
 Service-Name -> Schema-Name (Konzept 3.1, P68-S1) - Pendant zur Python-
 Mapping-Tabelle, die infra/postgres-init/002-service-roles.sh erzeugt hat;
@@ -182,23 +200,33 @@ Dienste in services/ ohne Postgres-Nutzung).
 {{- get $map . | default "" -}}
 {{- end -}}
 
-{{/* svc_<schema> - der Rollen-Name, den infra/postgres-init/002-service-
-roles.sh für dieses Schema angelegt hat. */}}
+{{/* <rolePrefix>svc_<schema> - the role name infra/postgres-init/002-service-
+roles.sh created for this schema (prefix since P105-S41, ADR 0288). Expects
+dict "root" $ "name" $serviceName. */}}
 {{- define "dms.postgresServiceRole" -}}
-svc_{{ include "dms.postgresServiceSchema" . }}
+{{- if not (regexMatch "^[a-z0-9_]*$" .root.Values.postgresql.rolePrefix) -}}
+{{- fail "postgresql.rolePrefix may only contain a-z, 0-9 and _" -}}
+{{- end -}}
+{{ .root.Values.postgresql.rolePrefix }}svc_{{ include "dms.postgresServiceSchema" .name }}
+{{- end -}}
+
+{{/* P105-S41 (ADR 0288): whether services use their own roles - always with
+the bundled Postgres, with an external one when postgresql.external.serviceRoles
+is set (a tenant on a shared platform Postgres). */}}
+{{- define "dms.postgresServiceRoles" -}}
+{{- if or .Values.postgresql.enabled .Values.postgresql.external.serviceRoles -}}true{{- end -}}
 {{- end -}}
 
 {{/*
-Name/Key des Kubernetes-Secret mit dem Passwort EINES per-Service-Postgres-
-Rolle (Konzept 3.1, P68-S1) - Pendant zu dms.postgresSecretName/Key oben,
-aber je Schema statt einmal global. Nur für gebündeltes Postgres relevant
-(bundled): externes Postgres kennt diese 28 Rollen nicht (siehe
-values.yaml's postgresql.external - ein externer DBA müsste sie exakt
-gleichnamig selbst anlegen, was dieses Chart nicht voraussetzt) - für
-externes Postgres bleibt die einzelne, globale dms.postgresSecretName/
-dms.postgresUsername-Kombination von oben die einzige Option, unverändert.
-Erwartet dict "root" $ "schema" $schemaName (der reine Schema-Name, nicht
-der Service-Name - siehe dms.postgresServiceSchema für die Umwandlung).
+Name of the Kubernetes secret with the password of ONE per-service Postgres
+role (Konzept 3.1, P68-S1) - the per-schema counterpart of
+dms.postgresSecretName. Used with the bundled Postgres and, since P105-S41
+(ADR 0288), with an external one when postgresql.external.serviceRoles is set:
+there the roles come from scripts/platform/tenant-postgres.sh with the same
+passwords. Without serviceRoles an external Postgres keeps the single global
+dms.postgresSecretName/dms.postgresUsername login. Expects dict "root" $
+"schema" $schemaName (the schema name, not the service name - see
+dms.postgresServiceSchema).
 */}}
 {{- define "dms.postgresServiceSecretName" -}}
 {{- $existing := index .root.Values.postgresql.serviceExistingSecrets .schema -}}
@@ -230,8 +258,8 @@ globale dms.postgresUsername-Logik unverändert bestehen.
 */}}
 {{- define "dms.postgresDsn" -}}
 {{- $schema := include "dms.postgresServiceSchema" .name -}}
-{{- if and .root.Values.postgresql.enabled $schema -}}
-postgresql+asyncpg://{{ include "dms.postgresServiceRole" .name }}:$(DMS_POSTGRES_PASSWORD)@{{ include "dms.postgresHost" .root }}:{{ include "dms.postgresPort" .root }}/{{ include "dms.postgresDatabase" .root }}
+{{- if and (include "dms.postgresServiceRoles" .root) $schema -}}
+postgresql+asyncpg://{{ include "dms.postgresServiceRole" (dict "root" .root "name" .name) }}:$(DMS_POSTGRES_PASSWORD)@{{ include "dms.postgresHost" .root }}:{{ include "dms.postgresPort" .root }}/{{ include "dms.postgresDatabase" .root }}
 {{- else -}}
 postgresql+asyncpg://{{ include "dms.postgresUsername" .root }}:$(DMS_POSTGRES_PASSWORD)@{{ include "dms.postgresHost" .root }}:{{ include "dms.postgresPort" .root }}/{{ include "dms.postgresDatabase" .root }}
 {{- end -}}
@@ -313,7 +341,7 @@ unverändert beim globalen Secret. */}}
 - name: DMS_POSTGRES_PASSWORD
   valueFrom:
     secretKeyRef:
-{{- if and .root.Values.postgresql.enabled $schema }}
+{{- if and (include "dms.postgresServiceRoles" .root) $schema }}
       name: {{ include "dms.postgresServiceSecretName" (dict "root" .root "schema" $schema) }}
       key: {{ include "dms.postgresServiceSecretKey" .root }}
 {{- else }}

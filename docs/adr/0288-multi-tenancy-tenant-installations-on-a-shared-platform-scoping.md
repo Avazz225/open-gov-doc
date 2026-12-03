@@ -223,3 +223,51 @@ dedicated is always allowed, for example for a tenant with stricter protection n
   - a real Kubernetes run and geo-redundancy (candidate 7);
   - billing;
   - a platform self-service portal for tenants.
+
+## Built in P105-S41 — shared Postgres
+
+- **`infra/postgres-init/002-service-roles.sh`** (rewritten, chart copy in sync): a loop over the 30
+  schemas instead of hand-written statements, idempotent (`\gexec` with `format(%I, %L)`).
+  - Role prefix `POSTGRES_ROLE_PREFIX`.
+  - `PUBLIC` loses `CONNECT` on the database.
+  - Standalone switches for a shared cluster: `POSTGRES_CREATE_DATABASE`, `POSTGRES_TENANT_ROLES`
+    (`<prefix>owner` owns the database, `<prefix>keycloak` owns schema `keycloak`) and
+    `POSTGRES_SECURE_OTHER_DATABASES`.
+  - It still works as an init script, executed or sourced.
+- **`scripts/platform/tenant-postgres.sh`:** bootstraps a tenant on the shared cluster from its env
+  file, with the platform's admin login from the environment only. `--drop` asks for the database name
+  and matches roles by exact prefix.
+- **Compose:**
+  - DSNs with `${POSTGRES_ROLE_PREFIX}` and `${POSTGRES_HOST}`;
+  - `required: ${POSTGRES_BUNDLED}` on every dependency on Postgres, and
+    `${FEDERATION_HUB_BUNDLED}` on workflow-service's dependency on the hub;
+  - Keycloak's own database login (`KC_DB_USERNAME`/`KC_DB_PASSWORD`);
+  - Postgres joins the network `dms-platform` as `platform-postgres`.
+
+  The rendered configuration of the standalone stack is unchanged apart from that network.
+- **Tenant project:**
+  - `infra/platform/docker-compose.tenant.yml`: no own Postgres; platform services under a profile;
+    only the services with a database role and Keycloak join `dms-platform`;
+  - `infra/platform/tenants/t2.env`: dev tenant with its own passwords and ports +10000;
+  - `scripts/platform/tenant-up.sh`: starts it without fleet-management, the federation hub,
+    observability and UIs;
+  - `infra/platform/README.md`.
+- **Helm:**
+  - `postgresql.rolePrefix` (checked: a-z, 0-9, _);
+  - `postgresql.external.serviceRoles`: per-service roles and secrets also with an external Postgres;
+  - `postgresql.external.keycloakUsername` and `keycloakExistingSecret`.
+  - The default render is unchanged apart from the empty `POSTGRES_ROLE_PREFIX` of the bundled Postgres.
+- **Found and fixed live:** the platform's existing database `dms` predates the change, so `PUBLIC`
+  still had `CONNECT` there. The new tenant's roles could connect to it, though not read its schemas.
+  `POSTGRES_SECURE_OTHER_DATABASES` grants `CONNECT` explicitly to every role that already holds a right
+  on such a database (the platform's service roles on `dms` and `dms_test`), then revokes it from
+  `PUBLIC`.
+- **Found, scheduled for S42:** about a dozen consumers look up their NATS stream once at startup, and
+  without it they don't consume until restarted („Wird bis zum nächsten Neustart nicht konsumiert").
+  On a fresh event bus, which every new tenant has, the first start therefore loses events: permission-
+  service didn't learn of a new folder until it was restarted.
+- **Residual, documented:** database and role names are visible cluster-wide in the catalog; data is
+  not.
+- **Not done:** per-tenant backup and restore on a shared cluster (`scripts/backup.sh` covers a dedicated
+  Postgres), and moving a tenant between clusters.
+

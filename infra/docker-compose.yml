@@ -18,6 +18,13 @@ name: dms
 networks:
   dms-net:
     driver: bridge
+  # P105-S41 (ADR 0288): the tenant platform's network, created by this
+  # project. Only the shared components join it (today Postgres); tenant
+  # installations started with infra/platform/docker-compose.tenant.yml use
+  # it as an external network.
+  platform:
+    name: ${DMS_PLATFORM_NETWORK:-dms-platform}
+    driver: bridge
 
 volumes:
   postgres-data:
@@ -123,6 +130,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-dms}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dms_dev_only}
       POSTGRES_DB: ${POSTGRES_DB:-dms}
+      # P105-S41 (ADR 0288): role prefix for 002-service-roles.sh (empty for a
+      # standalone installation).
+      POSTGRES_ROLE_PREFIX: ${POSTGRES_ROLE_PREFIX:-}
       # Per-service role passwords (Konzept 3.1, P68-S1) - read by
       # postgres-init/002-service-roles.sh at first-boot init time, and by
       # each service's own DMS_POSTGRES_DSN below (must match).
@@ -169,8 +179,14 @@ services:
     depends_on:
       postgres-wal-archive-init:
         condition: service_completed_successfully
+    # P105-S41 (ADR 0288): also on the platform network, where tenant
+    # installations of other Compose projects reach it as platform-postgres
+    # (infra/platform/). No other container of this project is on it.
     networks:
-      - dms-net
+      dms-net:
+      platform:
+        aliases:
+          - platform-postgres
 
   # Keycloak uses the same Postgres instance (concept 10.4) — its own schema, no separate DB server.
   # Test directory (P105-S8, ADR 0284): a Samba Active Directory domain
@@ -277,9 +293,12 @@ services:
       KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin_dev_only}
       KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-dms}?currentSchema=keycloak
-      KC_DB_USERNAME: ${POSTGRES_USER:-dms}
-      KC_DB_PASSWORD: ${POSTGRES_PASSWORD:-dms_dev_only}
+      KC_DB_URL: jdbc:postgresql://${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}?currentSchema=keycloak
+      # P105-S41 (ADR 0288): a tenant on a shared Postgres gives Keycloak its
+      # own role (<prefix>keycloak, owner of schema keycloak) instead of the
+      # cluster superuser.
+      KC_DB_USERNAME: ${KC_DB_USERNAME:-${POSTGRES_USER:-dms}}
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:-${POSTGRES_PASSWORD:-dms_dev_only}}
     # P105-S11 (ADR 0284 Decision 5): the last two volumes are Kerberos
     # against the test directory - the realm's krb5.conf and the keytab the
     # directory seed exports (an empty volume without the `directory`
@@ -293,6 +312,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
     healthcheck:
       # No curl/wget in the Keycloak image - raw HTTP check via bash /dev/tcp
       # against the public realm endpoint (no health extension needed).
@@ -429,7 +451,7 @@ services:
       # Distributed tracing (P94-S1, ADR 0250); empty = off.
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_registry:${POSTGRES_PASSWORD_REGISTRY:-registry_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_registry:${POSTGRES_PASSWORD_REGISTRY:-registry_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       # Registers itself since P4-S3 with itself, so the gateway can also
       # resolve "registry-service" as a service_type (e.g. admin UI).
@@ -471,6 +493,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       license-service:
@@ -489,7 +514,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_audit:${POSTGRES_PASSWORD_AUDIT:-audit_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_audit:${POSTGRES_PASSWORD_AUDIT:-audit_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       # Self-registration with the registry (3.2a, since P4-S1) - basis for
       # gateway routing (3.5). Address is the internal Compose DNS name
@@ -513,6 +538,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       permission-service:
@@ -556,7 +584,7 @@ services:
       # Directory/contacts (2.5/4.4, P15-S4) - first own Postgres schema
       # of this service (federation identity for the optional federated
       # contact search, see below).
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_auth:${POSTGRES_PASSWORD_AUTH:-auth_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_auth:${POSTGRES_PASSWORD_AUTH:-auth_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       # Federated contact search (7.4) - own registration, independent of
       # workflow-service's federation hub participation (ADR 0054). No
       # `depends_on: federation-hub-service` (registration is best-effort,
@@ -586,6 +614,9 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
     networks:
       - dms-net
 
@@ -600,7 +631,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_permission:${POSTGRES_PASSWORD_PERMISSION:-permission_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_permission:${POSTGRES_PASSWORD_PERMISSION:-permission_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       # Pool budget (P89-S4, ADR 0254): every request of every service is checked here.
       # P95-S1d (ADR 0263): the same 30 at most, but 20 kept open - overflow
       # connections are closed after use and reopened under load.
@@ -622,6 +653,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
     networks:
@@ -656,7 +690,7 @@ services:
       # Distributed tracing (P94-S1, ADR 0250); empty = off.
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_storage:${POSTGRES_PASSWORD_STORAGE:-storage_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_storage:${POSTGRES_PASSWORD_STORAGE:-storage_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       # Pool budget (P89-S4, ADR 0254): every upload and download.
       DMS_DB_POOL_SIZE: "4"
       DMS_DB_MAX_OVERFLOW: "6"
@@ -713,6 +747,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       minio:
@@ -732,7 +769,7 @@ services:
       # Distributed tracing (P94-S1, ADR 0250); empty = off.
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_document:${POSTGRES_PASSWORD_DOCUMENT:-document_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_document:${POSTGRES_PASSWORD_DOCUMENT:-document_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       # Pool budget (P89-S4, ADR 0254): uploads, downloads and listings.
       # P95-S1d (ADR 0263): 20 at most as before, 12 kept open.
       DMS_DB_POOL_SIZE: "12"
@@ -781,6 +818,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       storage-service:
@@ -807,7 +847,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_virus_scan:${POSTGRES_PASSWORD_VIRUS_SCAN:-virus_scan_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_virus_scan:${POSTGRES_PASSWORD_VIRUS_SCAN:-virus_scan_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_STORAGE_SERVICE_BASE_URL: http://storage-service:8000
       DMS_SCAN_ENGINE: ${VIRUS_SCAN_ENGINE:-eicar}
@@ -827,6 +867,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       storage-service:
@@ -847,7 +890,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_rendering:${POSTGRES_PASSWORD_RENDERING:-rendering_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_rendering:${POSTGRES_PASSWORD_RENDERING:-rendering_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_STORAGE_SERVICE_BASE_URL: http://storage-service:8000
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
@@ -860,6 +903,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       storage-service:
@@ -891,7 +937,7 @@ services:
       # Distributed tracing (P94-S1, ADR 0250); empty = off.
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_ocr:${POSTGRES_PASSWORD_OCR:-ocr_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_ocr:${POSTGRES_PASSWORD_OCR:-ocr_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_STORAGE_SERVICE_BASE_URL: http://storage-service:8000
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
@@ -909,6 +955,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       storage-service:
@@ -933,7 +982,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_search:${POSTGRES_PASSWORD_SEARCH:-search_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_search:${POSTGRES_PASSWORD_SEARCH:-search_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
       DMS_FOLDER_SERVICE_BASE_URL: http://folder-service:8000
@@ -948,6 +997,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       document-service:
@@ -974,7 +1026,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_workflow:${POSTGRES_PASSWORD_WORKFLOW:-workflow_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_workflow:${POSTGRES_PASSWORD_WORKFLOW:-workflow_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       # Pool budget (P95-S1e, ADR 0263): the default 2 + 3 was full for the whole extended
       # load test - 75 % of request time went to waiting for a connection.
       DMS_DB_POOL_SIZE: "8"
@@ -1020,6 +1072,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       permission-service:
@@ -1028,6 +1083,9 @@ services:
         condition: service_started
       federation-hub-service:
         condition: service_started
+        # P105-S41 (ADR 0288): false in a tenant installation - the hub runs
+        # once per platform, not per tenant.
+        required: ${FEDERATION_HUB_BUNDLED:-true}
       auth-service:
         condition: service_started
     networks:
@@ -1044,7 +1102,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_notification:${POSTGRES_PASSWORD_NOTIFICATION:-notification_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_notification:${POSTGRES_PASSWORD_NOTIFICATION:-notification_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://notification-service:8000
@@ -1069,6 +1127,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       mailpit:
@@ -1090,7 +1151,7 @@ services:
       # Distributed tracing (P94-S1, ADR 0250); empty = off.
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_case:${POSTGRES_PASSWORD_CASE:-case_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_case:${POSTGRES_PASSWORD_CASE:-case_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       # Pool budget (P95-S1e, ADR 0263): case creation peaks filled the default 2 + 3.
       DMS_DB_POOL_SIZE: "4"
       DMS_DB_MAX_OVERFLOW: "4"
@@ -1114,6 +1175,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       workflow-service:
@@ -1138,7 +1202,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_signature:${POSTGRES_PASSWORD_SIGNATURE:-signature_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_signature:${POSTGRES_PASSWORD_SIGNATURE:-signature_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
       DMS_OBJECT_TYPE_SERVICE_BASE_URL: http://object-type-service:8000
@@ -1157,6 +1221,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       document-service:
@@ -1187,7 +1254,7 @@ services:
       # Distributed tracing (P94-S1, ADR 0250); empty = off.
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_federation:${POSTGRES_PASSWORD_FEDERATION:-federation_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_federation:${POSTGRES_PASSWORD_FEDERATION:-federation_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       # Post-Roadmap Phase 44 Session 3 (ADR 0164) - optional, and set here
       # specifically because this dev stack IS the single-installation
       # shape that setting is meant for (self-loopback, same convention
@@ -1198,6 +1265,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       permission-service:
         condition: service_started
     networks:
@@ -1214,7 +1284,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_favorite:${POSTGRES_PASSWORD_FAVORITE:-favorite_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_favorite:${POSTGRES_PASSWORD_FAVORITE:-favorite_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://favorite-service:8000
@@ -1225,6 +1295,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
     networks:
@@ -1243,7 +1316,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_import:${POSTGRES_PASSWORD_IMPORT:-import_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_import:${POSTGRES_PASSWORD_IMPORT:-import_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://import-service:8000
@@ -1268,6 +1341,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
     networks:
@@ -1285,7 +1361,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_integration:${POSTGRES_PASSWORD_INTEGRATION:-integration_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_integration:${POSTGRES_PASSWORD_INTEGRATION:-integration_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://integration-service:8000
@@ -1320,6 +1396,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
     networks:
@@ -1336,7 +1415,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_reporting:${POSTGRES_PASSWORD_REPORTING:-reporting_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_reporting:${POSTGRES_PASSWORD_REPORTING:-reporting_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://reporting-service:8000
@@ -1362,6 +1441,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       workflow-service:
@@ -1394,7 +1476,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_archival:${POSTGRES_PASSWORD_ARCHIVAL:-archival_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_archival:${POSTGRES_PASSWORD_ARCHIVAL:-archival_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://archival-service:8000
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
@@ -1431,6 +1513,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       document-service:
         condition: service_started
       rendering-service:
@@ -1505,7 +1590,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_query:${POSTGRES_PASSWORD_QUERY:-query_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_query:${POSTGRES_PASSWORD_QUERY:-query_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://query-service:8000
@@ -1528,6 +1613,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       audit-service:
@@ -1554,7 +1642,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_license:${POSTGRES_PASSWORD_LICENSE:-license_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_license:${POSTGRES_PASSWORD_LICENSE:-license_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://license-service:8000
@@ -1582,6 +1670,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       storage-service:
@@ -1606,7 +1697,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_orchestration:${POSTGRES_PASSWORD_ORCHESTRATION:-orchestration_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_orchestration:${POSTGRES_PASSWORD_ORCHESTRATION:-orchestration_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://plugin-orchestration-service:8000
@@ -1617,6 +1708,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       registry-service:
@@ -1638,7 +1732,7 @@ services:
       # Distributed tracing (P94-S1, ADR 0250); empty = off.
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_monitoring:${POSTGRES_PASSWORD_MONITORING:-monitoring_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_monitoring:${POSTGRES_PASSWORD_MONITORING:-monitoring_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       # Scrape proxy (10.1, P11-S1): asks registry-service for all
       # currently active instances and itself calls their own /metrics
@@ -1660,6 +1754,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       registry-service:
@@ -1759,7 +1856,7 @@ services:
       # Distributed tracing (P94-S1, ADR 0250); empty = off.
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_mail_connector:${POSTGRES_PASSWORD_MAIL_CONNECTOR:-mail_connector_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_mail_connector:${POSTGRES_PASSWORD_MAIL_CONNECTOR:-mail_connector_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_STORAGE_SERVICE_BASE_URL: http://storage-service:8000
       DMS_VIRUS_SCAN_SERVICE_BASE_URL: http://virus-scan-service:8000
@@ -1820,6 +1917,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       mailpit:
@@ -1848,7 +1948,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_migration:${POSTGRES_PASSWORD_MIGRATION:-migration_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_migration:${POSTGRES_PASSWORD_MIGRATION:-migration_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://migration-service:8000
@@ -1866,6 +1966,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       document-service:
@@ -1953,7 +2056,7 @@ services:
       # separately.
       # Distributed tracing (P94-S1, ADR 0250); empty = off.
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_fleet:${POSTGRES_PASSWORD_FLEET:-fleet_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_fleet:${POSTGRES_PASSWORD_FLEET:-fleet_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       # Phase 79 Session 3: previously left unset entirely (fail-closed
       # default, `None`) - correct for a production posture where an
       # operator deliberately configures a real secret, but it also meant
@@ -1968,6 +2071,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
     networks:
       - dms-net
 
@@ -1982,7 +2088,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_teamspace:${POSTGRES_PASSWORD_TEAMSPACE:-teamspace_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_teamspace:${POSTGRES_PASSWORD_TEAMSPACE:-teamspace_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_NATS_URL: nats://nats:4222
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://teamspace-service:8000
@@ -1996,6 +2102,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       folder-service:
@@ -2156,7 +2265,7 @@ services:
       # Distributed tracing (P94-S1, ADR 0250); empty = off.
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_object_type:${POSTGRES_PASSWORD_OBJECT_TYPE:-object_type_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_object_type:${POSTGRES_PASSWORD_OBJECT_TYPE:-object_type_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://object-type-service:8000
       # Sensor concept (10.1, full rollout) - same fail-open pattern as
@@ -2170,6 +2279,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       permission-service:
         condition: service_started
     networks:
@@ -2186,7 +2298,7 @@ services:
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
       DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
       DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
-      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_folder:${POSTGRES_PASSWORD_FOLDER:-folder_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_folder:${POSTGRES_PASSWORD_FOLDER:-folder_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       # Pool budget (P89-S4, ADR 0254): listings and the folder checks of every upload.
       # P95-S1d (ADR 0263): 20 at most as before, 12 kept open.
       DMS_DB_POOL_SIZE: "12"
@@ -2215,6 +2327,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # P105-S41 (ADR 0288): false in a tenant installation on a shared
+        # platform Postgres, where this project runs no Postgres of its own.
+        required: ${POSTGRES_BUNDLED:-true}
       nats:
         condition: service_healthy
       object-type-service:

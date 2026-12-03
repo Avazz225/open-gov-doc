@@ -1,0 +1,72 @@
+# Tenant installation on a shared platform (P105-S41, ADR 0288).
+#
+# Used together with infra/docker-compose.yml as a SEPARATE Compose project,
+# never on its own:
+#
+#   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env
+#
+# What it changes against a standalone installation:
+# - no Postgres of its own: the `postgres` service is only started with the
+#   profile `dedicated-postgres`, and the env file sets POSTGRES_BUNDLED=false
+#   (relaxes every depends_on on it) and POSTGRES_HOST=platform-postgres;
+# - fleet-management and the federation hub run once per platform, so the
+#   tenant project only starts them with the profile `platform-services`;
+# - every service with a database role, and Keycloak, also joins the
+#   platform network (created by the platform project, `dms` in development)
+#   to reach the shared Postgres. Nothing else of the tenant is on it, and the
+#   tenant's own network stays private to the tenant.
+# The database, the role prefix and the passwords come from the env file;
+# scripts/platform/tenant-postgres.sh creates them on the shared cluster first.
+
+name: dms-tenant
+
+networks:
+  platform:
+    name: ${DMS_PLATFORM_NETWORK:-dms-platform}
+    external: true
+
+x-platform-member: &platform-member
+  networks:
+    - dms-net
+    - platform
+
+services:
+  postgres:
+    profiles: ["dedicated-postgres"]
+  postgres-wal-archive-init:
+    profiles: ["dedicated-postgres"]
+  # Runs once per platform (ADR 0288 Decision 1); the env file sets
+  # FEDERATION_HUB_BUNDLED=false for workflow-service's dependency on it.
+  federation-hub-service:
+    profiles: ["platform-services"]
+  fleet-management-service:
+    profiles: ["platform-services"]
+  archival-service: *platform-member
+  audit-service: *platform-member
+  auth-service: *platform-member
+  case-service: *platform-member
+  document-service: *platform-member
+  favorite-service: *platform-member
+  folder-service: *platform-member
+  import-service: *platform-member
+  integration-service: *platform-member
+  license-service: *platform-member
+  mail-connector: *platform-member
+  migration-service: *platform-member
+  monitoring-service: *platform-member
+  notification-service: *platform-member
+  object-type-service: *platform-member
+  ocr-service: *platform-member
+  permission-service: *platform-member
+  plugin-orchestration-service: *platform-member
+  query-service: *platform-member
+  registry-service: *platform-member
+  rendering-service: *platform-member
+  reporting-service: *platform-member
+  search-service: *platform-member
+  signature-service: *platform-member
+  storage-service: *platform-member
+  teamspace-service: *platform-member
+  virus-scan-service: *platform-member
+  workflow-service: *platform-member
+  keycloak: *platform-member

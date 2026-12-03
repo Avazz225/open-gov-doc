@@ -72,6 +72,59 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S41, shared Postgres
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S41").
+**Next: P105-S42**, shared S3 and NATS:
+- bucket and credentials per tenant, storage targets from a secret;
+- NATS credentials in the event-bus client, an account per tenant, Helm `enabled`/`external` for NATS;
+- consumers keep looking for their stream instead of waiting for a restart (found in this session).
+
+**What changed:**
+- **`infra/postgres-init/002-service-roles.sh`** (rewritten; chart copy in sync): a loop over 30 schemas,
+  idempotent, role prefix `POSTGRES_ROLE_PREFIX`, `PUBLIC` without `CONNECT` on the database.
+  Standalone switches for a shared cluster: `POSTGRES_CREATE_DATABASE`, `POSTGRES_TENANT_ROLES`
+  (`<prefix>owner`, `<prefix>keycloak`), `POSTGRES_SECURE_OTHER_DATABASES`.
+- **`scripts/platform/tenant-postgres.sh`** (new, executable): tenant bootstrap on the shared cluster;
+  `--drop` with confirmation, roles matched by exact prefix.
+- **`scripts/platform/tenant-up.sh`** (new, executable): a tenant as its own Compose project (`dms-<id>`),
+  without fleet-management, federation hub, observability and UIs.
+- **`infra/platform/`** (new): `docker-compose.tenant.yml`, `tenants/t2.env` (dev-only), `README.md`.
+- **`infra/docker-compose.yml`:** DSNs with `${POSTGRES_ROLE_PREFIX}`/`${POSTGRES_HOST}`,
+  `required: ${POSTGRES_BUNDLED}` on 31 dependencies, `${FEDERATION_HUB_BUNDLED}` on workflow-service's,
+  Keycloak's own database login, Postgres on network `dms-platform` (alias `platform-postgres`).
+- **Helm:** `postgresql.rolePrefix`, `postgresql.external.serviceRoles`, `keycloakUsername`/
+  `keycloakExistingSecret`.
+- `infra/.env.example` documents the tenant variables.
+
+**Checks:**
+- **Init script** on a throwaway Postgres: as init script (executed and sourced), as tenant bootstrap
+  twice (idempotent); a tenant role can't create in another service's schema.
+- **Compose:** the standalone stack's rendered configuration is unchanged apart from the network and an
+  empty variable.
+- **Helm** (`alpine/helm template`, kubeconform 293 resources valid): the default render is unchanged
+  apart from the empty `POSTGRES_ROLE_PREFIX`; the tenant variant renders `t2_svc_*` DSNs and per-service
+  secrets for an external cluster and Keycloak as `t2_keycloak`; an invalid prefix and a missing
+  Keycloak secret fail with a message.
+- **Live:**
+  - the platform's Postgres recreated on `dms-platform`; the platform kept working (login 200);
+  - tenant t2 bootstrapped and started: 38 containers, about 6.4 GiB at idle, 39 connections to
+    `dms_t2`; login, folder and document through t2's gateway (port 18009);
+  - the document is only in `dms_t2`, and all 30 schemas there belong to `t2_svc_*`;
+  - over the platform network, t2's roles are refused on `dms` and `dms_test`, and the platform's roles
+    on `dms_t2`;
+  - `scripts/run-tests.sh integration-service favorite-service` green afterwards (uses `dms_test`).
+- **Found and fixed:** t2's roles could connect to the pre-existing `dms` (`PUBLIC` `CONNECT` from before
+  the change). The bootstrap now secures every database of the cluster without taking any existing
+  access away.
+- **Found, scheduled for S42:** a consumer that finds no NATS stream at startup doesn't consume until
+  restarted. On t2's fresh event bus permission-service missed the first folder; after a restart of the
+  services from the aborted first start everything worked.
+- ruff, `versions.py check` green. No Python service code changed.
+- **Cleaned up:** t2's containers and volumes removed, `dms_t2` and the `t2_*` roles dropped. The
+  `dms-t2-*` images stay for S42. The platform's databases keep the explicit `CONNECT` grants
+  (intended).
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S40, scoping of candidate 5, multi-tenancy
 ([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md)).
 **Next: P105-S41**, shared Postgres:

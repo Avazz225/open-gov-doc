@@ -53,11 +53,11 @@ spec:
             - name: KC_DB_URL
               value: {{ printf "jdbc:postgresql://%s:%s/%s?currentSchema=keycloak" (include "dms.postgresHost" .) (include "dms.postgresPort" .) (include "dms.postgresDatabase" .) | quote }}
             - name: KC_DB_USERNAME
-              value: {{ include "dms.postgresUsername" . | quote }}
+              value: {{ include "dms.keycloakDbUsername" . | quote }}
             - name: KC_DB_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "dms.postgresSecretName" . }}
+                  name: {{ include "dms.keycloakDbSecretName" . }}
                   key: {{ include "dms.postgresSecretKey" . }}
           # No curl/wget in the Keycloak image (see the infra/docker-compose.yml
           # comment, solved there via a raw /dev/tcp bash trick) - a

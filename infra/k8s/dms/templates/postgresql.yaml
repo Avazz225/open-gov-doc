@@ -87,6 +87,9 @@ spec:
                   key: {{ include "dms.postgresSecretKey" . }}
             - name: POSTGRES_DB
               value: {{ .Values.postgresql.auth.database | quote }}
+            {{/* P105-S41 (ADR 0288): role prefix for 002-service-roles.sh. */}}
+            - name: POSTGRES_ROLE_PREFIX
+              value: {{ .Values.postgresql.rolePrefix | quote }}
             {{/* Per-service role passwords (Konzept 3.1, P68-S1) - read by
             files/postgres-init/002-service-roles.sh at first-boot init
             time, same "GRANT CREATE ON DATABASE dms" trade-off documented
