@@ -3,7 +3,8 @@
 **Responsibility:** what OG Doc offers to other systems and that isn't a person's work. Since P105-S33:
 webhook subscriptions for Fachverfahren — signed HTTP callbacks when documents, folders or cases change,
 only for objects the subscribing machine client may read. Since P105-S34: the OData v4 read endpoint.
-Later sessions add hand-over targets and the FVDaten exchange here ([ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md),
+Since P105-S35: „An Fachverfahren übergeben“ (hand-over targets and transfers). The FVDaten exchange
+follows here ([ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md),
 Decision 4).
 **Concept reference:** 3.5 (API surface), 10.1 (sensors); ADR 0287
 **Own Postgres schema:** `integration` (role `svc_integration`)
@@ -102,6 +103,52 @@ minimal metadata; the user guide is [`docs/api/odata.md`](../api/odata.md). Not 
   `404`, `406` `$format` other than JSON, `501` unsupported options, `503` an owner or the permission
   check unreachable.
 
+## „An Fachverfahren übergeben“ (P105-S35)
+
+Users send documents — one, a folder's or a case's — to a hand-over target; the UI parts are in
+user-ui (`HandoverModal`, `HandoverHistory`) and admin-ui (`HandoverTargets`).
+
+- **Model:** `handover_target` (`hot_…`: name, description, `transport` `http`|`folder`, `url` or
+  `exchange_path`, `allowed_object_type_ids`, `allowed_folder_ids` (with subfolders), `allowed_roles`,
+  the encrypted signing secret of an HTTP target, `active`); `handover_transfer` (`hov_…`: target and its
+  name, requester, context, options, optional `responsibility_note`, `status`
+  `pending|sent|acknowledged|failed`, attempts, `skipped_count`, the files sent and what was missing,
+  error, HTTP status, the receiver's acknowledgement); `handover_transfer_document` (document id and
+  title per transfer, for each document's history).
+- **Rights:** the capability `integration.handover` (seeded role `handover-users`) and, if the target
+  names roles, one of them; `folder.read`/`case.read` on the context and `document.read` on each
+  document. A single unreadable document is `404`; in a folder or case unreadable documents and those
+  the target doesn't allow are left out and counted, never named. Targets are managed with
+  `admin.user_management`.
+- **Documents and files:** from document-service's `POST /odata/scan` (not trashed, not quarantined),
+  case-service's service-only `GET /cases/{id}/document-ids`, then read as this service: the current
+  version's content, the PDF version as rendering-service's `pdf_archive` rendition (a PDF original stands
+  in, and isn't sent twice when the original goes along). Missing files are listed in the manifest. At
+  most `handover_max_documents` (500) documents and `handover_max_bytes` (500 MB).
+- **HTTP transport:** one multipart POST: part `metadata` (`metadata.json`, the manifest), parts
+  `file1…n`. Signed with Standard Webhooks headers over the whole body (`webhook-id` = transfer id), plus
+  `x-og-doc-transfer`; outbound guard, no redirects, `handover_timeout_seconds` (120). 2xx is `sent`; a
+  JSON answer `{"status": "acknowledged", "reference": "…"}` makes it `acknowledged`.
+- **Exchange-folder transport:** `<handover_exchange_root>/<exchange_path>/<transfer id>/` with
+  `<document id>/<file>` and `manifest.json`, written as `.<id>.partial` and renamed when complete. The
+  path is relative and without `..`. Compose mounts the volume `handover-exchange` at `/srv/uebergabe`;
+  the Helm chart mounts none (mount the share yourself, or use HTTP targets).
+- **Manifest:** transfer id, time, sender (product, installation, requester), target, context, the note,
+  per document its files (`ref`, name, kind `original|pdf`, content type, size, SHA-256) and — with
+  metadata chosen — title, folder, object type, version, attributes, creator, times and a user-ui link;
+  `missing`.
+- **Execution:** in the background, `handover_concurrency` (4) at a time; a transfer still `pending`
+  `handover_stale_minutes` after a restart is marked failed. Retry is manual (requester or admin).
+- **API:** `GET/POST /handover/targets`, `GET/PATCH/DELETE /handover/targets/{id}`,
+  `POST /handover/targets/{id}/secret` (admin); `GET /handover/targets/available?kind=&id=`;
+  `POST /handover/transfers` (`202`); `GET /handover/transfers?document_id=|case_id=|mine=true` (else
+  admin), `GET /handover/transfers/{id}` and `POST …/retry` (requester or admin). The transport `xdomea`
+  is refused until FVDaten (S37).
+- **Events:** `integration.handover.target_created|updated|deleted|target_secret_rotated`,
+  `integration.handover.requested|sent|acknowledged|failed|retried`, and
+  `integration.handover.responsibility_changed` with the case as subject.
+- **Sensor:** `integration.handover.transfers_failed_24h` (health).
+
 ## Events
 
 - Published (stream `integration`, audited): `integration.webhook.subscription_created|updated|deleted`,
@@ -131,6 +178,9 @@ OData: `CASE_SERVICE_BASE_URL`, `OBJECT_TYPE_SERVICE_BASE_URL`, `ODATA_PUBLIC_UR
 base of context and next links), `ODATA_LINK_BASE_URL` (user-ui, for `Link`), `ODATA_PAGE_SIZE` (500),
 `ODATA_MAX_PAGE_SIZE` (2,000), `ODATA_SCAN_BUDGET` (20,000), `ODATA_COUNT_MAX_ROWS` (100,000),
 `ODATA_EXPAND_MAX_PER_ENTITY` (1,000), `ODATA_METADATA_CACHE_SECONDS` (60).
+
+Hand-over: `RENDERING_SERVICE_BASE_URL`, `HANDOVER_EXCHANGE_ROOT`, `HANDOVER_MAX_DOCUMENTS`,
+`HANDOVER_MAX_BYTES`, `HANDOVER_TIMEOUT_SECONDS`, `HANDOVER_CONCURRENCY`, `HANDOVER_STALE_MINUTES`.
 
 ## Operations
 

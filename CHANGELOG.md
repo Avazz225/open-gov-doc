@@ -22,6 +22,15 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **„An Fachverfahren übergeben“** (P105-S35, ADR 0287) — integration-service, user-ui, admin-ui,
+  permission-service, case-service, rendering-service:
+  - hand a document, a folder's or a case's documents over to a Fachverfahren: as a signed HTTP call
+    or into an exchange folder, with original, PDF version and metadata as chosen;
+  - for a case, optionally record a change of responsibility;
+  - every hand-over is recorded with its status (and the Fachverfahren's reference when it confirms),
+    shown with the document and the case, audited, and can be retried;
+  - admins set up the targets under „Fachverfahren-Anbindungen“, limited to object types, folders and
+    roles; people need the new role „An Fachverfahren übergeben“ (`handover-users`).
 - **OData for Excel, Power BI and Fachverfahren** (P105-S34, ADR 0287) — integration-service, new lib
   dms-odata, document-, folder- and case-service, gateway, admin-ui:
   - read folders (`Akten`), documents and cases as OData 4.0 at `/api/integration-service/odata/`, plus

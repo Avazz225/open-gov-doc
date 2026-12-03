@@ -6656,6 +6656,13 @@ reward integration, migration, identity and evidence more than single features.
     - guide `docs/api/odata.md` with curl, Python, Excel and Power BI.
 - **P105-S35 — „An Fachverfahren übergeben“.** Targets (HTTP, exchange folder, xdomea), the user-ui action,
   transfer records in history and audit.
+  - ✅ **Result** (ADR 0287, "Built in P105-S35"):
+    - hand-over targets in integration-service (HTTP signed multipart, exchange folder with manifest;
+      xdomea follows with S37), restricted by object type, folder and role; admin-ui „Übergabeziele“;
+    - the action in user-ui for a document, a folder and a case, with original/PDF/metadata and an
+      optional change of responsibility; capability `integration.handover`;
+    - transfer records with status and acknowledgement in the preview and case view, audit events,
+      manual retry, a sensor.
 - **P105-S36 — FVDaten I.** Vendored schemas, lib models, exchange folder and HTTP intake; SGOErstellen,
   SGOAblegen, DokumentAktualisieren, Metadaten*.
 - **P105-S37 — FVDaten II.** Ansehen/Bearbeiten/Drucken/Suchen, Protokolleintrag, LoeschenMarkieren, error

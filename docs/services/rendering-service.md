@@ -482,3 +482,10 @@ None yet — follows in Phase 11.
   otherwise collide once merged. See ADR 0158 for the full spec-level rationale and the one deliberate
   scope cut (annotation-level `/StructParent` is not remapped — not produced by this project's own
   rendering pipeline in practice).
+
+## Trusted service reads (P105-S35)
+
+`GET /renditions…` with a `document_id` and `GET /renditions/{id}/content` let a service reading as
+itself (`SERVICE_PRINCIPALS`) through without a per-document check — the rule document-service has had
+since P94-S3. integration-service needs it to send a PDF rendition after it checked the user's read
+right itself. Writes (retry) stay checked.

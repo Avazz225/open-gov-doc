@@ -1175,5 +1175,49 @@
     "errorArea": "Bitte Links, Oben, Breite und Höhe in Prozent der Seite angeben (0–100); der Bereich muss ganz auf der Seite liegen.",
     "errorPoint": "Bitte Links und Oben in Prozent der Seite angeben (0–98).",
     "keyboardHint": "Ohne Maus: Werte in Prozent der Seite eingeben, gemessen von der linken oberen Ecke. Der Bereich erscheint als Vorschau."
+  },
+  "handover": {
+    "action": "An Fachverfahren übergeben",
+    "title": "An Fachverfahren übergeben: {name}",
+    "loading": "Übergabeziele werden geladen …",
+    "loadError": "Übergabe nicht möglich.",
+    "noTargets": "Für dieses Objekt steht Ihnen kein Übergabeziel zur Verfügung.",
+    "target": "Übergabeziel",
+    "targetChoose": "Bitte wählen",
+    "targetRequired": "Bitte ein Übergabeziel wählen.",
+    "content": "Was wird übergeben?",
+    "original": "Original",
+    "pdf": "PDF-Fassung",
+    "metadata": "Metadaten",
+    "contentRequired": "Bitte Original, PDF-Fassung oder Metadaten wählen.",
+    "scope": {
+      "folder": "Übergeben werden die Dokumente dieser Akte, die Sie lesen dürfen.",
+      "case": "Übergeben werden die Dokumente dieses Vorgangs, die Sie lesen dürfen."
+    },
+    "responsibility": "Zuständigkeitswechsel vermerken",
+    "note": "Vermerk zum Zuständigkeitswechsel",
+    "noteRequired": "Bitte den Zuständigkeitswechsel beschreiben.",
+    "submit": "Übergeben",
+    "sending": "Wird übergeben …",
+    "close": "Schließen",
+    "status": {
+      "pending": "Die Übergabe an „{target}“ läuft …",
+      "sent": "An „{target}“ übergeben.",
+      "acknowledged": "An „{target}“ übergeben und bestätigt.",
+      "failed": "Die Übergabe an „{target}“ ist fehlgeschlagen."
+    },
+    "reference": "Zeichen des Fachverfahrens: {reference}",
+    "documentCount": "{count} Dokument(e)",
+    "skipped": "{count} Dokument(e) ausgelassen (ohne Leserecht oder für das Ziel nicht zugelassen).",
+    "missing": "{count} Datei(en) fehlten, z. B. eine noch nicht erzeugte PDF-Fassung; Einzelheiten im Protokoll der Übergabe.",
+    "historyHeading": "Übergaben an Fachverfahren",
+    "state": {
+      "pending": "läuft",
+      "sent": "übergeben",
+      "acknowledged": "bestätigt",
+      "failed": "fehlgeschlagen"
+    },
+    "responsibilityShown": "Zuständigkeitswechsel: {note}",
+    "retry": "Erneut übergeben"
   }
 }

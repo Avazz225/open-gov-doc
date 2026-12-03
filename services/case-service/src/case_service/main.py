@@ -674,6 +674,22 @@ async def register_case(
     return case
 
 
+@app.get("/cases/{case_id}/document-ids")
+async def case_document_ids(
+    case_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """The documents referenced in a case (P105-S35): integration-service
+    hands a whole case over after checking the user's own rights on the case
+    and on each document. Services only."""
+    if x_dms_principal not in SERVICE_PRINCIPALS:
+        raise HTTPException(status_code=403, detail="Nur für Dienste")
+    await _get_case_or_404(session, case_id)
+    references = await repository.list_document_references(session, case_id)
+    return {"document_ids": [r.document_id for r in references if r.removed_at is None]}
+
+
 # OData scans (P105-S34, ADR 0287 Decision 5): the keys integration-service may
 # filter and sort on, and the attribute column for `attr:<name>`.
 _ODATA_COLUMNS = {

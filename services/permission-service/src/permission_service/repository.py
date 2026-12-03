@@ -749,6 +749,14 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
         "Änderungsprotokoll für CMIS (Service-zu-Service)",
         ["audit.read"],
     ),
+    # P105-S35 (ADR 0287 Decision 6): who may hand documents over to a
+    # Fachverfahren at all; a target can narrow it further to named roles.
+    # Not assigned to anyone by default.
+    (
+        "handover-users",
+        "An Fachverfahren übergeben",
+        ["integration.handover"],
+    ),
     # Phase 59 Session 5: `POST`/`DELETE /paired-installations` previously
     # had no permission check at all (only `license_gate`) - any licensed
     # caller could pair with an arbitrary, attacker-controlled installation.

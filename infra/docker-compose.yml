@@ -34,6 +34,8 @@ volumes:
   directory-keytab:
   archival-aussonderung:
   xdomea-exchange:
+  # P105-S35: exchange folders of the hand-over targets (integration-service).
+  handover-exchange:
   # P105-S15: the archive simulator's received packages (profile `archive`).
   xdomea-archive-sim:
   minio-data:
@@ -1298,6 +1300,12 @@ services:
       DMS_OBJECT_TYPE_SERVICE_BASE_URL: http://object-type-service:8000
       DMS_ODATA_PUBLIC_URL: ${DMS_ODATA_PUBLIC_URL:-http://localhost:8009/api/integration-service/odata}
       DMS_ODATA_LINK_BASE_URL: ${DMS_ODATA_LINK_BASE_URL:-http://localhost:3000}
+      # „An Fachverfahren übergeben“ (P105-S35): PDF renditions and the
+      # exchange folders below the mounted volume.
+      DMS_RENDERING_SERVICE_BASE_URL: http://rendering-service:8000
+      DMS_HANDOVER_EXCHANGE_ROOT: /srv/uebergabe
+    volumes:
+      - handover-exchange:/srv/uebergabe
     ports:
       - "127.0.0.1:${INTEGRATION_SERVICE_PORT:-8036}:8000"
     depends_on:

@@ -293,3 +293,9 @@ are a resolved `libs/dms-odata` tree, never SQL; it is compiled over a whitelist
 columns plus `attr:<name>` for the attribute JSON (cast only where the stored text fits the type). Sorted
 with the id last, `limit` ≤ 2,000; answers `{rows, more}`, `422` for keys outside the whitelist. No
 permission check here: integration-service checks each row for its caller. Shown only: not destroyed.
+
+## Document ids for a hand-over (P105-S35)
+
+`GET /cases/{id}/document-ids`, services only: the documents currently referenced in a case (removed
+references left out). integration-service hands a whole case over after checking the user's own rights
+on the case and on each document.

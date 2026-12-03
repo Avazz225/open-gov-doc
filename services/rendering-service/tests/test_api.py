@@ -69,6 +69,25 @@ def test_list_renditions_returns_403_for_a_document_without_a_resource_node():
     assert response.status_code == 403
 
 
+def test_a_service_reads_renditions_as_itself():
+    """P105-S35: integration-service sends a PDF rendition after checking the
+    user's read right itself - a service reading as itself is trusted, as in
+    document-service; a person without a right on the document is not."""
+    with TestClient(app) as client:
+        service = client.get(
+            "/renditions",
+            params={"document_id": "no-resource-node-doc"},
+            headers={"X-DMS-Principal": "integration-service"},
+        )
+        person = client.get(
+            "/renditions",
+            params={"document_id": "no-resource-node-doc"},
+            headers={"X-DMS-Principal": "rendering-service-tests"},
+        )
+    assert service.status_code == 200 and service.json() == []
+    assert person.status_code == 403
+
+
 def test_list_renditions_without_document_id_is_accepted():
     """Post-Roadmap Phase 20 Session 7: `document_id` ist jetzt optional -
     zuvor lieferte ein Aufruf ohne ihn `422` (Pflichtparameter)."""

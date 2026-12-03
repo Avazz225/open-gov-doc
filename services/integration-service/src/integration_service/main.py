@@ -35,11 +35,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from integration_service import (
     catalog,
     delivery,
+    handover_routes,
     matching,
     metrics,
     odata_routes,
     repository,
 )
+from integration_service.handover import Sources
+from integration_service.handover_service import HandoverService
 from integration_service.lookup import Lookup
 from integration_service.models import Base, WebhookSubscription
 from integration_service.odata_service import ODataBackend
@@ -128,6 +131,28 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             lookup=app.state.lookup,
         )
 
+    # „An Fachverfahren übergeben“ (P105-S35): rights, sources, transports.
+    app.state.publish_event = publish_event
+    app.state.is_admin = lambda principal: _is_admin(principal)
+    app.state.handover = HandoverService(
+        session_factory=app.state.session_factory,
+        sources=Sources(
+            document_service_base_url=settings.document_service_base_url,
+            folder_service_base_url=settings.folder_service_base_url,
+            case_service_base_url=settings.case_service_base_url,
+            rendering_service_base_url=settings.rendering_service_base_url,
+            timeout=settings.handover_timeout_seconds,
+        ),
+        lookup=app.state.lookup,
+        permission_client=app.state.permission_client,
+        permissions_http=app.state.permissions_http,
+        publish=publish_event,
+        settings=settings,
+    )
+    stale = await app.state.handover.mark_stale()
+    if stale:
+        logger.warning("handover_transfers_marked_stale", extra={"count": stale})
+
     registration = await maybe_start_registration(
         registry_service_base_url=settings.registry_service_base_url,
         self_address=settings.self_address,
@@ -152,6 +177,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("webhook_http.aclose", app.state.webhook_http.aclose())
     await bounded_shutdown_step("lookup.close", app.state.lookup.close())
     await bounded_shutdown_step("odata_backend.close", app.state.odata_backend.close())
+    await bounded_shutdown_step("handover.close", app.state.handover.close())
+    await bounded_shutdown_step("handover_sources.close", app.state.handover.sources.close())
     await bounded_shutdown_step("permissions_http.aclose", app.state.permissions_http.aclose())
     await bounded_shutdown_step("permission_client.close", app.state.permission_client.close())
     await bounded_shutdown_step("engine.dispose", engine.dispose())
@@ -168,6 +195,7 @@ sensor_config_proxy, sensor_registry, _http_requests_sensor, _http_duration_sens
 )
 webhook_gauges = metrics.build_gauges(sensor_registry)
 app.include_router(odata_routes.router)
+app.include_router(handover_routes.router)
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:

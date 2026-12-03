@@ -115,3 +115,90 @@ class WebhookAttempt(Base):
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)
     # The start of the receiver's answer, for the delivery log.
     response_excerpt: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+# --- „An Fachverfahren übergeben“ (P105-S35, ADR 0287 Decision 6) -----------
+
+
+def _target_id() -> str:
+    return f"hot_{uuid.uuid4().hex}"
+
+
+def new_transfer_id() -> str:
+    return f"hov_{uuid.uuid4().hex}"
+
+
+class HandoverTarget(Base):
+    """Where users may hand documents over to: a Fachverfahren's HTTP(S)
+    endpoint or an exchange folder. Restricted by object type and folder
+    subtree, and to roles beyond the capability `integration.handover`."""
+
+    __tablename__ = "handover_target"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=_target_id)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str] = mapped_column(String(1000), default="")
+    transport: Mapped[str] = mapped_column(String(16))  # http | folder
+    url: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    # Below `handover_exchange_root`, never absolute and without `..`.
+    exchange_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    allowed_object_type_ids: Mapped[list] = mapped_column(JSON, default=list)
+    allowed_folder_ids: Mapped[list] = mapped_column(JSON, default=list)
+    allowed_roles: Mapped[list] = mapped_column(JSON, default=list)
+    # HTTP targets sign like webhooks (Standard Webhooks, a `whsec_` secret).
+    secret_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class HandoverTransfer(Base):
+    """One hand-over: what a user sent where, with which options, and how
+    it went. Kept when the target is deleted (its name stays)."""
+
+    __tablename__ = "handover_transfer"
+    __table_args__ = (Index("ix_handover_transfer_created", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=new_transfer_id)
+    target_id: Mapped[str | None] = mapped_column(
+        String(40), ForeignKey("integration.handover_target.id", ondelete="SET NULL"), nullable=True
+    )
+    target_name: Mapped[str] = mapped_column(String(200))
+    transport: Mapped[str] = mapped_column(String(16))
+    requested_by: Mapped[str] = mapped_column(String(128), index=True)
+    context_kind: Mapped[str] = mapped_column(String(16))  # document | folder | case
+    context_id: Mapped[str] = mapped_column(String(128))
+    context_name: Mapped[str] = mapped_column(String(512), default="")
+    include_original: Mapped[bool] = mapped_column(Boolean, default=True)
+    include_pdf: Mapped[bool] = mapped_column(Boolean, default=False)
+    include_metadata: Mapped[bool] = mapped_column(Boolean, default=True)
+    responsibility_note: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    # pending | sent | acknowledged | failed
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    # Documents of a folder or case left out: not readable, or not allowed
+    # for the target. Counted, never named.
+    skipped_count: Mapped[int] = mapped_column(Integer, default=0)
+    # Files sent per document, and what couldn't be sent (e.g. no PDF yet).
+    manifest: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    response_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The receiver's reference when it acknowledged the hand-over.
+    acknowledgement: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class HandoverTransferDocument(Base):
+    """Which documents a transfer carried, for each document's history."""
+
+    __tablename__ = "handover_transfer_document"
+
+    transfer_id: Mapped[str] = mapped_column(
+        String(40),
+        ForeignKey("integration.handover_transfer.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    document_id: Mapped[str] = mapped_column(String(128), primary_key=True, index=True)
+    title: Mapped[str] = mapped_column(String(512), default="")

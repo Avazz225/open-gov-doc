@@ -31,6 +31,9 @@ async def _clean_tables():
         await conn.execute(text("CREATE SCHEMA IF NOT EXISTS integration"))
         await conn.run_sync(Base.metadata.create_all)
         await conn.execute(text("TRUNCATE integration.webhook_subscription CASCADE"))
+        await conn.execute(
+            text("TRUNCATE integration.handover_target, integration.handover_transfer CASCADE")
+        )
     await eng.dispose()
     yield
 
@@ -49,6 +52,8 @@ class Receiver:
     def __init__(self) -> None:
         self.requests: list[dict] = []
         self.statuses: list[int] = [200]
+        # Optional JSON answer (P105-S35: a hand-over acknowledgement).
+        self.answer: bytes = b"ok"
         receiver = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -62,8 +67,10 @@ class Receiver:
                     receiver.statuses.pop(0) if len(receiver.statuses) > 1 else receiver.statuses[0]
                 )
                 self.send_response(status)
+                if receiver.answer != b"ok":
+                    self.send_header("content-type", "application/json")
                 self.end_headers()
-                self.wfile.write(b"ok")
+                self.wfile.write(receiver.answer)
 
             def log_message(self, *_args):
                 pass

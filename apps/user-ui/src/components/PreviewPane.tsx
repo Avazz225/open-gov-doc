@@ -29,6 +29,8 @@ import { useAuth } from "@/lib/auth-context";
 import { RedactionModal } from "./RedactionModal";
 import { AnnotationView } from "./AnnotationView";
 import { FormLetterModal } from "./FormLetterModal";
+import { HandoverHistory } from "./HandoverHistory";
+import { HandoverModal } from "./HandoverModal";
 import type { DocumentAction } from "@/lib/document-actions";
 import { ContextMenu } from "./ContextMenu";
 import { ReminderModal } from "./ReminderModal";
@@ -144,7 +146,7 @@ export function PreviewPane({
   requestedAction?: DocumentAction | null;
   onActionHandled?: () => void;
 }) {
-  const { accessToken } = useAuth();
+  const { accessToken, permissions } = useAuth();
   const { t } = useI18n();
   const [previewKind, setPreviewKind] = useState<PreviewKind>("none");
   // Follow-up reminder dialog (P90-S2, ADR 0246).
@@ -194,6 +196,10 @@ export function PreviewPane({
   const [annotating, setAnnotating] = useState(false);
   // „Brief erstellen" (P102-S6, ADR 0277).
   const [formLetterOpen, setFormLetterOpen] = useState(false);
+  // „An Fachverfahren übergeben“ (P105-S35): the dialog, and a counter that
+  // reloads the hand-over history once a transfer finished.
+  const [handoverOpen, setHandoverOpen] = useState(false);
+  const [handoverRefresh, setHandoverRefresh] = useState(0);
   const [openAnnotations, setOpenAnnotations] = useState<number | null>(null);
 
   useEffect(() => {
@@ -1000,6 +1006,9 @@ export function PreviewPane({
               onSelect: () => setXjustizExportOpen(true),
             },
             { label: t("preview.copyLink"), onSelect: handleCopyLink },
+            ...(permissions?.includes("integration.handover")
+              ? [{ label: `${t("handover.action")} …`, onSelect: () => setHandoverOpen(true) }]
+              : []),
             ...(currentContentType === "application/pdf"
               ? [
                   {
@@ -1157,6 +1166,14 @@ export function PreviewPane({
           onRedacted={() => onDocumentCreated?.()}
         />
       )}
+      {handoverOpen && (
+        <HandoverModal
+          context={{ kind: "document", id: activeDocument.id, name: activeDocument.title }}
+          onClose={() => setHandoverOpen(false)}
+          onDone={() => setHandoverRefresh((n) => n + 1)}
+        />
+      )}
+      <HandoverHistory documentId={activeDocument.id} refreshKey={handoverRefresh} />
     </section>
   );
 }

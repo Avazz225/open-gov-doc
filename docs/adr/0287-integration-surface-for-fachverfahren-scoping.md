@@ -597,3 +597,32 @@ messages.
 - **admin-ui:** the one-time secret panel names the OData address.
 - **Not done:** `$search`, `$apply`, nested `$expand` options, writing, delta links; Excel and Power BI
   themselves weren't run (no such client in the build environment) — the protocol side was checked.
+
+## Built in P105-S35 — „An Fachverfahren übergeben“
+
+- **Targets** in integration-service, managed in admin-ui („Übergabeziele“ on the
+  Fachverfahren-Anbindungen page, `admin.user_management`): HTTP(S) or an exchange folder, restricted by
+  object types, folder subtrees and roles.
+  - **HTTP:** one multipart POST (a `metadata` JSON part and a part per file), signed with Standard
+    Webhooks headers over the whole body; a JSON answer with `"status": "acknowledged"` and a reference
+    makes the transfer acknowledged.
+  - **Exchange folder:** a directory per transfer with the files and `manifest.json`, written under a
+    temporary name and renamed when complete.
+  - **xdomea:** refused for now; the FVDaten transport is added with S37 (a third branch in the
+    transport dispatch).
+- **The action in user-ui** for a document (preview menu), a folder (context menu) and a case (detail
+  view), shown with the capability only: target, original/PDF/metadata, and for a case an optional
+  change of responsibility.
+- **Rights (Decision 6 made concrete):** the capability `integration.handover` (seeded role
+  `handover-users`, assigned to nobody) and, where a target names roles, one of them; read on the folder
+  or case and on each document. Unreadable or not-allowed documents of a folder or case are left out and
+  only counted. integration-service checks the user's rights itself and then reads the files as a
+  trusted service; rendering-service got the same trusted-read rule as document-service for that.
+- **Record:** a transfer with status (pending, sent, acknowledged, failed), the files sent and what was
+  missing (e.g. no PDF version yet); shown in the document's preview and the case view, audited
+  (`integration.handover.*`); retry is manual. A sensor counts failed transfers.
+- **Deviation:** OG Doc has no case notes, so the change of responsibility is recorded on the transfer,
+  audited with the case as subject (`integration.handover.responsibility_changed`) and shown in the case
+  view's hand-over list.
+- **Not done:** the xdomea transport (S37); acknowledgement from an exchange folder (only HTTP answers);
+  hand-over targets in the configuration export; a CLI.

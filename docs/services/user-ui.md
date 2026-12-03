@@ -733,6 +733,19 @@ the last entry was cut off when scrolled to the end. The panes and `.preview-tex
 - **Refusal:** document-service's 507 message is shown as it is.
 - **Tests:** in `structure.test.tsx` (3).
 
+## „An Fachverfahren übergeben“ (P105-S35, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
+
+- **Where:** the preview's „Weitere Aktionen“ menu (a document), the folder context menu (its documents)
+  and the case detail view (its documents) — shown only with `integration.handover` among the effective
+  permissions.
+- **`HandoverModal`:** the targets available for the object (`/handover/targets/available`), original,
+  PDF version and metadata to choose, for a case an optional change of responsibility with a note; it
+  follows the transfer until it is sent, acknowledged (with the receiver's reference) or failed, and says
+  how many documents were left out and how many files were missing.
+- **`HandoverHistory`:** „Übergaben an Fachverfahren“ in the preview and the case view — time, target,
+  state, the note; the requester can hand a failed one over again. Hidden while there are none.
+- **Tests:** `handover.test.tsx` (4, axe).
+
 ## Form letters (P102-S6, [ADR 0277](../adr/0277-form-letters.md))
 
 - **„Brief erstellen …" (`FormLetterModal`):** in the preview's menu and the tree/list context menu

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from integration_service import signing
 from integration_service.models import (
+    HandoverTransfer,
     WebhookAttempt,
     WebhookDelivery,
     WebhookSubscription,
@@ -242,8 +243,15 @@ async def counts_for_sensors(session: AsyncSession) -> dict[str, float]:
             WebhookDelivery.is_test.is_(False),
         )
     )
+    # P105-S35: hand-overs that failed in the last 24 hours (not retried yet).
+    handover_failed = await session.execute(
+        select(func.count()).where(
+            HandoverTransfer.status == "failed", HandoverTransfer.finished_at >= since
+        )
+    )
     return {
         "paused": float(paused.scalar_one()),
         "pending": float(pending.scalar_one()),
         "failed_24h": float(failed.scalar_one()),
+        "handover_failed_24h": float(handover_failed.scalar_one()),
     }

@@ -56,3 +56,36 @@ async def test_scan_filters_status_and_hides_destroyed(session):
             headers=SERVICE,
         ).json()["rows"]
         assert [(r["id"], r["status"]) for r in closed] == [("c-2", "closed"), ("c-1", "open")]
+
+
+async def test_document_ids_for_a_handover(session):
+    """P105-S35: integration-service hands a case over; it reads the case's
+    current document references. Services only; removed ones don't count."""
+    from case_service.models import CaseDocumentReference
+
+    now = datetime.now(UTC)
+    session.add(_case("c-9", "Übergabe"))
+    await session.flush()
+    session.add_all(
+        [
+            CaseDocumentReference(case_id="c-9", document_id="d-1", added_by="a", added_at=now),
+            CaseDocumentReference(
+                case_id="c-9",
+                document_id="d-2",
+                added_by="a",
+                added_at=now,
+                removed_by="a",
+                removed_at=now,
+            ),
+        ]
+    )
+    await session.commit()
+    with TestClient(app) as client:
+        assert (
+            client.get("/cases/c-9/document-ids", headers={"X-DMS-Principal": "x"}).status_code
+            == 403
+        )
+        assert client.get("/cases/c-9/document-ids", headers=SERVICE).json() == {
+            "document_ids": ["d-1"]
+        }
+        assert client.get("/cases/gibts/document-ids", headers=SERVICE).status_code == 404

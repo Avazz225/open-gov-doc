@@ -5803,3 +5803,112 @@ export async function redeliverWebhook(token: string, deliveryId: string): Promi
   );
   return response.json();
 }
+
+// „An Fachverfahren übergeben“ (P105-S35, ADR 0287 Decision 6): hand-over
+// targets (HTTP endpoint or exchange folder) and the transfers users made.
+export interface HandoverTarget {
+  id: string;
+  name: string;
+  description: string;
+  transport: "http" | "folder";
+  url: string | null;
+  exchange_path: string | null;
+  allowed_object_type_ids: number[];
+  allowed_folder_ids: string[];
+  allowed_roles: string[];
+  active: boolean;
+  signed: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface HandoverTargetInput {
+  name: string;
+  description: string;
+  transport: "http" | "folder";
+  url?: string | null;
+  exchange_path?: string | null;
+  allowed_object_type_ids: number[];
+  allowed_folder_ids: string[];
+  allowed_roles: string[];
+  active?: boolean;
+}
+
+export interface HandoverTransfer {
+  id: string;
+  target_name: string;
+  transport: string;
+  requested_by: string;
+  context_kind: "document" | "folder" | "case";
+  context_name: string;
+  status: "pending" | "sent" | "acknowledged" | "failed";
+  attempts: number;
+  skipped_count: number;
+  error: string | null;
+  acknowledgement: string | null;
+  created_at: string;
+  finished_at: string | null;
+  documents: { document_id: string; title: string }[];
+}
+
+export async function listHandoverTargets(token: string): Promise<HandoverTarget[]> {
+  const response = await request("integration-service", "handover/targets", {}, token);
+  return response.json();
+}
+
+export async function createHandoverTarget(
+  token: string,
+  params: HandoverTargetInput
+): Promise<HandoverTarget & { secret: string | null }> {
+  const response = await request("integration-service", "handover/targets", jsonInit(params), token);
+  return response.json();
+}
+
+export async function updateHandoverTarget(
+  token: string,
+  id: string,
+  changes: Partial<HandoverTargetInput>
+): Promise<HandoverTarget> {
+  const response = await request(
+    "integration-service",
+    `handover/targets/${encodeURIComponent(id)}`,
+    { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) },
+    token
+  );
+  return response.json();
+}
+
+export async function deleteHandoverTarget(token: string, id: string): Promise<void> {
+  await request("integration-service", `handover/targets/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+}
+
+export async function rotateHandoverTargetSecret(token: string, id: string): Promise<{ secret: string }> {
+  const response = await request(
+    "integration-service",
+    `handover/targets/${encodeURIComponent(id)}/secret`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}
+
+export async function listAllHandovers(
+  token: string,
+  status?: string
+): Promise<{ items: HandoverTransfer[]; total: number }> {
+  const query = new URLSearchParams({ limit: "50" });
+  if (status) query.set("status", status);
+  const response = await request("integration-service", `handover/transfers?${query}`, {}, token);
+  return response.json();
+}
+
+export async function retryHandoverTransfer(token: string, id: string): Promise<HandoverTransfer> {
+  const response = await request(
+    "integration-service",
+    `handover/transfers/${encodeURIComponent(id)}/retry`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}

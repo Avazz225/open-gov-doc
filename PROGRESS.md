@@ -72,6 +72,52 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S35, „An Fachverfahren übergeben“
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S35").
+**Next: P105-S36**, FVDaten I:
+- vendored schemas, lib models, exchange folder and HTTP intake;
+- SGOErstellen, SGOAblegen, DokumentAktualisieren, Metadaten*.
+
+**What changed:**
+- **integration-service:** hand-over targets (`http`: signed multipart, acknowledgement by JSON answer;
+  `folder`: a directory per transfer with `manifest.json`, renamed when complete; `xdomea` refused until
+  S37) with restrictions by object type, folder subtree and role; transfers with status, files, missing
+  files, skipped count, acknowledgement; background execution (bounded), stale ones marked failed at
+  start, manual retry; audit events `integration.handover.*` incl. `responsibility_changed` on the case;
+  sensor `integration.handover.transfers_failed_24h`. New settings `rendering_service_base_url`,
+  `handover_*`.
+- **permission-service:** seeded role `handover-users` (`integration.handover`).
+- **case-service:** service-only `GET /cases/{id}/document-ids`.
+- **rendering-service:** trusted service reads of renditions (the document-service rule).
+- **user-ui:** `HandoverModal` (preview menu, folder context menu, case view; only with the capability)
+  and `HandoverHistory` (preview, case view).
+- **admin-ui:** „Übergabeziele“ (`HandoverTargets.tsx`) with transfers and retry.
+- **Compose:** volume `handover-exchange` at `/srv/uebergabe`; **Helm:** rendering-service dependency
+  and the exchange root (no volume mounted by the chart).
+
+**Checks:**
+- **Suites:** integration-service 35 (+5), case-service 105 (+1), rendering-service 141 (+1),
+  permission-service 249, user-ui vitest 401 (+4), admin-ui vitest 492 (+3); tsc, eslint, ruff, Helm
+  lint, API contract and `versions.py check` green.
+- **Live** (users-admin with `handover-users` for the probe, a receiver container answering with an
+  acknowledgement, a probe folder with a text document and a PDF, an existing case):
+  - in user-ui at 1400 and 390 px: dialog, hand-over of a document with original and PDF version
+    (rendition), „übergeben und bestätigt“ with the receiver's reference, history in the preview; no
+    horizontal overflow;
+  - the receiver's request: signature valid, `metadata` part with title and attributes, the files;
+  - folder to an exchange folder: `<transfer>/<document>/<file>` plus `manifest.json`; the PDF without
+    rendition sent as its original;
+  - case with a change of responsibility to the HTTP target: 503 → failed, retry → acknowledged
+    (attempt 2); the note in the case view's hand-over list; audit trail complete;
+  - admin-ui section at 1400 and 390 px.
+- **Found live and fixed:** a PDF original with „Original + PDF“ went twice (`plan.pdf`, `plan-2.pdf`);
+  now once. The case view's history moved below the document list.
+- **Seen, not changed:** in the case view at 390 px the row „Manuell zugeordnet / hinzugefügt am“ of a
+  document reference overlaps (older layout).
+- **Cleaned up:** probe targets and transfers, the temporary role assignment, the receiver, the exchange
+  folder; the probe folder with its documents in the trash.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S34, OData
 ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S34").
 **Next: P105-S35**, „An Fachverfahren übergeben“:

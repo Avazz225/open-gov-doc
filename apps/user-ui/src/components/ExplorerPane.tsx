@@ -44,7 +44,9 @@ import { BulkEditModal, type BulkEditItem } from "./BulkEditModal";
 import { ContextMenu, menuPosition, type ContextMenuItem } from "./ContextMenu";
 import { MoveFolderModal } from "./MoveFolderModal";
 import { FolderRetentionModal } from "./FolderRetentionModal";
+import { useAuth } from "@/lib/auth-context";
 import { FormLetterModal } from "./FormLetterModal";
+import { HandoverModal } from "./HandoverModal";
 import { FolderTree } from "./FolderTree";
 import { HandFolderReferencesModal } from "./HandFolderReferencesModal";
 import { ReminderModal } from "./ReminderModal";
@@ -139,6 +141,9 @@ export function ExplorerPane({
   const [newFolderName, setNewFolderName] = useState("");
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  // „An Fachverfahren übergeben“ (P105-S35): the folder whose documents go.
+  const { permissions } = useAuth();
+  const [handoverFolder, setHandoverFolder] = useState<Folder | null>(null);
   const [showUpload, setShowUpload] = useState(false);
   const [moveTarget, setMoveTarget] = useState<Folder | null>(null);
   // Upload by right-click (P91-S4): into the folder the menu was opened on,
@@ -623,6 +628,9 @@ export function ExplorerPane({
           label: t("explorer.copyLink", { name: folder.name }),
           onSelect: () => handleCopyLink("folder", folder.id),
         },
+        ...(permissions?.includes("integration.handover")
+          ? [{ label: `${t("handover.action")} …`, onSelect: () => setHandoverFolder(folder) }]
+          : []),
       ],
     });
   }
@@ -1120,6 +1128,12 @@ export function ExplorerPane({
         />
       )}
 
+      {handoverFolder && (
+        <HandoverModal
+          context={{ kind: "folder", id: handoverFolder.id, name: handoverFolder.name }}
+          onClose={() => setHandoverFolder(null)}
+        />
+      )}
       {formLetterFolder && (
         <FormLetterModal
           context={{

@@ -68,3 +68,17 @@ class Settings(BaseServiceSettings):
     odata_expand_max_per_entity: int = 1000
     # Object types (entity sets, `$metadata`) are cached this long.
     odata_metadata_cache_seconds: float = 60.0
+
+    # „An Fachverfahren übergeben“ (P105-S35, ADR 0287 Decision 6).
+    rendering_service_base_url: str = "http://localhost:8011"
+    # Exchange-folder targets write below this directory (a mounted volume).
+    handover_exchange_root: str = "/var/lib/og-doc/handover"
+    # A folder or case hands over at most this many documents and bytes.
+    handover_max_documents: int = 500
+    handover_max_bytes: int = 500 * 1024 * 1024
+    handover_timeout_seconds: float = 120.0
+    # Hand-overs running at the same time; more wait.
+    handover_concurrency: int = 4
+    # A transfer still `pending` this long after a restart is marked failed
+    # (it was cut off); the user retries it.
+    handover_stale_minutes: float = 15.0

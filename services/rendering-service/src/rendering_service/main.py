@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from urllib.parse import quote
 
-from dms_common import MaxBodySizeMiddleware, configure_logging
+from dms_common import SERVICE_PRINCIPALS, MaxBodySizeMiddleware, configure_logging
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
@@ -313,6 +313,12 @@ async def _require_rendition_document_permission(
     `_require_document_permission` already established."""
     if not x_dms_principal:
         raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    # Trusted service reads (P105-S35), the rule document-service has had
+    # since P94-S3: a service reading as itself (integration-service sending
+    # a PDF it has already checked the user's read right for) isn't locked
+    # out by a narrowed resource. Writes are never trusted.
+    if access_type == "read" and x_dms_principal in SERVICE_PRINCIPALS:
+        return
     permission = "document.read" if access_type == "read" else "document.write"
     allowed = await app.state.permission_client.check(
         principal_id=x_dms_principal,

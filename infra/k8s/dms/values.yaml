@@ -767,6 +767,8 @@ services:
       # OData (P105-S34): case scans and the object types.
       - case-service
       - object-type-service
+      # Hand-over (P105-S35): PDF renditions.
+      - rendering-service
     env:
       # Encrypts the webhook signing secrets (base64 of 32 bytes); a demo
       # value like DMS_IMPORT_CREDENTIALS_KEY - set your own.
@@ -780,6 +782,10 @@ services:
       # Placeholders like the ingress hosts - override per installation.
       DMS_ODATA_PUBLIC_URL: "https://gateway.dms.local/api/integration-service/odata"
       DMS_ODATA_LINK_BASE_URL: "https://user-ui.dms.local"
+      # Exchange-folder hand-over targets write below this path (P105-S35).
+      # The chart mounts no volume here: mount the Fachverfahren's exchange
+      # share at this path (or use HTTP targets only).
+      DMS_HANDOVER_EXCHANGE_ROOT: "/srv/uebergabe"
 
   # DMS_GATEWAY_BASE_URL (settings.py default already "http://localhost:8009",
   # matching infra/docker-compose.yml) is deliberately NOT the

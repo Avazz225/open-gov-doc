@@ -27,6 +27,8 @@ import { AlarmClock, Star } from "lucide-react";
 import { ReminderModal } from "./ReminderModal";
 import { UiIcon } from "@/lib/ui-icons";
 import { FormLetterModal } from "./FormLetterModal";
+import { HandoverHistory } from "./HandoverHistory";
+import { HandoverModal } from "./HandoverModal";
 import { CirculationRouteSection, NewCirculationSection } from "./CirculationRoute";
 
 // Minimal case-browsing UI (14.2, post-roadmap phase 34 session 3, ADR
@@ -531,6 +533,11 @@ function CaseDetail({
   // „Brief erstellen" (P102-S6, ADR 0277): a case has no folder of its own,
   // so the letter's folder is picked in the dialog.
   const [formLetterOpen, setFormLetterOpen] = useState(false);
+  // „An Fachverfahren übergeben“ (P105-S35): the case's documents, with an
+  // optional change of responsibility recorded on the case.
+  const { permissions } = useAuth();
+  const [handoverOpen, setHandoverOpen] = useState(false);
+  const [handoverRefresh, setHandoverRefresh] = useState(0);
   const [documentTitles, setDocumentTitles] = useState<Record<string, string | null>>({});
   const [error, setError] = useState<string | null>(null);
 
@@ -767,9 +774,23 @@ function CaseDetail({
       )}
 
       <h3>{t("cases.documentsHeading")}</h3>
-      <button type="button" className={secondaryBtn} onClick={() => setFormLetterOpen(true)}>
-        {t("formLetter.action")}
-      </button>
+      <span className="flex flex-wrap gap-2">
+        <button type="button" className={secondaryBtn} onClick={() => setFormLetterOpen(true)}>
+          {t("formLetter.action")}
+        </button>
+        {permissions?.includes("integration.handover") && (
+          <button type="button" className={secondaryBtn} onClick={() => setHandoverOpen(true)}>
+            {t("handover.action")} …
+          </button>
+        )}
+      </span>
+      {handoverOpen && (
+        <HandoverModal
+          context={{ kind: "case", id: activeCase.id, name: activeCase.name }}
+          onClose={() => setHandoverOpen(false)}
+          onDone={() => setHandoverRefresh((n) => n + 1)}
+        />
+      )}
       {formLetterOpen && (
         <FormLetterModal
           context={{ kind: "case", id: activeCase.id, name: activeCase.name, folderId: null }}
@@ -804,6 +825,7 @@ function CaseDetail({
           ))}
         </ul>
       )}
+      <HandoverHistory caseId={activeCase.id} refreshKey={handoverRefresh} />
 
       {activeCase.process_instance_id && (
         <CirculationRouteSection token={token} instanceId={activeCase.process_instance_id} />

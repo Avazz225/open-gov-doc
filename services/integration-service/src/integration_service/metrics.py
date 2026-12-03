@@ -27,8 +27,22 @@ FAILED = SensorSpec(
 )
 
 
+HANDOVER_FAILED = SensorSpec(
+    name="integration.handover.transfers_failed_24h",
+    group="health",
+    cost=1,
+    description="Übergaben an Fachverfahren, die in den letzten 24 Stunden fehlschlugen",
+)
+
+
 def sensor_declarations() -> list[dict]:
-    return [PAUSED.as_dict(), PENDING.as_dict(), FAILED.as_dict(), *http_sensor_declarations()]
+    return [
+        PAUSED.as_dict(),
+        PENDING.as_dict(),
+        FAILED.as_dict(),
+        HANDOVER_FAILED.as_dict(),
+        *http_sensor_declarations(),
+    ]
 
 
 def build_gauges(registry: SensorRegistry) -> dict[str, GuardedGauge]:
@@ -36,6 +50,7 @@ def build_gauges(registry: SensorRegistry) -> dict[str, GuardedGauge]:
         "paused": registry.gauge(PAUSED),
         "pending": registry.gauge(PENDING),
         "failed_24h": registry.gauge(FAILED),
+        "handover_failed_24h": registry.gauge(HANDOVER_FAILED),
     }
 
 
@@ -59,5 +74,10 @@ def build_samplers(
 
     return {
         spec.name: (gauges[key], sampler(key))
-        for key, spec in (("paused", PAUSED), ("pending", PENDING), ("failed_24h", FAILED))
+        for key, spec in (
+            ("paused", PAUSED),
+            ("pending", PENDING),
+            ("failed_24h", FAILED),
+            ("handover_failed_24h", HANDOVER_FAILED),
+        )
     }

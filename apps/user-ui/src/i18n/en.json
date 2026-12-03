@@ -1175,5 +1175,49 @@
     "errorArea": "Please enter left, top, width and height in percent of the page (0–100); the area must lie on the page.",
     "errorPoint": "Please enter left and top in percent of the page (0–98).",
     "keyboardHint": "Without a mouse: enter values in percent of the page, measured from the top left corner. The area is shown as a preview."
+  },
+  "handover": {
+    "action": "Hand over to application",
+    "title": "Hand over to application: {name}",
+    "loading": "Loading hand-over targets …",
+    "loadError": "Hand-over not possible.",
+    "noTargets": "No hand-over target is available to you for this object.",
+    "target": "Hand-over target",
+    "targetChoose": "Please choose",
+    "targetRequired": "Please choose a hand-over target.",
+    "content": "What goes along?",
+    "original": "Original",
+    "pdf": "PDF version",
+    "metadata": "Metadata",
+    "contentRequired": "Please choose original, PDF version or metadata.",
+    "scope": {
+      "folder": "The documents of this folder you may read are handed over.",
+      "case": "The documents of this case you may read are handed over."
+    },
+    "responsibility": "Record a change of responsibility",
+    "note": "Note on the change of responsibility",
+    "noteRequired": "Please describe the change of responsibility.",
+    "submit": "Hand over",
+    "sending": "Handing over …",
+    "close": "Close",
+    "status": {
+      "pending": "Handing over to “{target}” …",
+      "sent": "Handed over to “{target}”.",
+      "acknowledged": "Handed over to “{target}” and acknowledged.",
+      "failed": "The hand-over to “{target}” failed."
+    },
+    "reference": "Application reference: {reference}",
+    "documentCount": "{count} document(s)",
+    "skipped": "{count} document(s) left out (no read right or not allowed for the target).",
+    "missing": "{count} file(s) were missing, e.g. a PDF version not yet generated; see the hand-over's record.",
+    "historyHeading": "Hand-overs to applications",
+    "state": {
+      "pending": "running",
+      "sent": "handed over",
+      "acknowledged": "acknowledged",
+      "failed": "failed"
+    },
+    "responsibilityShown": "Change of responsibility: {note}",
+    "retry": "Hand over again"
   }
 }

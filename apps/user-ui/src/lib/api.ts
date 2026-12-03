@@ -4087,3 +4087,98 @@ export async function submitForPreservation(token: string, documentId: string): 
   );
   return response.json();
 }
+
+// „An Fachverfahren übergeben“ (P105-S35, ADR 0287 Decision 6): send
+// documents - one, a folder's or a case's - to a Fachverfahren's hand-over
+// target. integration-service checks the user's rights and runs the
+// transfer in the background; its record shows in the document and case.
+export type HandoverKind = "document" | "folder" | "case";
+
+export interface HandoverTarget {
+  id: string;
+  name: string;
+  description: string;
+  transport: "http" | "folder";
+}
+
+export interface HandoverTransfer {
+  id: string;
+  target_id: string | null;
+  target_name: string;
+  transport: string;
+  requested_by: string;
+  context_kind: HandoverKind;
+  context_id: string;
+  context_name: string;
+  include_original: boolean;
+  include_pdf: boolean;
+  include_metadata: boolean;
+  responsibility_note: string | null;
+  status: "pending" | "sent" | "acknowledged" | "failed";
+  attempts: number;
+  skipped_count: number;
+  manifest: { documents: { id: string; files: unknown[] }[]; missing: { document_id: string; kind: string; reason: string }[] } | null;
+  error: string | null;
+  response_status: number | null;
+  acknowledgement: string | null;
+  created_at: string;
+  finished_at: string | null;
+  documents: { document_id: string; title: string }[];
+}
+
+export async function listHandoverTargets(
+  token: string,
+  kind: HandoverKind,
+  id: string
+): Promise<HandoverTarget[]> {
+  const query = new URLSearchParams({ kind, id });
+  const response = await request("integration-service", `handover/targets/available?${query}`, {}, token);
+  return response.json();
+}
+
+export async function requestHandover(
+  token: string,
+  params: {
+    target_id: string;
+    kind: HandoverKind;
+    id: string;
+    include_original: boolean;
+    include_pdf: boolean;
+    include_metadata: boolean;
+    responsibility_note?: string | null;
+  }
+): Promise<HandoverTransfer> {
+  const response = await request(
+    "integration-service",
+    "handover/transfers",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(params) },
+    token
+  );
+  return response.json();
+}
+
+export async function getHandover(token: string, id: string): Promise<HandoverTransfer> {
+  const response = await request("integration-service", `handover/transfers/${encodeURIComponent(id)}`, {}, token);
+  return response.json();
+}
+
+export async function listHandovers(
+  token: string,
+  filter: { document_id?: string; case_id?: string }
+): Promise<HandoverTransfer[]> {
+  const query = new URLSearchParams({ limit: "20" });
+  if (filter.document_id) query.set("document_id", filter.document_id);
+  if (filter.case_id) query.set("case_id", filter.case_id);
+  const response = await request("integration-service", `handover/transfers?${query}`, {}, token);
+  return (await response.json()).items;
+}
+
+export async function retryHandover(token: string, id: string): Promise<HandoverTransfer> {
+  const response = await request(
+    "integration-service",
+    `handover/transfers/${encodeURIComponent(id)}/retry`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}

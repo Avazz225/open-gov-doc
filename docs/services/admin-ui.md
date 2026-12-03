@@ -991,6 +991,10 @@ Under „Sicherheit", gated by `admin.user_management`:
 - **Rights** are role assignments on the service account id (link to „Nutzende & Rollen"). The intro
   says that „everyone" doesn't apply to connections.
 - Test: `integration-clients.test.tsx` (axe, the one-time secret, rotate/disable/delete).
+- **Übergabeziele (P105-S35, `HandoverTargets.tsx`):** below the webhooks — HTTP(S) targets (signing
+  secret shown once, rotation) and exchange folders (relative path), restricted by object type ids,
+  folder ids (with subfolders) and role names; activate/deactivate, delete. Below, all hand-overs with a
+  status filter and a retry for failed ones. Test: `handover-targets.test.tsx` (3, axe).
 
 ## Accessibility (P105-S18, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
 
