@@ -2514,7 +2514,8 @@
     "rolesHint": "Dienstkonto: {principal}",
     "rolesLink": "Rollen zuweisen",
     "tokenHint": "Token-Endpunkt: {endpoint} (grant_type=client_credentials). Werkzeuge mit HTTP Basic (CMIS, WebDAV) melden sich mit Client-ID und Secret an.",
-    "nameRequired": "Bitte einen Namen angeben."
+    "nameRequired": "Bitte einen Namen angeben.",
+    "odataHint": "OData für Excel und Power BI: {url} – Anmeldung mit Client-ID und Secret (HTTP Basic)."
   },
   "webhooks": {
     "heading": "Webhook-Abonnements",

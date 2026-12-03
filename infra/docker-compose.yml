@@ -1292,6 +1292,12 @@ services:
       # Internal networks webhook URLs may reach (dev: the private ranges, so
       # a receiver in the compose network works).
       DMS_INTEGRATION_ALLOWED_NETWORKS: '["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]'
+      # OData (P105-S34): the owners' scans, the object types, and the
+      # addresses clients see (through the gateway) and links point to.
+      DMS_CASE_SERVICE_BASE_URL: http://case-service:8000
+      DMS_OBJECT_TYPE_SERVICE_BASE_URL: http://object-type-service:8000
+      DMS_ODATA_PUBLIC_URL: ${DMS_ODATA_PUBLIC_URL:-http://localhost:8009/api/integration-service/odata}
+      DMS_ODATA_LINK_BASE_URL: ${DMS_ODATA_LINK_BASE_URL:-http://localhost:3000}
     ports:
       - "127.0.0.1:${INTEGRATION_SERVICE_PORT:-8036}:8000"
     depends_on:

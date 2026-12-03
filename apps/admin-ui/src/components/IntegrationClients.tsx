@@ -8,6 +8,7 @@ import {
   createIntegrationClient,
   deleteIntegrationClient,
   listIntegrationClients,
+  odataUrl,
   rotateIntegrationClientSecret,
   updateIntegrationClient,
   type IntegrationClient,
@@ -192,6 +193,9 @@ export function IntegrationClients() {
           </dl>
           <p className="m-0 break-words text-sm opacity-80">
             {t("integrationClients.tokenHint", { endpoint: shown.tokenEndpoint })}
+          </p>
+          <p className="m-0 break-words text-sm opacity-80">
+            {t("integrationClients.odataHint", { url: odataUrl() })}
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className={secondaryBtn} onClick={() => void copySecret()}>

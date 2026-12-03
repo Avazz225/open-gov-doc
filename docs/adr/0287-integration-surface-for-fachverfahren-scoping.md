@@ -568,3 +568,32 @@ messages.
     installation; never a secret.
 - **Not done:** per-subscription retry schedules, payload templates, event filters on attributes,
   mTLS to the target.
+
+## Built in P105-S34 — OData read endpoint
+
+- **Where:** integration-service `/odata/` (gateway `/api/integration-service/odata/`), OData 4.0,
+  read-only, JSON; guide `docs/api/odata.md`. Not part of the OpenAPI contract, `$metadata` describes it.
+- **Entity sets:** `Akten`, `Dokumente`, `Vorgaenge` with German property names, plus one set per object
+  type (documents or folders) with its attributes as typed properties, named like the CMIS ids of S31; a
+  `Link` into user-ui on every entity. `$metadata` validates against the OASIS CSDL 4.01 schemas.
+- **Query path (deviation from "the same path as search"):** search-service caps its candidate set, which
+  would silently truncate exports and counts, and indexes neither folders nor cases. Instead:
+  - a new lib `dms-odata` parses `$filter`/`$orderby` (comparisons, `and or not`, `in`, the string and
+    date functions), type-checks them against the entity set and compiles a resolved JSON tree to
+    SQLAlchemy;
+  - document-, folder- and case-service each got a service-only `POST /odata/scan` that compiles the
+    tree over its own column whitelist (attributes as `attr:<name>`, cast only where the stored value
+    fits, PostgreSQL 16 `pg_input_is_valid`) and returns what their listings show;
+  - integration-service batch-checks every row for the caller and pages over the readable ones with
+    an opaque `$skiptoken` (scan offset, remaining `$skip`/`$top`), up to a scan budget per request.
+  - OData's two-valued logic holds: `ne` is `IS DISTINCT FROM`, `not` is `IS NOT TRUE`.
+- **Options:** `$filter $select $orderby $top $skip $count $expand(Dokumente on Akten) $skiptoken`,
+  key access, `Akten('<id>')/Dokumente`, `/$count`, `Prefer: odata.maxpagesize`.
+- **Basic exchange:** the gateway accepts HTTP Basic on the OData routes only, exchanges it through
+  auth-service `POST /login`, caches the token for less than its lifetime, rate-limits new exchanges per
+  address, and answers a missing `Authorization` with a Basic challenge. A person's password is
+  accepted only when the operator allows it (`DMS_BASIC_AUTH_ALLOW_PERSONS`); a Bearer token works for
+  everyone.
+- **admin-ui:** the one-time secret panel names the OData address.
+- **Not done:** `$search`, `$apply`, nested `$expand` options, writing, delta links; Excel and Power BI
+  themselves weren't run (no such client in the build environment) — the protocol side was checked.

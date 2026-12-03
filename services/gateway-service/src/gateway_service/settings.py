@@ -171,6 +171,18 @@ class Settings(BaseServiceSettings):
     # when their cleanup calls were refused. Not meant for production.
     rate_limit_exempt_principals: str = ""
 
+    # HTTP Basic for tools that know nothing else (P105-S34, ADR 0287 Decision
+    # 5: Excel, Power BI on the OData endpoint). On these route prefixes
+    # (`<service>:<path prefix>`) the gateway exchanges Basic credentials for
+    # a token through auth-service `POST /login` and caches it briefly.
+    basic_auth_routes: list[str] = ["integration-service:odata"]
+    # Whether a person's username and password are accepted there too, or
+    # only a Fachverfahren client's id and secret (the default).
+    basic_auth_allow_persons: bool = False
+    basic_auth_cache_seconds: float = 240.0
+    # Failed or new exchanges per client address and window, against guessing.
+    basic_auth_max_attempts: int = 30
+
     @property
     def rate_limit_exempt(self) -> frozenset[str]:
         return frozenset(

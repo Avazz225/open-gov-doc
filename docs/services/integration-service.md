@@ -2,8 +2,8 @@
 
 **Responsibility:** what OG Doc offers to other systems and that isn't a person's work. Since P105-S33:
 webhook subscriptions for Fachverfahren — signed HTTP callbacks when documents, folders or cases change,
-only for objects the subscribing machine client may read. Later sessions add OData, hand-over targets
-and the FVDaten exchange here ([ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md),
+only for objects the subscribing machine client may read. Since P105-S34: the OData v4 read endpoint.
+Later sessions add hand-over targets and the FVDaten exchange here ([ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md),
 Decision 4).
 **Concept reference:** 3.5 (API surface), 10.1 (sensors); ADR 0287
 **Own Postgres schema:** `integration` (role `svc_integration`)
@@ -75,6 +75,33 @@ Standard Webhooks library and should reject timestamps older than 5 minutes.
 - **Pause:** after `webhook_pause_after_failed_deliveries` (3) failed deliveries in a row, or at once on
   `410 Gone`. Pending deliveries of a paused subscription wait; resuming continues them.
 
+## OData read endpoint (P105-S34)
+
+`/odata/` (through the gateway: `/api/integration-service/odata/`), OData 4.0, read-only, JSON with
+minimal metadata; the user guide is [`docs/api/odata.md`](../api/odata.md). Not in the OpenAPI contract
+(`$metadata` describes it).
+
+- **Entity sets:** `Akten`, `Dokumente`, `Vorgaenge`, and one per object type (`applies_to` document or
+  folder) with its attributes as typed properties (`odata_model.py`; names as in the CMIS ids of S31).
+  The object types come from object-type-service, cached `odata_metadata_cache_seconds`.
+- **Query:** `$filter` and `$orderby` are parsed and type-checked with `libs/dms-odata`, resolved to the
+  owner's keys (`title`, `attr:<name>`, …) and sent as a JSON tree to the owner's service-only
+  `POST /odata/scan` (document-, folder-, case-service), which compiles it to SQL over its own whitelist.
+  Owners show only what their listings show (not trashed, not quarantined, not destroyed, not the root).
+- **Rights:** every scanned row is batch-checked for the caller (`document.read`, `folder.read`,
+  `case.read` on the object; fail closed: a failed check answers `503`, never shows rows). Unreadable
+  and unknown keys both answer `404`.
+- **Paging:** a page is filled from scan chunks (100–2,000 rows) up to `odata_scan_budget` scanned
+  rows; `@odata.nextLink` carries the scan offset reached plus the remaining `$skip`/`$top` as an
+  opaque `$skiptoken`, so no readable row is lost or repeated. Page size `odata_page_size`, at most
+  `odata_max_page_size` via `Prefer: odata.maxpagesize`.
+- **`$count`** scans and checks every matching row, up to `odata_count_max_rows`.
+- **`$expand=Dokumente`** on `Akten` (and on one Akte): readable documents per folder, at most
+  `odata_expand_max_per_entity`.
+- **Errors** in OData form `{"error": {"code", "message"}}`: `400` bad options, `401` no principal,
+  `404`, `406` `$format` other than JSON, `501` unsupported options, `503` an owner or the permission
+  check unreachable.
+
 ## Events
 
 - Published (stream `integration`, audited): `integration.webhook.subscription_created|updated|deleted`,
@@ -99,6 +126,11 @@ list of CIDRs), `WEBHOOK_CONSUMER_ENABLED`, `WEBHOOK_RETRY_SCHEDULE_SECONDS`,
 `WEBHOOK_PAUSE_AFTER_FAILED_DELIVERIES`, `WEBHOOK_TIMEOUT_SECONDS`, `WEBHOOK_PREVIOUS_SECRET_HOURS`,
 `DELIVERY_POLL_INTERVAL_SECONDS`, `DELIVERY_BATCH_SIZE`, `DELIVERY_LEASE_SECONDS`,
 `PERMISSION_SERVICE_BASE_URL`, `DOCUMENT_SERVICE_BASE_URL`, `FOLDER_SERVICE_BASE_URL`.
+
+OData: `CASE_SERVICE_BASE_URL`, `OBJECT_TYPE_SERVICE_BASE_URL`, `ODATA_PUBLIC_URL` (the external address,
+base of context and next links), `ODATA_LINK_BASE_URL` (user-ui, for `Link`), `ODATA_PAGE_SIZE` (500),
+`ODATA_MAX_PAGE_SIZE` (2,000), `ODATA_SCAN_BUDGET` (20,000), `ODATA_COUNT_MAX_ROWS` (100,000),
+`ODATA_EXPAND_MAX_PER_ENTITY` (1,000), `ODATA_METADATA_CACHE_SECONDS` (60).
 
 ## Operations
 

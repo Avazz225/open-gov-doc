@@ -33,6 +33,9 @@ from dms_metrics_client import (
     refreshed_metrics_payload,
     run_gauge_sampler_loop,
 )
+from dms_odata import FilterError
+from dms_odata.scan_api import ScanRequest, ScanResponse
+from dms_odata.sql import scan as odata_scan
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import (
@@ -48,6 +51,7 @@ from fastapi import (
     status,
 )
 from sqlalchemy import func, select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from document_service import (
@@ -83,6 +87,7 @@ from document_service.models import (
     FolderExportJob,
     FormLetterJob,
     FormLetterTemplate,
+    RecordsQuarantine,
     StorageQuota,
 )
 from document_service.object_type_client import MissingKennzeichenAttributeError, ObjectTypeClient
@@ -2521,6 +2526,67 @@ async def create_document_from_quarantine_release(
         extra_event_payload={"source_scan_id": source_scan_id},
         classification_level=classification_level,
     )
+
+
+# OData scans (P105-S34, ADR 0287 Decision 5): the keys integration-service may
+# filter and sort on, and the attribute column for `attr:<name>`.
+_ODATA_COLUMNS = {
+    "id": Document.id,
+    "title": Document.title,
+    "folder_id": Document.folder_id,
+    "object_type_id": Document.object_type_id,
+    "current_version_number": Document.current_version_number,
+    "created_by": Document.created_by,
+    "created_at": Document.created_at,
+    "updated_at": Document.updated_at,
+    "registered_at": Document.registered_at,
+    "classification_level": Document.classification_level,
+}
+
+
+@app.post("/odata/scan", response_model=ScanResponse)
+async def odata_scan_documents(
+    payload: ScanRequest,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> ScanResponse:
+    """Documents for integration-service's OData endpoint: filtered and sorted
+    here, without a permission check - integration-service checks each row
+    for its caller. Only what a folder listing shows: not trashed, not under
+    an active records quarantine. Services only."""
+    if x_dms_principal not in SERVICE_PRINCIPALS:
+        raise HTTPException(status_code=403, detail="Nur für Dienste")
+    quarantined = select(RecordsQuarantine.id).where(
+        RecordsQuarantine.document_id == Document.id, RecordsQuarantine.released_at.is_(None)
+    )
+    statement = select(Document).where(Document.deleted_at.is_(None), ~quarantined.exists())
+    if payload.object_type_id is not None:
+        statement = statement.where(Document.object_type_id == payload.object_type_id)
+    try:
+        statement = odata_scan(
+            statement,
+            tree=payload.filter,
+            orderby=payload.orderby,
+            columns=_ODATA_COLUMNS,
+            attributes=Document.attributes,
+            tiebreak=Document.id,
+            offset=payload.offset,
+            limit=payload.limit,
+        )
+    except (FilterError, KeyError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=f"Ungültige Abfrage: {exc}") from exc
+    try:
+        documents = list((await session.execute(statement)).scalars().all())
+    except DBAPIError as exc:
+        raise HTTPException(status_code=422, detail="Abfrage nicht ausführbar") from exc
+    rows = [
+        {
+            **{key: getattr(document, key) for key in _ODATA_COLUMNS},
+            "attributes": document.attributes or {},
+        }
+        for document in documents[: payload.limit]
+    ]
+    return ScanResponse(rows=rows, more=len(documents) > payload.limit)
 
 
 @app.get("/documents", openapi_extra=PUBLIC, response_model=list[DocumentOut])

@@ -976,3 +976,12 @@ router `/aussonderung`, capability `document.disposal_callback`, i.e. archival-s
   `aussonderung_destroyed`): final deletion with a deletion-register entry per object carrying the
   archive's decision as the reason. An object already gone counts as deleted.
 
+
+## OData scan (P105-S34, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
+
+`POST /odata/scan`, services only (`SERVICE_PRINCIPALS`, `403` otherwise): integration-service's read of
+documents for its OData endpoint. Body `{filter, orderby, object_type_id, offset, limit}` — `filter`/`orderby`
+are a resolved `libs/dms-odata` tree, never SQL; it is compiled over a whitelist of this service's
+columns plus `attr:<name>` for the attribute JSON (cast only where the stored text fits the type). Sorted
+with the id last, `limit` ≤ 2,000; answers `{rows, more}`, `422` for keys outside the whitelist. No
+permission check here: integration-service checks each row for its caller. Shown only: not trashed, no active records quarantine (as a folder listing).

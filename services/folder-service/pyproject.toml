@@ -12,6 +12,7 @@ dependencies = [
     "dms-eventbus-client",
     "dms-registry-client",
     "dms-permission-client",
+    "dms-odata",
     "dms-metrics-client",
     "dms-constraint-engine",
     "cryptography>=50.0.2",
@@ -23,6 +24,7 @@ dms-db-base = { workspace = true }
 dms-eventbus-client = { workspace = true }
 dms-registry-client = { workspace = true }
 dms-permission-client = { workspace = true }
+dms-odata = { workspace = true }
 dms-metrics-client = { workspace = true }
 dms-constraint-engine = { workspace = true }
 

@@ -619,3 +619,83 @@ def test_published_contract_missing_is_404(monkeypatch):
     with TestClient(app) as client:
         assert client.get("/api/openapi.json").status_code == 404
         assert "nicht enthalten" in client.get("/api/docs").text
+
+
+async def test_basic_credentials_are_exchanged_on_odata_routes_only(
+    monkeypatch, jwks, issuer, audience, make_token
+):
+    """P105-S34 (ADR 0287 Decision 5): Excel and Power BI speak HTTP Basic.
+    On the OData routes the gateway answers with a Basic challenge, exchanges
+    a Fachverfahren's id and secret through auth-service `/login`, caches the
+    token, and refuses a person's password unless allowed."""
+    import base64
+
+    from gateway_service import main as gateway_main
+
+    logins = []
+    machine_token = make_token(extra_claims={"sub": "sa-1", "dms_integration_client": "fv-x"})
+    person_token = make_token()
+
+    class _Login:
+        async def post(self, url, json, headers):
+            logins.append(json["username"])
+            if json["password"] != "geheim":
+                return httpx.Response(401, json={"detail": "nein"})
+            token = machine_token if json["username"].startswith("fv-") else person_token
+            return httpx.Response(200, json={"access_token": token, "expires_in": 300})
+
+    class _Allow:
+        async def allow(self, key, max_requests=None):
+            return True
+
+    class _NoMaintenance:
+        async def is_active(self):
+            return False
+
+    class _NoInstances:
+        async def resolve(self, service_type):
+            return []
+
+    monkeypatch.setattr(
+        app.state,
+        "token_validator",
+        TokenValidator(issuer=issuer, audience=audience, jwks=jwks),
+        raising=False,
+    )
+    monkeypatch.setattr(app.state, "control_client", _Login(), raising=False)
+    monkeypatch.setattr(app.state, "rate_limiter", _Allow(), raising=False)
+    monkeypatch.setattr(app.state, "maintenance_state", _NoMaintenance(), raising=False)
+    monkeypatch.setattr(app.state, "instance_resolver", _NoInstances(), raising=False)
+    gateway_main._basic_tokens.clear()
+
+    def basic(user, password):
+        return {
+            "Authorization": "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+        }
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://gw"
+    ) as gw:
+        challenge = await gw.get("/api/integration-service/odata/Dokumente")
+        assert challenge.status_code == 401
+        assert challenge.headers["www-authenticate"].startswith('Basic realm="OG Doc"')
+        # Accepted: past authentication, on to routing (no instance here: 503).
+        ok = await gw.get(
+            "/api/integration-service/odata/Dokumente", headers=basic("fv-x", "geheim")
+        )
+        assert ok.status_code == 503
+        again = await gw.get("/api/integration-service/odata/", headers=basic("fv-x", "geheim"))
+        assert again.status_code == 503 and logins == ["fv-x"]  # cached
+        wrong = await gw.get("/api/integration-service/odata/", headers=basic("fv-x", "falsch"))
+        assert wrong.status_code == 401 and "Basic" in wrong.headers["www-authenticate"]
+        person = await gw.get("/api/integration-service/odata/", headers=basic("anna", "geheim"))
+        assert person.status_code == 401 and "Fachverfahren" in person.json()["detail"]
+        # Elsewhere Basic is not a way in.
+        other = await gw.get(
+            "/api/integration-service/webhooks/subscriptions", headers=basic("fv-x", "geheim")
+        )
+        assert other.status_code == 401 and other.headers["www-authenticate"] == "Bearer"
+        monkeypatch.setattr(gateway_main.settings, "basic_auth_allow_persons", True)
+        allowed = await gw.get("/api/integration-service/odata/", headers=basic("anna", "geheim"))
+        assert allowed.status_code == 503
+    gateway_main._basic_tokens.clear()

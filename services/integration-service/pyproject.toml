@@ -13,12 +13,14 @@ dependencies = [
     "dms-registry-client",
     "dms-metrics-client",
     "dms-permission-client",
+    "dms-odata",
 ]
 
 [tool.uv.sources]
 dms-common = { workspace = true }
 dms-db-base = { workspace = true }
 dms-permission-client = { workspace = true }
+dms-odata = { workspace = true }
 dms-eventbus-client = { workspace = true }
 dms-registry-client = { workspace = true }
 dms-metrics-client = { workspace = true }

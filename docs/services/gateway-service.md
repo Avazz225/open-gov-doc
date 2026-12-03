@@ -373,3 +373,17 @@ back had exceeded 600/min. Test: `test_rate_limit_exempt_principal_is_not_limite
 `CORSMiddleware` gets `expose_headers` for `X-Form-Letter-Count`, `X-Form-Letter-Missing` and
 `X-Form-Letter-Pages`: user-ui reads the size of a form-letter series, the fields without a value and a
 letter's page count from document-service's preview. Without exposing them the browser hides them.
+
+## HTTP Basic on OData routes (P105-S34, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
+
+Excel and Power BI speak only HTTP Basic. On the route prefixes in `basic_auth_routes` (default
+`integration-service:odata`):
+- a request without `Authorization` gets `401` with `WWW-Authenticate: Basic realm="OG Doc", charset="UTF-8", Bearer`,
+  so the tools ask for credentials;
+- `Authorization: Basic …` is exchanged through auth-service `POST /login` (a `fv-…` id runs the client
+  credentials grant, P105-S28) and the token validated as usual; it is cached in memory by a hash of the
+  header for `basic_auth_cache_seconds` (240), at most its lifetime less 30 s;
+- new exchanges are rate-limited per client address (`basic_auth_max_attempts` per window);
+- a person's credentials are refused unless `basic_auth_allow_persons` is set; a token without the
+  `dms_integration_client` claim is a person's;
+- a Bearer token works there as everywhere. Elsewhere Basic is never accepted.

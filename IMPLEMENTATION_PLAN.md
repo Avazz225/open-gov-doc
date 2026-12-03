@@ -6645,6 +6645,15 @@ reward integration, migration, identity and evidence more than single features.
     - config category `webhook_subscriptions` by client id, never a secret.
 - **P105-S34 — OData.** OData v4 read-only: `$metadata` with object-type entity sets, query options,
   paging, permission filtering; Basic exchange for Excel/Power BI.
+  - ✅ **Result** (ADR 0287, "Built in P105-S34"):
+    - `/odata/` in integration-service: `Akten`, `Dokumente`, `Vorgaenge` and one set per object type
+      with typed attributes; `$metadata` valid against the OASIS CSDL schemas;
+    - new lib `dms-odata` (`$filter`/`$orderby` parser, type check, SQL compiler); service-only
+      `POST /odata/scan` in document-, folder- and case-service; every row checked for the caller,
+      paging by scan offset;
+    - `$select $orderby $top $skip $count $expand(Dokumente)`, key access, navigation;
+    - gateway: HTTP Basic on the OData routes, exchanged via auth-service, persons only if allowed;
+    - guide `docs/api/odata.md` with curl, Python, Excel and Power BI.
 - **P105-S35 — „An Fachverfahren übergeben“.** Targets (HTTP, exchange folder, xdomea), the user-ui action,
   transfer records in history and audit.
 - **P105-S36 — FVDaten I.** Vendored schemas, lib models, exchange folder and HTTP intake; SGOErstellen,

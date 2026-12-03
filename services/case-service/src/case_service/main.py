@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 from dms_common import (
+    SERVICE_PRINCIPALS,
     ActingIdentity,
     configure_logging,
     require_acting_identity,
@@ -25,16 +26,20 @@ from dms_metrics_client import (
     http_sensor_declarations,
     metrics_payload,
 )
+from dms_odata import FilterError
+from dms_odata.scan_api import ScanRequest, ScanResponse
+from dms_odata.sql import scan as odata_scan
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, status
-from sqlalchemy import text
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from case_service import crypto, repository, status_transitions
 from case_service.consumer import start_consuming
 from case_service.document_client import DocumentClient
-from case_service.models import Base
+from case_service.models import Base, Case
 from case_service.object_type_client import ObjectTypeClient
 from case_service.schemas import (
     CaseArchivalConfigIn,
@@ -667,6 +672,60 @@ async def register_case(
         actor=actor_registered_by,
     )
     return case
+
+
+# OData scans (P105-S34, ADR 0287 Decision 5): the keys integration-service may
+# filter and sort on, and the attribute column for `attr:<name>`.
+_ODATA_COLUMNS = {
+    "id": Case.id,
+    "name": Case.name,
+    "vorgangsnummer": Case.vorgangsnummer,
+    "status": Case.status,
+    "object_type_id": Case.object_type_id,
+    "created_by": Case.created_by,
+    "created_at": Case.created_at,
+    "closed_at": Case.closed_at,
+    "archived_at": Case.archived_at,
+    "registered_at": Case.registered_at,
+}
+
+
+@app.post("/odata/scan", response_model=ScanResponse)
+async def odata_scan_cases(
+    payload: ScanRequest,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> ScanResponse:
+    """Cases for integration-service's OData endpoint: filtered and sorted
+    here, without a permission check - integration-service checks each row
+    for its caller. Not destroyed. Services only."""
+    if x_dms_principal not in SERVICE_PRINCIPALS:
+        raise HTTPException(status_code=403, detail="Nur für Dienste")
+    statement = select(Case).where(Case.destroyed_at.is_(None))
+    if payload.object_type_id is not None:
+        statement = statement.where(Case.object_type_id == payload.object_type_id)
+    try:
+        statement = odata_scan(
+            statement,
+            tree=payload.filter,
+            orderby=payload.orderby,
+            columns=_ODATA_COLUMNS,
+            attributes=Case.attributes,
+            tiebreak=Case.id,
+            offset=payload.offset,
+            limit=payload.limit,
+        )
+    except (FilterError, KeyError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=f"Ungültige Abfrage: {exc}") from exc
+    try:
+        found = list((await session.execute(statement)).scalars().all())
+    except DBAPIError as exc:
+        raise HTTPException(status_code=422, detail="Abfrage nicht ausführbar") from exc
+    rows = [
+        {**{key: getattr(case, key) for key in _ODATA_COLUMNS}, "attributes": case.attributes or {}}
+        for case in found[: payload.limit]
+    ]
+    return ScanResponse(rows=rows, more=len(found) > payload.limit)
 
 
 @app.get("/cases", openapi_extra=PUBLIC, response_model=list[CaseOut])

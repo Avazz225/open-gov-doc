@@ -1,3 +1,6 @@
+import base64
+import binascii
+import hashlib
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -263,6 +266,68 @@ def _integration_rate_limit(value: object) -> int | None:
     return max(1, round(per_minute * settings.rate_limit_window_seconds / 60))
 
 
+_BASIC_CHALLENGE = 'Basic realm="OG Doc", charset="UTF-8"'
+_basic_tokens: dict[str, tuple[float, str]] = {}
+
+
+def _basic_route(route_key: str) -> bool:
+    return any(route_key.startswith(prefix) for prefix in settings.basic_auth_routes)
+
+
+def _unauthorized_basic(detail: str) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detail,
+        headers={"WWW-Authenticate": f"{_BASIC_CHALLENGE}, Bearer"},
+    )
+
+
+async def _exchange_basic(request: Request, authorization: str, client_host: str) -> str:
+    """Basic credentials -> an access token via auth-service `POST /login`
+    (which runs the client-credentials grant for a `fv-…` id, P105-S28).
+    Cached by a hash of the header for less than the token's lifetime."""
+    cache_key = hashlib.sha256(authorization.encode()).hexdigest()
+    now = time.monotonic()
+    cached = _basic_tokens.get(cache_key)
+    if cached is not None and cached[0] > now:
+        return cached[1]
+    if not await request.app.state.rate_limiter.allow(
+        f"basic-auth:{client_host}", settings.basic_auth_max_attempts
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Zu viele Anmeldeversuche"
+        )
+    try:
+        decoded = base64.b64decode(authorization.split(" ", 1)[1].strip(), validate=True)
+        username, _, password = decoded.decode("utf-8").partition(":")
+    except (binascii.Error, UnicodeDecodeError, IndexError) as exc:
+        raise _unauthorized_basic("Ungültige Basic-Anmeldedaten") from exc
+    if not username or not password:
+        raise _unauthorized_basic("Ungültige Basic-Anmeldedaten")
+    try:
+        response = await request.app.state.control_client.post(
+            f"{settings.auth_service_base_url}/login",
+            json={"username": username, "password": password},
+            headers={"X-DMS-Client-IP": client_host},
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Anmeldung nicht erreichbar"
+        ) from exc
+    if response.status_code != 200:
+        raise _unauthorized_basic("Anmeldung fehlgeschlagen")
+    body = response.json()
+    token = body.get("access_token") or ""
+    if not token:
+        raise _unauthorized_basic("Anmeldung fehlgeschlagen")
+    lifetime = float(body.get("expires_in") or 300)
+    ttl = max(0.0, min(settings.basic_auth_cache_seconds, lifetime - 30))
+    if len(_basic_tokens) > 10000:
+        _basic_tokens.clear()
+    _basic_tokens[cache_key] = (now + ttl, token)
+    return token
+
+
 def _extract_bearer_token(authorization: str | None) -> str:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(
@@ -311,7 +376,17 @@ async def proxy(service_type: str, path: str, request: Request) -> Response:
         )
 
     if route_key not in settings.public_routes and method_route_key not in settings.public_routes:
-        token = _extract_bearer_token(request.headers.get("authorization"))
+        authorization = request.headers.get("authorization")
+        basic_route = _basic_route(route_key)
+        via_basic = False
+        if basic_route and not authorization:
+            # Excel and Power BI ask for credentials only after a Basic challenge.
+            raise _unauthorized_basic("Anmeldung erforderlich")
+        if basic_route and authorization and authorization.lower().startswith("basic "):
+            token = await _exchange_basic(request, authorization, client_host)
+            via_basic = True
+        else:
+            token = _extract_bearer_token(authorization)
         try:
             claims = request.app.state.token_validator.validate(token)
         except InvalidTokenError as exc:
@@ -320,6 +395,12 @@ async def proxy(service_type: str, path: str, request: Request) -> Response:
                 detail=str(exc),
                 headers={"WWW-Authenticate": "Bearer"},
             ) from exc
+        if (
+            via_basic
+            and not claims.get("dms_integration_client")
+            and not settings.basic_auth_allow_persons
+        ):
+            raise _unauthorized_basic("Basic-Anmeldung nur mit einer Fachverfahren-Anbindung")
         rate_limit_key = claims.get("sub", client_host)
         # A Fachverfahren's machine client (P105-S28, ADR 0287 Decision 1):
         # its own bucket and limit, both from claims its Keycloak client

@@ -283,3 +283,13 @@ group), `POST /cases` now answers `422` with that detail and removes the just-cr
 - ~~No role/permission check on the new records-disposal endpoints~~ (5.6, since P7-S3b) — **partially fixed in P19-S5** (ADR 0070): `POST /cases/{id}/archive-request` (human action) is now gated (`case.write`). `PUT /cases/{id}/archived` (internal callback from `archival-service`, no human caller) remains deliberately ungated — consistent with document-service's own, likewise ungated `PUT /documents/{id}/archived`.
 - ~~**No retry for a failed records disposal** — a `failed` `CaseArchivalTransfer` in `archival-service` remains terminal; a repeated `POST /cases/{id}/archive-request` here would fail on the active-transfer exclusion there, as long as the old row is not handled separately.~~ — **closed**: `archival-service` already has `POST /case-archival-transfers/{id}/retry` (since ADR 0078, Post-Roadmap Phase 20 Session 2), the case counterpart to the document-level retry endpoint — resets a `failed_permanent` row back to `pending`, picked up by the existing poll loop automatically. This is exactly the "old row handled separately" case this bullet's own conditional clause anticipated. Found and struck during Phase 65+'s gap-analysis round.
 - **No retry mechanism for a status-transition-blocked close** (Phase 45 Session 4) — `Case.attributes` is immutable after creation (no `PATCH` endpoint), so a case blocked from auto-closing by a `status_transitions` rule has no path to ever close automatically again; the caller must supply the required attribute already at `POST /cases` time. A known, accepted limitation, see [ADR 0166](../adr/0166-status-transition-constraint-engine.md) "Consequences".
+
+
+## OData scan (P105-S34, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
+
+`POST /odata/scan`, services only (`SERVICE_PRINCIPALS`, `403` otherwise): integration-service's read of
+cases for its OData endpoint. Body `{filter, orderby, object_type_id, offset, limit}` — `filter`/`orderby`
+are a resolved `libs/dms-odata` tree, never SQL; it is compiled over a whitelist of this service's
+columns plus `attr:<name>` for the attribute JSON (cast only where the stored text fits the type). Sorted
+with the id last, `limit` ≤ 2,000; answers `{rows, more}`, `422` for keys outside the whitelist. No
+permission check here: integration-service checks each row for its caller. Shown only: not destroyed.

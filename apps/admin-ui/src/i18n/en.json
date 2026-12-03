@@ -2514,7 +2514,8 @@
     "rolesHint": "Service account: {principal}",
     "rolesLink": "Assign roles",
     "tokenHint": "Token endpoint: {endpoint} (grant_type=client_credentials). Tools with HTTP Basic (CMIS, WebDAV) sign in with client id and secret.",
-    "nameRequired": "Please enter a name."
+    "nameRequired": "Please enter a name.",
+    "odataHint": "OData for Excel and Power BI: {url} – sign in with client id and secret (HTTP Basic)."
   },
   "webhooks": {
     "heading": "Webhook subscriptions",

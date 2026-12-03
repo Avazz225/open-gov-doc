@@ -28,10 +28,14 @@ from dms_metrics_client import (
     http_sensor_declarations,
     metrics_payload,
 )
+from dms_odata import FilterError
+from dms_odata.scan_api import ScanRequest, ScanResponse
+from dms_odata.sql import scan as odata_scan
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
-from sqlalchemy import text
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from folder_service import aussonderung, crypto, repository, retention_actions, structure_report
@@ -975,6 +979,60 @@ async def get_folder_area(
     if area is None:
         return {"area_id": None, "area_name": None}
     return {"area_id": area.id, "area_name": area.name}
+
+
+# OData scans (P105-S34, ADR 0287 Decision 5): the keys integration-service may
+# filter and sort on, and the attribute column for `attr:<name>`.
+_ODATA_COLUMNS = {
+    "id": Folder.id,
+    "name": Folder.name,
+    "parent_id": Folder.parent_id,
+    "object_type_id": Folder.object_type_id,
+    "created_by": Folder.created_by,
+    "created_at": Folder.created_at,
+    "updated_at": Folder.updated_at,
+}
+
+
+@app.post("/odata/scan", response_model=ScanResponse)
+async def odata_scan_folders(
+    payload: ScanRequest,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> ScanResponse:
+    """Folders for integration-service's OData endpoint: filtered and sorted
+    here, without a permission check - integration-service checks each row
+    for its caller. Not trashed, not the root. Services only."""
+    if x_dms_principal not in SERVICE_PRINCIPALS:
+        raise HTTPException(status_code=403, detail="Nur für Dienste")
+    statement = select(Folder).where(Folder.deleted_at.is_(None), Folder.id != ROOT_FOLDER_ID)
+    if payload.object_type_id is not None:
+        statement = statement.where(Folder.object_type_id == payload.object_type_id)
+    try:
+        statement = odata_scan(
+            statement,
+            tree=payload.filter,
+            orderby=payload.orderby,
+            columns=_ODATA_COLUMNS,
+            attributes=Folder.attributes,
+            tiebreak=Folder.id,
+            offset=payload.offset,
+            limit=payload.limit,
+        )
+    except (FilterError, KeyError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=f"Ungültige Abfrage: {exc}") from exc
+    try:
+        found = list((await session.execute(statement)).scalars().all())
+    except DBAPIError as exc:
+        raise HTTPException(status_code=422, detail="Abfrage nicht ausführbar") from exc
+    rows = [
+        {
+            **{key: getattr(folder, key) for key in _ODATA_COLUMNS},
+            "attributes": folder.attributes or {},
+        }
+        for folder in found[: payload.limit]
+    ]
+    return ScanResponse(rows=rows, more=len(found) > payload.limit)
 
 
 @app.get("/folders/{folder_id}/meta")

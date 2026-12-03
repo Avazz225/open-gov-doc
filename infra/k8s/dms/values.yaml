@@ -764,6 +764,9 @@ services:
       - permission-service
       - document-service
       - folder-service
+      # OData (P105-S34): case scans and the object types.
+      - case-service
+      - object-type-service
     env:
       # Encrypts the webhook signing secrets (base64 of 32 bytes); a demo
       # value like DMS_IMPORT_CREDENTIALS_KEY - set your own.
@@ -772,6 +775,11 @@ services:
       # addresses always, link-local never. Name your Fachverfahren's
       # network, e.g. '["10.30.0.0/16"]'.
       DMS_INTEGRATION_ALLOWED_NETWORKS: "[]"
+      # OData (P105-S34): the address clients reach the endpoint at (the
+      # gateway's external address) and user-ui's, for the `Link` property.
+      # Placeholders like the ingress hosts - override per installation.
+      DMS_ODATA_PUBLIC_URL: "https://gateway.dms.local/api/integration-service/odata"
+      DMS_ODATA_LINK_BASE_URL: "https://user-ui.dms.local"
 
   # DMS_GATEWAY_BASE_URL (settings.py default already "http://localhost:8009",
   # matching infra/docker-compose.yml) is deliberately NOT the

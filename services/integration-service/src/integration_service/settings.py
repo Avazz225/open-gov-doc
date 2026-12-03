@@ -46,3 +46,25 @@ class Settings(BaseServiceSettings):
     # Folder subtrees of scoped subscriptions, cached this long.
     subtree_cache_seconds: float = 30.0
     sensor_sample_interval_seconds: float = 30.0
+
+    # OData read endpoint (P105-S34, ADR 0287 Decision 5).
+    case_service_base_url: str = "http://localhost:8016"
+    object_type_service_base_url: str = "http://localhost:8007"
+    # The address clients reach the endpoint at (through the gateway): the
+    # base of `@odata.context` and `@odata.nextLink`.
+    odata_public_url: str = "http://localhost:8009/api/integration-service/odata"
+    # user-ui, for each entity's `Link` (`/?document=`, `/?folder=`, `/?case=`).
+    odata_link_base_url: str = "http://localhost:3000"
+    # Rows per page without `Prefer: odata.maxpagesize`, and the most allowed.
+    odata_page_size: int = 500
+    odata_max_page_size: int = 2000
+    # Rows one request may scan at most (readable or not) before it answers
+    # with a shorter page and a next link: bounds a page's cost when the
+    # caller can read little of a large set.
+    odata_scan_budget: int = 20000
+    # `$count` checks every matching row; above this many it is refused.
+    odata_count_max_rows: int = 100000
+    # Documents an `$expand=Dokumente` adds per folder at most.
+    odata_expand_max_per_entity: int = 1000
+    # Object types (entity sets, `$metadata`) are cached this long.
+    odata_metadata_cache_seconds: float = 60.0

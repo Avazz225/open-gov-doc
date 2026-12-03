@@ -32,9 +32,17 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, st
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from integration_service import catalog, delivery, matching, metrics, repository
+from integration_service import (
+    catalog,
+    delivery,
+    matching,
+    metrics,
+    odata_routes,
+    repository,
+)
 from integration_service.lookup import Lookup
 from integration_service.models import Base, WebhookSubscription
+from integration_service.odata_service import ODataBackend
 from integration_service.schemas import (
     DeliveryDetail,
     DeliveryOut,
@@ -92,6 +100,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         permission_client=app.state.permission_client,
         subtree_cache_seconds=settings.subtree_cache_seconds,
     )
+    # OData read endpoint (P105-S34): the owners' scans, checked per row.
+    app.state.odata_backend = ODataBackend(
+        owners={
+            "document": settings.document_service_base_url,
+            "folder": settings.folder_service_base_url,
+            "case": settings.case_service_base_url,
+        },
+        object_type_service_base_url=settings.object_type_service_base_url,
+        permission_client=app.state.permission_client,
+        metadata_cache_seconds=settings.odata_metadata_cache_seconds,
+        scan_budget=settings.odata_scan_budget,
+        count_max_rows=settings.odata_count_max_rows,
+        expand_max_per_entity=settings.odata_expand_max_per_entity,
+    )
     app.state.subscription_cache = matching.SubscriptionCache(
         app.state.session_factory, settings.subscription_cache_seconds
     )
@@ -129,6 +151,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("event_bus.close", event_bus.close())
     await bounded_shutdown_step("webhook_http.aclose", app.state.webhook_http.aclose())
     await bounded_shutdown_step("lookup.close", app.state.lookup.close())
+    await bounded_shutdown_step("odata_backend.close", app.state.odata_backend.close())
     await bounded_shutdown_step("permissions_http.aclose", app.state.permissions_http.aclose())
     await bounded_shutdown_step("permission_client.close", app.state.permission_client.close())
     await bounded_shutdown_step("engine.dispose", engine.dispose())
@@ -144,6 +167,7 @@ sensor_config_proxy, sensor_registry, _http_requests_sensor, _http_duration_sens
     bootstrap_http_sensors(app, settings.service_name)
 )
 webhook_gauges = metrics.build_gauges(sensor_registry)
+app.include_router(odata_routes.router)
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:

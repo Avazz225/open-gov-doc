@@ -20,6 +20,7 @@ vi.mock("@/lib/api", () => ({
   updateIntegrationClient: (...args: unknown[]) => mocks.update(...args),
   rotateIntegrationClientSecret: (...args: unknown[]) => mocks.rotate(...args),
   deleteIntegrationClient: (...args: unknown[]) => mocks.remove(...args),
+  odataUrl: () => "http://gw/api/integration-service/odata/",
   ApiError: class ApiError extends Error {},
 }));
 
@@ -88,6 +89,7 @@ describe("IntegrationClients", () => {
     const panel = await screen.findByRole("region", { name: "Zugangsdaten für Neu" });
     expect(within(panel).getByText("geheim-123")).toBeInTheDocument();
     expect(within(panel).getByText(/openid-connect\/token/)).toBeInTheDocument();
+    expect(within(panel).getByText(/integration-service\/odata/)).toBeInTheDocument();
     expect(mocks.create).toHaveBeenCalledWith("token-123", {
       name: "Neu",
       description: "",

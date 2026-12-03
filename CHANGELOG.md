@@ -22,6 +22,15 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **OData for Excel, Power BI and Fachverfahren** (P105-S34, ADR 0287) — integration-service, new lib
+  dms-odata, document-, folder- and case-service, gateway, admin-ui:
+  - read folders (`Akten`), documents and cases as OData 4.0 at `/api/integration-service/odata/`, plus
+    one table per object type with its attributes as typed columns;
+  - filtering, sorting, column selection, counting, paging and the documents of a folder; only what the
+    caller may read, row by row;
+  - Excel and Power BI sign in with a Fachverfahren connection's id and secret (HTTP Basic); people with
+    their own token, and with a password only where the operator allows it;
+  - guide `docs/api/odata.md`; the connection's one-time panel in admin-ui names the address.
 - **Webhooks for Fachverfahren** (P105-S33, ADR 0287) — new integration-service 1.0.0, plus
   permission-service, folder-service, document-service, auth-service, config-service, admin-ui, CLI:
   - a Fachverfahren connection subscribes to 21 events on documents, folders and cases, optionally

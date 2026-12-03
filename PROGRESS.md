@@ -72,6 +72,59 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S34, OData
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S34").
+**Next: P105-S35**, „An Fachverfahren übergeben“:
+- targets (HTTP, exchange folder, xdomea hook); the user-ui action;
+- transfer records in history and audit; admin-ui.
+
+**What changed:**
+- **libs/dms-odata 1.0.0 (new):** `$filter`/`$orderby` parser (comparisons, `and or not`, `in`,
+  `contains startswith endswith tolower toupper length year month day date`), type check against an
+  entity set, compiler to SQLAlchemy over an owner's whitelist (attributes as `attr:<name>` with safe
+  casts via `pg_input_is_valid`; two-valued logic), the scan request model.
+- **document-, folder-, case-service:** service-only `POST /odata/scan` (filter, sort, offset/limit over
+  what their listings show).
+- **integration-service:** `/odata/` with service document, `$metadata` (CSDL XML), `Akten`,
+  `Dokumente`, `Vorgaenge` and one set per object type; `$filter $select $orderby $top $skip $count
+  $expand(Dokumente) $skiptoken`, key access, `Akten('<id>')/Dokumente`, `/$count`,
+  `Prefer: odata.maxpagesize`; every row batch-checked for the caller, paging by scan offset with a
+  scan budget; OData error format. New settings `case_service_base_url`, `object_type_service_base_url`,
+  `odata_*`.
+- **gateway:** HTTP Basic on `basic_auth_routes` (OData), exchanged via auth-service `/login`, cached,
+  rate-limited per address; Basic challenge without credentials; persons only with
+  `basic_auth_allow_persons`.
+- **admin-ui:** the secret panel names the OData address (`odataUrl()`).
+- **Compose/Helm:** integration-service gets case- and object-type-service and the two OData addresses.
+- **Docs:** `docs/api/odata.md` (curl, Python, Excel, Power BI), service docs of integration-, document-,
+  folder-, case- and gateway-service, `libs/README.md`.
+
+**Checks:**
+- **Suites:** dms-odata 25 (new), integration-service 30 (+16), document-service 522 (+1),
+  folder-service 214 (+1), case-service 104 (+1), gateway-service 43 (+1), admin-ui vitest 489;
+  tsc, eslint, ruff, Helm lint, API contract and `versions.py check` green.
+- **Live** (probe client with a read role on one probe folder, a probe object type with date, decimal,
+  boolean and text attributes, 7 documents inside and 1 outside):
+  - Basic challenge without credentials; service document and `$metadata` with HTTP Basic; `$metadata`
+    valid against the OASIS CSDL 4.01 XSD;
+  - the client sees exactly its 7 documents (`$count` 7), the foreign one is `404` by key;
+  - filters on typed attributes (`Eingangsdatum ge 2026-11-01 and Eilig eq true`, `not (Gebuehr lt
+    50)`, `eq null`, `in`, escaped quotes, `year`/`month`, `startswith`/`contains(tolower(...))`), sort
+    by decimal, `$select`; a type error answers 400 in OData form;
+  - paging with `odata.maxpagesize=3` over three pages without loss; `Akten?$expand=Dokumente`, key
+    access, navigation and its `$count`;
+  - a person's password via Basic refused, the same person via Bearer sees with own rights (1,102);
+  - admin-ui secret panel with the OData address at 1400 and 390 px, no horizontal overflow.
+- **Not run:** Excel and Power BI themselves (not available here); a generic Python OData client wasn't
+  installed (not allowed in this environment).
+- **Note:** the dev stack holds 2,703 object types (test debris), so its `$metadata` is 2.2 MB with
+  2,707 entity sets.
+- **Found while building:** `uv sync` without `--all-packages` prunes the shared venv to the root
+  project; restored with `uv sync --all-packages`.
+- **Cleaned up:** probe client and the two clients from the UI check, role, object type deleted; probe
+  folders with their documents in the trash.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S33, integration-service and webhooks
 ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S33").
 **Next: P105-S34**, OData:

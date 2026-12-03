@@ -15,6 +15,12 @@ export function setGatewayBaseUrl(url: string): void {
   gatewayBaseUrl = url;
 }
 
+// The OData endpoint of the active installation (P105-S34), for Excel and
+// Power BI: they sign in with a Fachverfahren client's id and secret.
+export function odataUrl(): string {
+  return `${gatewayBaseUrl}/api/integration-service/odata/`;
+}
+
 export class ApiError extends Error {
   status: number;
 
