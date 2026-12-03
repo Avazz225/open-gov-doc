@@ -1426,6 +1426,16 @@ async def import_integration_clients(
     return result
 
 
+@app.get("/integration-clients/principals")
+async def integration_client_principals(x_dms_principal: str = Header(default="")) -> list[dict]:
+    """Which service account belongs to which client id (P105-S33): config-
+    service exports webhook subscriptions by client id, since a service
+    account's id differs between installations. Services only."""
+    await _require_service_user_management(x_dms_principal)
+    clients = await asyncio.to_thread(integration_clients.list_clients, app.state.keycloak_admin)
+    return [{"client_id": c["client_id"], "principal_id": c["principal_id"]} for c in clients]
+
+
 @app.get("/integration-clients", response_model=list[IntegrationClientOut])
 async def list_integration_clients(user: dict = Depends(get_current_user)) -> list[dict]:
     """The Fachverfahren's machine clients, with their principal and last use.

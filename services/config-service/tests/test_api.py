@@ -1460,3 +1460,36 @@ def test_import_carries_computed_attributes_and_names_a_broken_expression(author
         export = client.get("/config/export", params={"categories": "object_types"})
     exported = next(t for t in export.json()["object_types"] if t["name"] == good)
     assert exported["attributes"][1]["computed"] == "Eingangsdatum + 14"
+
+
+def test_webhook_subscriptions_travel_by_client_id_without_secret():
+    """P105-S33 (ADR 0287 Decision 4): the category is exported by client id,
+    never with a signing secret; an entry whose connection doesn't exist on
+    this installation is refused by name, not guessed."""
+    with _client() as client:
+        exported = client.get("/config/export", params={"categories": "webhook_subscriptions"})
+        assert exported.status_code == 200, exported.text
+        entries = exported.json()["webhook_subscriptions"]
+        assert entries is not None
+        assert all("secret" not in str(sorted(e)) and "owner_client_id" in e for e in entries)
+
+        response = client.post(
+            "/config/fleet-import",
+            params={"categories": "webhook_subscriptions"},
+            json={
+                "schema_version": "1.0",
+                "exported_at": "2026-01-01T00:00:00Z",
+                "webhook_subscriptions": [
+                    {
+                        "owner_client_id": "fv-gibt-es-nicht",
+                        "url": "https://fv.example/hook",
+                        "event_types": ["document.created"],
+                    }
+                ],
+            },
+            headers={"Authorization": "Bearer dev-fleet-agent-key"},
+        )
+    assert response.status_code == 200, response.text
+    result = response.json()["results"]["webhook_subscriptions"]
+    assert result["created"] == 0
+    assert "fv-gibt-es-nicht" in result["errors"][0]

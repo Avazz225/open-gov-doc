@@ -22,6 +22,7 @@ from config_service import compare, consumer, export, imports, migrations
 from config_service.approval_client import ApprovalClient
 from config_service.clients import (
     AuthServiceClient,
+    IntegrationServiceClient,
     MonitoringServiceClient,
     ObjectTypeServiceClient,
     PermissionServiceClient,
@@ -158,6 +159,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # points at the right place, no new setting/env var needed.
     app.state.registry_client = RegistryServiceClient(settings.registry_service_base_url)
     app.state.auth_client = AuthServiceClient(settings.auth_service_base_url)
+    app.state.integration_client = IntegrationServiceClient(settings.integration_service_base_url)
     app.state.approval_client = ApprovalClient(settings.permission_service_base_url)
     # `deletion_reason_catalogs` category (P80-S2) - two instances of the
     # same shared client shape, one per owner service (ADR 0112: the
@@ -225,6 +227,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         "app.state.document_client.close", app.state.document_client.close()
     )
     await bounded_shutdown_step("app.state.folder_client.close", app.state.folder_client.close())
+    await bounded_shutdown_step(
+        "app.state.integration_client.close", app.state.integration_client.close()
+    )
 
 
 app = FastAPI(
@@ -269,6 +274,7 @@ async def export_config(
         registry_client=app.state.registry_client,
         document_client=app.state.document_client,
         folder_client=app.state.folder_client,
+        integration_client=app.state.integration_client,
     )
 
 
@@ -307,6 +313,7 @@ async def compare_config(
             registry_client=app.state.registry_client,
             document_client=app.state.document_client,
             folder_client=app.state.folder_client,
+            integration_client=app.state.integration_client,
         )
     categories_result = compare.compare_documents(
         base_doc, payload.compare, categories=resolved, ignore_regex=payload.ignore_regex
@@ -346,6 +353,7 @@ async def _apply_config_document(payload: dict, categories: list[str] | None) ->
         registry_client=app.state.registry_client,
         document_client=app.state.document_client,
         folder_client=app.state.folder_client,
+        integration_client=app.state.integration_client,
     )
     return ImportResult(schema_version=doc.schema_version, results=results)
 

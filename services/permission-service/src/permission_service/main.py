@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from dms_common import (
+    SERVICE_PRINCIPALS,
     ActingIdentity,
     configure_logging,
     require_acting_identity,
@@ -27,7 +28,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from permission_service import approval_consumer, metrics, repository, structure_consumer
 from permission_service.auth_client import AuthServiceClient
-from permission_service.models import ApprovalActionConfig, ApprovalRequest, Base, ResourceNode
+from permission_service.models import (
+    ApprovalActionConfig,
+    ApprovalRequest,
+    Base,
+    MachinePrincipal,
+    ResourceNode,
+)
 from permission_service.schemas import (
     ApprovalActionConfigOut,
     ApprovalActionConfigUpdate,
@@ -894,6 +901,23 @@ async def list_machine_principals(
 ) -> list:
     await _require_role_management(session, x_dms_principal)
     return await repository.list_machine_principals(session)
+
+
+@app.get("/machine-principals/{principal_id}", response_model=MachinePrincipalOut)
+async def get_machine_principal(
+    principal_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> MachinePrincipal:
+    """Whether a principal is a Fachverfahren's service account (P105-S33:
+    integration-service lets only those own webhook subscriptions). For
+    services and role managers."""
+    if x_dms_principal not in SERVICE_PRINCIPALS:
+        await _require_role_management(session, x_dms_principal)
+    found = await session.get(MachinePrincipal, principal_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Keine Fachverfahren-Anbindung")
+    return found
 
 
 async def _require_machine_principal_admin(session: AsyncSession, identity: ActingIdentity) -> str:

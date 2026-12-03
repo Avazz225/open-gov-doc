@@ -1267,6 +1267,41 @@ services:
     networks:
       - dms-net
 
+  # Interfaces to Fachverfahren (P105-S33, ADR 0287 Decision 4): webhook
+  # subscriptions, signed (Standard Webhooks) and rights-checked per event.
+  integration-service:
+    build:
+      context: ..
+      dockerfile: services/integration-service/Dockerfile
+    restart: "no"
+    environment:
+      DMS_INSTALLATION_ID: ${DMS_INSTALLATION_ID:-local-dev}
+      DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
+      DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
+      DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
+      DMS_POSTGRES_DSN: postgresql+asyncpg://svc_integration:${POSTGRES_PASSWORD_INTEGRATION:-integration_dev_only}@postgres:5432/${POSTGRES_DB:-dms}
+      DMS_NATS_URL: nats://nats:4222
+      DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
+      DMS_SELF_ADDRESS: http://integration-service:8000
+      DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000
+      DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
+      DMS_FOLDER_SERVICE_BASE_URL: http://folder-service:8000
+      # Encrypts the webhook signing secrets (base64 of 32 bytes). A dev
+      # default; a real installation sets INTEGRATION_SECRETS_KEY.
+      DMS_INTEGRATION_SECRETS_KEY: ${INTEGRATION_SECRETS_KEY:-u7Qz0m8dJ0X8pG8m2Y0rO1d5mJ6l2a0vX7c3QhK9b2E=}
+      # Internal networks webhook URLs may reach (dev: the private ranges, so
+      # a receiver in the compose network works).
+      DMS_INTEGRATION_ALLOWED_NETWORKS: '["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]'
+    ports:
+      - "127.0.0.1:${INTEGRATION_SERVICE_PORT:-8036}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks:
+      - dms-net
+
   reporting-service:
     build:
       context: ..
@@ -1825,6 +1860,8 @@ services:
       # `deletion_reason_catalogs` category (P80-S2).
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
       DMS_FOLDER_SERVICE_BASE_URL: http://folder-service:8000
+      # `webhook_subscriptions` category (P105-S33).
+      DMS_INTEGRATION_SERVICE_BASE_URL: http://integration-service:8000
       # Fleet agent key (3a, P13-S2) - see license-service above,
       # same value (a fleet-management-service provisions both paths
       # via the same installation).

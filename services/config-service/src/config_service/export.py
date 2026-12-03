@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 from config_service.clients import (
     AuthServiceClient,
+    IntegrationServiceClient,
     MonitoringServiceClient,
     ObjectTypeServiceClient,
     PermissionServiceClient,
@@ -35,6 +36,7 @@ from config_service.schemas import (
     RoleExport,
     SensorConfigExport,
     StructureConfigExport,
+    WebhookSubscriptionExport,
     WorkflowExport,
 )
 
@@ -263,6 +265,20 @@ async def export_integration_clients(client: AuthServiceClient) -> list[Integrat
     return [IntegrationClientExport(**c) for c in await client.export_integration_clients()]
 
 
+async def export_webhook_subscriptions(
+    client: IntegrationServiceClient, auth_client: AuthServiceClient
+) -> list[WebhookSubscriptionExport]:
+    """By client id; a subscription whose connection is gone has no owner to
+    travel with and stays behind."""
+    client_of = {v: k for k, v in (await auth_client.integration_client_principals()).items()}
+    result = []
+    for entry in await client.export_subscriptions():
+        owner = client_of.get(entry.pop("owner_principal"))
+        if owner is not None:
+            result.append(WebhookSubscriptionExport(owner_client_id=owner, **entry))
+    return result
+
+
 async def export_ad_group_mappings(client: AuthServiceClient) -> AdGroupMappingsExport:
     bundle = await client.get_ad_group_mapping_config()
     return AdGroupMappingsExport(
@@ -334,6 +350,7 @@ async def build_export(
     registry_client: RegistryServiceClient,
     document_client: RetentionConfigClient,
     folder_client: RetentionConfigClient,
+    integration_client: IntegrationServiceClient | None = None,
 ) -> ConfigDocument:
     doc = ConfigDocument(exported_at=datetime.now(UTC))
     if "object_types" in categories:
@@ -358,6 +375,10 @@ async def build_export(
         doc.ad_group_mappings = await export_ad_group_mappings(auth_client)
     if "integration_clients" in categories:
         doc.integration_clients = await export_integration_clients(auth_client)
+    if "webhook_subscriptions" in categories and integration_client is not None:
+        doc.webhook_subscriptions = await export_webhook_subscriptions(
+            integration_client, auth_client
+        )
     if "branding_config" in categories:
         doc.branding_config = await export_branding_config(registry_client)
     if "accessibility_config" in categories:

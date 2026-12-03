@@ -608,6 +608,9 @@ access to its document.
 - **API:** `GET /machine-principals` (user management), `PUT`/`DELETE /machine-principals/{id}`. These
   are allowed for auth-service itself (also on an admin's behalf) or a principal with user management.
   Events `permission.machine_principal.set|removed`.
+- **Single lookup (P105-S33):** `GET /machine-principals/{id}` for services and role managers; `404`
+  when the principal isn't a machine client. integration-service lets only machine clients own webhook
+  subscriptions.
 - **Consequence:** a machine client sees the root only with a right there; it addresses its folders by
   id (or through CMIS, which lists what it may read).
 

@@ -586,6 +586,7 @@ Machine clients for Fachverfahren (`integration_clients.py`), all gated by `admi
 | `POST` | `/integration-clients/{id}/secret` | A new secret (shown once); `409` for a certificate client |
 | `DELETE` | `/integration-clients/{id}` | Deletes the client, revokes its role assignments and its machine mark (fail-soft) |
 | `GET`/`POST` | `/integration-clients/export` / `/import` | config-service's category `integration_clients` (service principal with `admin.user_management`); never a secret |
+| `GET` | `/integration-clients/principals` | **Since P105-S33:** `client_id` → service account id, for config-service's category `webhook_subscriptions` (service principal with `admin.user_management`) |
 
 - **Keycloak shape:**
   - a confidential client `fv-<slug>` with a service account; standard, implicit and direct grants

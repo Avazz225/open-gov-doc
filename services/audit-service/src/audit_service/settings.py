@@ -89,6 +89,9 @@ class Settings(BaseServiceSettings):
         # "import.>" since P105-S2 (ADR 0283): import-service's runs from
         # legacy systems (started, finished with counts, deleted).
         "import.>",
+        # "integration.>" since P105-S33 (ADR 0287): webhook subscriptions,
+        # secret rotations, pauses and finally failed deliveries.
+        "integration.>",
     ]
 
     # Deletion register ledger (10.4, P11-S4): an append-only file on its

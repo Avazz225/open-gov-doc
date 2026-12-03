@@ -72,6 +72,70 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S33, integration-service and webhooks
+([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S33").
+**Next: P105-S34**, OData:
+- OData v4 read-only: `$metadata` with object-type entity sets, query options, paging;
+- permission filtering; Basic exchange for Excel/Power BI.
+
+**What changed:**
+- **integration-service 1.0.0 (new):** schema `integration`, role `svc_integration`, port 8036, Helm
+  and compose, `docs/services/integration-service.md`.
+  - Consumers on `document.>`, `folder.>`, `case.>` (`deliver_new`), 21 public event types.
+  - Matching: owner must be a machine client, read check per owner (fail closed), scope by folder
+    subtree, object type, case; one delivery per subscription and event (unique).
+  - Standard Webhooks signatures, secrets AES-GCM-encrypted, rotation with 24 h overlap; outbound
+    guard on save and before each attempt, no redirects.
+  - 8 attempts over about 24 h, then `failed`; pause after 3 failed deliveries in a row or on 410;
+    worker with `FOR UPDATE SKIP LOCKED` and a lease.
+  - Delivery log, redelivery, test event; audit events `integration.webhook.*`; three sensors.
+- **permission-service:** `GET /machine-principals/{id}`.
+- **folder-service:** service-only `GET /folders/{id}/meta` (trashed folders too).
+- **document-service:** no `document.viewed` for the caller `integration-service`.
+- **auth-service:** service-only `GET /integration-clients/principals` (client id → service account).
+- **config-service:** category `webhook_subscriptions` by `client_id`, never a secret; new setting
+  `integration_service_base_url`.
+- **audit-service:** subscribes to `integration.>`. **dms-common:** `integration-service` is a service
+  principal.
+- **admin-ui:** section „Webhook-Abonnements“ on „Fachverfahren-Anbindungen“ (one-time secret panel,
+  test, pause/resume, rotation, delivery log with filter and redelivery).
+- **CLI:** `dms webhook event-types|list|show|create|update|rotate-secret|test|deliveries|delivery|
+  redeliver|delete`.
+- **Helm:** integration-service block, `servicePasswords.integration`, `serviceExistingSecrets` for
+  `import` (missing) and `integration`; config-service now gets the document-, folder- and
+  integration-service addresses (the first two were missing).
+- **Skill:** packages reference and `preview-package.sh` know `webhook_subscriptions`.
+
+**Checks:**
+- **Suites:** integration-service 14 (new), permission-service 249, folder-service 213 (+1),
+  document-service 521, audit-service 59, auth-service 219, config-service 78 (+1), dms-common 51,
+  CLI 418 (+2), admin-ui vitest 489 (+4); tsc, eslint, ruff green; Helm template and lint green;
+  API contract green; `versions.py check` consistent.
+- **Live** (probe client, receiver container on the dms network):
+  - a subscription created by the admin for the client and one by the client itself with its token;
+  - `folder.created` and `document.created` delivered with a valid signature; the folder and the
+    document in a folder the client can't read were not delivered; the scoped subscription matched
+    through the subtree;
+  - receiver at 503: attempts immediately and after 5 s, next after 5 min; then 410: delivery
+    `failed`, subscription paused, audit `delivery_failed` and `subscription_paused`, sensors
+    paused=1 and failed_24h=1;
+  - resumed and redelivered in admin-ui (delivered on the 4th attempt), 1400 and 390 px without
+    horizontal page overflow;
+  - config export by `client_id` without a secret and re-import (2 updated).
+- **Found live and fixed:**
+  - folder meta answered 404 for trashed folders, so a scoped `folder.deleted` would never match;
+  - the subtree cache could miss a folder created moments before; a miss is now checked again (at
+    most once a second);
+  - document-service would have written a view trace for every lookup;
+  - an exported owner was the installation's own service account id, useless elsewhere; now the client
+    id.
+- **Upgrade note:** the dev cluster predates the role; `svc_integration` and schema `integration` were
+  created by hand (see CHANGELOG).
+- **Cleaned up:** probe subscriptions, client `fv-webhook-probe` with its role and assignment, the
+  receiver container; the probe folders and documents are in the trash. The unit tests' audit
+  entries stay (the audit trail is append-only, as for the other suites).
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S32, CMIS III
 ([ADR 0287](docs/adr/0287-integration-surface-for-fachverfahren-scoping.md), „Built in P105-S32").
 **Next: P105-S33**, integration-service and webhooks:

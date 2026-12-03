@@ -30,6 +30,9 @@ _LIST_IDENTITY_FIELD = {
     "alert_rules": "name",
     "alert_downtime_windows": "name",
     "integration_clients": "client_id",
+    # P105-S33: one connection may subscribe one URL several times only in
+    # theory; the URL names the target an admin recognizes.
+    "webhook_subscriptions": "url",
     "folder_templates": "name",
 }
 SINGLETON_CATEGORIES = (

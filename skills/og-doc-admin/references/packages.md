@@ -30,6 +30,7 @@
 | `branding_config` | product name, colour, logo | singleton |
 | `accessibility_config` | the accessibility statement's publisher, feedback contact, conciliation body, review date | singleton |
 | `integration_clients` | Fachverfahren-Anbindungen (machine clients): name, description, state, rate limit, certificate — never a secret; a newly created secret client needs `dms integration-client rotate-secret` | by `client_id` |
+| `webhook_subscriptions` | webhook subscriptions of the Fachverfahren-Anbindungen: target URL, events, scope, active — never the signing secret; the owner travels as its `client_id`, so `integration_clients` must be on the target first; a newly created subscription needs `dms webhook rotate-secret` | by URL |
 | `deletion_reason_catalogs` | deletion reasons (additive merge) | singleton |
 | `org_units` | groups marked as org units | name |
 | `org_unit_role_links` | role for every member of an org unit | org unit |

@@ -556,3 +556,29 @@ def test_area_and_subtree_ids_for_storage_quotas(client):
     ids = client.get(f"/folders/{area['id']}/subtree-ids", headers=service).json()["ids"]
     assert set(ids) == {area["id"], child["id"], grandchild["id"]}
     assert client.get("/folders/nope/area", headers=service).status_code == 404
+
+
+def test_folder_meta_for_webhook_scopes(client):
+    """P105-S33: integration-service reads a folder's parent and type to match
+    webhook scopes, without a permission check of its own. Services only."""
+    headers = {"X-DMS-Principal": "alice"}
+    parent = client.post(
+        "/folders", json={"name": "Meta-Eltern", "created_by": "alice"}, headers=headers
+    ).json()
+    child = client.post(
+        "/folders",
+        json={"name": "Meta-Kind", "parent_id": parent["id"], "created_by": "alice"},
+        headers=headers,
+    ).json()
+    service = {"X-DMS-Principal": "integration-service"}
+    assert client.get(f"/folders/{child['id']}/meta", headers=headers).status_code == 403
+    meta = client.get(f"/folders/{child['id']}/meta", headers=service).json()
+    assert meta == {
+        "id": child["id"],
+        "parent_id": parent["id"],
+        "object_type_id": None,
+        "deleted": False,
+    }
+    client.post(f"/folders/{child['id']}/trash", json={}, headers=headers)
+    assert client.get(f"/folders/{child['id']}/meta", headers=service).json()["deleted"] is True
+    assert client.get("/folders/nope/meta", headers=service).status_code == 404

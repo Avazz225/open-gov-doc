@@ -90,6 +90,15 @@ def test_endpoints_are_gated_by_user_management():
         )
         listed = client.get("/machine-principals", headers=admin).json()
         assert [(m["principal_id"], m["label"]) for m in listed] == [("sa-1", "Bauamt")]
+        # P105-S33: one principal, for integration-service and role managers.
+        integration = {"X-DMS-Principal": "integration-service"}
+        assert client.get("/machine-principals/sa-1", headers=integration).json()["label"] == (
+            "Bauamt"
+        )
+        assert client.get("/machine-principals/anna", headers=integration).status_code == 404
+        assert client.get("/machine-principals/sa-1", headers=admin).status_code == 200
+        nobody = {"X-DMS-Principal": "nobody"}
+        assert client.get("/machine-principals/sa-1", headers=nobody).status_code == 403
         assert client.delete("/machine-principals/sa-1", headers=admin).status_code == 204
         assert client.get("/machine-principals", headers=admin).json() == []
         # auth-service itself, on an admin's behalf.

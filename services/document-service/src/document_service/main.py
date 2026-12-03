@@ -2976,7 +2976,11 @@ async def get_document(
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     await _require_document_permission(x_dms_principal, document.id, access_type="read")
-    if await _should_log_document_access(session, "viewed", x_dms_roles):
+    # integration-service reads every changed document to match webhook
+    # scopes (P105-S33) - a machine lookup, not a view worth a trace.
+    if x_dms_principal != "integration-service" and await _should_log_document_access(
+        session, "viewed", x_dms_roles
+    ):
         await publish_event("document.viewed", document_id, {}, actor=x_dms_username or None)
     await session.commit()
     return document

@@ -46,6 +46,7 @@ SERVICE_PRINCIPALS: frozenset[str] = frozenset(
         "folder-service",
         "gateway-service",
         "import-service",
+        "integration-service",
         "license-service",
         "mail-connector",
         "migration-service",

@@ -525,3 +525,46 @@ messages.
     limitations in `docs/cmis-conformity.md`.
 - **Not done:** applyACL, relationships, policies, items, secondary types, type mutability, change
   tokens, a separate PWC object.
+
+## Built in P105-S33 — integration-service and webhooks
+
+- **Service:** `integration-service` (port 8036, schema `integration`, role `svc_integration`, Helm and
+  compose). Secrets are encrypted at rest with `DMS_INTEGRATION_SECRETS_KEY`; targets pass the outbound
+  guard on save and before every attempt, without redirects.
+- **Events:** durable consumers on `document.>`, `folder.>` and `case.>` with `deliver_new`, so a new
+  installation doesn't replay history. 21 subscribable events (`GET /webhooks/event-types`) map the
+  internal ones, e.g. `document.metadata.updated` and `document.classification.changed` to
+  `document.updated`.
+- **Matching:**
+  - the owner must be a machine client (permission-service `GET /machine-principals/{id}`, new);
+  - a read check per owner and event (fail closed);
+  - the scope from the object itself: document-service reads it for the trusted principal
+    `integration-service` (without a `document.viewed` trace), folder-service's new service-only
+    `/folders/{id}/meta` (trashed folders included) and `/subtree-ids` (cached, a miss re-checked at
+    most once a second);
+  - one delivery row per subscription and event (unique), so a redelivered NATS message changes
+    nothing.
+- **Delivery:**
+  - payload `{"type", "timestamp", "data"}` with ids only (event, object, folder or case, object type,
+    version; parent for folders, document for case events);
+  - Standard Webhooks headers; `webhook-id` stays the same across retries; on rotation the old secret
+    signs alongside for 24 h;
+  - 8 attempts (immediately, then after 5 s, 5 min, 30 min, 2 h, 5 h, 10 h, 6.5 h), then `failed`;
+  - after 3 failed deliveries in a row, or at once on `410 Gone`, the subscription pauses with a
+    reason; resuming clears it. A test delivery (`webhook.test`) is tried once and never pauses;
+  - a worker claims due deliveries with `FOR UPDATE SKIP LOCKED` and a lease, so replicas don't send
+    twice.
+- **Observability:** audit events `integration.webhook.*` (created, updated, deleted, secret rotated,
+  paused, delivery failed, redelivered); sensors `integration.webhooks.subscriptions_paused`,
+  `.deliveries_pending` and `.deliveries_failed_24h` for ordinary alert rules.
+- **Management:**
+  - API `/webhooks/…` (beta): a machine client manages its own subscriptions; an admin with user
+    management manages all and creates them for a client; others get 404;
+  - admin-ui section „Webhook-Abonnements“ below the connections, with the one-time secret panel,
+    test, pause/resume, rotation and the delivery log with redelivery;
+  - CLI `dms webhook`;
+  - config category `webhook_subscriptions`: the owner travels as its `client_id` (auth-service
+    `GET /integration-clients/principals`, new), because a service account's id differs per
+    installation; never a secret.
+- **Not done:** per-subscription retry schedules, payload templates, event filters on attributes,
+  mTLS to the target.

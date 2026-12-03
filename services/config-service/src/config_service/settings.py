@@ -14,6 +14,8 @@ class Settings(BaseServiceSettings):
     # `imports.apply_deletion_reason_catalogs`).
     document_service_base_url: str = "http://localhost:8006"
     folder_service_base_url: str = "http://localhost:8008"
+    # P105-S33: owner of the `webhook_subscriptions` category.
+    integration_service_base_url: str = "http://localhost:8036"
 
     # Gate for POST /config/import (7.3) - the same domain admin capability as
     # workflow-service's process definition upload (P6-S6 retrofit): a full

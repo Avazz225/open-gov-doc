@@ -330,6 +330,11 @@ Services only:
 
 document-service uses them to check and count storage quotas.
 
+integration-service (P105-S33) uses `subtree-ids` for webhook scopes, plus a third service-only lookup:
+- `GET /folders/{id}/meta`: id, parent, object type and whether it is trashed, without a permission check
+  and without a `folder.viewed` trace; trashed folders are found too, so a `folder.deleted` webhook
+  still matches its scope.
+
 ## Discarding an import test run (P105-S3, [ADR 0283](../adr/0283-third-party-migration-import-service-scoping.md))
 
 `POST /folders/import-discard`, only for the `import-service` principal (`403` otherwise). Body

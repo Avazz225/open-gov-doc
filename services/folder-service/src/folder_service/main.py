@@ -977,6 +977,30 @@ async def get_folder_area(
     return {"area_id": area.id, "area_name": area.name}
 
 
+@app.get("/folders/{folder_id}/meta")
+async def get_folder_meta(
+    folder_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Parent and object type of a folder, without a permission check and
+    without a `folder.viewed` trace (P105-S33): integration-service matches
+    webhook scopes with it before checking the subscriber's own rights.
+    Services only."""
+    _require_service_caller(x_dms_principal)
+    try:
+        # Trashed ones too: a "folder.deleted" webhook still needs its scope.
+        folder = await repository.get_folder_any_state(session, folder_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {
+        "id": folder.id,
+        "parent_id": folder.parent_id,
+        "object_type_id": folder.object_type_id,
+        "deleted": folder.deleted_at is not None,
+    }
+
+
 @app.get("/folders/{folder_id}/subtree-ids")
 async def get_folder_subtree_ids(
     folder_id: str,

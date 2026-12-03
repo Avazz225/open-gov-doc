@@ -23,6 +23,7 @@ CATEGORIES = (
     "branding_config",
     "accessibility_config",
     "integration_clients",
+    "webhook_subscriptions",
     "deletion_reason_catalogs",
     "org_units",
     "org_unit_role_links",
@@ -269,6 +270,23 @@ class IntegrationClientExport(BaseModel):
     certificate: str | None = None
 
 
+class WebhookSubscriptionExport(BaseModel):
+    """A webhook subscription (P105-S33, ADR 0287 Decision 4), never its
+    signing secret. Its owner travels as the connection's client id; on
+    import it resolves to that installation's service account, so
+    `integration_clients` comes first. Scope ids (folder, case) are an
+    installation's own ids and only fit where those objects exist."""
+
+    owner_client_id: str
+    description: str = ""
+    url: str
+    event_types: list[str]
+    scope_folder_id: str | None = None
+    scope_object_type_id: int | None = None
+    scope_case_id: str | None = None
+    active: bool = True
+
+
 class AdGroupMappingsExport(BaseModel):
     """AD/Keycloak group -> role mapping config (4.4/7.3, Post-Roadmap
     Phase 39 Session 3, ADR 0153) - the other named scope cut from ADR
@@ -361,6 +379,7 @@ class ConfigDocument(BaseModel):
     branding_config: BrandingConfigExport | None = None
     accessibility_config: AccessibilityConfigExport | None = None
     integration_clients: list[IntegrationClientExport] | None = None
+    webhook_subscriptions: list[WebhookSubscriptionExport] | None = None
     # P80-S2: two new exportable categories closing 14.2's remaining
     # structural gaps (deletion-reason defaults, org-unit->role linking).
     deletion_reason_catalogs: DeletionReasonCatalogExport | None = None

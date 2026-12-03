@@ -42,6 +42,7 @@ from dms_cli.commands import (
     storage_quotas,
     user,
     vulnerabilities,
+    webhook,
     workflow,
 )
 from dms_cli.commands import (
@@ -106,6 +107,8 @@ preservation.register(app)
 imports.register(app)
 # P105-S28 (ADR 0287): machine clients for Fachverfahren.
 integration_client.register(app)
+# P105-S33 (ADR 0287): webhook subscriptions.
+webhook.register(app)
 
 
 def run() -> None:

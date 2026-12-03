@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1
+FROM python:3.12-slim
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+# Security updates of the base image's packages at build time (P103-S4, ADR 0282):
+# a slim image can lag behind Debian's fixes by weeks.
+RUN apt-get update && apt-get -y upgrade && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+# Third-party dependencies first, from the lock alone (P100-S1, ADR 0271): a change to
+# libs/ or this service then reuses this layer instead of reinstalling everything.
+RUN uv sync --frozen --package integration-service --no-install-workspace
+COPY libs/ libs/
+COPY services/integration-service/ services/integration-service/
+
+RUN uv sync --frozen --package integration-service
+# Components file (P100-S1, ADR 0271): every Python distribution and Debian package in
+# this image, frozen at build time - readable without running the service.
+RUN uv run --frozen --no-sync --package integration-service python -m dms_common.components --name integration-service
+LABEL org.opencontainers.image.title="integration-service" \
+      dms.components="/app/META-INF/components.cdx.json"
+
+WORKDIR /app/services/integration-service
+EXPOSE 8000
+CMD ["uv", "run", "uvicorn", "integration_service.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -22,6 +22,17 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Webhooks for Fachverfahren** (P105-S33, ADR 0287) — new integration-service 1.0.0, plus
+  permission-service, folder-service, document-service, auth-service, config-service, admin-ui, CLI:
+  - a Fachverfahren connection subscribes to 21 events on documents, folders and cases, optionally
+    limited to a folder subtree, an object type or a case; it is notified only about objects it may
+    read;
+  - signed per „Standard Webhooks“ (secret shown once, rotation with a 24-hour overlap); failed
+    deliveries are retried for about 24 hours, the subscription pauses after repeated failure or on
+    `410 Gone`, with audit events and monitoring sensors for an alert rule;
+  - delivery log with every attempt and redelivery; a test event;
+  - admin-ui section „Webhook-Abonnements“ on „Fachverfahren-Anbindungen“; CLI `dms webhook`;
+    configuration category `webhook_subscriptions` (by client id, never a secret).
 - **CMIS query, ACL and change log** (P105-S32, ADR 0287) — cmis-connector, audit-service,
   permission-service:
   - Fachverfahren search with CMIS QL (conditions, `IN_FOLDER`/`IN_TREE`, full text with `CONTAINS`,
@@ -279,12 +290,23 @@ versions per [SemVer](https://semver.org/).
 
 ### Changed
 
+- **Upgrade step for the new integration-service** (P105-S33): an existing database needs the role
+  `svc_integration` and the schema `integration` once (the init script only runs on a fresh cluster):
+  `CREATE ROLE svc_integration LOGIN PASSWORD '…'; GRANT CONNECT, CREATE ON DATABASE dms TO
+  svc_integration; CREATE SCHEMA IF NOT EXISTS integration AUTHORIZATION svc_integration;`
+  Set `DMS_INTEGRATION_SECRETS_KEY` (base64 of 32 bytes) and, for targets in private networks,
+  `DMS_INTEGRATION_ALLOWED_NETWORKS`.
+- **Document reads by integration-service leave no view trace** (P105-S33) — document-service: its
+  lookups for webhook scopes aren't views by a person.
 - **Sender of xdomea and XJustiz exports** (P105-S16) — archival-service: an Abgabe names the own
   authority configured for the Aussonderung as sender, or „OG Doc", instead of a fixed „DMS"; the
   product attributes say „OG Doc".
 
 ### Fixed
 
+- **Helm: config-service without document- and folder-service addresses** (P105-S33) — the chart
+  didn't pass them, so the categories `deletion_reason_catalogs` and `export_config` failed on
+  Kubernetes; the chart also lacked an `existingSecret` entry for import-service's database password.
 - **CMIS details found by standard clients** (P105-S32) — cmis-connector: a document in the trash
   could still be read by its id; the list of checked-out documents had the wrong shape for standard
   clients; a newly created folder could be refused for a moment; the change log started at the

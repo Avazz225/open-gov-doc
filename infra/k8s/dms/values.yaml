@@ -742,6 +742,37 @@ services:
       DMS_CMIS_ALLOWED_NETWORKS: "[]"
       DMS_IMPORT_CREDENTIALS_KEY: "jPFToZ/YpZswze8Ab/mzAruJHYCjyHVxWmsJyxI6HfY="
 
+  # Interfaces to Fachverfahren (P105-S33, ADR 0287 Decision 4): webhook
+  # subscriptions with signed, rights-checked delivery; OData, the hand-over
+  # and the FVDaten exchange follow.
+  integration-service:
+    enabled: true
+    image:
+      repository: dms/integration-service
+      tag: "1.0.0"
+    port: 8000 # host mapping 8036 in infra/docker-compose.yml
+    replicas: 1
+    autoscaling:
+      enabled: false
+      minReplicas: 1
+      maxReplicas: 3
+      targetCPUUtilizationPercentage: 75
+    podDisruptionBudget:
+      enabled: false
+      minAvailable: 1
+    dependsOnServices:
+      - permission-service
+      - document-service
+      - folder-service
+    env:
+      # Encrypts the webhook signing secrets (base64 of 32 bytes); a demo
+      # value like DMS_IMPORT_CREDENTIALS_KEY - set your own.
+      DMS_INTEGRATION_SECRETS_KEY: "u7Qz0m8dJ0X8pG8m2Y0rO1d5mJ6l2a0vX7c3QhK9b2E="
+      # Internal networks (CIDRs/host names) webhook URLs may reach; public
+      # addresses always, link-local never. Name your Fachverfahren's
+      # network, e.g. '["10.30.0.0/16"]'.
+      DMS_INTEGRATION_ALLOWED_NETWORKS: "[]"
+
   # DMS_GATEWAY_BASE_URL (settings.py default already "http://localhost:8009",
   # matching infra/docker-compose.yml) is deliberately NOT the
   # internal cluster address, but the gateway address reachable from
@@ -1058,6 +1089,11 @@ services:
       - permission-service
       - monitoring-service
       - auth-service
+      # `deletion_reason_catalogs`/`export_config` (P80-S2) and
+      # `webhook_subscriptions` (P105-S33).
+      - document-service
+      - folder-service
+      - integration-service
     env:
       # See license-service above, same value/same rationale.
       DMS_FLEET_AGENT_API_KEY: "dev-fleet-agent-key"
@@ -1504,6 +1540,7 @@ postgresql:
     federation: federation_dev_only
     fleet: fleet_dev_only
     import: import_dev_only
+    integration: integration_dev_only
     folder: folder_dev_only
     license: license_dev_only
     mail_connector: mail_connector_dev_only
@@ -1538,6 +1575,8 @@ postgresql:
     favorite: ""
     federation: ""
     fleet: ""
+    import: ""
+    integration: ""
     folder: ""
     license: ""
     mail_connector: ""

@@ -5646,3 +5646,154 @@ export async function deleteIntegrationClient(token: string, clientId: string): 
     token
   );
 }
+
+// Webhook subscriptions (P105-S33, ADR 0287 Decision 4): signed HTTP callbacks
+// to a Fachverfahren, delivered only for objects its client may read. The
+// signing secret is only in the create/rotate response.
+export interface WebhookEventType {
+  name: string;
+  label: string;
+  object_type: "document" | "folder" | "case";
+}
+
+export interface WebhookSubscription {
+  id: string;
+  owner_principal: string;
+  description: string;
+  url: string;
+  event_types: string[];
+  scope_folder_id: string | null;
+  scope_object_type_id: number | null;
+  scope_case_id: string | null;
+  active: boolean;
+  paused_reason: string | null;
+  paused_at: string | null;
+  consecutive_failures: number;
+  previous_secret_expires_at: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  pending_deliveries: number;
+  last_delivery_status: "pending" | "succeeded" | "failed" | null;
+  last_delivery_at: string | null;
+}
+
+export interface WebhookSubscriptionInput {
+  owner_principal?: string;
+  url: string;
+  description: string;
+  event_types: string[];
+  scope_folder_id?: string | null;
+  scope_object_type_id?: number | null;
+  scope_case_id?: string | null;
+}
+
+export interface WebhookDelivery {
+  id: string;
+  subscription_id: string;
+  event_id: string;
+  event_type: string;
+  status: "pending" | "succeeded" | "failed";
+  attempts: number;
+  is_test: boolean;
+  next_attempt_at: string | null;
+  last_status_code: number | null;
+  last_error: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export async function listWebhookEventTypes(token: string): Promise<WebhookEventType[]> {
+  const response = await request("integration-service", "webhooks/event-types", {}, token);
+  return response.json();
+}
+
+export async function listWebhookSubscriptions(token: string): Promise<WebhookSubscription[]> {
+  const response = await request("integration-service", "webhooks/subscriptions", {}, token);
+  return response.json();
+}
+
+export async function createWebhookSubscription(
+  token: string,
+  params: WebhookSubscriptionInput
+): Promise<WebhookSubscription & { secret: string }> {
+  const response = await request(
+    "integration-service",
+    "webhooks/subscriptions",
+    jsonInit(params),
+    token
+  );
+  return response.json();
+}
+
+export async function updateWebhookSubscription(
+  token: string,
+  id: string,
+  changes: Partial<WebhookSubscriptionInput> & { active?: boolean }
+): Promise<WebhookSubscription> {
+  const response = await request(
+    "integration-service",
+    `webhooks/subscriptions/${encodeURIComponent(id)}`,
+    { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(changes) },
+    token
+  );
+  return response.json();
+}
+
+export async function deleteWebhookSubscription(token: string, id: string): Promise<void> {
+  await request(
+    "integration-service",
+    `webhooks/subscriptions/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+    token
+  );
+}
+
+export async function rotateWebhookSecret(
+  token: string,
+  id: string
+): Promise<{ secret: string; previous_secret_valid_until: string | null }> {
+  const response = await request(
+    "integration-service",
+    `webhooks/subscriptions/${encodeURIComponent(id)}/secret`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}
+
+export async function testWebhookSubscription(token: string, id: string): Promise<WebhookDelivery> {
+  const response = await request(
+    "integration-service",
+    `webhooks/subscriptions/${encodeURIComponent(id)}/test`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}
+
+export async function listWebhookDeliveries(
+  token: string,
+  id: string,
+  status?: string
+): Promise<{ items: WebhookDelivery[]; total: number }> {
+  const query = new URLSearchParams({ limit: "20" });
+  if (status) query.set("status", status);
+  const response = await request(
+    "integration-service",
+    `webhooks/subscriptions/${encodeURIComponent(id)}/deliveries?${query}`,
+    {},
+    token
+  );
+  return response.json();
+}
+
+export async function redeliverWebhook(token: string, deliveryId: string): Promise<WebhookDelivery> {
+  const response = await request(
+    "integration-service",
+    `webhooks/deliveries/${encodeURIComponent(deliveryId)}/redeliver`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}

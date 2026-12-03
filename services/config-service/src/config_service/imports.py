@@ -6,6 +6,7 @@ the entire import (errors end up in `CategoryResult.errors`)."""
 
 from config_service.clients import (
     AuthServiceClient,
+    IntegrationServiceClient,
     MonitoringServiceClient,
     ObjectTypeServiceClient,
     PermissionServiceClient,
@@ -464,6 +465,33 @@ async def apply_integration_clients(client: AuthServiceClient, entries: list) ->
     return result
 
 
+async def apply_webhook_subscriptions(
+    client: IntegrationServiceClient, auth_client: AuthServiceClient, entries: list
+) -> CategoryResult:
+    """By owner and URL (P105-S33): the client id resolves to this
+    installation's service account. A new subscription gets a fresh secret
+    the admin rotates to see - no secret is in any export."""
+    result = CategoryResult()
+    try:
+        principals = await auth_client.integration_client_principals()
+        payload = []
+        for entry in entries:
+            data = entry.model_dump()
+            owner = principals.get(data.pop("owner_client_id"))
+            if owner is None:
+                result.errors.append(f"{entry.url}: Anbindung {entry.owner_client_id} fehlt")
+                continue
+            payload.append({"owner_principal": owner, **data})
+        if payload:
+            outcome = await client.import_subscriptions(payload)
+            result.created = outcome["created"]
+            result.updated = outcome["updated"]
+            result.errors.extend(outcome.get("errors", []))
+    except Exception as exc:  # noqa: BLE001
+        result.errors.append(str(exc))
+    return result
+
+
 async def apply_ad_group_mappings(client: AuthServiceClient, entry) -> CategoryResult:
     """For the `ad_group_mappings` category (4.4/7.3, Post-Roadmap Phase
     39 Session 3, ADR 0153) - a single bundle call, like
@@ -607,6 +635,7 @@ async def apply_import(
     registry_client: RegistryServiceClient,
     document_client: RetentionConfigClient,
     folder_client: RetentionConfigClient,
+    integration_client: IntegrationServiceClient | None = None,
 ) -> dict[str, CategoryResult]:
     results: dict[str, CategoryResult] = {}
     if "object_types" in categories and doc.object_types is not None:
@@ -657,6 +686,15 @@ async def apply_import(
     if "integration_clients" in categories and doc.integration_clients is not None:
         results["integration_clients"] = await apply_integration_clients(
             auth_client, doc.integration_clients
+        )
+    # After `integration_clients`: a subscription's owner is a connection.
+    if (
+        "webhook_subscriptions" in categories
+        and doc.webhook_subscriptions is not None
+        and integration_client is not None
+    ):
+        results["webhook_subscriptions"] = await apply_webhook_subscriptions(
+            integration_client, auth_client, doc.webhook_subscriptions
         )
     if "ad_group_mappings" in categories and doc.ad_group_mappings is not None:
         results["ad_group_mappings"] = await apply_ad_group_mappings(

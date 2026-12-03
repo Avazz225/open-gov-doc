@@ -1,0 +1,112 @@
+# integration-service
+
+**Responsibility:** what OG Doc offers to other systems and that isn't a person's work. Since P105-S33:
+webhook subscriptions for Fachverfahren — signed HTTP callbacks when documents, folders or cases change,
+only for objects the subscribing machine client may read. Later sessions add OData, hand-over targets
+and the FVDaten exchange here ([ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md),
+Decision 4).
+**Concept reference:** 3.5 (API surface), 10.1 (sensors); ADR 0287
+**Own Postgres schema:** `integration` (role `svc_integration`)
+**Port:** 8036 (compose host port; 8000 in the container)
+
+## Model
+
+- `webhook_subscription`: id `whsub_…`, owner (a machine client's principal), description, URL, event
+  types, optional scope (`scope_folder_id` with its subtree, `scope_object_type_id`, `scope_case_id`),
+  `active`, `paused_reason`/`paused_at`, the signing secret and, for 24 h after a rotation, the previous
+  one (both encrypted with AES-256-GCM under `DMS_INTEGRATION_SECRETS_KEY`), `consecutive_failures`.
+- `webhook_delivery`: id `msg_…` (= the `webhook-id` header, the same on every retry), subscription,
+  event id (unique per subscription), event type, body, status `pending|succeeded|failed`, attempts,
+  `next_attempt_at`, last status code or error, `is_test`.
+- `webhook_attempt`: one row per HTTP attempt with status, error, duration and the first 500 characters
+  of the answer.
+
+## API (beta, `X-DMS-Principal`)
+
+A machine client (registered in permission-service's `machine_principal`) manages its own subscriptions.
+A principal with `admin.user_management` manages all of them and creates them for a client with
+`owner_principal`. Everyone else gets `404` for a subscription that isn't theirs.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/webhooks/event-types` | the 21 subscribable events with label and object type |
+| `GET`/`POST` | `/webhooks/subscriptions` | list (admin: all, `?owner_principal=`), create (`201` with `secret`, shown once) |
+| `GET`/`PATCH`/`DELETE` | `/webhooks/subscriptions/{id}` | read, change (`active: true` also clears a pause), delete with its log |
+| `POST` | `/webhooks/subscriptions/{id}/secret` | new secret; the old one signs alongside for `webhook_previous_secret_hours` (24) |
+| `POST` | `/webhooks/subscriptions/{id}/test` | sends a `webhook.test` event once and returns the delivery |
+| `GET` | `/webhooks/subscriptions/{id}/deliveries` | delivery log, newest first (`status`, `limit`, `offset`) |
+| `GET` | `/webhooks/deliveries/{id}` | one delivery with body and all attempts |
+| `POST` | `/webhooks/deliveries/{id}/redeliver` | a finished delivery again, with a fresh schedule (`409` while pending or for a test) |
+| `GET`/`POST` | `/webhooks/subscriptions/export` / `/import` | config-service's category `webhook_subscriptions`, never a secret; import checks each entry like a save and reports `errors` |
+
+Validation on save: known event types, `http`/`https`, the outbound guard (`dms_common.outbound`;
+private networks only when listed in `DMS_INTEGRATION_ALLOWED_NETWORKS`), the owner a machine client.
+
+## Delivery
+
+1. A NATS event (`document.>`, `folder.>`, `case.>`; durable consumers `integration-service-webhooks-*`,
+   `deliver_new`) is mapped to a public event type. Unmapped ones are ignored.
+2. For each active subscription with that type: the scope is checked against the object's folder and
+   type (document-service as the trusted reader `integration-service`; folder-service
+   `/folders/{id}/meta` and `/subtree-ids`), then the owner's read right (permission-service, fail
+   closed, once per owner and event).
+3. A delivery row is inserted (`ON CONFLICT DO NOTHING` per subscription and event).
+4. The worker claims due rows (`FOR UPDATE SKIP LOCKED`, lease `delivery_lease_seconds`) and sends:
+
+```
+POST <url>
+content-type: application/json
+user-agent: OG-Doc-Webhooks/1
+webhook-id: msg_…
+webhook-timestamp: <unix seconds>
+webhook-signature: v1,<base64 HMAC-SHA256(secret, "<id>.<timestamp>.<body>")> [v1,<previous>]
+
+{"type":"document.created","timestamp":"…","data":{"event_id":"…","object_type":"document",
+ "object_id":"…","folder_id":"…","case_id":null,"object_type_id":7,"version":1}}
+```
+
+The secret is `whsec_` + base64 of 32 bytes; the HMAC key is the decoded part. Receivers verify with any
+Standard Webhooks library and should reject timestamps older than 5 minutes.
+
+- **2xx** is success. Anything else, a timeout (`webhook_timeout_seconds`, 15) or a refused target is a
+  failed attempt; redirects are not followed.
+- **Schedule** (`webhook_retry_schedule_seconds`): after 5 s, 5 min, 30 min, 2 h, 5 h, 10 h and 6.5 h —
+  8 attempts over about 24 h, then `failed`.
+- **Pause:** after `webhook_pause_after_failed_deliveries` (3) failed deliveries in a row, or at once on
+  `410 Gone`. Pending deliveries of a paused subscription wait; resuming continues them.
+
+## Events
+
+- Published (stream `integration`, audited): `integration.webhook.subscription_created|updated|deleted`,
+  `integration.webhook.secret_rotated`, `integration.webhook.subscription_paused`,
+  `integration.webhook.delivery_failed`, `integration.webhook.redelivered`.
+- Consumed: `document.>`, `folder.>`, `case.>`.
+
+## Sensors (Concept 10.1)
+
+| Sensor | Group | Meaning |
+|---|---|---|
+| `integration.webhooks.subscriptions_paused` | health | subscriptions paused by failures — alert rule: `> 0` |
+| `integration.webhooks.deliveries_pending` | capacity | deliveries waiting or being retried |
+| `integration.webhooks.deliveries_failed_24h` | health | deliveries that failed for good in the last 24 h |
+
+Plus the standard HTTP sensors.
+
+## Settings (`DMS_…`)
+
+`INTEGRATION_SECRETS_KEY` (base64 of 32 bytes; required in production), `INTEGRATION_ALLOWED_NETWORKS` (JSON
+list of CIDRs), `WEBHOOK_CONSUMER_ENABLED`, `WEBHOOK_RETRY_SCHEDULE_SECONDS`,
+`WEBHOOK_PAUSE_AFTER_FAILED_DELIVERIES`, `WEBHOOK_TIMEOUT_SECONDS`, `WEBHOOK_PREVIOUS_SECRET_HOURS`,
+`DELIVERY_POLL_INTERVAL_SECONDS`, `DELIVERY_BATCH_SIZE`, `DELIVERY_LEASE_SECONDS`,
+`PERMISSION_SERVICE_BASE_URL`, `DOCUMENT_SERVICE_BASE_URL`, `FOLDER_SERVICE_BASE_URL`.
+
+## Operations
+
+- **Upgrade of an existing installation:** the role `svc_integration` and schema `integration` come from
+  `infra/postgres-init/002-service-roles.sh`, which only runs on a fresh cluster. On an existing one,
+  create them once (password from `POSTGRES_PASSWORD_INTEGRATION`):
+  `CREATE ROLE svc_integration LOGIN PASSWORD '…'; GRANT CONNECT, CREATE ON DATABASE dms TO
+  svc_integration; CREATE SCHEMA IF NOT EXISTS integration AUTHORIZATION svc_integration;`
+- Generate the secrets key with `openssl rand -base64 32`; changing it makes stored signing secrets
+  unreadable (rotate every subscription afterwards).
+- Scale-out is safe: replicas share the delivery queue through row locks.

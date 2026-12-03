@@ -414,6 +414,40 @@ class AuthServiceClient:
         response.raise_for_status()
         return response.json()
 
+    async def integration_client_principals(self) -> dict[str, str]:
+        """client id -> service account id (P105-S33): webhook subscriptions
+        travel by client id, the service account's id is per installation."""
+        response = await self._client.get("/integration-clients/principals")
+        response.raise_for_status()
+        return {c["client_id"]: c["principal_id"] for c in response.json() if c["principal_id"]}
+
+
+class IntegrationServiceClient:
+    """For the `webhook_subscriptions` category (P105-S33, ADR 0287): the
+    subscriptions without their signing secrets."""
+
+    _CONFIG_ADMIN_PRINCIPAL_ID = "config-service"
+
+    def __init__(self, base_url: str) -> None:
+        self._client = httpx.AsyncClient(
+            base_url=base_url,
+            timeout=30.0,
+            headers={"X-DMS-Principal": self._CONFIG_ADMIN_PRINCIPAL_ID},
+        )
+
+    async def close(self) -> None:
+        await self._client.aclose()
+
+    async def export_subscriptions(self) -> list[dict]:
+        response = await self._client.get("/webhooks/subscriptions/export")
+        response.raise_for_status()
+        return response.json()
+
+    async def import_subscriptions(self, entries: list[dict]) -> dict:
+        response = await self._client.post("/webhooks/subscriptions/import", json=entries)
+        response.raise_for_status()
+        return response.json()
+
 
 class MonitoringServiceClient:
     _CONFIG_ADMIN_PRINCIPAL_ID = "config-service"

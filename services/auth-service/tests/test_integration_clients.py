@@ -104,6 +104,18 @@ def test_create_sign_in_with_client_credentials_and_list(
     # OG Doc's own client is never listed.
     assert all(c["client_id"].startswith("fv-") for c in listed)
 
+    # P105-S33: client id -> service account, for config-service only.
+    mapping = client.get(
+        "/integration-clients/principals", headers={"X-DMS-Principal": "config-service"}
+    ).json()
+    assert {"client_id": info["client_id"], "principal_id": info["principal_id"]} in mapping
+    assert (
+        client.get(
+            "/integration-clients/principals", headers={"X-DMS-Principal": "nobody"}
+        ).status_code
+        == 403
+    )
+
 
 def test_wrong_secret_rotation_and_disabling(client, domain_admin_auth_headers, created):
     info, secret = (lambda b: (b["client"], b["client_secret"]))(created().json())

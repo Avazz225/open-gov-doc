@@ -6633,6 +6633,16 @@ reward integration, migration, identity and evidence more than single features.
       `docs/cmis-conformity.md` as the self-declaration.
 - **P105-S33 — integration-service and webhooks.** New service; subscriptions, permission-checked
   delivery, Standard Webhooks signatures, retries, delivery log; admin-ui, CLI.
+  - ✅ **Result** (ADR 0287, "Built in P105-S33"):
+    - integration-service (schema `integration`, port 8036, Helm, compose) consumes `document.>`,
+      `folder.>` and `case.>` and maps them to 21 subscribable events;
+    - a delivery only when the owning machine client may read the object, and only within its scope
+      (folder subtree, object type, case);
+    - Standard Webhooks signatures (24 h overlap on rotation), 8 attempts over about 24 h, then
+      `failed`; pause after 3 failed deliveries in a row or on 410, with audit events and three
+      sensors;
+    - delivery log with redelivery; admin-ui section on „Fachverfahren-Anbindungen“; `dms webhook`;
+    - config category `webhook_subscriptions` by client id, never a secret.
 - **P105-S34 — OData.** OData v4 read-only: `$metadata` with object-type entity sets, query options,
   paging, permission filtering; Basic exchange for Excel/Power BI.
 - **P105-S35 — „An Fachverfahren übergeben“.** Targets (HTTP, exchange folder, xdomea), the user-ui action,

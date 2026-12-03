@@ -157,6 +157,7 @@ Dienste in services/ ohne Postgres-Nutzung).
   "federation-hub-service" "federation"
   "fleet-management-service" "fleet"
   "import-service" "import"
+  "integration-service" "integration"
   "folder-service" "folder"
   "license-service" "license"
   "mail-connector" "mail_connector"
