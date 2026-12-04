@@ -44,6 +44,13 @@ describe("TenantJoinForm", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("is absent in a tenant with a Keycloak of its own (P105-S50)", async () => {
+    mocks.mode.mockResolvedValue({ tenant: "t4", shared_realm: false });
+    const { container } = show();
+    await waitFor(() => expect(mocks.mode).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("admits by username and email and reloads", async () => {
     mocks.mode.mockResolvedValue({ tenant: "t2" });
     mocks.join.mockResolvedValue({ id: "u3", username: "bert" });

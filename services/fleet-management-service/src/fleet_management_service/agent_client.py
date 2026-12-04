@@ -159,3 +159,40 @@ class FleetAgentClient:
             raise AgentError(
                 f"Zustellung nicht bestätigt: {response.text}", status_code=response.status_code
             )
+
+    # --- brokering with a dedicated Keycloak (P105-S50) ----------------------
+
+    async def get_broker_identity(self) -> dict:
+        """``GET /api/auth-service/platform/broker``: the tenant's id, realm
+        and its Keycloak's public address."""
+        response = await self._client.get("/api/auth-service/platform/broker")
+        if response.is_error:
+            raise AgentError(
+                f"Keycloak des Mandanten nicht lesbar: {response.text}",
+                status_code=response.status_code,
+            )
+        return response.json()
+
+    async def apply_broker(self, payload: dict) -> dict:
+        """``POST /api/auth-service/platform/broker``: the tenant sets up its
+        side and answers with its client for the platform."""
+        response = await self._client.post("/api/auth-service/platform/broker", json=payload)
+        if response.is_error:
+            raise AgentError(
+                f"Brokering beim Mandanten fehlgeschlagen: {response.text}",
+                status_code=response.status_code,
+            )
+        return response.json()
+
+    async def push_tenant_directory(self, tenants: list[dict]) -> None:
+        """``POST /api/auth-service/platform/tenant-directory``: the
+        platform's tenants, for a tenant that can't read them from the
+        shared realm (a dedicated Keycloak)."""
+        response = await self._client.post(
+            "/api/auth-service/platform/tenant-directory", json={"tenants": tenants}
+        )
+        if response.is_error:
+            raise AgentError(
+                f"Mandantenverzeichnis nicht zugestellt: {response.text}",
+                status_code=response.status_code,
+            )

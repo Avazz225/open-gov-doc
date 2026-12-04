@@ -6815,6 +6815,17 @@ reward integration, migration, identity and evidence more than single features.
       screen - both fixed; live with two fleet-created tenants at 1400/390 px.
 - **P105-S50 — Shares across tenants III.** Guest sign-in through SSO; identity brokering for tenants
   with a dedicated Keycloak, for people in several tenants and for guests (moved from S47/S49).
+  - ✅ **Result** (ADR 0288, "Built in P105-S50"):
+    - a tenant with its own Keycloak on the Compose platform (`docker-compose.tenant-keycloak.yml`,
+      fleet bundle `KEYCLOAK_DEDICATED`), pulled forward from S52;
+    - brokering both ways through `mandanten` (`dms_tenant_identity.broker`, fleet
+      `brokering/apply`, auth-service `/platform/broker`, `dms platform tenant broker-apply`);
+      login buttons „Anmelden über <Mandant>"/„Plattform-Konto"; guests through SSO;
+    - pending shares bound at the first sign-in (tenant, home username, email); the dedicated tenant
+      takes part in shares, notices and the tenant directory; its gateway refuses brokered Keycloak
+      tokens;
+    - guests see write buttons only with `folder.write`; fleet's deletion removes the brokering;
+    - live with t2 (shared realm) and t4 (own Keycloak), both directions in the browser at 1400/390 px.
 - **P105-S51 — Separation evidence.** `docs/security/mandantentrennung.md`, isolation test suite over
   every channel (shared and dedicated), NetworkPolicies per tenant release, chart tests.
 - **P105-S52 — Rehearsal and close.** Test platform with three tenants (two shared, one dedicated), a

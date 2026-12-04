@@ -177,6 +177,11 @@ class Tenant(Base):
         DateTime(timezone=True), nullable=True
     )
     identity_result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # P105-S50: what the brokering step of a dedicated-Keycloak tenant needs
+    # later - its directory entry (name, UI addresses) and its Keycloak's
+    # public and internal (platform network) addresses.
+    directory_entry: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    keycloak_urls: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     suspended_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     deletion_requested_by: Mapped[str | None] = mapped_column(String(128), nullable=True)

@@ -36,7 +36,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth_service.models import ReceivedShare, TenantShare
@@ -45,6 +45,11 @@ GUEST_ROLE = "og-guest"
 GUEST_CLAIM = "og_guest"
 HOME_TENANT_CLAIM = "og_home_tenant"
 GUEST_GROUPS_CLAIM = "og_groups"
+# A share with a person the sharing side can't see yet - a person of a
+# tenant with a Keycloak of its own who hasn't signed in through the platform,
+# or the platform's person in such a tenant (P105-S50). It waits for their
+# first sign-in, bound by tenant, home username and email.
+PENDING_PERSON = "pending_person"
 
 
 def is_guest_token(claims: dict) -> bool:
@@ -79,6 +84,36 @@ async def applicable_shares(
     session: AsyncSession, guest_sub: str, groups: list[str]
 ) -> list[TenantShare]:
     return list(await session.scalars(_applying(guest_sub, groups).order_by(TenantShare.id)))
+
+
+async def pending_for(
+    session: AsyncSession, *, home_username: str, email: str | None, tenants: list[str]
+) -> list[TenantShare]:
+    """Shares waiting for this person's first sign-in (P105-S50)."""
+    if not email:
+        return []
+    query = _active().where(
+        TenantShare.state == PENDING_PERSON,
+        TenantShare.guest_sub.is_(None),
+        TenantShare.guest_group.is_(None),
+        func.lower(TenantShare.guest_username) == home_username.strip().lower(),
+        func.lower(TenantShare.guest_email) == email.strip().lower(),
+    )
+    rows = list(await session.scalars(query.order_by(TenantShare.id)))
+    return [row for row in rows if set(home_tenants(row)) & set(tenants)]
+
+
+async def find_pending(
+    session: AsyncSession, *, resource_id: str, role: str, username: str, tenant: str
+) -> TenantShare | None:
+    query = _active().where(
+        TenantShare.state == PENDING_PERSON,
+        TenantShare.resource_id == resource_id,
+        TenantShare.role == role,
+        func.lower(TenantShare.guest_username) == username.strip().lower(),
+        TenantShare.home_tenants == tenant,
+    )
+    return await session.scalar(query)
 
 
 async def active_shares(session: AsyncSession, guest_sub: str) -> list[TenantShare]:
@@ -131,6 +166,10 @@ def _notice(share: TenantShare, kind: str) -> dict:
         "home_tenants": home_tenants(share),
         "guest_sub": share.guest_sub,
         "guest_username": share.guest_username,
+        # The person's username at home (P105-S50): the home tenant finds them
+        # by it, since a sharing tenant with its own Keycloak knows them by a
+        # brokered account only.
+        "guest_home_username": share.guest_username,
         "guest_group": share.guest_group,
         "resource_id": share.resource_id,
         "resource_type": share.resource_type,
@@ -201,7 +240,7 @@ async def receive(
                 from_tenant=from_tenant,
                 share_id=int(notice["share_id"]),
                 guest_sub=notice.get("guest_sub"),
-                guest_username=notice.get("guest_username"),
+                guest_username=notice.get("guest_home_username") or notice.get("guest_username"),
                 guest_group=notice.get("guest_group"),
                 resource_id=notice["resource_id"],
                 resource_type=notice["resource_type"],
@@ -219,9 +258,15 @@ async def receive(
     return changes
 
 
-async def received_for(session: AsyncSession, sub: str, groups: list[str]) -> list[ReceivedShare]:
-    """What other tenants currently share with this person or their groups."""
+async def received_for(
+    session: AsyncSession, sub: str, groups: list[str], username: str | None = None
+) -> list[ReceivedShare]:
+    """What other tenants currently share with this person (by account, or -
+    since P105-S50 - by username, for a sharing tenant with its own Keycloak)
+    or their groups."""
     conditions = [ReceivedShare.guest_sub == sub]
+    if username:
+        conditions.append(func.lower(ReceivedShare.guest_username) == username.lower())
     if groups:
         conditions.append(ReceivedShare.guest_group.in_(groups))
     query = (

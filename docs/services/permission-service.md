@@ -642,7 +642,7 @@ access to its document.
   - A guest's guest-group memberships don't block marking them as a guest. Removing the guest mark
     (admitted to the tenant) drops them.
 
- (P105-S32, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
+## Seeded role `service-change-log` (P105-S32, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
 
 `audit.read` for cmis-connector's change log. The connector assigns it to its own principal at start
 (`principal_type=service`, at the root) and passes on only what the CMIS caller may read.

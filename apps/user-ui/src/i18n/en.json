@@ -1272,6 +1272,8 @@
     "unnamedFolder": "Unnamed file",
     "unnamedCase": "Unnamed case",
     "guestBanner": "You are a guest from {tenant}: you see only what was shared with you. Your accesses are logged.",
-    "otherTenant": "another tenant"
+    "otherTenant": "another tenant",
+    "pendingPerson": "waiting for the first sign-in",
+    "createdPending": "Shared with {who} ({tenant}) – the share takes effect once the person signs in through the platform for the first time."
   }
 }

@@ -220,6 +220,11 @@ class TenantCreate(BaseModel):
     # Development platform only: the tenant's host ports are the stack's plus
     # this offset (a Compose env file is part of the bundle when given).
     compose_port_offset: int | None = Field(default=None, ge=100, le=50000)
+    # P105-S50, a dedicated Keycloak only: its address for browsers and for
+    # the platform's Keycloak (back channel). On the development platform
+    # both follow from the port offset.
+    keycloak_public_url: str | None = Field(default=None, max_length=512)
+    keycloak_internal_url: str | None = Field(default=None, max_length=512)
 
 
 class TenantUsage(BaseModel):

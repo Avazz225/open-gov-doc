@@ -10,6 +10,10 @@
 #   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env ps       # any compose command
 #   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env down -v  # stop and remove
 #
+# A tenant whose env file says KEYCLOAK_DEDICATED=true gets a Keycloak of its
+# own (infra/platform/docker-compose.tenant-keycloak.yml) instead of the relay
+# to the platform's shared one (P105-S50).
+#
 # Started without a command, it brings up the tenant's services without the
 # ones that run once per platform (fleet-management, observability) and
 # without the UIs (unless --with-ui: they need the tenant's addresses at build time).
@@ -28,6 +32,10 @@ compose=(
     -f "$root/infra/docker-compose.yml"
     -f "$root/infra/platform/docker-compose.tenant.yml"
 )
+# A Keycloak of its own (P105-S50): the env file says KEYCLOAK_DEDICATED=true.
+if grep -qE '^KEYCLOAK_DEDICATED=true' "$env_file"; then
+    compose+=(-f "$root/infra/platform/docker-compose.tenant-keycloak.yml")
+fi
 # Only the tenant's own settings (P105-S43): the platform's infra/.env holds
 # the platform's passwords (Keycloak master, MinIO root, Postgres superuser),
 # which must never reach a tenant.

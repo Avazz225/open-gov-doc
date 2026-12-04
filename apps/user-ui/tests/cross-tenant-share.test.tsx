@@ -128,6 +128,27 @@ describe("CrossTenantShareModal", () => {
     );
   });
 
+  it("says when a share waits for the person's first sign-in (P105-S50)", async () => {
+    const pending = {
+      ...SHARE,
+      state: "pending_person",
+      guest_username: "dora",
+      home_tenants: "t4",
+    };
+    mocks.list.mockResolvedValueOnce([]).mockResolvedValue([pending]);
+    mocks.create.mockResolvedValue(pending);
+    renderModal();
+    await screen.findByText("Mit keinem anderen Mandanten geteilt.");
+    fireEvent.change(screen.getByLabelText("Mandant"), { target: { value: "t4" } });
+    fireEvent.change(screen.getByLabelText("Benutzername"), { target: { value: "dora" } });
+    fireEvent.change(screen.getByLabelText("E-Mail"), { target: { value: "dora@zv.test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Teilen" }));
+    expect(
+      await screen.findByText(/Mit dora \(Zweckverband\) geteilt – die Freigabe gilt, sobald/)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/wartet auf die erste Anmeldung/)).toBeInTheDocument();
+  });
+
   it("shows the server's refusal", async () => {
     const { ApiError } = await import("@/lib/api");
     mocks.list.mockResolvedValue([]);

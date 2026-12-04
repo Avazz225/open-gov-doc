@@ -43,6 +43,12 @@ class Settings(BaseServiceSettings):
     # scripts/platform/tenant-keycloak.py) instead of the master admin above,
     # which it never needs in this mode.
     keycloak_tenant: str | None = None
+    # P105-S50: a tenant of the platform with a Keycloak of its own names
+    # itself here (its realm isn't shared, so `keycloak_tenant` stays empty).
+    # Shares across tenants, their notices and brokering then work with this
+    # id; the people of its realm are all its own, except those who came
+    # through the platform's identity provider (guests).
+    platform_tenant: str | None = None
     keycloak_admin_client_id: str | None = None
     keycloak_admin_client_secret: str | None = None
 
@@ -117,3 +123,13 @@ class Settings(BaseServiceSettings):
     # pattern as document-service's `RetentionConfig`; this is only the
     # poll cadence for the purge loop that enforces it.
     tracking_retention_poll_interval_seconds: float = 3600.0
+
+
+def tenant_id(settings: "Settings") -> str | None:
+    """This installation's tenant on the platform, shared realm or not."""
+    return settings.keycloak_tenant or settings.platform_tenant or None
+
+
+def dedicated_tenant(settings: "Settings") -> bool:
+    """A platform tenant with a Keycloak of its own (P105-S50)."""
+    return bool(settings.platform_tenant) and not settings.keycloak_tenant

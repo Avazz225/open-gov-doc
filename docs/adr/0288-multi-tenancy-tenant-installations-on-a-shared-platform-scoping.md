@@ -569,3 +569,68 @@ dedicated is always allowed, for example for a tenant with stricter protection n
   Added.
 - **CLI:** `dms share create --tenant (--username --email | --group)`, `dms share list --resource`,
   `dms share tenants`, `dms share received`, `dms platform share-relay`.
+
+## Built in P105-S50 — shares across tenants III: brokering and SSO guests
+
+- **User decisions (2026-12-04):**
+  - brokering in both directions, through the shared realm as the hub, applied by the platform;
+  - a share with a person the sharing side can't see yet waits for their first sign-in.
+- **A tenant with a Keycloak of its own on the development platform:**
+  - `infra/platform/docker-compose.tenant-keycloak.yml` (new) puts a real Keycloak back in place of
+    the relay when the env file says `KEYCLOAK_DEDICATED=true`;
+  - its database is the tenant's own on the shared Postgres; it joins the platform network as
+    `<tenant>-keycloak`, for the brokering back channel only;
+  - fleet's Compose bundle supports it (`KEYCLOAK_DEDICATED`, realm `dms`, its own master admin, port
+    8080 plus the offset, `DMS_PLATFORM_TENANT`). Postgres, NATS and S3 stay shared on Compose.
+  - This pulls the dedicated tenant of the rehearsal (S52) forward to S50.
+- **Brokering** (`dms_tenant_identity.broker`, fleet `POST /tenants/{id}/brokering/apply`,
+  `dms platform tenant broker-apply`):
+  - **D's people into the shared realm:** an OIDC identity provider `<D>-broker` signs them in through
+    D's Keycloak. The account is `<username>@<D>`, belongs to D (`og_tenant`, set once at the first
+    sign-in so that admitting them elsewhere sticks), and keeps `og_home_username`. D's realm has the
+    client `platform-broker` for it.
+  - **The platform's people into D:** an identity provider `platform` in D's realm signs them in
+    through the shared realm, with client `<D>-broker` there (its tokens name the person's tenants and
+    groups). The account in D is `<username>@platform`, marked `og_external`, and carries
+    `og_home_username`, `og_home_tenant` and `og_home_groups`, refreshed at every sign-in.
+  - **Who sets up what:** fleet writes the shared realm's side (D's root group with directory entry,
+    `og_keycloak=dedicated` and the identity provider's name). D's auth-service writes its own side
+    when the platform calls `POST /platform/broker` (platform key), and answers with its client.
+  - **Addresses:** back-channel addresses are the Keycloaks' internal ones, the authorization address
+    the public one; no issuer is pinned.
+  - **Removal:** `remove_tenant` already removes the platform's side (prefix and tenant attribute);
+    fleet's deletion now runs it for a dedicated tenant too once brokering was applied (found during
+    the live cleanup).
+- **Sign-in:**
+  - a shared tenant's login page offers „Anmelden über <D>" (alias `tenant:<D>` → `kc_idp_hint
+    <D>-broker`); D's offers „Plattform-Konto" (`platform`);
+  - SSO callbacks give guests a guest token too: on the shared realm after the tenant check, in D for
+    a token with `og_external`, whose Keycloak session is ended;
+  - D's gateway refuses a brokered person's Keycloak token outright, so they only get in as a guest.
+- **Pending shares:** a share with a person of D who hasn't signed in through the platform yet (on the
+  shared realm), or with a platform person not yet brokered into D (in D), is recorded as
+  `pending_person` with tenant, home username and email.
+  - At the person's first sign-in it is bound to the account and its right granted (event
+    `auth.share.bound`); a different email stays unbound.
+  - Shares name people by their home username throughout, and the home side matches notices by
+    account or by that username.
+- **D in the platform:**
+  - `DMS_PLATFORM_TENANT` makes shares, notices and the platform endpoints work without a shared
+    realm; `/tenant-mode` says `shared_realm: false`, and admin-ui's admission form stays away;
+  - fleet delivers the platform's tenants (`POST /platform/tenant-directory`) at brokering and with
+    every relay run, for the share dialog and „Geteilt aus";
+  - the relay now covers dedicated tenants too.
+  - D can't see the shared realm's groups: it takes a group name as given, and the share applies as its
+    members sign in. Shares with D's own groups from the shared realm are refused.
+- **Guests in user-ui:** „Neuer Ordner" and „Hochladen" only with `folder.write` on the shared
+  folder, no trash.
+- **Found live:**
+  - the gateway needed the three new platform routes;
+  - Keycloak 25 knows `hideOnLogin` only in the config;
+  - the brokers' userinfo call over the internal address was refused (issuer mismatch), so they take
+    the claims from the ID token (`disableUserInfo`);
+  - a notice can reach the home tenant while the share still waits for the first sign-in; the home
+    tenant shows it then already, matched by username, with the link to sign in.
+- **Not built:** admitting a platform person to D as a member (D treats every brokered person as a
+  guest). Two dedicated tenants with each other would go through the shared realm twice (chained
+  brokering); not tried.

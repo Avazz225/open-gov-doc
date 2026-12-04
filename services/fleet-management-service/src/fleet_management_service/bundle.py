@@ -56,9 +56,15 @@ DEV_PORTS = {
 }  # fmt: skip
 
 
+# The platform's Keycloak port; a tenant's own Keycloak (P105-S50) sits at it
+# plus the tenant's offset. Not in DEV_PORTS: a shared-realm tenant keeps it.
+KEYCLOAK_DEV_PORT = 8080
+
+
 def dev_url(port: str, offset: int, host: str = "localhost") -> str:
     """An address of a tenant on the development platform."""
-    return f"http://{host}:{DEV_PORTS[port] + offset}"
+    base = KEYCLOAK_DEV_PORT if port == "KEYCLOAK_PORT" else DEV_PORTS[port]
+    return f"http://{host}:{base + offset}"
 
 
 def _password() -> str:
@@ -75,6 +81,8 @@ def generate_secrets(tenant: str) -> dict[str, str]:
         "s3": _password(),
         "keycloak_client": _password(),
         "keycloak_admin_client": _password(),
+        # P105-S50: the master admin of a dedicated Keycloak (Compose only).
+        "keycloak_admin": _password(),
         "platform_key": _password(),
         "directory_credentials_key": base64.b64encode(os.urandom(32)).decode(),
     }
@@ -103,9 +111,12 @@ def compose_env(
     realm: str,
     port_offset: int,
     platform_url_host: str = "localhost",
+    keycloak_dedicated: bool = False,
 ) -> str:
     """The tenant's env file for the development platform
-    (`scripts/platform/tenant-up.sh`), all four components shared."""
+    (`scripts/platform/tenant-up.sh`): Postgres, NATS and S3 shared, Keycloak
+    shared or - since P105-S50 - the tenant's own (realm `dms`, its own
+    master admin, reachable at the tenant's offset port)."""
     n = names(tenant)
     gateway_port = DEV_PORTS["GATEWAY_SERVICE_PORT"] + port_offset
     ui = DEV_PORTS["USER_UI_PORT"] + port_offset
@@ -122,15 +133,33 @@ def compose_env(
         "DMS_OTEL_EXPORTER_ENDPOINT=",
         "FEDERATION_HUB_BUNDLED=false",
         "",
-        f"KEYCLOAK_REALM={realm}",
-        f"KEYCLOAK_TENANT={tenant}",
-        f"KEYCLOAK_CLIENT_ID={n['keycloak_client']}",
-        f"AUTH_SERVICE_CLIENT_SECRET={passwords['keycloak_client']}",
-        f"KEYCLOAK_ADMIN_CLIENT_ID={n['keycloak_admin_client']}",
-        f"KEYCLOAK_ADMIN_CLIENT_SECRET={passwords['keycloak_admin_client']}",
-        "KEYCLOAK_PORT=8080",
-        "KEYCLOAK_ADMIN=",
-        "KEYCLOAK_ADMIN_PASSWORD=",
+        *(
+            [
+                "KEYCLOAK_DEDICATED=true",
+                "KEYCLOAK_REALM=dms",
+                "KEYCLOAK_TENANT=",
+                f"DMS_PLATFORM_TENANT={tenant}",
+                "KEYCLOAK_CLIENT_ID=dms-api",
+                f"AUTH_SERVICE_CLIENT_SECRET={passwords['keycloak_client']}",
+                "KEYCLOAK_ADMIN_CLIENT_ID=",
+                "KEYCLOAK_ADMIN_CLIENT_SECRET=",
+                f"KEYCLOAK_PORT={KEYCLOAK_DEV_PORT + port_offset}",
+                "KEYCLOAK_ADMIN=admin",
+                f"KEYCLOAK_ADMIN_PASSWORD={passwords['keycloak_admin']}",
+            ]
+            if keycloak_dedicated
+            else [
+                f"KEYCLOAK_REALM={realm}",
+                f"KEYCLOAK_TENANT={tenant}",
+                f"KEYCLOAK_CLIENT_ID={n['keycloak_client']}",
+                f"AUTH_SERVICE_CLIENT_SECRET={passwords['keycloak_client']}",
+                f"KEYCLOAK_ADMIN_CLIENT_ID={n['keycloak_admin_client']}",
+                f"KEYCLOAK_ADMIN_CLIENT_SECRET={passwords['keycloak_admin_client']}",
+                "KEYCLOAK_PORT=8080",
+                "KEYCLOAK_ADMIN=",
+                "KEYCLOAK_ADMIN_PASSWORD=",
+            ]
+        ),
         f"DMS_TENANT_GATEWAY_URL=http://{platform_url_host}:{gateway_port}",
         f"DMS_FLEET_AGENT_API_KEY={passwords['platform_key']}",
         f"DIRECTORY_CREDENTIALS_KEY={passwords['directory_credentials_key']}",
@@ -308,6 +337,10 @@ def steps(
         )
     if template:
         result.append(f"dms platform tenant template-apply {tenant}")
+    if components["keycloak"] == "dedicated":
+        # P105-S50: people of the platform's other tenants and of this one
+        # sign in at each other through the platform realm.
+        result.append(f"dms platform tenant broker-apply {tenant}")
     return result
 
 

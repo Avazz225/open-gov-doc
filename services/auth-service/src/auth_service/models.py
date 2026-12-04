@@ -443,3 +443,31 @@ class ReceivedShare(Base):
     shared_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PlatformTenant(Base):
+    """The platform's tenants as fleet-management delivers them (P105-S50) -
+    for a tenant with a Keycloak of its own, which can't read them from the
+    shared realm: the share dialog's tenant choice and the names and links
+    of „Geteilt aus Mandant X"."""
+
+    __tablename__ = "platform_tenant"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(256))
+    user_ui_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    admin_ui_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    keycloak: Mapped[str] = mapped_column(String(16), default="shared")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PlatformBroker(Base):
+    """A dedicated tenant's identity provider for the platform's people, as
+    the platform last applied it (P105-S50) - the login page offers
+    „Plattform-Konto" once it exists. A single row (`id=1`)."""
+
+    __tablename__ = "platform_broker"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(256))
+    applied_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

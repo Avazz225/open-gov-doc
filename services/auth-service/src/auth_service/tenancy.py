@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from dms_tenant_identity.broker import BROKER_ALIAS, HOME_USERNAME, KEYCLOAK_MODE
 from dms_tenant_identity.naming import (  # noqa: F401 - moved there in P105-S45
     CLIENT_TENANT_ATTRIBUTE,
     INTEGRATION_MARKER,
@@ -207,8 +208,12 @@ class TenantKeycloakAdmin:
         if not raw.get("enabled", True) or not tenants:
             return None
         groups = [g.get("path", "") for g in self._admin.get_user_groups(user_id) or []]
+        attributes = raw.get("attributes") or {}
         return {
             "username": raw.get("username", ""),
+            # A person brokered from a dedicated tenant (P105-S50) is named
+            # `<username>@<tenant>` here; shares name them by their own.
+            "home_username": (attributes.get(HOME_USERNAME) or [raw.get("username", "")])[0],
             "email": raw.get("email"),
             "tenants": tenants,
             "groups": [g for g in groups if g],
@@ -224,6 +229,51 @@ class TenantKeycloakAdmin:
             {k: v for k, v in entry.items() if k != "current"}
             for entry in self.directory_entries(others)
         ]
+
+    def _root_attributes(self, tenant: str) -> dict:
+        try:
+            group = self._admin.get_group_by_path(group_root(tenant))
+        except KeycloakGetError:
+            return {}
+        return (group or {}).get("attributes") or {}
+
+    def tenant_is_dedicated(self, tenant: str) -> bool:
+        """A tenant with a Keycloak of its own (P105-S50): its root group
+        here says so, written by the platform's brokering step."""
+        return (self._root_attributes(tenant).get(KEYCLOAK_MODE) or [""])[0] == "dedicated"
+
+    def broker_logins(self) -> list[dict]:
+        """The dedicated tenants whose people can sign in here through the
+        platform's brokering (P105-S50), for the login page."""
+        result = []
+        for group in self._admin.get_groups({"max": 500, "briefRepresentation": False}) or []:
+            name = group.get("name", "")
+            attributes = group.get("attributes") or {}
+            if not name or name == self.tenant:
+                continue
+            alias = (attributes.get(BROKER_ALIAS) or [None])[0]
+            if alias and (attributes.get(KEYCLOAK_MODE) or [""])[0] == "dedicated":
+                display = (attributes.get("og_display_name") or [name])[0]
+                result.append({"tenant": name, "display_name": display, "alias": alias})
+        return sorted(result, key=lambda e: e["display_name"])
+
+    def find_brokered_guest(self, tenant: str, username: str, email: str) -> dict | None:
+        """A dedicated tenant's person who has signed in here before (their
+        account is `<username>@<tenant>`, with their own username kept in
+        `og_home_username`), or None - the share then waits for the first
+        sign-in."""
+        query = {"q": f"{HOME_USERNAME}:{username.strip()} {TENANT_ATTRIBUTE}:{tenant}"}
+        for raw in self._admin.get_users(query) or []:
+            attributes = raw.get("attributes") or {}
+            home = (attributes.get(HOME_USERNAME) or [""])[0]
+            if (
+                home.lower() == username.strip().lower()
+                and (raw.get("email") or "").lower() == email.strip().lower()
+                and tenant in user_tenants(raw)
+                and raw.get("enabled", True)
+            ):
+                return raw
+        return None
 
     def tenant_group_exists(self, tenant: str, name: str) -> str | None:
         """The full path of another tenant's group (`/t3/Bauamt`), or None."""

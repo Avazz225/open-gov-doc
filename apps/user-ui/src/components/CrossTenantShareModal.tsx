@@ -79,7 +79,7 @@ export function CrossTenantShareModal({
     setError(null);
     setNotice(null);
     try {
-      await createCrossTenantShare(accessToken, {
+      const created = await createCrossTenantShare(accessToken, {
         tenant,
         resource_id: resourceId,
         resource_type: resourceType,
@@ -89,11 +89,13 @@ export function CrossTenantShareModal({
           ? { username: username.trim(), email: email.trim() }
           : { group: group.trim() }),
       });
+      const who = kind === "person" ? username.trim() : group.trim();
+      // P105-S50: a person of a tenant with its own Keycloak who hasn't signed
+      // in through the platform yet - the share waits for them.
       setNotice(
-        t("crossTenant.created", {
-          who: kind === "person" ? username.trim() : group.trim(),
-          tenant: tenantName(tenant),
-        })
+        created.state === "pending_person"
+          ? t("crossTenant.createdPending", { who, tenant: tenantName(tenant) })
+          : t("crossTenant.created", { who, tenant: tenantName(tenant) })
       );
       setUsername("");
       setEmail("");
@@ -274,6 +276,7 @@ export function CrossTenantShareModal({
                         : t("crossTenant.roleRead"),
                   })}
                   {share.state === "pending_approval" ? ` · ${t("crossTenant.pending")}` : ""}
+                  {share.state === "pending_person" ? ` · ${t("crossTenant.pendingPerson")}` : ""}
                 </span>
               </span>
               <button

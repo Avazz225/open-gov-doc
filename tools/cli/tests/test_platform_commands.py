@@ -138,3 +138,18 @@ def test_share_relay_calls_fleet(runner, monkeypatch):
     result = runner.invoke(app, ["platform", "share-relay"])
     assert result.exit_code == 0, result.output
     assert paths == [("POST", "/share-notices/relay")]
+
+
+def test_broker_apply_calls_fleet(runner, monkeypatch):
+    """P105-S50: brokering with a tenant's own Keycloak."""
+    paths = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append((request.method, request.url.path))
+        return httpx.Response(200, json={**TENANT, "identity_result": {"brokering": {}}})
+
+    monkeypatch.setattr(platform, "TRANSPORT", httpx.MockTransport(handler))
+    monkeypatch.setenv("DMS_FLEET_OPERATOR_TOKEN", "op-token")
+    result = runner.invoke(app, ["platform", "tenant", "broker-apply", "t4"])
+    assert result.exit_code == 0, result.output
+    assert paths == [("POST", "/tenants/t4/brokering/apply")]

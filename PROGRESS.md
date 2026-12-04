@@ -72,6 +72,105 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S50, shares across tenants III: brokering and SSO guests
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S50").
+**Next: P105-S51**, separation evidence:
+- `docs/security/mandantentrennung.md`;
+- isolation test suite over every channel (shared and dedicated);
+- NetworkPolicies per tenant release, chart tests.
+
+**User decisions (2026-12-04):**
+- brokering in both directions, through `mandanten`;
+- a share with an unknown person waits for their first sign-in.
+
+**What changed:**
+- **Platform (Compose):**
+  - `infra/platform/docker-compose.tenant-keycloak.yml` (new): a tenant's own Keycloak (DB on the
+    shared Postgres, platform-network name `<tenant>-keycloak`), layered by `tenant-up.sh` with
+    `KEYCLOAK_DEDICATED=true`;
+  - auth-service gets `DMS_PLATFORM_TENANT` and `DMS_SSO_REDIRECT_URI_ALLOWED_ORIGINS` (the tenant's
+    user-ui).
+- **dms-tenant-identity:** `broker.py` (new: both realms' identity providers, clients, declared
+  attributes, guest claims); `set_directory_entry(extra=…)`.
+- **fleet-management:**
+  - Compose bundle with a dedicated Keycloak; `POST /tenants/{id}/brokering/apply`;
+  - stores `directory_entry`/`keycloak_urls` (ad-hoc migration);
+  - the relay covers dedicated tenants and delivers the tenant directory;
+  - deletion removes the brokering side; the 422 for non-shared components now comes before anything
+    is stored.
+- **auth-service:**
+  - `settings.platform_tenant`, `tenant_id`/`dedicated_tenant`; `dedicated.py` (new; tables
+    `platform_tenant`, `platform_broker`); `GET`/`POST /platform/broker`,
+    `POST /platform/tenant-directory`;
+  - pending shares (`pending_person`, bound in `_admit_guest`, event `auth.share.bound`); guest
+    profiles from both realm types;
+  - SSO guests (`_sso_tokens`); brokered sign-in at the login page (`tenant:<id>`, `platform`) and in
+    `/oidc/authorize`;
+  - notices carry `guest_home_username`, and `received_for` matches by username; `/tenant-mode` gets
+    `shared_realm`; `tenancy.find_brokered_guest`/`broker_logins`/`tenant_is_dedicated`.
+- **Gateway:**
+  - refuses Keycloak tokens with `og_external`;
+  - public routes `platform/broker` (GET, POST) and `platform/tenant-directory`.
+- **user-ui:** guests see „Neuer Ordner"/„Hochladen" only with `folder.write`, no trash; the dialog says
+  „wartet auf die erste Anmeldung". **admin-ui:** the admission form only on the shared realm.
+- **CLI:** `dms platform tenant broker-apply`, `create --keycloak-public-url/--keycloak-internal-url`.
+- **Docs:**
+  - ADR 0288, IMPLEMENTATION_PLAN, auth-service, fleet-management, gateway, user-ui, CLI, platform
+    README, CHANGELOG;
+  - repaired three headings P105-S49 had cut off: permission-service „Seeded role
+    `service-change-log`", user-ui „Tenant switcher", fleet-management „Open Points".
+
+**Checks:**
+- **Service suites:** auth-service 259 (+8 in `test_brokering.py`), fleet-management 64 (+2, and the
+  deletion test), gateway 45 (+1).
+- **CLI:** 439. **user-ui:** 412 (+1). **admin-ui:** 508 (+1). tsc and eslint green.
+- **Live, t2 „Kreis Nord" (shared realm) and t4 „Zweckverband" (own Keycloak), both through fleet:**
+  - **Start-up:** t4's folder-service lost a start-up race once, and a second `tenant-up` started it.
+  - **Brokering step, found live and fixed:**
+    - the gateway needed the platform routes;
+    - Keycloak 25 rejects a top-level `hideOnLogin`;
+    - the brokers' userinfo call was refused (issuer mismatch over the internal address), so the
+      brokers take the claims from the ID token. Re-applied afterwards.
+  - **Setup, 12/12:**
+    - identity providers in both realms, `/t4` marked dedicated;
+    - login pages offer „Zweckverband" (t2) and „Plattform-Konto" (t4); t4 is a platform tenant
+      without a shared realm;
+    - the tenant choice in t2 includes Zweckverband, in t4 (from the platform) Kreis Nord;
+    - t2→dora and t4→anna are both pending; t4's groups can't be shared from t2.
+  - **Browser at 1400 and 390 px, no horizontal scrolling:**
+    - dora: t2's login → „Anmelden über Zweckverband" → t4's Keycloak (localhost:38080) → back in t2
+      as a guest („Sie sind Gast aus Zweckverband"), the folder listed. With „Lesen" her toolbar
+      shows only „Liste"/„Baum";
+    - anna: t4's login → „Anmelden über Plattform-Konto" → the shared realm (localhost:8080) → back in
+      t4 as a guest („Gast aus Kreis Nord"). With „Bearbeiten" she sees „Neuer Ordner"/„Hochladen",
+      no trash.
+  - **After the sign-ins, 11/12:**
+    - dora@t4 in `mandanten` (`og_tenant` t4, `og_home_username` dora); anna.nord@platform in t4
+      (`og_external`, home t2);
+    - both shares bound and active;
+    - „Geteilt aus Kreis Nord" for dora at t4 and „Geteilt aus Zweckverband" for anna at t2, each
+      with the link;
+    - after revoking, the end is delivered and dora sees nothing; both audit logs complete
+      (`auth.platform_broker.applied`, `created`, `bound`, `received`, `ended`, `revoked`).
+
+    The one failure was the check's own: the background relay (60 s) had already delivered both
+    notices, so its explicit relay found nothing. The notices even arrived while the shares were
+    still pending, and the home tenants showed them then already, matched by username.
+- **Not checked live:**
+  - the gateway's refusal of a brokered Keycloak token (no password grant for brokered accounts;
+    unit-tested);
+  - a share with a shared-realm group from the dedicated tenant;
+  - admitting a brokered person.
+- ruff and `versions.py check` green.
+- **Cleaned up:**
+  - t2 and t4 deleted through fleet (second probe operator), which removed t4's broker identity
+    provider, client and dora@t4. This removal was missing until found while cleaning up, fixed and
+    rerun with the new image;
+  - containers and volumes (including t4's Keycloak), NATS accounts, buckets and databases removed;
+  - fleet rows, the probe operator and the env files deleted; `mandanten` is empty;
+  - the platform's fleet-management runs the new image.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S49, shares across tenants II
 ([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S49").
 **Next: P105-S50**, shares across tenants III:

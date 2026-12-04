@@ -31,7 +31,9 @@ export function TenantJoinForm({
   useEffect(() => {
     if (!accessToken) return;
     getTenantMode(accessToken)
-      .then((mode) => setTenant(mode.tenant))
+      // Admitting needs the shared realm; a tenant with a Keycloak of its own
+      // (P105-S50, `shared_realm: false`) has no one to admit from there.
+      .then((mode) => setTenant(mode.shared_realm === false ? null : mode.tenant))
       .catch(() => setTenant(null));
   }, [accessToken]);
 

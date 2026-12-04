@@ -22,6 +22,16 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Tenants with a Keycloak of their own: brokering, guests through SSO** (P105-S50, ADR 0288) —
+  auth-service, gateway, fleet-management-service, dms-tenant-identity, user-ui, admin-ui, CLI:
+  - people of a tenant with its own Keycloak sign in at the platform's other tenants („Anmelden über
+    <Mandant>“), and the platform's people sign in there („Plattform-Konto“), as guests with a share;
+    `dms platform tenant broker-apply` sets it up;
+  - a share with someone who hasn't signed in through the platform yet waits for that first sign-in;
+  - guests can sign in through SSO;
+  - on the development platform a tenant can have a Keycloak of its own (fleet's bundle,
+    `KEYCLOAK_DEDICATED=true`);
+  - a guest sees „Neuer Ordner“ and „Hochladen“ only where they may write, and no trash.
 - **Sharing with other tenants in user-ui, „Geteilt aus“, group shares** (P105-S49, ADR 0288) —
   user-ui, auth-service, permission-service, fleet-management-service, CLI:
   - whoever has full access to a folder or case shares it from the folder's menu or the case header,

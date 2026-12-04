@@ -715,6 +715,26 @@ several tenant installations. `tenancy.py`:
       signed-in person or one of their groups, with the sharing tenant's name and a link into its
       user-ui (`?folder=`/`?case=`).
   - Not yet: guest sign-in through SSO, brokering for tenants with a dedicated Keycloak (P105-S50).
+- **Brokering and SSO guests (P105-S50):**
+  - **A tenant with a Keycloak of its own** (`DMS_PLATFORM_TENANT`, no `DMS_KEYCLOAK_TENANT`): shares,
+    notices and the platform endpoints work with that id (`settings.tenant_id`); the platform's
+    tenants come from fleet-management (`POST /platform/tenant-directory`, table `platform_tenant`).
+    `/tenant-mode` → `{tenant, shared_realm}`.
+  - **`GET`/`POST /platform/broker`** (platform key, dedicated tenants only): the realm and public
+    address, then the tenant's side of the brokering (`dedicated.apply_broker`: identity provider
+    `platform`, client `platform-broker`, guest claims on its own client), recorded in
+    `platform_broker`; event `auth.platform_broker.applied`.
+  - **Sign-in:** `GET /saml-idps/public` adds „<Mandant>" (`tenant:<id>`) on the shared realm for each
+    dedicated tenant, and „Plattform-Konto" (`platform`) in a dedicated tenant; `/oidc/authorize`
+    turns them into `kc_idp_hint`. The SSO callback gives guests a guest token (`_sso_tokens`).
+  - **Guests in a dedicated tenant:** a token with `og_external` is never accepted as a member's. With
+    a share it gets a guest token whose profile comes from the brokered account (`og_home_*`);
+    without one the answer is that of an invalid code.
+  - **Pending shares:** a person of or in a dedicated tenant whose account the sharing side can't
+    find yet gets a share in state `pending_person` (tenant, home username, email). At their first
+    sign-in it is bound and its right granted (event `auth.share.bound`).
+  - **Home usernames:** shares record a person's username at home; notices carry it
+    (`guest_home_username`), and `GET /me/received-shares` matches by account or username.
 
 ## Open Points
 

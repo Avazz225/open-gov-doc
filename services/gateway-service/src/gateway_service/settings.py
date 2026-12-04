@@ -135,6 +135,11 @@ class Settings(BaseServiceSettings):
         "GET auth-service:platform/share-notices",
         "POST auth-service:platform/share-notices/ack",
         "POST auth-service:platform/share-notices/inbox",
+        # P105-S50: brokering with a tenant's own Keycloak and the platform's
+        # tenant directory for it - the same platform key.
+        "GET auth-service:platform/broker",
+        "POST auth-service:platform/broker",
+        "POST auth-service:platform/tenant-directory",
     ]
 
     # Emergency shutdown (4.8, P6-S6): while maintenance mode is active,

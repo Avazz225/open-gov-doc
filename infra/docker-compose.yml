@@ -603,6 +603,13 @@ services:
       DMS_KEYCLOAK_REALM: ${KEYCLOAK_REALM:-dms}
       DMS_KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-dms-api}
       DMS_KEYCLOAK_TENANT: ${KEYCLOAK_TENANT:-}
+      # P105-S50: a tenant with a Keycloak of its own names itself here (its
+      # realm isn't shared, so KEYCLOAK_TENANT stays empty).
+      DMS_PLATFORM_TENANT: ${DMS_PLATFORM_TENANT:-}
+      # P105-S50: the SSO redirect goes back to this installation's user-ui -
+      # a tenant's sits at its own port (guests and brokered people sign in
+      # through it).
+      DMS_SSO_REDIRECT_URI_ALLOWED_ORIGINS: '["${USER_UI_PUBLIC_BASE_URL:-http://localhost:3000}"]'
       DMS_KEYCLOAK_ADMIN_CLIENT_ID: ${KEYCLOAK_ADMIN_CLIENT_ID:-}
       DMS_KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:-}
       # P105-S44: the platform's key for `/platform/identity` (a tenant on a

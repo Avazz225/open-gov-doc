@@ -172,7 +172,8 @@ Its passwords are never stored. Only its platform key is kept, as the managed in
 The platform carries a sharing tenant's notices to the home tenants: tenants never call each other.
 
 - **Every `share_relay_interval_seconds`** (default 60; 0 = only on demand) and on
-  `POST /share-notices/relay` (operator): for every active or suspended tenant with a shared Keycloak,
+  `POST /share-notices/relay` (operator): for every active or suspended tenant (since P105-S50 also
+  with a dedicated Keycloak),
   - `GET /api/auth-service/platform/share-notices` at the sharing tenant;
   - per home tenant `POST …/platform/share-notices/inbox`;
   - `POST …/platform/share-notices/ack` at the sharing tenant for the notices every home tenant got.
@@ -184,6 +185,27 @@ The platform carries a sharing tenant's notices to the home tenants: tenants nev
 - **Compose bundle (fixed in P105-S49):** the env file now carries the UIs' `*_GATEWAY_BASE_URL` and
   `GATEWAY_SERVICE_CORS_ALLOWED_ORIGINS`, so `tenant-up.sh --with-ui` builds UIs that talk to the
   tenant's own gateway.
+
+## Brokering with a tenant's own Keycloak (P105-S50, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+
+- **Creating** a tenant with `components.keycloak=dedicated` stores its directory entry and its
+  Keycloak's addresses (`keycloak_public_url`, `keycloak_internal_url`; on the development platform
+  derived from the port offset: `localhost:8080+offset`, `<id>-keycloak:8080`). The Compose bundle
+  carries `KEYCLOAK_DEDICATED=true` and its own master admin; its last step is
+  `dms platform tenant broker-apply <id>`.
+- **`POST /tenants/{id}/brokering/apply`** (operator, dedicated tenants only):
+  - asks the tenant who it is (`GET …/platform/broker`);
+  - writes its root group in `mandanten` (directory entry, `og_keycloak=dedicated`,
+    `og_broker_alias`) and the client `<id>-broker`;
+  - has the tenant set up its side (`POST …/platform/broker`), and creates the identity provider
+    `<id>-broker` with the tenant's client;
+  - delivers the tenant directory. The result is in `identity_result.brokering`.
+- **Relay:** share notices now also go to and from dedicated tenants, and every run delivers them the
+  platform's tenants (`POST …/platform/tenant-directory`).
+- **Deletion:** once brokering was applied, deleting the tenant also removes its side in `mandanten`
+  (identity provider and client `<id>-broker`, root group, the people brokered from it).
+
+## Open Points
 
 - ~~No key rotation~~ — **partially resolved in Post-Roadmap Phase 21 Session 1** ([ADR 0084](../adr/0084-fleet-license-key-rotation.md)): `POST /installations/{id}/rotate-key` replaces the stored value immediately. **Remaining, deliberately documented limitation**: this service only PRESENTS the key, never verifies it itself — the target installation still checks against its own value, statically configured via `DMS_FLEET_AGENT_API_KEY`. A compromised key therefore still requires a manual change on the installation side (env var + restart); the rotation endpoint only makes this service's own side more secure/easier to operate, but does not replace the second, manual step.
 - No template library for `POST .../provision` — pure pass-through (confirmed still accurate: `provision_installation`'s own docstring states "this service itself does not curate a template library"). Since P17-S1 the forwarded document can carry an optional `manifest` (concept §14.1, `config-service`). ~~The first concrete, curated package (eGov, 14.2) is not assigned until P17-S2/S3~~ — **corrected during Phase 65+'s gap-analysis round**: P17-S2/S3 have long since shipped, `packages/egov/config.json` is the completed package, and its own README already documents this service as the intended application path ("Fleet Management: `POST /installations/{id}/provision` with the contents of this file as the body").

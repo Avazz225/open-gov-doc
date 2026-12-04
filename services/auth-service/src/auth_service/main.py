@@ -33,6 +33,7 @@ from dms_metrics_client import (
     refreshed_metrics_payload,
 )
 from dms_registry_client import maybe_start_registration
+from dms_tenant_identity import broker
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from keycloak.exceptions import KeycloakError
 from sqlalchemy import select, text
@@ -41,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from auth_service import (
     ad_group_mapping,
     admin_users,
+    dedicated,
     directory,
     directory_federation,
     domain_admins,
@@ -117,6 +119,7 @@ from auth_service.schemas import (
     OidcAuthorizeOut,
     OidcCallbackRequest,
     PasswordReset,
+    PlatformBrokerIn,
     PlatformIdentityResult,
     PreferencesUpdate,
     RealmRoleAssignmentIn,
@@ -136,6 +139,7 @@ from auth_service.schemas import (
     SsoConfigIn,
     SsoConfigOut,
     SuperuserStatus,
+    TenantDirectoryIn,
     TenantEntry,
     ThemePreference,
     TokenResponse,
@@ -150,7 +154,7 @@ from auth_service.schemas import (
     UserTrackingRetentionConfigOut,
     UserTrackingSessionOut,
 )
-from auth_service.settings import Settings
+from auth_service.settings import Settings, dedicated_tenant, tenant_id
 from auth_service.teamspace_client import TeamspaceClient
 
 settings = Settings()
@@ -936,26 +940,80 @@ def _mint_guest_tokens(*, subject: str, username: str, extra: dict) -> TokenResp
     )
 
 
+async def _guest_profile(sub: str) -> dict | None:
+    """The guest's home facts: from the shared realm, or - in a tenant with a
+    Keycloak of its own (P105-S50) - from the brokered account in its realm."""
+    if settings.keycloak_tenant:
+        return await asyncio.to_thread(app.state.keycloak_admin.guest_profile, sub)
+    if dedicated_tenant(settings):
+        return await asyncio.to_thread(dedicated.guest_profile, app.state.keycloak_admin, sub)
+    return None
+
+
+async def _bind_pending_shares(sub: str, profile: dict, session: AsyncSession) -> None:
+    """Shares that waited for this person's first sign-in (P105-S50): bound
+    to the account by tenant, home username and email, and their right
+    granted now."""
+    pending = await shares.pending_for(
+        session,
+        home_username=profile["home_username"],
+        email=profile.get("email"),
+        tenants=profile["tenants"],
+    )
+    if not pending:
+        return
+    client = app.state.permission_client
+    home = [t for t in profile["tenants"] if t != tenant_id(settings)]
+    await client.set_guest_principal(
+        sub,
+        home_tenant=",".join(home),
+        label=f"{profile['home_username']} ({', '.join(home)})",
+        initiated_by="auth-service",
+    )
+    for share in pending:
+        try:
+            state = await client.grant_guest_role(
+                sub, role=share.role, resource_id=share.resource_id
+            )
+        except RoleAssignmentPendingApprovalError:
+            state = "pending_approval"
+        except (GuestRefusedError, RoleNotFoundError):
+            logger.warning("pending_share_refused", extra={"share_id": share.id})
+            continue
+        share.guest_sub = sub
+        share.state = "active" if state == "created" else "pending_approval"
+    await session.commit()
+    for share in pending:
+        if share.guest_sub == sub:
+            await publish_event(
+                "auth.share.bound",
+                {"share_id": share.id, "guest_sub": sub, "guest_username": share.guest_username},
+                actor="auth-service",
+            )
+
+
 async def _admit_guest(sub: str, raw_claims: dict, session: AsyncSession) -> TokenResponse | None:
     """A guest token for a person of another tenant when a share here applies
     to them or one of their home groups (P105-S48/S49), else None. Marks the
     guest and sets their guest groups first: permission-service must hold
-    what the token promises (and nothing a dropped group gave)."""
-    profile = await asyncio.to_thread(app.state.keycloak_admin.guest_profile, sub)
+    what the token promises (and nothing a dropped group gave). Shares that
+    waited for the person's first sign-in are bound first (P105-S50)."""
+    profile = await _guest_profile(sub)
     if profile is None:
         return None
+    home = [t for t in profile["tenants"] if t != tenant_id(settings)]
+    if not home:
+        return None  # a person of this tenant meanwhile
+    await _bind_pending_shares(sub, profile, session)
     applying = await shares.applicable_shares(session, sub, profile["groups"])
     if not applying:
         return None
-    home = [t for t in profile["tenants"] if t != settings.keycloak_tenant]
-    if not home:
-        return None  # a person of this tenant meanwhile
     groups = sorted({s.guest_group for s in applying if s.guest_group})
     client = app.state.permission_client
     await client.set_guest_principal(
         sub,
         home_tenant=",".join(home),
-        label=f"{profile['username']} ({', '.join(home)})",
+        label=f"{profile['home_username']} ({', '.join(home)})",
         initiated_by="auth-service",
     )
     await client.set_guest_groups(
@@ -963,9 +1021,40 @@ async def _admit_guest(sub: str, raw_claims: dict, session: AsyncSession) -> Tok
     )
     return _mint_guest_tokens(
         subject=sub,
-        username=profile["username"],
+        username=profile["home_username"],
         extra=shares.guest_claims({**raw_claims, "email": profile["email"]}, home, groups),
     )
+
+
+async def _sso_tokens(raw_tokens: dict, session: AsyncSession) -> tuple[TokenResponse, str]:
+    """What a successful code exchange yields (P105-S50): this tenant's own
+    person keeps Keycloak's tokens; a person of another tenant - refused by
+    the shared realm's tenant check, or brokered into this tenant's own
+    Keycloak from the platform - gets a guest token when a share applies,
+    and otherwise exactly the answer for an invalid code."""
+    if settings.keycloak_tenant:
+        try:
+            await _require_tenant(raw_tokens, KEYCLOAK_REFUSAL_CODE)
+            return TokenResponse(**raw_tokens), "sso"
+        except HTTPException:
+            guest = await _guest_tokens_for(raw_tokens["access_token"], session)
+            if guest is None:
+                raise
+            return guest, "guest"
+    if dedicated_tenant(settings):
+        try:
+            claims = _keycloak_validator.validate(raw_tokens["access_token"])
+        except InvalidTokenError as exc:
+            raise HTTPException(status_code=401, detail=KEYCLOAK_REFUSAL_CODE) from exc
+        if dedicated.is_external(claims):
+            if raw_tokens.get("refresh_token"):
+                with contextlib.suppress(Exception):
+                    await keycloak_client.end_session(settings, raw_tokens["refresh_token"])
+            guest = await _admit_guest(claims["sub"], claims, session)
+            if guest is None:
+                raise HTTPException(status_code=401, detail=KEYCLOAK_REFUSAL_CODE)
+            return guest, "guest"
+    return TokenResponse(**raw_tokens), "sso"
 
 
 async def _guest_tokens_for(access_token: str, session: AsyncSession) -> TokenResponse | None:
@@ -1087,7 +1176,7 @@ async def me(
         # A guest of another tenant (P105-S49): no group mapping here, and the
         # UIs name the guest's home tenants („Gast aus Mandant …").
         homes = list(user.get(shares.HOME_TENANT_CLAIM) or [])
-        entries = await asyncio.to_thread(app.state.keycloak_admin.directory_entries, homes)
+        entries = await _directory_entries(session, homes)
         return {
             "sub": user.get("sub"),
             "username": user.get("preferred_username"),
@@ -1469,9 +1558,11 @@ async def create_user(payload: UserCreate, user: dict = Depends(get_current_user
 
 @app.get("/tenant-mode")
 async def tenant_mode(user: dict = Depends(get_current_user)) -> dict:
-    """Whether this installation is a tenant on a shared realm (P105-S47) -
-    the admin UI offers admitting people of other tenants then."""
-    return {"tenant": settings.keycloak_tenant or None}
+    """Whether this installation is a tenant of the platform (P105-S47; since
+    P105-S50 also with a Keycloak of its own) - the UIs offer sharing with
+    other tenants then, and admin-ui admitting people of other tenants on
+    the shared realm (`shared_realm`)."""
+    return {"tenant": tenant_id(settings), "shared_realm": bool(settings.keycloak_tenant)}
 
 
 @app.get("/me/tenants", response_model=list[TenantEntry])
@@ -1536,38 +1627,111 @@ async def _require_share_right(user: dict, resource_id: str | None) -> None:
 
 
 def _require_tenant_mode() -> None:
-    if not settings.keycloak_tenant:
-        raise HTTPException(status_code=404, detail="Nur im gemeinsamen Keycloak der Plattform")
+    """A tenant of the platform: on the shared realm, or - since P105-S50 -
+    with a Keycloak of its own."""
+    if not tenant_id(settings):
+        raise HTTPException(status_code=404, detail="Nur bei Mandanten der Plattform")
+
+
+async def _platform_tenants(session: AsyncSession) -> list[dict]:
+    if settings.keycloak_tenant:
+        return await asyncio.to_thread(app.state.keycloak_admin.platform_tenants)
+    return await dedicated.other_tenants(session, tenant_id(settings))
+
+
+async def _directory_entries(session: AsyncSession, tenants: list[str]) -> list[dict]:
+    """Name and addresses of tenants: from the shared realm's root groups,
+    or as the platform delivered them to a dedicated tenant (P105-S50)."""
+    if settings.keycloak_tenant:
+        return await asyncio.to_thread(app.state.keycloak_admin.directory_entries, tenants)
+    return await dedicated.directory_entries(session, tenants, tenant_id(settings))
 
 
 @app.get("/share-tenants", response_model=list[TenantEntry])
-async def share_tenants(user: dict = Depends(get_current_user)) -> list[dict]:
+async def share_tenants(
+    user: dict = Depends(get_current_user), session: AsyncSession = Depends(get_session)
+) -> list[dict]:
     """The platform's other tenants, for the share dialog's tenant choice
     (P105-S49): name and addresses only, as in the tenant switcher."""
     _require_tenant_mode()
     if shares.is_guest_token(user):
         raise HTTPException(status_code=403, detail="Gäste teilen nicht weiter")
-    entries = await asyncio.to_thread(app.state.keycloak_admin.platform_tenants)
+    entries = await _platform_tenants(session)
     return [{**entry, "current": False} for entry in entries]
 
 
-async def _share_with_person(payload: ShareCreate) -> tuple[dict, list[str]]:
-    person = await asyncio.to_thread(
-        app.state.keycloak_admin.find_guest, payload.username, payload.email
-    )
-    if person is None or (payload.tenant and payload.tenant not in tenancy.user_tenants(person)):
-        raise HTTPException(
-            status_code=404,
-            detail="Keine Person eines anderen Mandanten mit diesem Benutzernamen "
-            "und dieser E-Mail",
+_NO_PERSON = HTTPException(
+    status_code=404,
+    detail="Keine Person eines anderen Mandanten mit diesem Benutzernamen und dieser E-Mail",
+)
+
+
+async def _resolve_person(payload: ShareCreate, session: AsyncSession) -> dict:
+    """Who a person share is for: the account (`person`, `home`,
+    `home_username`), or - for a person the sharing side can't see yet, of or
+    in a tenant with a Keycloak of its own (P105-S50) - a pending share
+    (`person=None`), bound at their first sign-in."""
+    own = tenant_id(settings)
+    if payload.tenant == own:
+        raise HTTPException(status_code=409, detail="Eine Person dieses Mandanten - direkt")
+    admin = app.state.keycloak_admin
+    if settings.keycloak_tenant:
+        if payload.tenant and await asyncio.to_thread(admin.tenant_is_dedicated, payload.tenant):
+            person = await asyncio.to_thread(
+                admin.find_brokered_guest, payload.tenant, payload.username, payload.email
+            )
+            if person is None:
+                return {"person": None, "home": [payload.tenant], "home_username": payload.username}
+        else:
+            person = await asyncio.to_thread(admin.find_guest, payload.username, payload.email)
+            if person is None or (
+                payload.tenant and payload.tenant not in tenancy.user_tenants(person)
+            ):
+                raise _NO_PERSON
+        home = tenancy.user_tenants(person)
+        attributes = person.get("attributes") or {}
+        home_username = (attributes.get(broker.HOME_USERNAME) or [person["username"]])[0]
+    else:
+        if not payload.tenant:
+            raise HTTPException(status_code=422, detail="Den Mandanten der Person angeben")
+        if not await dedicated.is_platform_tenant(session, payload.tenant):
+            raise _NO_PERSON
+        person = await asyncio.to_thread(
+            dedicated.find_brokered_guest, admin, payload.tenant, payload.username, payload.email
         )
-    home = tenancy.user_tenants(person)
-    if settings.keycloak_tenant in home:
+        if person is None:
+            return {"person": None, "home": [payload.tenant], "home_username": payload.username}
+        attributes = person.get("attributes") or {}
+        home = list(attributes.get(broker.HOME_TENANT) or [payload.tenant])
+        home_username = (attributes.get(broker.HOME_USERNAME) or [payload.username])[0]
+    if own in home:
         raise HTTPException(
             status_code=409,
             detail="Die Person gehört zu diesem Mandanten - Rechte direkt vergeben, nicht teilen",
         )
-    return person, home
+    return {"person": person, "home": home, "home_username": home_username}
+
+
+async def _resolve_group(payload: ShareCreate, session: AsyncSession) -> str:
+    """The full path of the other tenant's group. A dedicated tenant can't
+    see the shared realm's groups: it takes the name as given, and the group
+    applies when its members sign in (P105-S50)."""
+    if payload.tenant == tenant_id(settings):
+        raise HTTPException(status_code=409, detail="Eine Gruppe dieses Mandanten - direkt")
+    admin = app.state.keycloak_admin
+    if settings.keycloak_tenant:
+        if await asyncio.to_thread(admin.tenant_is_dedicated, payload.tenant):
+            raise HTTPException(
+                status_code=409,
+                detail="Gruppen eines Mandanten mit eigenem Keycloak lassen sich nicht teilen",
+            )
+        path = await asyncio.to_thread(admin.tenant_group_exists, payload.tenant, payload.group)
+        if path is None:
+            raise HTTPException(status_code=404, detail="Keine solche Gruppe in diesem Mandanten")
+        return path
+    if not await dedicated.is_platform_tenant(session, payload.tenant):
+        raise HTTPException(status_code=404, detail="Kein solcher Mandant auf der Plattform")
+    return f"/{payload.tenant}/{payload.group.strip().strip('/')}"
 
 
 @app.post("/shares", response_model=ShareOut, status_code=201)
@@ -1577,65 +1741,83 @@ async def create_share(
     session: AsyncSession = Depends(get_session),
 ) -> TenantShare:
     """Shares a folder or case with a person or a group of another tenant of
-    the shared realm (P105-S48/S49, ADR 0288 Decision 5), at most
+    the platform (P105-S48/S49/S50, ADR 0288 Decision 5), at most
     „Bearbeiten". A person is identified by username and email (`404`
     without saying which part didn't match); a group by its name in the
-    chosen tenant. Allowed for user management or with full access to the
-    object. The home tenant is told through the platform."""
+    chosen tenant. A person of or in a tenant with a Keycloak of its own who
+    hasn't signed in through the platform yet gets a pending share
+    (`pending_person`), bound at their first sign-in. Allowed for user
+    management or with full access to the object. The home tenant is told
+    through the platform."""
     _require_tenant_mode()
     await _require_share_right(user, payload.resource_id)
     client = app.state.permission_client
     person: dict | None = None
     group_path: str | None = None
+    pending = False
     if payload.group:
-        if payload.tenant == settings.keycloak_tenant:
-            raise HTTPException(status_code=409, detail="Eine Gruppe dieses Mandanten - direkt")
-        group_path = await asyncio.to_thread(
-            app.state.keycloak_admin.tenant_group_exists, payload.tenant, payload.group
-        )
-        if group_path is None:
-            raise HTTPException(status_code=404, detail="Keine solche Gruppe in diesem Mandanten")
+        group_path = await _resolve_group(payload, session)
         home = [payload.tenant]
+        home_username = None
         existing = await shares.find_active(
             session, resource_id=payload.resource_id, role=payload.role, group=group_path
         )
     else:
-        person, home = await _share_with_person(payload)
-        existing = await shares.find_active(
-            session, resource_id=payload.resource_id, role=payload.role, guest_sub=person["id"]
+        resolved = await _resolve_person(payload, session)
+        person, home, home_username = (
+            resolved["person"],
+            resolved["home"],
+            resolved["home_username"],
         )
+        pending = person is None
+        if pending:
+            existing = await shares.find_pending(
+                session,
+                resource_id=payload.resource_id,
+                role=payload.role,
+                username=home_username,
+                tenant=home[0],
+            )
+        else:
+            existing = await shares.find_active(
+                session, resource_id=payload.resource_id, role=payload.role, guest_sub=person["id"]
+            )
     if existing is not None:
         raise HTTPException(status_code=409, detail="Diese Freigabe besteht bereits")
     group_id: str | None = None
+    state = shares.PENDING_PERSON
     try:
         if person is not None:
             await client.set_guest_principal(
                 person["id"],
                 home_tenant=",".join(home),
-                label=f"{person['username']} ({', '.join(home)})",
+                label=f"{home_username} ({', '.join(home)})",
                 initiated_by=user["sub"],
             )
             principal_type, principal_id = "user", person["id"]
-        else:
+        elif group_path is not None:
             group_id = await client.ensure_guest_group(
                 group_path, label=payload.label or group_path, initiated_by=user["sub"]
             )
             principal_type, principal_id = "group", group_id
-        # The guest mark stays even when this fails (see `revoke_share`).
-        state = await client.grant_guest_role(
-            principal_id,
-            role=payload.role,
-            resource_id=payload.resource_id,
-            principal_type=principal_type,
-        )
+        if not pending:
+            # The guest mark stays even when this fails (see `revoke_share`).
+            state = await client.grant_guest_role(
+                principal_id,
+                role=payload.role,
+                resource_id=payload.resource_id,
+                principal_type=principal_type,
+            )
     except (GuestRefusedError, RoleNotFoundError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except RoleAssignmentPendingApprovalError:
         state = "pending_approval"
     share = TenantShare(
         guest_sub=person["id"] if person else None,
-        guest_username=person["username"] if person else None,
-        guest_email=(person.get("email") or "") if person else None,
+        # The person's own username at home (P105-S50: a brokered account is
+        # named differently), and the email given or on record.
+        guest_username=home_username,
+        guest_email=((person or {}).get("email") or payload.email) if not group_path else None,
         guest_group=group_path,
         guest_group_id=group_id,
         home_tenants=",".join(home),
@@ -1643,7 +1825,13 @@ async def create_share(
         resource_type=payload.resource_type,
         label=payload.label,
         role=payload.role,
-        state="active" if state == "created" else "pending_approval",
+        state=(
+            shares.PENDING_PERSON
+            if pending
+            else "active"
+            if state == "created"
+            else "pending_approval"
+        ),
         created_by=user["sub"],
         created_at=datetime.now(UTC),
     )
@@ -1757,14 +1945,16 @@ async def my_received_shares(
     """„Geteilt aus Mandant X" (P105-S49): what other tenants currently share
     with the signed-in person or one of their groups here, with the sharing
     tenant's name and a link into its user interface."""
-    if not settings.keycloak_tenant or user.get("iss") == local_token_issuer.LOCAL_ISSUER:
+    if not tenant_id(settings) or user.get("iss") == local_token_issuer.LOCAL_ISSUER:
         return []
     groups = list(user.get("groups") or [])
-    received = await shares.received_for(session, user["sub"], groups)
+    received = await shares.received_for(
+        session, user["sub"], groups, user.get("preferred_username")
+    )
     if not received:
         return []
     tenants = sorted({r.from_tenant for r in received})
-    entries = await asyncio.to_thread(app.state.keycloak_admin.directory_entries, tenants)
+    entries = await _directory_entries(session, tenants)
     by_id = {e["id"]: e for e in entries}
     result = []
     for row in received:
@@ -1798,9 +1988,9 @@ async def pending_share_notices(
 ) -> dict:
     """The notices this tenant's shares owe their home tenants, for
     fleet-management to deliver (platform key)."""
-    _require_platform(authorization)
+    _require_platform(authorization, shared_realm=False)
     return {
-        "tenant": settings.keycloak_tenant,
+        "tenant": tenant_id(settings),
         "notices": await shares.pending_notices(session),
     }
 
@@ -1811,7 +2001,7 @@ async def acknowledge_share_notices(
     authorization: str | None = Header(default=None),
     session: AsyncSession = Depends(get_session),
 ) -> dict:
-    _require_platform(authorization)
+    _require_platform(authorization, shared_realm=False)
     marked = await shares.acknowledge(session, [i.model_dump() for i in payload.items])
     await session.commit()
     return {"acknowledged": marked}
@@ -1826,10 +2016,11 @@ async def receive_share_notices(
     """Notices from another tenant about shares with this tenant's people or
     groups (platform key). Recorded, and audited as `auth.share.received`/
     `auth.share.ended` - the home side of ADR 0288 Decision 5."""
-    _require_platform(authorization)
-    if payload.from_tenant == settings.keycloak_tenant:
+    _require_platform(authorization, shared_realm=False)
+    own = tenant_id(settings)
+    if payload.from_tenant == own:
         raise HTTPException(status_code=409, detail="Eigene Freigaben kommen nicht als Hinweis")
-    mine = [n.model_dump() for n in payload.notices if settings.keycloak_tenant in n.home_tenants]
+    mine = [n.model_dump() for n in payload.notices if own in n.home_tenants]
     changes = await shares.receive(session, payload.from_tenant, mine)
     await session.commit()
     for kind, row in changes:
@@ -2736,17 +2927,23 @@ async def oidc_authorize(
     (`kc_idp_hint`)."""
     if not _redirect_uri_origin_allowed(redirect_uri):
         raise HTTPException(status_code=400, detail="redirect_uri nicht erlaubt")
+    hint = None
     if idp is not None:
-        row = await session.get(SamlIdp, idp)
-        if row is None or not row.enabled:
-            raise HTTPException(status_code=404, detail=f"Anmeldedienst {idp!r} unbekannt")
+        # P105-S50: the platform's brokering, offered by `GET /saml-idps/public`.
+        offered = {b.alias for b in await _broker_logins(session)}
+        if idp in offered and idp.startswith(BROKER_IDP_PREFIX):
+            hint = broker.broker_alias(idp.removeprefix(BROKER_IDP_PREFIX))
+        elif idp in offered:
+            hint = idp
+        else:
+            row = await session.get(SamlIdp, idp)
+            if row is None or not row.enabled:
+                raise HTTPException(status_code=404, detail=f"Anmeldedienst {idp!r} unbekannt")
+            hint = saml.keycloak_alias(settings, idp)
     state_param = state or str(uuid.uuid4())
     return OidcAuthorizeOut(
         authorization_url=keycloak_client.authorization_url(
-            settings,
-            redirect_uri=redirect_uri,
-            state=state_param,
-            idp_hint=saml.keycloak_alias(settings, idp) if idp is not None else None,
+            settings, redirect_uri=redirect_uri, state=state_param, idp_hint=hint
         )
     )
 
@@ -2779,23 +2976,23 @@ async def oidc_callback(
     except InvalidCredentialsError as exc:
         metrics.count_login("sso", "rejected")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
-    await _require_tenant(raw_tokens, KEYCLOAK_REFUSAL_CODE)
+    # P105-S50: guests of other tenants come through SSO too.
+    tokens, auth_method = await _sso_tokens(raw_tokens, session)
 
     if x_dms_maintenance_active.lower() == "true":
-        claims = _keycloak_validator.validate(raw_tokens["access_token"])
+        claims = app.state.combined_validator.validate(tokens.access_token)
         if claims.get("preferred_username") != superuser.SUPERUSER_USERNAME:
             metrics.count_login("sso", "maintenance")
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Systemweite Notfallsperre aktiv - Login nur für den Superuser möglich",
             )
-    tokens = TokenResponse(**raw_tokens)
-    metrics.count_login("sso", "success")
+    metrics.count_login(auth_method, "success")
     await _maybe_track_session_event(
         session,
         access_token=tokens.access_token,
         event_type="login",
-        auth_method="sso",
+        auth_method=auth_method,
         client_ip=x_dms_client_ip,
         user_agent=user_agent,
     )
@@ -3027,7 +3224,7 @@ async def list_public_saml_idps(session: AsyncSession = Depends(get_session)) ->
     """What the login page offers as „Anmelden über …" - public, like
     `GET /sso-config` (no token exists yet)."""
     rows = (await session.execute(select(SamlIdp).order_by(SamlIdp.display_name))).scalars()
-    return [
+    offered = [
         SamlIdpPublic(alias=r.alias, display_name=r.display_name)
         for r in rows
         if r.enabled
@@ -3035,6 +3232,36 @@ async def list_public_saml_idps(session: AsyncSession = Depends(get_session)) ->
         # On a shared realm only what the platform has applied (P105-S44).
         and (not settings.keycloak_tenant or r.platform_state == "applied")
     ]
+    return offered + await _broker_logins(session)
+
+
+BROKER_IDP_PREFIX = "tenant:"
+
+
+async def _broker_logins(session: AsyncSession) -> list[SamlIdpPublic]:
+    """Sign-in through the platform's brokering (P105-S50): on the shared
+    realm one entry per tenant with a Keycloak of its own (its name, alias
+    `tenant:<id>`: „Anmelden über Zweckverband"), in such a tenant
+    „Plattform-Konto" (`platform`)."""
+    try:
+        if settings.keycloak_tenant:
+            logins = await asyncio.to_thread(app.state.keycloak_admin.broker_logins)
+            return [
+                SamlIdpPublic(
+                    alias=f"{BROKER_IDP_PREFIX}{entry['tenant']}",
+                    display_name=entry["display_name"],
+                )
+                for entry in logins
+            ]
+        if dedicated_tenant(settings):
+            row = await dedicated.broker_applied(session)
+            if row is not None:
+                return [
+                    SamlIdpPublic(alias=broker.PLATFORM_IDP_ALIAS, display_name=row.display_name)
+                ]
+    except Exception:
+        logger.warning("broker_logins_unavailable", exc_info=True)
+    return []
 
 
 @app.get("/saml-idps", response_model=list[SamlIdpOut])
@@ -3134,14 +3361,80 @@ async def _apply_approved_saml_idp(payload: dict, initiated_by, actor) -> None:
 # configuration); public at the gateway like those.
 
 
-def _require_platform(authorization: str | None) -> None:
+def _require_platform(authorization: str | None, *, shared_realm: bool = True) -> None:
+    """The platform's key. Identity endpoints exist only on the shared realm;
+    share notices and brokering on every platform tenant (P105-S50)."""
     key = settings.fleet_agent_api_key
-    if not settings.keycloak_tenant or not key:
+    tenant = settings.keycloak_tenant if shared_realm else tenant_id(settings)
+    if not tenant or not key:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
     if not authorization or not hmac.compare_digest(authorization, f"Bearer {key}"):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Plattform-Schlüssel fehlt"
         )
+
+
+@app.get("/platform/broker")
+async def platform_broker_identity(authorization: str | None = Header(default=None)) -> dict:
+    """For the platform's brokering step (P105-S50): which tenant this is,
+    its realm and its Keycloak's public address. A tenant with a Keycloak
+    of its own only."""
+    _require_platform(authorization, shared_realm=False)
+    if not dedicated_tenant(settings):
+        raise HTTPException(status_code=409, detail="Dieser Mandant nutzt den gemeinsamen Realm")
+    return {
+        "tenant": settings.platform_tenant,
+        "realm": settings.keycloak_realm,
+        "public_base_url": settings.keycloak_public_base_url or settings.keycloak_base_url,
+    }
+
+
+@app.post("/platform/broker")
+async def apply_platform_broker(
+    payload: PlatformBrokerIn,
+    authorization: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """This tenant's side of the brokering, applied by the platform
+    (P105-S50): the identity provider `platform` in its own realm, the client
+    `platform-broker` for the shared realm, and the guest marks in its own
+    client's tokens. Answers with that client."""
+    _require_platform(authorization, shared_realm=False)
+    if not dedicated_tenant(settings):
+        raise HTTPException(status_code=409, detail="Dieser Mandant nutzt den gemeinsamen Realm")
+    try:
+        answer = await asyncio.to_thread(
+            dedicated.apply_broker,
+            app.state.keycloak_admin,
+            client_id=settings.keycloak_client_id,
+            payload=payload.model_dump(),
+        )
+    except KeycloakError as exc:
+        raise HTTPException(status_code=502, detail=f"Keycloak: {exc}") from exc
+    await dedicated.record_broker(session, payload.display_name)
+    await session.commit()
+    await publish_event(
+        "auth.platform_broker.applied",
+        {"identity_provider": broker.PLATFORM_IDP_ALIAS, "platform_realm": payload.platform_realm},
+        actor="platform",
+    )
+    return {**answer, "realm": settings.keycloak_realm}
+
+
+@app.post("/platform/tenant-directory")
+async def receive_tenant_directory(
+    payload: TenantDirectoryIn,
+    authorization: str | None = Header(default=None),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """The platform's tenants for a tenant with a Keycloak of its own, which
+    can't read them from the shared realm (P105-S50)."""
+    _require_platform(authorization, shared_realm=False)
+    if not dedicated_tenant(settings):
+        raise HTTPException(status_code=409, detail="Dieser Mandant nutzt den gemeinsamen Realm")
+    stored = await dedicated.store_directory(session, [t.model_dump() for t in payload.tenants])
+    await session.commit()
+    return {"tenants": stored}
 
 
 @app.get("/platform/identity")

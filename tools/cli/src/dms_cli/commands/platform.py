@@ -91,6 +91,14 @@ def create(
     compose_port_offset: int | None = typer.Option(
         None, "--compose-port-offset", help="Entwicklungsplattform: Ports + Versatz."
     ),
+    keycloak_public_url: str | None = typer.Option(
+        None, "--keycloak-public-url", help="Eigenes Keycloak: Adresse für Browser."
+    ),
+    keycloak_internal_url: str | None = typer.Option(
+        None,
+        "--keycloak-internal-url",
+        help="Eigenes Keycloak: Adresse für das Plattform-Keycloak.",
+    ),
     bundle_dir: Path = typer.Option(
         Path("."), "--bundle-dir", help="Hierhin werden die Dateien des Bündels geschrieben."
     ),
@@ -107,6 +115,8 @@ def create(
         "components": _components(component),
         "quotas": {"users": users, "storage_gb": storage_gb},
         "compose_port_offset": compose_port_offset,
+        "keycloak_public_url": keycloak_public_url,
+        "keycloak_internal_url": keycloak_internal_url,
     }
     if template is not None:
         body["template"] = json.loads(template.read_text())
@@ -166,6 +176,14 @@ def identity_apply(
     """Wendet Verzeichnis und SAML des Mandanten im gemeinsamen Keycloak an."""
     result = _call("POST", f"/tenants/{tenant}/identity/apply", params={"all": apply_all})
     emit(result, output_format=output_format(ctx))
+
+
+@tenant_app.command("broker-apply")
+def broker_apply(ctx: typer.Context, tenant: str) -> None:
+    """Richtet das Brokering mit dem eigenen Keycloak des Mandanten ein: seine
+    Personen melden sich bei den Mandanten der Plattform an, deren Personen
+    bei ihm (P105-S50)."""
+    emit(_call("POST", f"/tenants/{tenant}/brokering/apply"), output_format=output_format(ctx))
 
 
 @tenant_app.command("template-apply")

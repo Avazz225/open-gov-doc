@@ -879,7 +879,15 @@ criterion in [`criteria.json`](../accessibility/criteria.json). The browser chec
   scrolls when it is taller than the space below the click; before, a folder's long menu on a phone
   ran off the screen and its last entries couldn't be reached.
 
-, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+## Brokering and guests (P105-S50)
+
+- The login page offers the platform's brokering through the same buttons as SAML: „Anmelden über
+  <Mandant>" for a tenant with a Keycloak of its own, and „Plattform-Konto" in such a tenant.
+- The share dialog says when a share waits for the person's first sign-in.
+- A guest sees „Neuer Ordner" and „Hochladen" only with `folder.write` on the shared folder, and never
+  the trash.
+
+## Tenant switcher (P105-S47, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
 
 For a person who belongs to several tenants of the platform's shared realm, the account menu shows
 „Mandant: <name>" and a link „Zu <name> wechseln" per other tenant (`TenantSwitcher.tsx`, from

@@ -527,6 +527,50 @@ async def test_integration_client_gets_its_own_bucket_and_limit(
     assert _integration_rate_limit("x") is None and _integration_rate_limit(0) is None
 
 
+async def test_a_brokered_persons_keycloak_token_is_refused(
+    monkeypatch, jwks, issuer, audience, make_token
+):
+    """P105-S50 (ADR 0288): a person brokered into this tenant's own Keycloak
+    from the platform gets in only with auth-service's guest token; their
+    Keycloak token (claim `og_external`) is refused before any rate limit."""
+    from gateway_service.main import _brokered_person
+
+    seen = []
+
+    class _Recorder:
+        async def allow(self, key, max_requests=None):
+            seen.append(key)
+            return False
+
+    class _NoMaintenance:
+        async def is_active(self):
+            return False
+
+    monkeypatch.setattr(
+        app.state,
+        "token_validator",
+        TokenValidator(issuer=issuer, audience=audience, jwks=jwks),
+        raising=False,
+    )
+    monkeypatch.setattr(app.state, "rate_limiter", _Recorder(), raising=False)
+    monkeypatch.setattr(app.state, "maintenance_state", _NoMaintenance(), raising=False)
+    brokered = make_token(extra_claims={"sub": "b-1", "og_external": "true"})
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://gw"
+    ) as gw:
+        refused = await gw.get(
+            "/api/document-service/documents", headers={"Authorization": f"Bearer {brokered}"}
+        )
+        person = await gw.get(
+            "/api/document-service/documents", headers={"Authorization": f"Bearer {make_token()}"}
+        )
+    assert refused.status_code == 401 and "anderen Mandanten" in refused.json()["detail"]
+    assert person.status_code == 429 and seen == ["user-123"]
+    assert _brokered_person({"og_external": ["true"]})
+    assert not _brokered_person({"og_external": "true", "iss": "dms-auth-service-local"})
+    assert not _brokered_person({})
+
+
 def _fake_contract():
     return {
         "openapi": "3.1.0",

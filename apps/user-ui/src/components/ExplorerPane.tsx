@@ -155,6 +155,24 @@ export function ExplorerPane({
   const [tenantMode, setTenantMode] = useState(false);
   const [crossTenantFolder, setCrossTenantFolder] = useState<Folder | null>(null);
   const contextMenuFolderRef = useRef<string | null>(null);
+  // A guest of another tenant (P105-S50) sees only what writing allows in the
+  // shared folder - no new folder or upload with „Lesen", never the trash.
+  const guest = isGuest(user);
+  const [guestCanWrite, setGuestCanWrite] = useState(false);
+  useEffect(() => {
+    if (!guest || !user || !token || currentFolderId === "root") {
+      setGuestCanWrite(false);
+      return;
+    }
+    let cancelled = false;
+    getObjectPermissions(token, user.sub, currentFolderId)
+      .then((granted) => !cancelled && setGuestCanWrite(granted.includes("folder.write")))
+      .catch(() => !cancelled && setGuestCanWrite(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [guest, user, token, currentFolderId]);
+  const mayWrite = !guest || guestCanWrite;
   const [showUpload, setShowUpload] = useState(false);
   const [moveTarget, setMoveTarget] = useState<Folder | null>(null);
   // Upload by right-click (P91-S4): into the folder the menu was opened on,
@@ -765,20 +783,30 @@ export function ExplorerPane({
       )}
 
       <div className="explorer-toolbar">
-        <button type="button" className={primaryBtn} onClick={() => setIsCreatingFolder((v) => !v)}>
-          {t("explorer.newFolder")}
-        </button>
-        <button type="button" className={primaryBtn} onClick={() => setShowUpload((v) => !v)}>
-          {t("explorer.toggleUpload")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={showTrash}
-          className={`toggle-btn${showTrash ? " view-mode-active" : ""}`}
-          onClick={() => setShowTrash((v) => !v)}
-        >
-          {t("explorer.toggleTrash")}
-        </button>
+        {mayWrite && (
+          <button
+            type="button"
+            className={primaryBtn}
+            onClick={() => setIsCreatingFolder((v) => !v)}
+          >
+            {t("explorer.newFolder")}
+          </button>
+        )}
+        {mayWrite && (
+          <button type="button" className={primaryBtn} onClick={() => setShowUpload((v) => !v)}>
+            {t("explorer.toggleUpload")}
+          </button>
+        )}
+        {!guest && (
+          <button
+            type="button"
+            aria-pressed={showTrash}
+            className={`toggle-btn${showTrash ? " view-mode-active" : ""}`}
+            onClick={() => setShowTrash((v) => !v)}
+          >
+            {t("explorer.toggleTrash")}
+          </button>
+        )}
         <span className="view-mode-toggle" role="group" aria-label={t("explorer.viewModeLabel")}>
           <button
             type="button"

@@ -208,6 +208,7 @@ class ShareNotice(BaseModel):
     home_tenants: list[str]
     guest_sub: str | None = None
     guest_username: str | None = None
+    guest_home_username: str | None = None
     guest_group: str | None = None
     resource_id: str
     resource_type: str
@@ -229,6 +230,31 @@ class ShareNoticeKey(BaseModel):
 
 class ShareNoticeAck(BaseModel):
     items: list[ShareNoticeKey] = Field(max_length=500)
+
+
+class PlatformBrokerIn(BaseModel):
+    """P105-S50: the platform's brokering step for a tenant with a Keycloak
+    of its own - the shared realm's addresses and its client for this realm."""
+
+    platform_realm: str = Field(min_length=1, max_length=64)
+    platform_public_url: str = Field(min_length=1, max_length=512)
+    platform_internal_url: str = Field(min_length=1, max_length=512)
+    client_id: str = Field(min_length=1, max_length=128)
+    client_secret: str = Field(min_length=1, max_length=256)
+    redirect_uri: str = Field(min_length=1, max_length=1024)
+    display_name: str = Field(default="Plattform-Konto", max_length=128)
+
+
+class PlatformTenantIn(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    display_name: str = Field(default="", max_length=256)
+    user_ui_url: str | None = Field(default=None, max_length=512)
+    admin_ui_url: str | None = Field(default=None, max_length=512)
+    keycloak: str = Field(default="shared", max_length=16)
+
+
+class TenantDirectoryIn(BaseModel):
+    tenants: list[PlatformTenantIn] = Field(max_length=1000)
 
 
 class TenantEntry(BaseModel):

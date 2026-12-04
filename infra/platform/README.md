@@ -161,6 +161,26 @@ doesn't do (ADR 0038).
    `tenant-nats.py remove …` (deletes its streams), `tenant-s3.sh … --drop` (asks for the bucket
    name).
 
+## A tenant with a Keycloak of its own (P105-S50)
+
+- **Compose:** a tenant whose env file says `KEYCLOAK_DEDICATED=true` gets a Keycloak of its own
+  instead of the relay ([`docker-compose.tenant-keycloak.yml`](docker-compose.tenant-keycloak.yml),
+  layered by `tenant-up.sh`).
+  - Its database is the tenant's own on the shared Postgres (schema `keycloak`, role
+    `<prefix>keycloak`).
+  - Its port is 8080 plus the tenant's offset; on the platform network it is `<tenant>-keycloak`,
+    for brokering only.
+  - fleet-management writes such an env file with `components.keycloak=dedicated` and a port offset
+    (realm `dms`, its own master admin, `DMS_PLATFORM_TENANT`). Postgres, NATS and S3 stay shared on
+    Compose.
+- **Brokering:** `dms platform tenant broker-apply <id>` (fleet-management) connects the tenant's
+  realm and the shared realm `mandanten` both ways:
+  - the tenant's people sign in at the shared-realm tenants („Anmelden über <Mandant>");
+  - the platform's people sign in at the tenant („Plattform-Konto"), always as guests.
+  - Run it after the tenant is up, and again after changing its address or secrets.
+- **Shares across tenants:** they work in both directions. A share with a person who hasn't signed in
+  through the platform yet waits for that first sign-in.
+
 ## Kubernetes
 
 The Helm chart takes the same model:

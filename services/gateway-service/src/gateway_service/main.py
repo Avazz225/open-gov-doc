@@ -69,6 +69,18 @@ def _token_roles(claims: dict) -> list[str]:
     return token_roles(claims, tenant_client)
 
 
+def _brokered_person(claims: dict) -> bool:
+    """A Keycloak token of a person brokered from the platform (claim
+    `og_external`, P105-S50); this installation's own guest tokens are
+    local and never carry it."""
+    if claims.get("iss") == _LOCAL_TOKEN_ISSUER:
+        return False
+    value = claims.get("og_external")
+    if isinstance(value, list):
+        value = value[0] if value else None
+    return str(value).lower() == "true"
+
+
 def _build_token_validator(settings: Settings) -> MultiIssuerTokenValidator:
     # Since P105-S10 also the realm's public issuer: tokens from a browser
     # redirect (SSO, SAML brokering) carry the address the browser used.
@@ -409,6 +421,15 @@ async def proxy(service_type: str, path: str, request: Request) -> Response:
                 detail=str(exc),
                 headers={"WWW-Authenticate": "Bearer"},
             ) from exc
+        if _brokered_person(claims):
+            # A person of another tenant brokered into this tenant's own
+            # Keycloak (P105-S50): only as a guest, with auth-service's guest
+            # token - never with Keycloak's own, which knows nothing of shares.
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Person eines anderen Mandanten - Anmeldung nur über die Anmeldeseite",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         if (
             via_basic
             and not claims.get("dms_integration_client")

@@ -81,9 +81,14 @@ def test_helm_values_reference_secrets_and_keep_dedicated_components_bundled():
     )
     assert "nats" not in values and "keycloak" not in values
     assert values["postgresql"]["external"]["keycloakUsername"] == "t3_keycloak"
-    assert bundle.steps("t3", mixed, compose=False)[-1].startswith("kubectl apply")
+    # A dedicated Keycloak: install, then the brokering step (P105-S50).
+    assert bundle.steps("t3", mixed, compose=False)[-2].startswith("kubectl apply")
+    assert bundle.steps("t3", mixed, compose=False)[-1] == "dms platform tenant broker-apply t3"
     with_template = bundle.steps("t3", mixed, compose=False, template=True)
-    assert with_template[-1] == "dms platform tenant template-apply t3"
+    assert with_template[-2:] == [
+        "dms platform tenant template-apply t3",
+        "dms platform tenant broker-apply t3",
+    ]
 
 
 # --- the API -----------------------------------------------------------------
@@ -327,3 +332,104 @@ def test_share_notices_are_relayed_to_the_home_tenant(platform):
     assert {"share_id": 4, "kind": "created"} in state["acked"]["t2"]
     # Only operators trigger it.
     assert client.post("/share-notices/relay", headers={"Authorization": "x"}).status_code == 403
+
+
+def test_compose_env_for_a_tenant_with_its_own_keycloak():
+    """P105-S50: a dedicated Keycloak on the development platform."""
+    passwords = bundle.generate_secrets("t4")
+    env = bundle.compose_env(
+        "t4", "Zweckverband", passwords, realm="mandanten", port_offset=30000,
+        keycloak_dedicated=True,
+    )  # fmt: skip
+    values = dict(line.split("=", 1) for line in env.splitlines() if line and not line[0] == "#")
+    assert values["KEYCLOAK_DEDICATED"] == "true" and values["KEYCLOAK_TENANT"] == ""
+    assert values["DMS_PLATFORM_TENANT"] == "t4" and values["KEYCLOAK_REALM"] == "dms"
+    assert values["KEYCLOAK_PORT"] == "38080"
+    assert values["KEYCLOAK_ADMIN_PASSWORD"] == passwords["keycloak_admin"]
+    dedicated = {"postgres": "shared", "nats": "shared", "s3": "shared", "keycloak": "dedicated"}
+    assert bundle.steps("t4", dedicated, compose=True)[-1] == "dms platform tenant broker-apply t4"
+
+
+def _broker_stub(state: dict) -> FastAPI:
+    stub = FastAPI()
+
+    @stub.get("/api/auth-service/platform/broker")
+    def _identity() -> dict:
+        return {"tenant": "t4", "realm": "dms", "public_base_url": "http://localhost:38080"}
+
+    @stub.post("/api/auth-service/platform/broker")
+    async def _apply(request: Request) -> dict:
+        state["applied"] = await request.json()
+        return {"client_id": "platform-broker", "client_secret": "s2", "realm": "dms"}
+
+    @stub.post("/api/auth-service/platform/tenant-directory")
+    async def _directory(request: Request) -> dict:
+        state.setdefault("directories", []).append((await request.json())["tenants"])
+        return {"tenants": 1}
+
+    @stub.get("/api/auth-service/platform/share-notices")
+    def _pending() -> dict:
+        return {"tenant": "t4", "notices": []}
+
+    return stub
+
+
+def test_brokering_with_a_tenants_own_keycloak(platform, monkeypatch):
+    client, recorder, _ = platform
+    dedicated = {"postgres": "shared", "nats": "shared", "s3": "shared", "keycloak": "dedicated"}
+    created = _create(
+        client, id="t4", display_name="Zweckverband", components=dedicated,
+        gateway_base_url="http://tenant-t4", compose_port_offset=30000,
+    )  # fmt: skip
+    assert created.status_code == 201, created.text
+    assert "KEYCLOAK_DEDICATED=true" in created.json()["bundle"]["compose_env"]
+    state: dict = {}
+    calls = []
+    monkeypatch.setattr(
+        main.broker,
+        "ensure_broker_client",
+        lambda admin, realm, tenant, redirect: calls.append(("client", tenant, redirect)) or "s1",
+    )
+    monkeypatch.setattr(
+        main.broker,
+        "apply_broker_idp",
+        lambda admin, realm, tenant, **kw: calls.append(("idp", tenant, kw)),
+    )
+    app.state.agent_transport = httpx.ASGITransport(app=_broker_stub(state))
+    response = client.post("/tenants/t4/brokering/apply")
+    assert response.status_code == 200, response.text
+    assert response.json()["identity_result"] == {
+        "brokering": {"platform_idp": "t4-broker", "tenant_idp": "platform"}
+    }
+    entry = next(c for c in recorder.calls if c[0] == "entry" and c[1] == "t4")
+    assert entry[2]["extra"] == {"og_keycloak": "dedicated", "og_broker_alias": "t4-broker"}
+    assert calls[0] == (
+        "client",
+        "t4",
+        "http://localhost:38080/realms/dms/broker/platform/endpoint",
+    )
+    assert (
+        state["applied"]["client_id"] == "t4-broker" and state["applied"]["client_secret"] == "s1"
+    )
+    assert state["applied"]["redirect_uri"].endswith("/realms/mandanten/broker/t4-broker/endpoint")
+    idp = calls[1][2]
+    assert idp["client_secret"] == "s2" and idp["display_name"] == "Konto aus Zweckverband"
+    assert idp["endpoints"]["authorization_url"].startswith("http://localhost:38080/realms/dms/")
+    assert idp["endpoints"]["token_url"].startswith("http://t4-keycloak:8080/realms/dms/")
+    assert [t["id"] for t in state["directories"][-1]] == ["t4"]
+    # A shared-realm tenant has nothing to broker.
+    _create(client, id="t3", gateway_base_url="http://tenant-t3")
+    assert client.post("/tenants/t3/brokering/apply").status_code == 409
+    # The relay hands the dedicated tenant the platform's tenants every run.
+    state["directories"].clear()
+    summary = client.post("/share-notices/relay").json()
+    assert [t["id"] for t in state["directories"][0]] == ["t3", "t4"]
+    assert [e for e in summary["errors"] if e["tenant"] == "t4"] == []
+    # Deleting it removes its side in the shared realm too.
+    client.post("/tenants/t4/deletion")
+    second = client.post("/operators", json={"name": "zweite"}).json()["token"]
+    approved = client.post(
+        "/tenants/t4/deletion/approve", headers={"Authorization": f"Bearer {second}"}
+    )
+    assert approved.status_code == 200, approved.text
+    assert ("remove", "t4") in recorder.calls

@@ -249,6 +249,7 @@ def set_directory_entry(
     display_name: str,
     user_ui_url: str | None,
     admin_ui_url: str | None,
+    extra: dict[str, str] | None = None,
 ) -> None:
     """The tenant's public facts for the switcher of people in several
     tenants (P105-S47): name and UI addresses on its root group `/<tenant>`,
@@ -264,4 +265,8 @@ def set_directory_entry(
             attributes[key] = [value]
         else:
             attributes.pop(key, None)
+    # P105-S50: a dedicated tenant's root group also says so, and names the
+    # identity provider its people sign in through.
+    for key, value in (extra or {}).items():
+        attributes[key] = [value]
     admin.update_group(group["id"], {"name": group["name"], "attributes": attributes})

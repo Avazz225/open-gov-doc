@@ -1272,6 +1272,8 @@
     "unnamedFolder": "Akte ohne Namen",
     "unnamedCase": "Vorgang ohne Namen",
     "guestBanner": "Sie sind Gast aus {tenant}: Sie sehen nur, was mit Ihnen geteilt wurde. Ihre Zugriffe werden protokolliert.",
-    "otherTenant": "einem anderen Mandanten"
+    "otherTenant": "einem anderen Mandanten",
+    "pendingPerson": "wartet auf die erste Anmeldung",
+    "createdPending": "Mit {who} ({tenant}) geteilt – die Freigabe gilt, sobald sich die Person zum ersten Mal über die Plattform anmeldet."
   }
 }

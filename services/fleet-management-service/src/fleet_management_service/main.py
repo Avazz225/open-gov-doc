@@ -13,6 +13,7 @@ from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
 from dms_db_base import build_engine, make_session_factory
+from dms_tenant_identity import broker
 from dms_tenant_identity import tenant as tenant_identity
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -82,6 +83,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with engine.begin() as conn:
         await conn.execute(text("CREATE SCHEMA IF NOT EXISTS fleet"))
         await conn.run_sync(Base.metadata.create_all)
+        # P105-S50: S45's table, the same ad-hoc way as other services.
+        for column in ("directory_entry JSON", "keycloak_urls JSON"):
+            await conn.execute(text(f"ALTER TABLE fleet.tenant ADD COLUMN IF NOT EXISTS {column}"))
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
     app.state.agent_transport = None
@@ -1019,6 +1023,19 @@ async def _tenant_installation(session: AsyncSession, tenant: Tenant) -> Managed
     return await repository.get_managed_installation(session, tenant.installation_id)
 
 
+def _dedicated_keycloak_urls(payload: TenantCreate, components: dict) -> dict | None:
+    """A dedicated Keycloak's addresses for the brokering step (P105-S50):
+    given, or on the development platform from the port offset and the
+    platform-network name docker-compose.tenant-keycloak.yml gives it."""
+    if components["keycloak"] != "dedicated":
+        return None
+    public, internal = payload.keycloak_public_url, payload.keycloak_internal_url
+    if payload.compose_port_offset is not None:
+        public = public or bundle.dev_url("KEYCLOAK_PORT", payload.compose_port_offset)
+        internal = internal or f"http://{payload.id}-keycloak:8080"
+    return {"public": public, "internal": internal}
+
+
 def _require_state(tenant: Tenant, *allowed: str) -> None:
     if tenant.status not in allowed:
         raise HTTPException(status_code=409, detail=f"Mandant ist im Status {tenant.status!r}")
@@ -1037,6 +1054,14 @@ async def create_tenant(
         raise HTTPException(status_code=409, detail=f"Mandant {payload.id!r} existiert bereits")
     components = payload.components.model_dump()
     user_ui_url, admin_ui_url = payload.user_ui_url, payload.admin_ui_url
+    if payload.compose_port_offset is not None and any(
+        components[c] != "shared" for c in ("postgres", "nats", "s3")
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Die Compose-Datei der Entwicklungsplattform gibt es nur mit gemeinsamem "
+            "Postgres, NATS und S3 (Keycloak darf eigen sein)",
+        )
     if payload.compose_port_offset is not None:
         # The development platform's UIs are the stack's ports plus the offset.
         user_ui_url = user_ui_url or bundle.dev_url("USER_UI_PORT", payload.compose_port_offset)
@@ -1094,6 +1119,12 @@ async def create_tenant(
         quotas=payload.quotas.model_dump(),
         installation_id=installation.id,
         template=payload.template,
+        directory_entry={
+            "display_name": payload.display_name,
+            "user_ui_url": user_ui_url,
+            "admin_ui_url": admin_ui_url,
+        },
+        keycloak_urls=_dedicated_keycloak_urls(payload, components),
         created_by=operator.name,
         created_at=now,
         updated_at=now,
@@ -1115,18 +1146,13 @@ async def create_tenant(
     )
     compose = None
     if payload.compose_port_offset is not None:
-        if any(mode != "shared" for mode in components.values()):
-            raise HTTPException(
-                status_code=422,
-                detail="Die Compose-Datei der Entwicklungsplattform gibt es nur mit vier "
-                "gemeinsamen Bestandteilen",
-            )
         compose = bundle.compose_env(
             payload.id,
             payload.display_name,
             passwords,
             realm=realm,
             port_offset=payload.compose_port_offset,
+            keycloak_dedicated=components["keycloak"] == "dedicated",
         )
     return TenantCreated(
         tenant=_tenant_out(tenant),
@@ -1273,18 +1299,137 @@ async def apply_tenant_identity(
     return _tenant_out(tenant)
 
 
+# --- brokering with a dedicated Keycloak (P105-S50, ADR 0288) --------------
+
+
+async def _tenant_directory(session: AsyncSession) -> list[dict]:
+    """The platform's tenants as a dedicated tenant needs them (it can't read
+    the shared realm's root groups)."""
+    rows = (await session.execute(select(Tenant).order_by(Tenant.id))).scalars().all()
+    result = []
+    for t in rows:
+        if t.status not in ("active", "suspended"):
+            continue
+        entry = t.directory_entry or {}
+        result.append(
+            {
+                "id": t.id,
+                "display_name": entry.get("display_name") or t.display_name,
+                "user_ui_url": entry.get("user_ui_url"),
+                "admin_ui_url": entry.get("admin_ui_url"),
+                "keycloak": t.components.get("keycloak", "shared"),
+            }
+        )
+    return result
+
+
+@app.post("/tenants/{tenant_id}/brokering/apply", response_model=TenantOut)
+async def apply_tenant_brokering(
+    tenant_id: str,
+    operator: FleetOperator = Depends(_require_fleet_operator),
+    session: AsyncSession = Depends(get_session),
+) -> TenantOut:
+    """Brokering between the shared realm and a tenant's own Keycloak
+    (P105-S50): the tenant's people sign in at the platform's tenants, and
+    the platform's people at this tenant, each through the other's
+    Keycloak. Sets up the shared realm's side (root group with directory
+    entry, client and identity provider `<id>-broker`) and has the tenant
+    set up its own (`platform`). Safe to run again; every run issues new
+    client secrets."""
+    tenant = await _get_tenant(session, tenant_id)
+    _require_state(tenant, "active", "suspended")
+    if _shared_keycloak(tenant):
+        raise HTTPException(
+            status_code=409, detail="Nur für Mandanten mit eigenem Keycloak (Brokering)"
+        )
+    internal = (tenant.keycloak_urls or {}).get("internal")
+    if not internal:
+        raise HTTPException(
+            status_code=409, detail="Die interne Adresse des Keycloaks des Mandanten fehlt"
+        )
+    installation = await _tenant_installation(session, tenant)
+    client = _agent_client(installation)
+    admin = _keycloak_admin()
+    realm = settings.platform_tenant_realm
+    platform_public = settings.platform_keycloak_public_url or settings.platform_keycloak_url
+    alias = broker.broker_alias(tenant.id)
+    entry = tenant.directory_entry or {"display_name": tenant.display_name}
+    try:
+        identity = await client.get_broker_identity()
+        if identity.get("tenant") != tenant.id:
+            raise HTTPException(
+                status_code=409, detail=f"Die Installation antwortet als {identity.get('tenant')!r}"
+            )
+        public = identity.get("public_base_url") or (tenant.keycloak_urls or {}).get("public")
+
+        def platform_client() -> str:
+            tenant_identity.set_directory_entry(
+                admin,
+                realm,
+                tenant.id,
+                display_name=entry.get("display_name") or tenant.display_name,
+                user_ui_url=entry.get("user_ui_url"),
+                admin_ui_url=entry.get("admin_ui_url"),
+                extra={broker.KEYCLOAK_MODE: "dedicated", broker.BROKER_ALIAS: alias},
+            )
+            return broker.ensure_broker_client(
+                admin,
+                realm,
+                tenant.id,
+                broker.broker_endpoint(public, identity["realm"], broker.PLATFORM_IDP_ALIAS),
+            )
+
+        secret = await asyncio.to_thread(platform_client)
+        answer = await client.apply_broker(
+            {
+                "platform_realm": realm,
+                "platform_public_url": platform_public,
+                "platform_internal_url": settings.platform_keycloak_internal_url,
+                "client_id": alias,
+                "client_secret": secret,
+                "redirect_uri": broker.broker_endpoint(platform_public, realm, alias),
+                "display_name": "Plattform-Konto",
+            }
+        )
+        await asyncio.to_thread(
+            broker.apply_broker_idp,
+            admin,
+            realm,
+            tenant.id,
+            display_name=f"Konto aus {entry.get('display_name') or tenant.display_name}",
+            endpoints=broker.realm_endpoints(public, internal, identity["realm"]),
+            client_id=answer["client_id"],
+            client_secret=answer["client_secret"],
+        )
+        await client.push_tenant_directory(await _tenant_directory(session))
+    except AgentError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except KeycloakError as exc:
+        raise HTTPException(status_code=502, detail=_keycloak_message(exc)) from exc
+    finally:
+        await client.close()
+    tenant.identity_applied_at = tenant.updated_at = datetime.now(UTC)
+    tenant.identity_result = {
+        "brokering": {"platform_idp": alias, "tenant_idp": broker.PLATFORM_IDP_ALIAS}
+    }
+    await session.commit()
+    return _tenant_out(tenant)
+
+
 # --- share notices between tenants (P105-S49, ADR 0288 Decision 5) ---------
 
 
 async def relay_share_notices(session: AsyncSession) -> dict:
     """Collects every tenant's pending share notices and delivers them to the
-    home tenants; a sharing tenant's notice is acknowledged once each of its
-    home tenants has it (a home tenant the platform doesn't know is skipped:
+    home tenants (shared and, since P105-S50, dedicated Keycloak alike); a
+    sharing tenant's notice is acknowledged once each of its home tenants
+    has it (a home tenant the platform doesn't know is skipped:
     nothing to deliver to). Tenants never call each other."""
     tenants = [
         t
         for t in (await session.execute(select(Tenant).order_by(Tenant.id))).scalars().all()
-        if t.status in ("active", "suspended") and t.installation_id and _shared_keycloak(t)
+        # Since P105-S50 also tenants with a Keycloak of their own (brokering).
+        if t.status in ("active", "suspended") and t.installation_id
     ]
     installations = {
         t.id: await repository.get_managed_installation(session, t.installation_id) for t in tenants
@@ -1329,6 +1474,19 @@ async def relay_share_notices(session: AsyncSession) -> dict:
             errors.append({"tenant": source.id, "step": "acknowledge", "error": str(exc)[:300]})
         finally:
             await client.close()
+    # A dedicated-Keycloak tenant can't read the platform's tenants from the
+    # shared realm: it gets them with every run (P105-S50).
+    dedicated = [t for t in tenants if not _shared_keycloak(t)]
+    if dedicated:
+        directory = await _tenant_directory(session)
+        for target in dedicated:
+            target_client = _agent_client(installations[target.id])
+            try:
+                await target_client.push_tenant_directory(directory)
+            except (AgentError, httpx.HTTPError) as exc:
+                errors.append({"tenant": target.id, "step": "directory", "error": str(exc)[:300]})
+            finally:
+                await target_client.close()
     summary["errors"] = errors
     return summary
 
@@ -1432,7 +1590,11 @@ async def approve_tenant_deletion(
             detail="Freigabe durch dieselbe Person wie der Antrag ist nicht erlaubt (4.3)",
         )
     keycloak = None
-    if _shared_keycloak(tenant):
+    # A dedicated Keycloak with brokering (P105-S50) left its side in the
+    # shared realm too: identity provider and client `<id>-broker`, root
+    # group, the people brokered from it.
+    brokered = bool((tenant.identity_result or {}).get("brokering"))
+    if _shared_keycloak(tenant) or brokered:
         admin = _keycloak_admin()
         try:
             keycloak = await asyncio.to_thread(

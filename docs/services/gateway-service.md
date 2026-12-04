@@ -398,3 +398,15 @@ Excel and Power BI speak only HTTP Basic. On the route prefixes in `basic_auth_r
 - a person's credentials are refused unless `basic_auth_allow_persons` is set; a token without the
   `dms_integration_client` claim is a person's;
 - a Bearer token works there as everywhere. Elsewhere Basic is never accepted.
+
+## Tenants: platform routes and brokered people (P105-S49/S50, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+
+- **Public platform routes:** `GET auth-service:platform/share-notices`, `POST …/ack` and
+  `POST …/inbox` (P105-S49), and `GET`/`POST auth-service:platform/broker` and
+  `POST auth-service:platform/tenant-directory` (P105-S50) pass without a token, like
+  `platform/identity`. auth-service checks the platform key; fleet-management relays share notices and
+  applies brokering through them.
+- **Brokered people:** in a tenant with a Keycloak of its own, a person who came through the
+  platform's identity provider carries `og_external` in their Keycloak token. The gateway refuses
+  such a token (`401`) before any rate limit: they get in only with auth-service's local guest token,
+  which never carries the claim.

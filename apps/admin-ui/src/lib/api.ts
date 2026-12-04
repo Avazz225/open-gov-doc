@@ -6106,9 +6106,11 @@ export async function getMyTenants(token: string): Promise<TenantEntry[]> {
 }
 
 /** Whether this installation is a tenant on the platform's shared realm (P105-S47). */
-export async function getTenantMode(token: string): Promise<{ tenant: string | null }> {
+export async function getTenantMode(
+  token: string
+): Promise<{ tenant: string | null; shared_realm?: boolean }> {
   const response = await request("auth-service", "tenant-mode", {}, token);
-  return (await response.json()) as { tenant: string | null };
+  return (await response.json()) as { tenant: string | null; shared_realm?: boolean };
 }
 
 /** Admits a person of another tenant: username and email must both match. */
