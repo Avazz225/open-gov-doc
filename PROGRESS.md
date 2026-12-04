@@ -72,6 +72,66 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S48, shares across tenants I
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S48").
+**Next: P105-S49**, shares across tenants II:
+- share dialog with tenant choice, „Geteilt aus Mandant X" in user-ui;
+- notices to the home tenant and its audit of a share's receipt and end;
+- shares with groups, guest sign-in through SSO;
+- identity brokering for tenants with a dedicated Keycloak.
+
+**Plan adjusted:** S48 covers shares with people at the API and CLI, and the sharing side's audit. The
+home side, groups and SSO guests go to S49.
+
+**What changed:**
+- **permission-service:**
+  - table `guest_principal`: outside „everyone"; only „Lesen"/„Bearbeiten", only on folders and cases,
+    never at the root; no groups (`409`);
+  - `GET`/`PUT`/`DELETE /guest-principals/{id}`; events `permission.guest_principal.set|removed`.
+- **auth-service:**
+  - `POST`/`GET`/`DELETE /shares` (username and email; `admin.user_management`; tenant mode); table
+    `tenant_share`; events `auth.share.created|revoked`;
+  - guest login: when the tenant check refuses a person with an active share, a local token is
+    issued instead, with role `og-guest` and claims `og_guest`/`og_home_tenant`. Refreshing needs an
+    active share and an enabled account;
+  - `POST /users/join` removes the guest mark;
+  - new `shares.py`; `tenancy.find_guest`/`guest_still_active`; `local_token_issuer.mint_token(extra_claims)`;
+    permission client `set_guest_principal`/`grant_guest_role`/`revoke_guest_role`.
+- **document-service:**
+  - `og-guest` is always traced (views and downloads);
+  - a target folder that folder-service refuses is answered with `403`, not `500`.
+- **Gateway:** unchanged. Local tokens already pass with their roles.
+- **CLI:** `dms share create|list|revoke`.
+- **Docs:** ADR 0288, auth-service, permission-service, document-service, CLI, CHANGELOG.
+
+**Checks:**
+- **permission-service:** 252 (+3: guest rights, refusals, endpoints).
+- **auth-service:** 244 (+6, `test_shares.py`).
+- **document-service:** 524 (+2: guest trace, `403`).
+- **CLI:** 437 (+1).
+- **Live API (t2 on the shared realm, bert as a person of t3 only), 26 checks in the first run:**
+  - without a share bert doesn't get in;
+  - „Vollzugriff" `422`, root `409`, wrong email and a local account `404`;
+  - with „Lesen": bert signs in with his own password and gets a local `og-guest` token, home tenant
+    t3, no `og_tenant`;
+  - he sees the shared folder, reads and downloads its document, and doesn't see the other folder
+    („everyone" doesn't apply). He can't file, and has no shares or person list;
+  - refresh works while shared. After revoking, refresh and login get `401`.
+- **Found live:** after revoking, his still-valid token opened the folder again. Removing the guest
+  mark after the last share had put him back into „everyone". **Fixed:** the mark stays and goes only
+  with `POST /users/join`. The second run passed every access check; the one remaining failure is the
+  check's own count of the share history (two entries, one per run).
+- **„Bearbeiten" live:** bert files a document (`created_by` = his `sub`). After revoking, filing gets
+  `403` (before the fix, `500`).
+- **Audit in t2:** `document.viewed`/`document.downloaded` with actor `bert.sued`,
+  `auth.share.created|revoked`, `permission.guest_principal.set`, `permission.role_assignment.deleted`.
+- **Not checked live:** the trace with tracing switched off (users-admin may not switch it off; the
+  unit test covers it).
+- ruff, `versions.py check` green.
+- **Cleaned up:** t2 removed completely (containers and volumes, Keycloak clients, NATS account, bucket,
+  database); probe person bert.sued deleted, so `mandanten` is empty. The `dms-t2-*` images stay.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S47, people in several tenants
 ([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S47").
 **Next: P105-S48**, shares across tenants I:
