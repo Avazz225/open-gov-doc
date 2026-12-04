@@ -130,6 +130,15 @@ export interface CurrentUser {
   username: string;
   email: string | null;
   realm_roles: string[];
+  // A guest of another tenant (P105-S49, role `og-guest`): their home tenants.
+  guest_home_tenants?: { id: string; display_name: string }[];
+}
+
+// The role of a guest token (auth-service, P105-S48/S49).
+export const GUEST_ROLE = "og-guest";
+
+export function isGuest(user: CurrentUser | null): boolean {
+  return Boolean(user?.realm_roles.includes(GUEST_ROLE));
 }
 
 export async function getCurrentUser(token: string): Promise<CurrentUser> {
@@ -4199,3 +4208,125 @@ export async function getMyTenants(token: string): Promise<TenantEntry[]> {
   const response = await request("auth-service", "me/tenants", {}, token);
   return (await response.json()) as TenantEntry[];
 }
+
+// --- Shares across tenants (P105-S49, ADR 0288) ----------------------------
+// A folder or case shared with a person or group of another tenant of the
+// platform; the people become guests here. „Geteilt aus Mandant X" is the
+// other direction: what other tenants share with the signed-in person.
+
+export async function getTenantMode(token: string): Promise<{ tenant: string | null }> {
+  const response = await request("auth-service", "tenant-mode", {}, token);
+  return (await response.json()) as { tenant: string | null };
+}
+
+export async function getShareTenants(token: string): Promise<TenantEntry[]> {
+  const response = await request("auth-service", "share-tenants", {}, token);
+  return (await response.json()) as TenantEntry[];
+}
+
+export interface CrossTenantShare {
+  id: number;
+  guest_username: string | null;
+  guest_email: string | null;
+  guest_group: string | null;
+  home_tenants: string;
+  resource_id: string;
+  resource_type: "folder" | "case";
+  label: string | null;
+  role: "Lesen" | "Bearbeiten";
+  state: string;
+  created_at: string;
+  notice_created_at: string | null;
+}
+
+export interface CrossTenantShareInput {
+  tenant: string;
+  username?: string;
+  email?: string;
+  group?: string;
+  resource_id: string;
+  resource_type: "folder" | "case";
+  role: "Lesen" | "Bearbeiten";
+  label?: string;
+}
+
+export async function listObjectShares(
+  token: string,
+  resourceId: string
+): Promise<CrossTenantShare[]> {
+  const params = new URLSearchParams({ resource_id: resourceId });
+  const response = await request("auth-service", `shares?${params}`, {}, token);
+  return (await response.json()) as CrossTenantShare[];
+}
+
+export async function createCrossTenantShare(
+  token: string,
+  input: CrossTenantShareInput
+): Promise<CrossTenantShare> {
+  const response = await request(
+    "auth-service",
+    "shares",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+    token
+  );
+  return (await response.json()) as CrossTenantShare;
+}
+
+export async function revokeCrossTenantShare(token: string, shareId: number): Promise<void> {
+  await request("auth-service", `shares/${shareId}`, { method: "DELETE" }, token);
+}
+
+// What may the signed-in person do on one object (the share dialog asks for
+// `folder.share`, which comes with „Vollzugriff").
+export async function getObjectPermissions(
+  token: string,
+  principalId: string,
+  resourceId: string
+): Promise<string[]> {
+  const response = await request(
+    "permission-service",
+    `effective-permissions/${principalId}/${encodeURIComponent(resourceId)}`,
+    {},
+    token
+  );
+  const body = (await response.json()) as { permissions: string[] };
+  return body.permissions;
+}
+
+export interface GuestShare {
+  id: number;
+  resource_id: string;
+  resource_type: "folder" | "case";
+  label: string | null;
+  role: "Lesen" | "Bearbeiten";
+  guest_group: string | null;
+  created_at: string;
+}
+
+export async function getMyGuestShares(token: string): Promise<GuestShare[]> {
+  const response = await request("auth-service", "me/guest-shares", {}, token);
+  return (await response.json()) as GuestShare[];
+}
+
+export interface ReceivedShare {
+  id: number;
+  from_tenant: string;
+  from_tenant_name: string;
+  resource_id: string;
+  resource_type: "folder" | "case";
+  label: string | null;
+  role: "Lesen" | "Bearbeiten";
+  via_group: string | null;
+  shared_at: string;
+  url: string | null;
+}
+
+export async function getMyReceivedShares(token: string): Promise<ReceivedShare[]> {
+  const response = await request("auth-service", "me/received-shares", {}, token);
+  return (await response.json()) as ReceivedShare[];
+}
+

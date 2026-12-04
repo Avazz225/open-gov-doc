@@ -391,9 +391,14 @@ class TenantShare(Base):
     __tablename__ = "tenant_share"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    guest_sub: Mapped[str] = mapped_column(String(64), index=True)
-    guest_username: Mapped[str] = mapped_column(String(256))
-    guest_email: Mapped[str] = mapped_column(String(320))
+    # A person (sub, username, email) or, since P105-S49, a group of the other
+    # tenant (`guest_group`, its path like `/t3/Bauamt`, and the guest group
+    # in permission-service that holds the right).
+    guest_sub: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    guest_username: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    guest_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    guest_group: Mapped[str | None] = mapped_column(String(256), index=True, nullable=True)
+    guest_group_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     # The guest's tenants when shared, comma-separated (for the record).
     home_tenants: Mapped[str] = mapped_column(String(256))
     resource_id: Mapped[str] = mapped_column(String(128))
@@ -406,3 +411,35 @@ class TenantShare(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The home tenant's notice (P105-S49): when the platform delivered the
+    # share and its end; None while pending.
+    notice_created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    notice_revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class ReceivedShare(Base):
+    """A share another tenant made with a person or group of this tenant, as
+    the platform delivered it (P105-S49, ADR 0288 Decision 5): the home
+    tenant's record of the share's receipt and end, and the source of
+    „Geteilt aus Mandant X"."""
+
+    __tablename__ = "received_share"
+    __table_args__ = (UniqueConstraint("from_tenant", "share_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    from_tenant: Mapped[str] = mapped_column(String(64))
+    share_id: Mapped[int] = mapped_column(Integer)
+    guest_sub: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True)
+    guest_username: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    guest_group: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    resource_id: Mapped[str] = mapped_column(String(128))
+    resource_type: Mapped[str] = mapped_column(String(16))
+    label: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    role: Mapped[str] = mapped_column(String(32))
+    shared_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

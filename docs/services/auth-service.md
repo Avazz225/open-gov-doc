@@ -690,8 +690,31 @@ several tenant installations. `tenancy.py`:
     with an active share auth-service issues a **local** token instead: role `og-guest` only, claims
     `og_guest` and `og_home_tenant`, no `og_tenant`. Refreshing needs an active share and an enabled
     account; after revoking, refresh and login answer `401`.
-  - Not yet: sign-in of guests through SSO, shares with groups, the home tenant's notice and audit
-    (P105-S49).
+- **Shares across tenants II (P105-S49):**
+  - **Who shares:** user management everywhere, or **full access on the object** (`folder.share`,
+    in „Vollzugriff"; checked on the folder or case). A guest never shares on.
+    `GET /shares?resource_id=` lists one object's shares for whoever may share it.
+  - **Groups:** `POST /shares {tenant, group, …}` shares with a group of the chosen tenant
+    (`/<tenant>/<group>` must exist in the realm). The right sits on a guest group in
+    permission-service; at each guest login and refresh auth-service reads the person's home groups
+    (admin API), marks them as a guest and sets their guest groups. Leaving the group at home ends the
+    guest's access at the next refresh. The guest group goes with its last share.
+  - **Tenant choice:** `GET /share-tenants` lists the platform's other tenants (the realm's top-level
+    groups with their directory entry).
+  - **Guest token:** claims `og_guest`, `og_home_tenant`, `og_groups` (the home groups a share
+    applies to). `/me` names a guest's home tenants (`guest_home_tenants`); `GET /me/guest-shares`
+    lists what is shared with the guest (their way in, since they see no root here).
+  - **The home tenant's notice, relayed by the platform:**
+    - each share keeps `notice_created_at`/`notice_revoked_at` pending;
+    - fleet-management collects them with `GET /platform/share-notices`, delivers them to the home
+      tenant's `POST /platform/share-notices/inbox`, and confirms with
+      `POST /platform/share-notices/ack`. All three use the platform key (`DMS_FLEET_AGENT_API_KEY`);
+    - the home tenant records them in table `received_share` and audits `auth.share.received` and
+      `auth.share.ended`. Delivering twice changes nothing;
+    - `GET /me/received-shares` gives „Geteilt aus Mandant X": what other tenants share with the
+      signed-in person or one of their groups, with the sharing tenant's name and a link into its
+      user-ui (`?folder=`/`?case=`).
+  - Not yet: guest sign-in through SSO, brokering for tenants with a dedicated Keycloak (P105-S50).
 
 ## Open Points
 

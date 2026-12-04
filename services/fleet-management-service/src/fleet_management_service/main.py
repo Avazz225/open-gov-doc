@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import hmac
 import logging
 import time
@@ -6,6 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
+import httpx
 from dms_common import configure_logging
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
@@ -83,6 +85,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
     app.state.agent_transport = None
+    # P105-S49: share notices between tenants, relayed in the background.
+    relay_task = (
+        asyncio.create_task(_share_relay_loop())
+        if settings.share_relay_interval_seconds > 0
+        else None
+    )
 
     startup_end = time.time()
     millis = round((startup_end - startup_start) * 1000, 3)
@@ -90,6 +98,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     yield
 
+    if relay_task is not None:
+        relay_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await relay_task
     await bounded_shutdown_step("engine.dispose", engine.dispose())
 
 
@@ -1259,6 +1271,88 @@ async def apply_tenant_identity(
     tenant.identity_result = report
     await session.commit()
     return _tenant_out(tenant)
+
+
+# --- share notices between tenants (P105-S49, ADR 0288 Decision 5) ---------
+
+
+async def relay_share_notices(session: AsyncSession) -> dict:
+    """Collects every tenant's pending share notices and delivers them to the
+    home tenants; a sharing tenant's notice is acknowledged once each of its
+    home tenants has it (a home tenant the platform doesn't know is skipped:
+    nothing to deliver to). Tenants never call each other."""
+    tenants = [
+        t
+        for t in (await session.execute(select(Tenant).order_by(Tenant.id))).scalars().all()
+        if t.status in ("active", "suspended") and t.installation_id and _shared_keycloak(t)
+    ]
+    installations = {
+        t.id: await repository.get_managed_installation(session, t.installation_id) for t in tenants
+    }
+    summary: dict = {"tenants": len(tenants), "collected": 0, "delivered": 0, "acknowledged": 0}
+    errors: list[dict] = []
+    for source in tenants:
+        client = _agent_client(installations[source.id])
+        try:
+            notices = (await client.get_share_notices()).get("notices", [])
+        except (AgentError, httpx.HTTPError) as exc:
+            errors.append({"tenant": source.id, "step": "collect", "error": str(exc)[:300]})
+            await client.close()
+            continue
+        summary["collected"] += len(notices)
+        failed_homes: set[str] = set()
+        by_home: dict[str, list[dict]] = {}
+        for notice in notices:
+            for home in notice.get("home_tenants", []):
+                if home in installations and home != source.id:
+                    by_home.setdefault(home, []).append(notice)
+        for home, batch in by_home.items():
+            home_client = _agent_client(installations[home])
+            try:
+                await home_client.deliver_share_notices(source.id, batch)
+                summary["delivered"] += len(batch)
+            except (AgentError, httpx.HTTPError) as exc:
+                failed_homes.add(home)
+                errors.append({"tenant": home, "step": "deliver", "error": str(exc)[:300]})
+            finally:
+                await home_client.close()
+        done = [
+            {"share_id": n["share_id"], "kind": n["kind"]}
+            for n in notices
+            if not failed_homes.intersection(n.get("home_tenants", []))
+        ]
+        try:
+            if done:
+                await client.acknowledge_share_notices(done)
+                summary["acknowledged"] += len(done)
+        except (AgentError, httpx.HTTPError) as exc:
+            errors.append({"tenant": source.id, "step": "acknowledge", "error": str(exc)[:300]})
+        finally:
+            await client.close()
+    summary["errors"] = errors
+    return summary
+
+
+async def _share_relay_loop() -> None:
+    while True:
+        await asyncio.sleep(settings.share_relay_interval_seconds)
+        try:
+            async with app.state.session_factory() as session:
+                summary = await relay_share_notices(session)
+            if summary["collected"] or summary["errors"]:
+                logger.info("share_notices_relayed", extra={"summary": summary})
+        except Exception:
+            logger.exception("share_relay_failed")
+
+
+@app.post("/share-notices/relay")
+async def relay_share_notices_now(
+    operator: FleetOperator = Depends(_require_fleet_operator),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Relays share notices now (otherwise every
+    `share_relay_interval_seconds`)."""
+    return await relay_share_notices(session)
 
 
 @app.post("/tenants/{tenant_id}/template/apply", response_model=TenantOut)

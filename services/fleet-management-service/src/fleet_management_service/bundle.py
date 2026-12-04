@@ -168,6 +168,24 @@ def compose_env(
         f"DMS_ODATA_LINK_BASE_URL=http://{platform_url_host}:{ui}",
         f"REPORTING_SERVICE_GATEWAY_BASE_URL=http://{platform_url_host}:{gateway_port}",
     ]
+    # The UIs talk to the tenant's own gateway (built in with
+    # `tenant-up.sh --with-ui`), and that gateway admits their origins -
+    # missing until P105-S49, so a fleet-created tenant's UIs called the
+    # platform's gateway.
+    ui_ports = {
+        "USER_UI": "USER_UI_PORT",
+        "ADMIN_UI": "ADMIN_UI_PORT",
+        "PROCESS_DESIGNER": "PROCESS_DESIGNER_PORT",
+        "MIGRATION_CONSOLE": "MIGRATION_CONSOLE_PORT",
+        "REVIEWER_UI": "REVIEWER_UI_PORT",
+        "OFFICE_ADDIN": "OFFICE_ADDIN_PORT",
+    }
+    lines += [f"{app}_GATEWAY_BASE_URL={gateway}" for app in ui_ports]
+    origins = [
+        f'"http://{platform_url_host}:{DEV_PORTS[port] + port_offset}"'
+        for port in ui_ports.values()
+    ]
+    lines += [f"GATEWAY_SERVICE_CORS_ALLOWED_ORIGINS=[{','.join(origins)}]"]
     return "\n".join(lines) + "\n"
 
 

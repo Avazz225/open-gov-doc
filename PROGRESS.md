@@ -72,6 +72,111 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S49, shares across tenants II
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S49").
+**Next: P105-S50**, shares across tenants III:
+- guest sign-in through SSO;
+- identity brokering for tenants with a dedicated Keycloak (people in several tenants, guests).
+
+**Plan adjusted (user decisions, 2026-12-04):**
+- S49 is split: SSO guests and brokering go to the new S50. Separation evidence becomes S51, rehearsal
+  and close S52.
+- Whoever has full access to the object may share.
+- The platform relays the home tenant's notices; tenants never call each other.
+
+**What changed:**
+- **permission-service:**
+  - `folder.share` in „Vollzugriff". Seed steps now name their role, and
+    `p105-s49-folder-share-for-vollzugriff` adds the right on running installations;
+  - guest groups (`source="guest"`, home path in `external_id`; no manual members, guest rules);
+  - `POST /guest-groups`, `DELETE /guest-groups/{id}`, `PUT /guest-principals/{id}/groups`.
+- **auth-service:**
+  - sharing gated on `folder.share` or user management, never for guests;
+  - `GET /share-tenants`; `GET /shares?resource_id=`;
+  - group shares (`tenant` + `group`); guest login/refresh reads the person's home groups, marks the
+    guest and sets their guest groups (`tenancy.guest_profile`, `platform_tenants`,
+    `tenant_group_exists`);
+  - token claim `og_groups`; `/me` → `guest_home_tenants`; `GET /me/guest-shares`;
+  - outbox and inbox `/platform/share-notices` (`…/ack`, `…/inbox`), table `received_share`, events
+    `auth.share.received|ended`, `GET /me/received-shares`;
+  - `tenant_share` gets nullable person fields, `guest_group`/`guest_group_id`, and the notice columns
+    (ad-hoc migration);
+  - `shares.py` rewritten.
+- **fleet-management:**
+  - `relay_share_notices` every `share_relay_interval_seconds` (60) and `POST /share-notices/relay`;
+    three agent-client calls;
+  - the Compose bundle gets the UIs' `*_GATEWAY_BASE_URL` and `GATEWAY_SERVICE_CORS_ALLOWED_ORIGINS`
+    (missing so far).
+- **Gateway:** the three share-notice routes are public (checked by auth-service against the platform
+  key), like `platform/identity`.
+- **user-ui:**
+  - `CrossTenantShareModal.tsx` and `CrossTenantPane.tsx` (new). Share entry in the folder menu
+    (only in tenant mode, with `folder.share` or user management) and in the case header;
+  - icon rail entry „Geteilt" in tenant mode; guests get a reduced rail, start on „Für Sie
+    freigegeben", see a note under the header, and the root folder isn't loaded;
+  - `ContextMenu` stays inside the viewport and scrolls;
+  - `lib/api.ts`; German and English texts.
+- **CLI:** `dms share create --tenant (--username --email | --group)`, `dms share list --resource`,
+  `dms share tenants`, `dms share received`, `dms platform share-relay`.
+- **Docs:** ADR 0288 (plan table renumbered, S49 section), IMPLEMENTATION_PLAN (S50 new, S51/S52),
+  auth-service, permission-service, fleet-management, user-ui, CLI, CHANGELOG.
+
+**Checks:**
+- **Service suites:** permission-service 255 (+3), auth-service 251 (13 in `test_shares.py`),
+  fleet-management 62 (+1 relay, bundle test extended), gateway 44.
+  - The first permission-service run hit the 20-minute limit while both tenants' images were
+    building. Rerun when the machine was idle: 97 s, green.
+- **CLI:** 438 (+2). **user-ui:** vitest 411 (+8: share dialog and „Geteilt" pane with axe, the
+  guest's rail, the context menu in a small viewport); tsc and eslint green.
+- **Live, t2 „Kreis Nord" and t3 „Amt Süd" created through fleet:**
+  - **First run:** stopped early on two problems in the check's surroundings, not in the share logic.
+    - A fresh tenant's event streams appear only on first use (S42), so anna's first folder had no
+      permission node yet; the script now waits for it.
+    - The gateway refused the platform key on the new routes. The routes were added, and the relay
+      then delivered the backlog (3/3).
+  - **Second run, 32 checks, 28 green:**
+    - „Vollzugriff" carries `folder.share`. Without it anna gets `403`; with it she sees only Amt Süd
+      in the tenant choice;
+    - she shares folder 1 with bert (Lesen) and folder 2 with the group Bauamt (Bearbeiten); an
+      unknown group gets `404`; all shares are listed only for user management;
+    - bert signs in to t2 as a guest („Gast aus Amt Süd"), sees only folder 1, and can't share on;
+    - carla (group Bauamt) signs in as a guest, her token names the group, and she reads and files in
+      folder 2 but doesn't see folder 1;
+    - the platform delivers. In t3 bert sees „Geteilt aus Kreis Nord" with the link into t2's
+      user-ui, and carla sees folder 2 through the group; a second relay brings nothing new;
+    - after revoking, bert's access ends at once and the revocation is delivered, so t3 shows nothing
+      for him.
+
+    The 4 failures only counted the first run's leftovers: its group share was still active, so carla
+    saw two shares, and both audit logs held both runs.
+  - **Audit:** t2 has `auth.share.created`/`revoked` and `permission.guest_group.ensured`; t3 has
+    `auth.share.received` and `auth.share.ended` (actor `platform`).
+- **Browser, the tenants' real UIs at 1400 and 390 px, no horizontal scrolling:**
+  - t2 as anna: folder menu → „Mit anderem Mandanten teilen: …" → the dialog; she shares with bert,
+    and the share appears with „Widerrufen";
+  - t2 as bert: the note „Sie sind Gast aus Amt Süd …", „Für Sie freigegeben", a rail with two
+    entries, and the shared folder opens with its document;
+  - t3 as bert: „Geteilt" → „Aus anderen Mandanten geteilt" → „Geteilt aus Kreis Nord", with a link to
+    `http://localhost:13000/?folder=…`.
+- **Found in the browser:**
+  - the UIs of a fleet-created tenant called the platform's gateway (bundle fixed, see above);
+  - at 390 px the folder menu ran off the screen, so the share entry (the last one) couldn't be
+    reached. `ContextMenu` was fixed and rechecked.
+- **Not checked live:**
+  - sharing a case: a fresh tenant has no process definition to create one with; covered by unit and
+    UI tests;
+  - in a shared folder, a guest with „Lesen" still sees buttons like „Neuer Ordner"/„Hochladen",
+    which the server refuses. Left as is; worth tidying with the guest experience in S50.
+- ruff and `versions.py check` green.
+- **Cleaned up:**
+  - t2 and t3 deleted through fleet (second probe operator), which emptied `mandanten` of people,
+    groups and clients;
+  - containers and volumes down, NATS accounts, buckets and databases removed;
+  - fleet's tenant rows and the probe operator deleted; the bundles' env files deleted from the
+    scratchpad;
+  - fleet-management on the platform runs the new image. The `dms-t2-*`/`dms-t3-*` images stay.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S48, shares across tenants I
 ([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S48").
 **Next: P105-S49**, shares across tenants II:

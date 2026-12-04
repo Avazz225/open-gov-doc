@@ -130,6 +130,11 @@ class Settings(BaseServiceSettings):
         # and only on a tenant installation.
         "GET auth-service:platform/identity",
         "POST auth-service:platform/identity/result",
+        # P105-S49: the platform relays share notices between tenants - the
+        # same platform key, checked by auth-service.
+        "GET auth-service:platform/share-notices",
+        "POST auth-service:platform/share-notices/ack",
+        "POST auth-service:platform/share-notices/inbox",
     ]
 
     # Emergency shutdown (4.8, P6-S6): while maintenance mode is active,

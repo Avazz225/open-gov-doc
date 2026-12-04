@@ -13,6 +13,7 @@ import {
   Inbox,
   ListChecks,
   Search,
+  Share2,
   ShieldAlert,
   Star,
   Trash2,
@@ -22,7 +23,7 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { useI18n } from "@/i18n";
 import { UiIcon } from "@/lib/ui-icons";
-import { countDueReminders } from "@/lib/api";
+import { countDueReminders, isGuest } from "@/lib/api";
 import { REMINDERS_CHANGED_EVENT } from "@/lib/reminders";
 
 export type WorkspaceView =
@@ -41,7 +42,8 @@ export type WorkspaceView =
   | "vorlagen"
   | "cases"
   | "handFolders"
-  | "recordsQuarantine";
+  | "recordsQuarantine"
+  | "crossTenant";
 
 // Quarantine area (2.5/10.3, P15-S2) - unlike the trash (always visible at
 // least in the personal view), the concept specifies NO generally
@@ -68,9 +70,13 @@ const ARCHIVAL_ACCESS_ROLE = "dms-admin";
 export function IconRail({
   activeView,
   onSelectView,
+  tenantMode = false,
 }: {
   activeView: WorkspaceView;
   onSelectView: (view: WorkspaceView) => void;
+  // A tenant installation on the platform's shared realm (P105-S49): shares
+  // across tenants get their own entry.
+  tenantMode?: boolean;
 }) {
   const { t } = useI18n();
   const { user, permissions } = useAuth();
@@ -82,7 +88,44 @@ export function IconRail({
   // `RecordsQuarantinePanel.tsx` already uses, not a realm role (unlike the
   // unrelated virus-scan "quarantine" view above).
   const isRecordsQuarantineAdmin = permissions.includes("admin.records_quarantine");
-  const dueReminders = useDueReminderCount(activeView);
+  const guest = isGuest(user);
+  const dueReminders = useDueReminderCount(activeView, guest);
+
+  const crossTenantButton = (
+    <button
+      type="button"
+      className={`grid w-9 h-9 place-items-center rounded-md border-0 p-0 text-fg cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${activeView === "crossTenant" ? "bg-accent-bg" : "bg-transparent"}`}
+      title={guest ? t("iconRail.crossTenantGuest") : t("iconRail.crossTenant")}
+      aria-label={guest ? t("iconRail.crossTenantGuest") : t("iconRail.crossTenant")}
+      aria-current={activeView === "crossTenant" ? "page" : undefined}
+      onClick={() => onSelectView("crossTenant")}
+    >
+      <UiIcon icon={Share2} />
+    </button>
+  );
+
+  // A guest of another tenant (P105-S49) sees only what is shared with them:
+  // the shared objects and the document view they open in. Every other area
+  // would only answer that they may not.
+  if (guest) {
+    return (
+      <nav
+        className="flex w-12 flex-shrink-0 flex-col items-center gap-2 border-r border-border py-3"
+        aria-label={t("iconRail.label")}
+      >
+        {crossTenantButton}
+        <button
+          type="button"
+          className={`grid w-9 h-9 place-items-center rounded-md border-0 p-0 text-fg cursor-pointer ${activeView === "documents" ? "bg-accent-bg" : "bg-transparent"}`}
+          title={t("iconRail.documents")}
+          aria-current={activeView === "documents" ? "page" : undefined}
+          onClick={() => onSelectView("documents")}
+        >
+          <UiIcon icon={FileText} />
+        </button>
+      </nav>
+    );
+  }
 
   return (
     <nav
@@ -268,6 +311,7 @@ export function IconRail({
       >
         <UiIcon icon={Folders} />
       </button>
+      {tenantMode && crossTenantButton}
     </nav>
   );
 }
@@ -278,13 +322,13 @@ export function IconRail({
 // keeps the last count - the badge is a hint, not a source of truth.
 const DUE_REFRESH_MS = 60_000;
 
-function useDueReminderCount(activeView: WorkspaceView): number {
+function useDueReminderCount(activeView: WorkspaceView, skip = false): number {
   const { accessToken, user } = useAuth();
   const username = user?.username ?? "";
   const [count, setCount] = useState(0);
 
   useEffect(() => {
-    if (!accessToken || !username) return;
+    if (!accessToken || !username || skip) return;
     let cancelled = false;
     const refresh = () => {
       countDueReminders(accessToken, username)
@@ -301,7 +345,7 @@ function useDueReminderCount(activeView: WorkspaceView): number {
       window.clearInterval(timer);
       window.removeEventListener(REMINDERS_CHANGED_EVENT, refresh);
     };
-  }, [accessToken, username, activeView]);
+  }, [accessToken, username, activeView, skip]);
 
   return count;
 }

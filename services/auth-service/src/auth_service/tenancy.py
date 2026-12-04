@@ -193,15 +193,46 @@ class TenantKeycloakAdmin:
             return None
         return raw
 
-    def guest_still_active(self, user_id: str) -> bool:
-        """The guest's account still exists and is enabled (checked at every
-        refresh of a guest token) - read past the tenant's own view, since a
-        guest is by definition not a person of this tenant."""
+    def guest_profile(self, user_id: str) -> dict | None:
+        """A guest's account as their home tenant has it - tenants and group
+        paths (P105-S49: group shares) - or None when it's gone, disabled or
+        in no tenant. Read past the tenant's own view at every guest login
+        and refresh, since a guest is by definition not a person of this
+        tenant."""
         try:
             raw = self._admin.get_user(user_id)
         except KeycloakGetError:
-            return False
-        return bool(raw.get("enabled", True)) and bool(user_tenants(raw))
+            return None
+        tenants = user_tenants(raw)
+        if not raw.get("enabled", True) or not tenants:
+            return None
+        groups = [g.get("path", "") for g in self._admin.get_user_groups(user_id) or []]
+        return {
+            "username": raw.get("username", ""),
+            "email": raw.get("email"),
+            "tenants": tenants,
+            "groups": [g for g in groups if g],
+        }
+
+    def platform_tenants(self) -> list[dict]:
+        """The platform's other tenants, to share with (P105-S49): every
+        top-level group of the realm is a tenant's root (P105-S44), named by
+        its directory entry."""
+        roots = [g.get("name", "") for g in self._admin.get_groups({"max": 500}) or []]
+        others = sorted(name for name in roots if name and name != self.tenant)
+        return [
+            {k: v for k, v in entry.items() if k != "current"}
+            for entry in self.directory_entries(others)
+        ]
+
+    def tenant_group_exists(self, tenant: str, name: str) -> str | None:
+        """The full path of another tenant's group (`/t3/Bauamt`), or None."""
+        path = f"{group_root(tenant)}/{name.strip().strip('/')}"
+        try:
+            group = self._admin.get_group_by_path(path)
+        except KeycloakGetError:
+            return None
+        return (group.get("path") or path) if group else None
 
     def directory_entries(self, tenants: list[str]) -> list[dict]:
         """Name and addresses of the given tenants, which fleet-management

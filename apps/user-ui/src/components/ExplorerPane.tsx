@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type DragEvent as ReactDragEvent,
   type FormEvent,
@@ -19,7 +20,10 @@ import {
   getApprovalConfig,
   getFolderExport,
   getKennzeichenConfig,
+  getObjectPermissions,
   getShareLinkConfig,
+  getTenantMode,
+  isGuest,
   listDeletedDocuments,
   listDeletedFolders,
   listFavorites,
@@ -51,6 +55,7 @@ import { FolderTree } from "./FolderTree";
 import { HandFolderReferencesModal } from "./HandFolderReferencesModal";
 import { ReminderModal } from "./ReminderModal";
 import { ShareLinkModal } from "./ShareLinkModal";
+import { CrossTenantShareModal } from "./CrossTenantShareModal";
 import { TemplateApplyModal } from "./TemplateApplyModal";
 import { UploadForm } from "./UploadForm";
 import { allowedSubset, useAllowedChildren } from "@/lib/structure";
@@ -142,8 +147,14 @@ export function ExplorerPane({
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   // „An Fachverfahren übergeben“ (P105-S35): the folder whose documents go.
-  const { permissions } = useAuth();
+  const { permissions, user } = useAuth();
   const [handoverFolder, setHandoverFolder] = useState<Folder | null>(null);
+  // Sharing with another tenant (P105-S49, ADR 0288): only on a tenant
+  // installation of the shared realm, and only for whoever may share the
+  // folder (`folder.share` with „Vollzugriff", or user management).
+  const [tenantMode, setTenantMode] = useState(false);
+  const [crossTenantFolder, setCrossTenantFolder] = useState<Folder | null>(null);
+  const contextMenuFolderRef = useRef<string | null>(null);
   const [showUpload, setShowUpload] = useState(false);
   const [moveTarget, setMoveTarget] = useState<Folder | null>(null);
   // Upload by right-click (P91-S4): into the folder the menu was opened on,
@@ -359,6 +370,33 @@ export function ExplorerPane({
       .catch(() => {});
   }, [token]);
 
+  useEffect(() => {
+    if (!token) return;
+    getTenantMode(token)
+      .then((mode) => setTenantMode(Boolean(mode.tenant)))
+      .catch(() => {});
+  }, [token]);
+
+  // Adds „Mit anderem Mandanten teilen …" to an open folder menu once the
+  // right to share it is known (one lookup per menu, only in tenant mode).
+  async function offerCrossTenantShare(folder: Folder) {
+    if (!tenantMode || isGuest(user) || !user) return;
+    let allowed = permissions?.includes("admin.user_management") ?? false;
+    if (!allowed) {
+      try {
+        allowed = (await getObjectPermissions(token, user.sub, folder.id)).includes("folder.share");
+      } catch {
+        allowed = false;
+      }
+    }
+    if (!allowed || contextMenuFolderRef.current !== folder.id) return;
+    const item = {
+      label: t("crossTenant.menu", { name: folder.name }),
+      onSelect: () => setCrossTenantFolder(folder),
+    };
+    setContextMenu((current) => (current ? { ...current, items: [...current.items, item] } : null));
+  }
+
   // Favorites/bookmark list (quickly finding things again, since P7-S1d):
   // load all favorites of the current user once (both object types in a
   // single call, `favorite-service` doesn't filter by type by default), as a
@@ -572,6 +610,7 @@ export function ExplorerPane({
 
   function openFolderContextMenu(event: ReactMouseEvent, folder: Folder) {
     event.preventDefault();
+    contextMenuFolderRef.current = folder.id;
     const isFavorite = favoriteKeys.has(`folder:${folder.id}`);
     setContextMenu({
       ...menuPosition(event),
@@ -633,6 +672,8 @@ export function ExplorerPane({
           : []),
       ],
     });
+    // After the menu is set: the entry is added to this menu, not the last.
+    void offerCrossTenantShare(folder);
   }
 
   function openDocumentContextMenu(event: ReactMouseEvent, doc: DocumentSummary) {
@@ -1167,6 +1208,14 @@ export function ExplorerPane({
         />
       )}
 
+      {crossTenantFolder && (
+        <CrossTenantShareModal
+          resourceId={crossTenantFolder.id}
+          resourceType="folder"
+          name={crossTenantFolder.name}
+          onClose={() => setCrossTenantFolder(null)}
+        />
+      )}
       {shareLinkModalDocument && (
         <ShareLinkModal
           documentId={shareLinkModalDocument.id}

@@ -167,7 +167,23 @@ Its passwords are never stored. Only its platform key is kept, as the managed in
 **In development:** fleet reaches tenant gateways as `http://host.docker.internal:<port>`. CLI:
 `dms platform tenant …`.
 
-## Open Points
+## Share notices between tenants (P105-S49, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+
+The platform carries a sharing tenant's notices to the home tenants: tenants never call each other.
+
+- **Every `share_relay_interval_seconds`** (default 60; 0 = only on demand) and on
+  `POST /share-notices/relay` (operator): for every active or suspended tenant with a shared Keycloak,
+  - `GET /api/auth-service/platform/share-notices` at the sharing tenant;
+  - per home tenant `POST …/platform/share-notices/inbox`;
+  - `POST …/platform/share-notices/ack` at the sharing tenant for the notices every home tenant got.
+- **Failure handling:** a home tenant the platform doesn't know is skipped (its notice is
+  acknowledged); an unreachable one keeps the notice pending for the next run. The answer lists
+  `collected`, `delivered`, `acknowledged` and `errors`.
+- **Data:** share metadata only (who, object id and label, role, times), no document content (3a).
+- **CLI:** `dms platform share-relay`.
+- **Compose bundle (fixed in P105-S49):** the env file now carries the UIs' `*_GATEWAY_BASE_URL` and
+  `GATEWAY_SERVICE_CORS_ALLOWED_ORIGINS`, so `tenant-up.sh --with-ui` builds UIs that talk to the
+  tenant's own gateway.
 
 - ~~No key rotation~~ — **partially resolved in Post-Roadmap Phase 21 Session 1** ([ADR 0084](../adr/0084-fleet-license-key-rotation.md)): `POST /installations/{id}/rotate-key` replaces the stored value immediately. **Remaining, deliberately documented limitation**: this service only PRESENTS the key, never verifies it itself — the target installation still checks against its own value, statically configured via `DMS_FLEET_AGENT_API_KEY`. A compromised key therefore still requires a manual change on the installation side (env var + restart); the rotation endpoint only makes this service's own side more secure/easier to operate, but does not replace the second, manual step.
 - No template library for `POST .../provision` — pure pass-through (confirmed still accurate: `provision_installation`'s own docstring states "this service itself does not curate a template library"). Since P17-S1 the forwarded document can carry an optional `manifest` (concept §14.1, `config-service`). ~~The first concrete, curated package (eGov, 14.2) is not assigned until P17-S2/S3~~ — **corrected during Phase 65+'s gap-analysis round**: P17-S2/S3 have long since shipped, `packages/egov/config.json` is the completed package, and its own README already documents this service as the intended application path ("Fleet Management: `POST /installations/{id}/provision` with the contents of this file as the body").

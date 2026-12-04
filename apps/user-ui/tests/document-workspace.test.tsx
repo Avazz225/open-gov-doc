@@ -116,6 +116,10 @@ const caseApi = vi.hoisted(() => ({
 const getIncomingSignatureSummariesMock = vi.fn((..._args: unknown[]) => Promise.resolve({}));
 
 vi.mock("@/lib/api", () => ({
+  // Shares across tenants (P105-S49): a standalone installation, no guest.
+  getTenantMode: vi.fn().mockResolvedValue({ tenant: null }),
+  isGuest: () => false,
+  getObjectPermissions: vi.fn().mockResolvedValue([]),
   // Incoming-signature badges and section (P92-S3): no results by default.
   getIncomingSignatureSummaries: (...args: unknown[]) => getIncomingSignatureSummariesMock(...args),
   getIncomingSignatures: (_token: string, documentId: string) =>

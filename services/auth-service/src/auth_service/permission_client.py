@@ -110,7 +110,9 @@ class PermissionServiceClient(_BasePermissionServiceClient):
         except httpx.HTTPError:
             logger.warning("guest_principal_remove_failed", extra={"principal_id": principal_id})
 
-    async def grant_guest_role(self, principal_id: str, *, role: str, resource_id: str) -> str:
+    async def grant_guest_role(
+        self, principal_id: str, *, role: str, resource_id: str, principal_type: str = "user"
+    ) -> str:
         """The share's right: `created`, or `pending_approval` when role
         assignments need four eyes here. `GuestRefusedError` when
         permission-service refuses it (wrong role or resource type)."""
@@ -120,7 +122,7 @@ class PermissionServiceClient(_BasePermissionServiceClient):
         response = await self._client.post(
             "/role-assignments",
             json={
-                "principal_type": "user",
+                "principal_type": principal_type,
                 "principal_id": principal_id,
                 "role_id": role_id,
                 "resource_id": resource_id,
@@ -152,6 +154,36 @@ class PermissionServiceClient(_BasePermissionServiceClient):
             deleted.raise_for_status()
             removed += 1
         return removed
+
+    async def ensure_guest_group(self, source: str, *, label: str, initiated_by: str) -> str:
+        """The guest group for a group of another tenant (P105-S49); its id."""
+        response = await self._client.post(
+            "/guest-groups",
+            json={"source": source, "label": label},
+            headers=_on_behalf_headers(initiated_by),
+        )
+        response.raise_for_status()
+        return response.json()["id"]
+
+    async def remove_guest_group(self, group_id: str, initiated_by: str) -> None:
+        """After the group's last share: fail-soft, the group holds no right."""
+        try:
+            response = await self._client.delete(
+                f"/guest-groups/{group_id}", headers=_on_behalf_headers(initiated_by)
+            )
+            response.raise_for_status()
+        except httpx.HTTPError:
+            logger.warning("guest_group_remove_failed", extra={"group_id": group_id})
+
+    async def set_guest_groups(self, principal_id: str, group_ids: list[str]) -> None:
+        """A guest's guest groups, at each guest login (P105-S49). Raises:
+        the token must not promise what permission-service doesn't hold."""
+        response = await self._client.put(
+            f"/guest-principals/{principal_id}/groups",
+            json={"group_ids": group_ids},
+            headers=acting_headers(_SERVICE_PRINCIPAL),
+        )
+        response.raise_for_status()
 
     async def requires_approval(self, action_type: str) -> bool:
         """Post-Roadmap Phase 39 Session 3 (ADR 0153) - `auth-service`'s

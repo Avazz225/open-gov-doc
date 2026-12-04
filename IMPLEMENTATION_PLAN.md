@@ -6798,13 +6798,26 @@ reward integration, migration, identity and evidence more than single features.
       guest mark stays (found live); a refused target folder is `403`, not `500`;
     - CLI `dms share`; live in t2 with a t3 person, 26 checks;
     - home-side audit and notice, groups, SSO guests moved to S49.
-- **P105-S49 — Shares across tenants II.** Share dialog with tenant choice, „Geteilt aus Mandant X" in
-  user-ui, notices to the home tenant and its audit of a share's receipt and end, shares with groups,
-  guest sign-in through SSO, the brokering variant - also identity brokering for tenants with a
-  dedicated Keycloak (moved from S47).
-- **P105-S50 — Separation evidence.** `docs/security/mandantentrennung.md`, isolation test suite over
+- **P105-S49 — Shares across tenants II.** Share dialog with tenant choice in user-ui (for whoever has
+  full access to the object: new permission `folder.share` in „Vollzugriff"), „Geteilt aus Mandant X",
+  notices to the home tenant relayed by the platform (fleet-management) and the home tenant's audit of a
+  share's receipt and end, shares with groups. *(Split by user decision on 2026-12-04; SSO guests and
+  brokering moved to S50.)*
+  - ✅ **Result** (ADR 0288, "Built in P105-S49"):
+    - `folder.share` in „Vollzugriff" (seed step for running installations); auth-service shares gated
+      on it or user management; `GET /share-tenants`, `/shares?resource_id=`;
+    - group shares through guest groups in permission-service, set at each guest login/refresh;
+    - notices relayed by fleet-management (`/platform/share-notices`, `POST /share-notices/relay`,
+      every 60 s); home side `received_share`, `auth.share.received|ended`, `/me/received-shares`;
+    - user-ui: share dialog (folder menu, case header), „Geteilt" pane in both directions, guest note
+      and reduced rail; CLI `dms share tenants|received`, `--group`, `dms platform share-relay`;
+    - found along the way: fleet bundle without the UIs' gateway/CORS, long context menus off a phone's
+      screen - both fixed; live with two fleet-created tenants at 1400/390 px.
+- **P105-S50 — Shares across tenants III.** Guest sign-in through SSO; identity brokering for tenants
+  with a dedicated Keycloak, for people in several tenants and for guests (moved from S47/S49).
+- **P105-S51 — Separation evidence.** `docs/security/mandantentrennung.md`, isolation test suite over
   every channel (shared and dedicated), NetworkPolicies per tenant release, chart tests.
-- **P105-S51 — Rehearsal and close.** Test platform with three tenants (two shared, one dedicated), a
+- **P105-S52 — Rehearsal and close.** Test platform with three tenants (two shared, one dedicated), a
   tenant from a template, a person in two tenants, a share, a suspension; footprint measured; operator
   guide, skill recipe, full regression; candidate 5 closed.
 

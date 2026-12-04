@@ -627,7 +627,22 @@ access to its document.
   sets the mark with a share and removes it only when the person is admitted to the tenant; revoking
   a share leaves it, so the person never falls back into „everyone" while a guest token is alive.
 
-## Seeded role `service-change-log` (P105-S32, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
+## Sharing right and guest groups (P105-S49, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+
+- **`folder.share`** in the seeded role „Vollzugriff": whoever has full access to a folder or case may
+  share it with another tenant. Running installations get it once through `SEED_STEPS`, which now name
+  their role (before, always „everyone"). „everyone" doesn't get it.
+- **Guest groups:** a share with a group of another tenant gets a group with `source="guest"` and the
+  home group's path in `external_id` (`/t3/Bauamt`).
+  - Its role assignments obey the guest rules.
+  - Nobody joins by hand (like directory groups, `409`); members are set only through
+    `PUT /guest-principals/{id}/groups {group_ids}`, for guests only.
+  - `POST /guest-groups {source, label}` (idempotent) and `DELETE /guest-groups/{id}`, for auth-service
+    or user management. Events `permission.guest_group.ensured|removed`.
+  - A guest's guest-group memberships don't block marking them as a guest. Removing the guest mark
+    (admitted to the tenant) drops them.
+
+ (P105-S32, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
 
 `audit.read` for cmis-connector's change log. The connector assigns it to its own principal at start
 (`principal_type=service`, at the root) and passes on only what the CMIS caller may read.

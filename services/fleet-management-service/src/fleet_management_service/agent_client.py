@@ -119,3 +119,43 @@ class FleetAgentClient:
             raise AgentError(
                 f"Ergebnis nicht übermittelt: {response.text}", status_code=response.status_code
             )
+
+    # --- share notices between tenants (P105-S49, ADR 0288 Decision 5) -----
+    # Metadata of a share (who, which object id and label, which role) - no
+    # document content, as 3a requires of this service.
+
+    async def get_share_notices(self) -> dict:
+        """``GET /api/auth-service/platform/share-notices``: what the tenant's
+        shares owe their home tenants."""
+        response = await self._client.get("/api/auth-service/platform/share-notices")
+        if response.is_error:
+            raise AgentError(
+                f"Freigabe-Hinweise nicht lesbar: {response.text}",
+                status_code=response.status_code,
+            )
+        return response.json()
+
+    async def deliver_share_notices(self, from_tenant: str, notices: list[dict]) -> dict:
+        """``POST /api/auth-service/platform/share-notices/inbox`` at a home
+        tenant."""
+        response = await self._client.post(
+            "/api/auth-service/platform/share-notices/inbox",
+            json={"from_tenant": from_tenant, "notices": notices},
+        )
+        if response.is_error:
+            raise AgentError(
+                f"Freigabe-Hinweise nicht zugestellt: {response.text}",
+                status_code=response.status_code,
+            )
+        return response.json()
+
+    async def acknowledge_share_notices(self, items: list[dict]) -> None:
+        """``POST /api/auth-service/platform/share-notices/ack`` at the
+        sharing tenant, once every home tenant has its notice."""
+        response = await self._client.post(
+            "/api/auth-service/platform/share-notices/ack", json={"items": items}
+        )
+        if response.is_error:
+            raise AgentError(
+                f"Zustellung nicht bestätigt: {response.text}", status_code=response.status_code
+            )

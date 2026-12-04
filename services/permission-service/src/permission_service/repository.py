@@ -875,6 +875,9 @@ ACCESS_ROLES: list[tuple[str, str, list[str]]] = [
             "document.write",
             "document.annotate",
             "folder.delete",
+            # P105-S49 (ADR 0288): whoever has full access to a folder or
+            # case may share it with people of other tenants.
+            "folder.share",
         ],
     ),
 ]
@@ -943,7 +946,11 @@ async def is_guest_principal(session: AsyncSession, principal_id: str) -> bool:
 async def check_guest_assignment(
     session: AsyncSession, *, principal_type: str, principal_id: str, role: Role, resource
 ) -> None:
-    if principal_type != "user" or not await is_guest_principal(session, principal_id):
+    if principal_type == "group":
+        group = await session.get(Group, principal_id)
+        if group is None or group.source != GUEST_GROUP_SOURCE:
+            return
+    elif principal_type != "user" or not await is_guest_principal(session, principal_id):
         return
     if role.name not in GUEST_ROLES:
         raise GuestRestrictionError(
@@ -965,7 +972,9 @@ async def set_guest_principal(
     if await session.get(MachinePrincipal, principal_id) is not None:
         raise GuestRestrictionError("Ein Maschinenkonto kann kein Gast sein")
     memberships = await session.execute(
-        select(GroupMembership.group_id).where(GroupMembership.principal_id == principal_id)
+        select(GroupMembership.group_id)
+        .join(Group, Group.id == GroupMembership.group_id)
+        .where(GroupMembership.principal_id == principal_id, Group.source != GUEST_GROUP_SOURCE)
     )
     if memberships.first() is not None:
         raise GuestRestrictionError("Die Person ist Mitglied einer Gruppe dieses Mandanten")
@@ -987,9 +996,88 @@ async def remove_guest_principal(session: AsyncSession, principal_id: str) -> bo
     if existing is None:
         return False
     await session.delete(existing)
+    # A person admitted to the tenant keeps nothing a guest group gave them.
+    guest_groups = select(Group.id).where(Group.source == GUEST_GROUP_SOURCE)
+    await session.execute(
+        delete(GroupMembership).where(
+            GroupMembership.principal_id == principal_id,
+            GroupMembership.group_id.in_(guest_groups),
+        )
+    )
     await session.flush()
     await invalidate_principals(session, {principal_id})
     return True
+
+
+# --- Guest groups (P105-S49): a group of another tenant shared with --------
+#
+# A share with a group of another tenant (`/t3/Bauamt`) gets a group here,
+# `source="guest"` with the home group's path as `external_id`. Its role
+# assignments obey the guest rules. Nobody is added by hand: auth-service sets
+# a guest's guest-group memberships at every guest login from the groups the
+# person has at home.
+
+GUEST_GROUP_SOURCE = "guest"
+
+
+async def ensure_guest_group(session: AsyncSession, source: str, label: str) -> Group:
+    found = await session.execute(
+        select(Group).where(Group.source == GUEST_GROUP_SOURCE, Group.external_id == source)
+    )
+    group = found.scalars().first()
+    if group is not None:
+        return group
+    group = Group(
+        id=str(uuid.uuid4()),
+        name=f"Gast {source}"[:128],
+        description=label[:512],
+        created_at=datetime.now(UTC),
+        source=GUEST_GROUP_SOURCE,
+        external_id=source,
+    )
+    session.add(group)
+    await session.flush()
+    return group
+
+
+async def remove_guest_group(session: AsyncSession, group_id: str) -> bool:
+    group = await session.get(Group, group_id)
+    if group is None or group.source != GUEST_GROUP_SOURCE:
+        return False
+    members = await _lock_group_members(session, group_id) or set()
+    await session.execute(delete(GroupMembership).where(GroupMembership.group_id == group_id))
+    await session.delete(group)
+    await session.flush()
+    await invalidate_principals(session, members | {group_id})
+    return True
+
+
+async def set_guest_groups(session: AsyncSession, principal_id: str, group_ids: list[str]) -> None:
+    """Exactly these guest groups for this guest (others removed)."""
+    if not await is_guest_principal(session, principal_id):
+        raise GuestRestrictionError("Nur Gäste anderer Mandanten gehören zu Gast-Gruppen")
+    wanted = set(group_ids)
+    if wanted:
+        found = await session.execute(
+            select(Group.id).where(Group.id.in_(wanted), Group.source == GUEST_GROUP_SOURCE)
+        )
+        if set(found.scalars()) != wanted:
+            raise GuestRestrictionError("Unbekannte Gast-Gruppe")
+    current_rows = await session.execute(
+        select(GroupMembership)
+        .join(Group, Group.id == GroupMembership.group_id)
+        .where(GroupMembership.principal_id == principal_id, Group.source == GUEST_GROUP_SOURCE)
+    )
+    current = {m.group_id: m for m in current_rows.scalars()}
+    if set(current) == wanted:
+        return
+    for group_id, membership in current.items():
+        if group_id not in wanted:
+            await session.delete(membership)
+    for group_id in wanted - set(current):
+        session.add(GroupMembership(group_id=group_id, principal_id=principal_id))
+    await session.flush()
+    await invalidate_principals(session, {principal_id})
 
 
 async def list_guest_principals(session: AsyncSession) -> list[GuestPrincipal]:
@@ -1165,13 +1253,15 @@ async def ensure_everyone_role(session: AsyncSession) -> None:
 
 # One-time changes to seeded data on running installations (P101-S3a).
 # Each runs once and is recorded in `seed_step`; see `SeedStep`.
-SEED_STEPS: list[tuple[str, str, str]] = [
+SEED_STEPS: list[tuple[str, str, str] | tuple[str, str, str, str]] = [
     # ADR 0274 Decision 6: any logged-in user could read the whole audit
     # trail at /api/audit-service/events. Remove the right from "everyone"
     # once; readers call audit-service with their service principal.
     ("p101-s3a-audit-read-out-of-everyone", "remove", "audit.read"),
     # ADR 0275: shared annotations, granted where document.write is.
     ("p102-s2-document-annotate-for-everyone", "add", "document.annotate"),
+    # P105-S49 (ADR 0288): sharing with other tenants comes with full access.
+    ("p105-s49-folder-share-for-vollzugriff", "add", "folder.share", "Vollzugriff"),
 ]
 
 
@@ -1180,10 +1270,13 @@ async def apply_seed_steps(session: AsyncSession) -> list[str]:
     advisory lock, so replicas starting together apply a step once."""
     await session.execute(select(func.pg_advisory_xact_lock(0x5EED_57E9)))
     applied: list[str] = []
-    for name, action, permission in SEED_STEPS:
+    for step in SEED_STEPS:
+        # A step names its role since P105-S49; before, always "everyone".
+        name, action, permission = step[:3]
+        role_name = step[3] if len(step) > 3 else EVERYONE_ROLE_NAME
         if await session.get(SeedStep, name) is not None:
             continue
-        role = await get_role_by_name(session, EVERYONE_ROLE_NAME)
+        role = await get_role_by_name(session, role_name)
         current = list(role.permissions or []) if role is not None else []
         changed = False
         if role is not None and action == "remove" and permission in current:
@@ -1241,6 +1334,12 @@ def _refuse_directory_group(group: Group | None, action: str) -> None:
     if group is not None and group.source == "directory":
         raise DirectoryGroupReadOnlyError(
             f"Gruppe {group.name!r} kommt aus dem Verzeichnis - {action} nur dort"
+        )
+    if group is not None and group.source == GUEST_GROUP_SOURCE:
+        # P105-S49: a guest group follows its share and the guests' home groups.
+        raise DirectoryGroupReadOnlyError(
+            f"Gruppe {group.name!r} ist eine Gast-Gruppe einer Freigabe - "
+            f"{action} über die Freigabe"
         )
 
 

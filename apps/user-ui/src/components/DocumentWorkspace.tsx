@@ -10,6 +10,8 @@ import {
   createFolder as apiCreateFolder,
   getDocument as apiGetDocument,
   getFolder as apiGetFolder,
+  getTenantMode,
+  isGuest,
   listChildFolders,
   listDocumentsInFolder,
   moveFolder as apiMoveFolder,
@@ -30,6 +32,7 @@ import { DelegationsPane } from "./DelegationsPane";
 import { TeamspacesPane } from "./TeamspacesPane";
 import { AussonderungPane } from "./AussonderungPane";
 import { CasesPane } from "./CasesPane";
+import { CrossTenantPane } from "./CrossTenantPane";
 import { HandFolderOverviewPane } from "./HandFolderOverviewPane";
 import { KontaktePane } from "./KontaktePane";
 import { RecordsQuarantineOverviewPane } from "./RecordsQuarantineOverviewPane";
@@ -70,6 +73,24 @@ export function DocumentWorkspace() {
   // CasesPane.tsx.
   const [openCaseId, setOpenCaseId] = useState<string | null>(null);
   const dockableAreaRef = useRef<DockableDocumentAreaHandle>(null);
+  // Shares across tenants (P105-S49, ADR 0288): a tenant installation on the
+  // platform's shared realm; a guest of another tenant starts on what is
+  // shared with them and never sees the root folder.
+  const guest = isGuest(user);
+  const [tenantMode, setTenantMode] = useState(false);
+  useEffect(() => {
+    if (!accessToken) return;
+    let cancelled = false;
+    getTenantMode(accessToken)
+      .then((mode) => !cancelled && setTenantMode(Boolean(mode.tenant)))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken]);
+  useEffect(() => {
+    if (guest) setView("crossTenant");
+  }, [guest]);
   // Version bump counter per document ID (P23-S7): `SignaturesPanel` and
   // `PreviewPane` are independently mounted dockview siblings
   // (`MetadataPanelContent`/`DocumentPreviewContent` in
@@ -108,8 +129,15 @@ export function DocumentWorkspace() {
   );
 
   useEffect(() => {
+    if (guest && currentFolder.id === "root") {
+      // A guest has no right at the root; their way in is the shared list.
+      setFolders([]);
+      setDocuments([]);
+      setIsLoading(false);
+      return;
+    }
     load(currentFolder.id);
-  }, [currentFolder.id, load]);
+  }, [currentFolder.id, load, guest]);
 
   function openFolder(folder: Folder) {
     setTrail((prev) => [...prev, { id: folder.id, name: folder.name }]);
@@ -355,7 +383,9 @@ export function DocumentWorkspace() {
   // (WCAG 2.4.2), and a polite live region announces a view change, since
   // focus stays on the rail button (4.1.3).
   const { productName } = useBranding();
-  const viewName = t(`iconRail.${view}`);
+  const viewName =
+    view === "crossTenant" && guest ? t("iconRail.crossTenantGuest") : t(`iconRail.${view}`);
+  const homeTenants = (user?.guest_home_tenants ?? []).map((x) => x.display_name).join(", ");
   const [announcement, setAnnouncement] = useState("");
   const firstView = useRef(true);
   usePageTitle(`${viewName} – ${productName ?? t("meta.title")}`);
@@ -386,9 +416,17 @@ export function DocumentWorkspace() {
         <h1 className="min-w-0 truncate max-md:text-xl">{viewName}</h1>
         <AccountMenu />
       </header>
+      {guest && (
+        <p
+          role="note"
+          className="m-0 border-b border-border bg-accent-bg px-4 py-2 text-sm md:px-6"
+        >
+          {t("crossTenant.guestBanner", { tenant: homeTenants || t("crossTenant.otherTenant") })}
+        </p>
+      )}
 
       <div className="flex min-h-0 flex-1">
-        <IconRail activeView={view} onSelectView={setView} />
+        <IconRail activeView={view} onSelectView={setView} tenantMode={tenantMode} />
         <main id="main" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 outline-none">
           <DockableDocumentArea
             ref={dockableAreaRef}
@@ -468,6 +506,16 @@ export function DocumentWorkspace() {
                   token={accessToken ?? ""}
                   onOpenDocument={openDocumentTab}
                   onOpenFolder={handleOpenHandFolder}
+                />
+              ) : view === "crossTenant" ? (
+                <CrossTenantPane
+                  token={accessToken ?? ""}
+                  guest={guest}
+                  onOpenFolder={handleOpenTeamspaceFolder}
+                  onOpenCase={(caseId) => {
+                    setOpenCaseId(caseId);
+                    setView("cases");
+                  }}
                 />
               ) : view === "recordsQuarantine" ? (
                 <RecordsQuarantineOverviewPane

@@ -189,3 +189,10 @@ def delete_approve(ctx: typer.Context, tenant: str) -> None:
 @tenant_app.command("delete-cancel")
 def delete_cancel(ctx: typer.Context, tenant: str) -> None:
     emit(_call("POST", f"/tenants/{tenant}/deletion/cancel"), output_format=output_format(ctx))
+
+
+@platform_app.command("share-relay")
+def share_relay(ctx: typer.Context) -> None:
+    """Stellt die Freigabe-Hinweise zwischen Mandanten jetzt zu (sonst
+    regelmäßig im Hintergrund)."""
+    emit(_call("POST", "/share-notices/relay"), output_format=output_format(ctx))

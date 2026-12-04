@@ -861,7 +861,25 @@ criterion in [`criteria.json`](../accessibility/criteria.json). The browser chec
   metadata `<title>` had put the bare app name back after hydration since the titles were added.
 
 
-## Tenant switcher (P105-S47, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+## Shares across tenants (P105-S49, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+
+- **Share dialog** (`CrossTenantShareModal.tsx`): folder context menu „Mit anderem Mandanten teilen: …"
+  and a share button in the case header. Offered only on a tenant installation (`GET /tenant-mode`)
+  and only with `folder.share` on the object (asked with `effective-permissions/{me}/{id}`) or user
+  management. It has the tenant choice, person (username and email) or group, the role („Lesen"/
+  „Bearbeiten"), and the object's current shares with „Widerrufen".
+- **„Geteilt" pane** (`CrossTenantPane.tsx`, icon rail entry in tenant mode):
+  - for a person of this tenant: „Aus anderen Mandanten geteilt" with „Geteilt aus <Mandant>", the
+    role, the group it came through, and a link „In <Mandant> öffnen";
+  - for a guest: „Für Sie freigegeben", opening the folder or case here.
+- **Guests** (`og-guest`): start on „Für Sie freigegeben"; a note under the header says „Sie sind Gast
+  aus <Mandant> …"; the icon rail shows only the shared list and the document view; the root folder
+  isn't loaded.
+- **Context menus on small screens (fixed along the way):** a menu stays inside the viewport and
+  scrolls when it is taller than the space below the click; before, a folder's long menu on a phone
+  ran off the screen and its last entries couldn't be reached.
+
+, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
 
 For a person who belongs to several tenants of the platform's shared realm, the account menu shows
 „Mandant: <name>" and a link „Zu <name> wechseln" per other tenant (`TenantSwitcher.tsx`, from

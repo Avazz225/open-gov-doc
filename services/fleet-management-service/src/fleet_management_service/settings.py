@@ -49,6 +49,10 @@ class Settings(BaseServiceSettings):
     platform_keycloak_admin_username: str = "admin"
     platform_keycloak_admin_password: str | None = None
     platform_tenant_realm: str = "mandanten"
+    # P105-S49: how often notices about shares across tenants are relayed
+    # from the sharing tenant to the home tenants (seconds; 0 = only on
+    # `POST /share-notices/relay`).
+    share_relay_interval_seconds: int = 60
     # How a tenant's Kubernetes release reaches the shared components (Helm
     # values in the bundle); the development platform's relays need none.
     platform_postgres_host: str = "platform-postgres"

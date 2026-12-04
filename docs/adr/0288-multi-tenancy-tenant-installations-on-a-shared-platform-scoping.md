@@ -1,6 +1,6 @@
 # 0288 — Multi-tenancy: tenant installations on a shared platform — scoping
 
-**Status:** accepted (P105-S40, scoping only; the build is P105-S41 to P105-S51)
+**Status:** accepted (P105-S40, scoping only; the build is P105-S41 to P105-S52)
 
 ## Context
 
@@ -85,7 +85,7 @@ realm claim, bucket and account.
 - **Footprint, measured on the dev stack:** about 55 containers and 7.5 GiB RAM at idle, of which
   Keycloak is about 1 GiB. 25 dedicated installations would need about 150 GiB.
   - Sharing Keycloak, Postgres, MinIO and NATS, and running platform services (fleet-management,
-    federation-hub, observability) once, lowers this. S51 measures it.
+    federation-hub, observability) once, lowers this. S52 measures it.
 - **Kubernetes:** the chart has never run on a real cluster. That is candidate 7.
 
 ## Decision
@@ -187,7 +187,7 @@ dedicated is always allowed, for example for a tenant with stricter protection n
 
 - A **test platform in Compose:** the dev stack as tenant „A" plus a second tenant installation as its
   own Compose project, sharing Postgres, Keycloak, MinIO and NATS. A third tenant with dedicated
-  components arrives in S51.
+  components arrives in S52.
 - Helm is checked with `helm template` and the chart tests. A real Kubernetes run stays with candidate
   7.
 
@@ -203,9 +203,10 @@ dedicated is always allowed, for example for a tenant with stricter protection n
 | P105-S46 | admin-ui platform view: tenants, creation wizard, status, quotas, suspend/resume |
 | P105-S47 | People in several tenants: tenant list, switcher in user-ui and admin-ui; brokering for dedicated Keycloaks |
 | P105-S48 | Shares across tenants I: guest principals, shares of folders and cases, gateway admission, audit on both sides, revocation |
-| P105-S49 | Shares across tenants II: share dialog with tenant choice, „Geteilt aus Mandant X" in user-ui, notices, the brokering variant |
-| P105-S50 | Separation evidence: `docs/security/mandantentrennung.md`, isolation test suite over every channel, NetworkPolicies per tenant release, chart tests |
-| P105-S51 | Rehearsal and close: test platform with three tenants (two shared, one dedicated), a tenant from a template, a person in two tenants, a share, suspension; footprint measured; operator guide, skill recipe, full regression |
+| P105-S49 | Shares across tenants II: share dialog with tenant choice, „Geteilt aus Mandant X" in user-ui, notices to and audit in the home tenant (relayed by the platform), shares with groups |
+| P105-S50 | Shares across tenants III: guest sign-in through SSO; identity brokering for tenants with a dedicated Keycloak (people in several tenants, guests) |
+| P105-S51 | Separation evidence: `docs/security/mandantentrennung.md`, isolation test suite over every channel, NetworkPolicies per tenant release, chart tests |
+| P105-S52 | Rehearsal and close: test platform with three tenants (two shared, one dedicated), a tenant from a template, a person in two tenants, a share, suspension; footprint measured; operator guide, skill recipe, full regression |
 
 ## Consequences
 
@@ -523,3 +524,48 @@ dedicated is always allowed, for example for a tenant with stricter protection n
 - **Found along the way:** document-service answered a folder that folder-service refuses with `500`;
   it now answers `403`.
 - **CLI:** `dms share create|list|revoke`.
+
+## Built in P105-S49 — shares across tenants II
+
+- **Plan split (user decision on 2026-12-04):** guest sign-in through SSO and identity brokering for
+  tenants with a dedicated Keycloak move to a new S50. Separation evidence becomes S51, rehearsal and
+  close S52.
+- **Who shares (user decision):** whoever has full access to the object. The new permission
+  `folder.share` is in the seeded role „Vollzugriff" (running installations get it once through a
+  seed step that now names its role); user management may share everywhere; „everyone" doesn't get it;
+  a guest never shares on. `GET /shares?resource_id=` lists one object's shares for whoever may share
+  it.
+- **Share dialog in user-ui:**
+  - opened from the folder menu and the case header, on a tenant installation only;
+  - tenant choice (`GET /share-tenants`: the realm's other top-level groups, named by their directory
+    entry), person (username and email) or group, „Lesen"/„Bearbeiten";
+  - the object's current shares, with revoking.
+- **Group shares:** a share with `/<tenant>/<group>` puts the right on a guest group in
+  permission-service (`source="guest"`, the home path as `external_id`; no manual members; guest rules
+  for its assignments).
+  - At each guest login and refresh auth-service reads the person's home groups from the realm, marks
+    them as a guest and sets their guest groups.
+  - Leaving the group at home ends access at the next refresh.
+  - The guest group goes with its last share.
+- **Guests in user-ui:**
+  - they start on „Für Sie freigegeben" (`GET /me/guest-shares`), with a note „Sie sind Gast aus
+    <Mandant> …" (`/me` → `guest_home_tenants`);
+  - the icon rail shows only that list and the document view; the root folder isn't loaded.
+- **The home tenant's notice, relayed by the platform (user decision):** tenants never call each other.
+  - The sharing tenant keeps each share's notice pending (`notice_created_at`, `notice_revoked_at`).
+  - fleet-management collects them (`GET /platform/share-notices`), delivers them per home tenant
+    (`POST /platform/share-notices/inbox`) and confirms (`…/ack`). It runs every
+    `share_relay_interval_seconds` (60) and on `POST /share-notices/relay` / `dms platform
+    share-relay`, with the platform key already used for identity; the gateway passes these three
+    routes like `platform/identity`.
+  - An unreachable home tenant keeps the notice pending; a tenant the platform doesn't know is skipped.
+    Only share metadata travels.
+  - The home tenant records each share in `received_share` and audits `auth.share.received` and
+    `auth.share.ended`. Delivering twice changes nothing.
+  - „Geteilt aus Mandant X": user-ui's „Geteilt" pane (`GET /me/received-shares`) lists what other
+    tenants share with the person or their groups, linking into the sharing tenant's user-ui.
+- **Found along the way:** fleet's Compose bundle lacked the UIs' gateway addresses and the gateway's
+  CORS origins, so a fleet-created tenant started with `--with-ui` called the platform's gateway.
+  Added.
+- **CLI:** `dms share create --tenant (--username --email | --group)`, `dms share list --resource`,
+  `dms share tenants`, `dms share received`, `dms platform share-relay`.

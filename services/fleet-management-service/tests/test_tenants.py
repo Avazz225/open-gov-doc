@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from fastapi import FastAPI, Header, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.testclient import TestClient
 from fleet_management_service import bundle, main
 from fleet_management_service.main import app, settings
@@ -44,6 +44,11 @@ def test_compose_env_holds_the_tenants_settings_and_ports():
     assert all(f"POSTGRES_PASSWORD_{s.upper()}" in values for s in bundle.SCHEMAS)
     # Never the platform's own master admin.
     assert values["KEYCLOAK_ADMIN"] == "" and values["KEYCLOAK_ADMIN_PASSWORD"] == ""
+    # The UIs talk to the tenant's gateway, which admits them (P105-S49).
+    assert values["USER_UI_GATEWAY_BASE_URL"] == "http://localhost:28009"
+    assert values["ADMIN_UI_GATEWAY_BASE_URL"] == "http://localhost:28009"
+    assert '"http://localhost:23000"' in values["GATEWAY_SERVICE_CORS_ALLOWED_ORIGINS"]
+    assert '"http://localhost:23001"' in values["GATEWAY_SERVICE_CORS_ALLOWED_ORIGINS"]
 
 
 def test_helm_values_reference_secrets_and_keep_dedicated_components_bundled():
@@ -267,3 +272,58 @@ def test_cancel_returns_to_the_previous_state(platform):
     client.post("/tenants/t3/suspend")
     client.post("/tenants/t3/deletion")
     assert client.post("/tenants/t3/deletion/cancel").json()["status"] == "suspended"
+
+
+def _relay_stub(state: dict) -> FastAPI:
+    """Two tenants behind one stub, told apart by the gateway's host."""
+    stub = FastAPI()
+
+    @stub.get("/api/auth-service/platform/share-notices")
+    def _pending(request: Request) -> dict:
+        tenant = request.url.hostname.removeprefix("tenant-")
+        return {"tenant": tenant, "notices": state["pending"].get(tenant, [])}
+
+    @stub.post("/api/auth-service/platform/share-notices/inbox")
+    async def _inbox(request: Request) -> dict:
+        tenant = request.url.hostname.removeprefix("tenant-")
+        if tenant in state["down"]:
+            raise HTTPException(status_code=503, detail="down")
+        body = await request.json()
+        state["inbox"].setdefault(tenant, []).append(body)
+        return {"received": len(body["notices"]), "changed": len(body["notices"])}
+
+    @stub.post("/api/auth-service/platform/share-notices/ack")
+    async def _ack(request: Request) -> dict:
+        tenant = request.url.hostname.removeprefix("tenant-")
+        state["acked"].setdefault(tenant, []).extend((await request.json())["items"])
+        return {"acknowledged": 1}
+
+    return stub
+
+
+def test_share_notices_are_relayed_to_the_home_tenant(platform):
+    """P105-S49: t2 shares with a person of t3; fleet-management carries the
+    notice over, and acknowledges it only once t3 has it."""
+    client, _, _ = platform
+    _create(client, id="t2", gateway_base_url="http://tenant-t2", compose_port_offset=10000)
+    _create(client, id="t3", gateway_base_url="http://tenant-t3")
+    notice = {"share_id": 4, "kind": "created", "home_tenants": ["t3"], "resource_id": "a"}
+    unknown_home = {"share_id": 5, "kind": "created", "home_tenants": ["t9"], "resource_id": "b"}
+    state = {"pending": {"t2": [notice, unknown_home]}, "inbox": {}, "acked": {}, "down": {"t3"}}
+    app.state.agent_transport = httpx.ASGITransport(app=_relay_stub(state))
+
+    # t3 unreachable: nothing acknowledged but the notice for a tenant the
+    # platform doesn't know.
+    summary = client.post("/share-notices/relay").json()
+    assert (summary["collected"], summary["delivered"]) == (2, 0)
+    assert [e["step"] for e in summary["errors"]] == ["deliver"]
+    assert state["acked"] == {"t2": [{"share_id": 5, "kind": "created"}]}
+
+    state["down"].clear()
+    state["acked"].clear()
+    summary = client.post("/share-notices/relay").json()
+    assert (summary["delivered"], summary["acknowledged"], summary["errors"]) == (1, 2, [])
+    assert state["inbox"]["t3"] == [{"from_tenant": "t2", "notices": [notice]}]
+    assert {"share_id": 4, "kind": "created"} in state["acked"]["t2"]
+    # Only operators trigger it.
+    assert client.post("/share-notices/relay", headers={"Authorization": "x"}).status_code == 403

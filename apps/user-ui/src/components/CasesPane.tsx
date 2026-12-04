@@ -9,7 +9,10 @@ import {
   exportCaseXjustiz,
   getCase,
   getDocument,
+  getObjectPermissions,
+  getTenantMode,
   importXdomeaIntoCase,
+  isGuest,
   importXjustizIntoCase,
   listCaseDocuments,
   CASE_PAGE_SIZE,
@@ -23,7 +26,8 @@ import {
   type ProcessDefinition,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { AlarmClock, Star } from "lucide-react";
+import { AlarmClock, Share2, Star } from "lucide-react";
+import { CrossTenantShareModal } from "./CrossTenantShareModal";
 import { ReminderModal } from "./ReminderModal";
 import { UiIcon } from "@/lib/ui-icons";
 import { FormLetterModal } from "./FormLetterModal";
@@ -220,11 +224,7 @@ export function CasesPane({
         <ul className="entry-list">
           {cases.map((c) => (
             <li className="entry-row" key={c.id}>
-              <button
-                type="button"
-                className="entry-name"
-                onClick={() => setSelectedCaseId(c.id)}
-              >
+              <button type="button" className="entry-name" onClick={() => setSelectedCaseId(c.id)}>
                 {c.name}
                 {c.vorgangsnummer ? ` (${c.vorgangsnummer})` : ""}
               </button>
@@ -363,9 +363,7 @@ function NewCaseImportSection({
       setXjustizDefinitionId("");
       if (result.case_id) onCaseCreated(result.case_id);
     } catch (err) {
-      setXjustizError(
-        err instanceof ApiError ? err.message : t("cases.xjustizImportErrorGeneric")
-      );
+      setXjustizError(err instanceof ApiError ? err.message : t("cases.xjustizImportErrorGeneric"));
     } finally {
       setXjustizImporting(false);
     }
@@ -535,8 +533,31 @@ function CaseDetail({
   const [formLetterOpen, setFormLetterOpen] = useState(false);
   // „An Fachverfahren übergeben“ (P105-S35): the case's documents, with an
   // optional change of responsibility recorded on the case.
-  const { permissions } = useAuth();
+  const { permissions, user } = useAuth();
   const [handoverOpen, setHandoverOpen] = useState(false);
+  // Sharing the case with another tenant (P105-S49, ADR 0288): in tenant
+  // mode, for whoever has full access to it (`folder.share`) or manages users.
+  const [canShareAcross, setCanShareAcross] = useState(false);
+  const [crossTenantOpen, setCrossTenantOpen] = useState(false);
+  useEffect(() => {
+    if (!token || !user || isGuest(user)) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const mode = await getTenantMode(token);
+        if (!mode.tenant) return;
+        const allowed =
+          permissions.includes("admin.user_management") ||
+          (await getObjectPermissions(token, user.sub, caseId)).includes("folder.share");
+        if (!cancelled) setCanShareAcross(allowed);
+      } catch {
+        // No share entry then.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, user, caseId, permissions]);
   const [handoverRefresh, setHandoverRefresh] = useState(0);
   const [documentTitles, setDocumentTitles] = useState<Record<string, string | null>>({});
   const [error, setError] = useState<string | null>(null);
@@ -743,7 +764,26 @@ function CaseDetail({
         >
           <UiIcon icon={AlarmClock} />
         </button>
+        {canShareAcross && (
+          <button
+            type="button"
+            className="favorite-toggle"
+            aria-label={t("crossTenant.menu", { name: activeCase.name })}
+            title={t("crossTenant.menu", { name: activeCase.name })}
+            onClick={() => setCrossTenantOpen(true)}
+          >
+            <UiIcon icon={Share2} />
+          </button>
+        )}
       </span>
+      {crossTenantOpen && (
+        <CrossTenantShareModal
+          resourceId={activeCase.id}
+          resourceType="case"
+          name={activeCase.name}
+          onClose={() => setCrossTenantOpen(false)}
+        />
+      )}
       {reminderOpen && (
         <ReminderModal
           objectType="case"
@@ -864,7 +904,11 @@ function CaseDetail({
                 >
                   {xdomeaExporting ? t("cases.exporting") : t("cases.exportSubmit")}
                 </button>
-                <button type="button" className={secondaryBtn} onClick={() => setXdomeaExportOpen(false)}>
+                <button
+                  type="button"
+                  className={secondaryBtn}
+                  onClick={() => setXdomeaExportOpen(false)}
+                >
                   {t("common.cancel")}
                 </button>
               </span>
@@ -905,7 +949,11 @@ function CaseDetail({
                 >
                   {xjustizExporting ? t("cases.exporting") : t("cases.xjustizExportSubmit")}
                 </button>
-                <button type="button" className={secondaryBtn} onClick={() => setXjustizExportOpen(false)}>
+                <button
+                  type="button"
+                  className={secondaryBtn}
+                  onClick={() => setXjustizExportOpen(false)}
+                >
                   {t("common.cancel")}
                 </button>
               </span>
@@ -958,7 +1006,11 @@ function CaseDetail({
                 >
                   {xdomeaImporting ? t("cases.importing") : t("cases.importSubmit")}
                 </button>
-                <button type="button" className={secondaryBtn} onClick={() => setXdomeaImportOpen(false)}>
+                <button
+                  type="button"
+                  className={secondaryBtn}
+                  onClick={() => setXdomeaImportOpen(false)}
+                >
                   {t("common.cancel")}
                 </button>
               </span>
@@ -1005,14 +1057,16 @@ function CaseDetail({
                 <button
                   type="button"
                   className={primaryBtn}
-                  disabled={
-                    xjustizImporting || !xjustizImportFile || !xjustizImportFolderId.trim()
-                  }
+                  disabled={xjustizImporting || !xjustizImportFile || !xjustizImportFolderId.trim()}
                   onClick={handleXjustizImport}
                 >
                   {xjustizImporting ? t("cases.importing") : t("cases.importSubmit")}
                 </button>
-                <button type="button" className={secondaryBtn} onClick={() => setXjustizImportOpen(false)}>
+                <button
+                  type="button"
+                  className={secondaryBtn}
+                  onClick={() => setXjustizImportOpen(false)}
+                >
                   {t("common.cancel")}
                 </button>
               </span>

@@ -152,4 +152,19 @@ describe("ContextMenu", () => {
     });
     host.remove();
   });
+
+  it("stays inside a small viewport and scrolls (P105-S49)", () => {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 844 });
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    const items = Array.from({ length: 14 }, (_, i) => ({
+      label: `Eintrag ${i}`,
+      onSelect: () => {},
+    }));
+    render(<ContextMenu x={380} y={800} items={items} onClose={() => {}} label="Menü" />);
+    const menu = screen.getByRole("menu");
+    expect(menu.style.top).toBe("524px");
+    expect(menu.style.left).toBe("190px");
+    expect(menu.style.overflowY).toBe("auto");
+    expect(menu.style.maxHeight).toBe("calc(100dvh - 524px - 8px)");
+  });
 });

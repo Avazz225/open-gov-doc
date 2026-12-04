@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 ThemeName = Literal["light", "dark", "high-contrast", "auto"]
 # UI display language (8, Phase 47 Session 1 - ADR 0007's "a second language
@@ -126,24 +126,39 @@ class UserJoin(BaseModel):
 
 
 class ShareCreate(BaseModel):
-    """P105-S48: share a folder or case with a person of another tenant,
-    identified like admitting by username and email; at most „Bearbeiten"."""
+    """P105-S48/S49: share a folder or case with a person or a group of
+    another tenant, at most „Bearbeiten". A person by username and email
+    (like admitting), a group by its name in the chosen tenant."""
 
-    username: str = Field(min_length=1, max_length=255)
-    email: str = Field(min_length=3, max_length=255)
+    tenant: str | None = Field(default=None, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=255)
+    email: str | None = Field(default=None, min_length=3, max_length=255)
+    group: str | None = Field(default=None, min_length=1, max_length=200)
     resource_id: str = Field(min_length=1, max_length=128)
     resource_type: Literal["folder", "case"]
     role: Literal["Lesen", "Bearbeiten"] = "Lesen"
     label: str | None = Field(default=None, max_length=256)
+
+    @model_validator(mode="after")
+    def _person_or_group(self) -> "ShareCreate":
+        if self.group:
+            if self.username or self.email:
+                raise ValueError("Entweder eine Person oder eine Gruppe")
+            if not self.tenant:
+                raise ValueError("Eine Gruppe braucht den Mandanten")
+        elif not (self.username and self.email):
+            raise ValueError("Benutzername und E-Mail der Person, oder eine Gruppe")
+        return self
 
 
 class ShareOut(BaseModel):
     model_config = {"from_attributes": True}
 
     id: int
-    guest_sub: str
-    guest_username: str
-    guest_email: str
+    guest_sub: str | None
+    guest_username: str | None
+    guest_email: str | None
+    guest_group: str | None = None
     home_tenants: str
     resource_id: str
     resource_type: str
@@ -154,6 +169,66 @@ class ShareOut(BaseModel):
     created_at: datetime
     revoked_by: str | None
     revoked_at: datetime | None
+    notice_created_at: datetime | None = None
+    notice_revoked_at: datetime | None = None
+
+
+class GuestShareOut(BaseModel):
+    """What a guest sees of a share with them (P105-S49)."""
+
+    model_config = {"from_attributes": True}
+
+    id: int
+    resource_id: str
+    resource_type: str
+    label: str | None
+    role: str
+    guest_group: str | None = None
+    created_at: datetime
+
+
+class ReceivedShareOut(BaseModel):
+    """„Geteilt aus Mandant X" at the home tenant (P105-S49)."""
+
+    id: int
+    from_tenant: str
+    from_tenant_name: str
+    resource_id: str
+    resource_type: str
+    label: str | None
+    role: str
+    via_group: str | None
+    shared_at: datetime
+    url: str | None
+
+
+class ShareNotice(BaseModel):
+    share_id: int
+    kind: Literal["created", "revoked"]
+    home_tenants: list[str]
+    guest_sub: str | None = None
+    guest_username: str | None = None
+    guest_group: str | None = None
+    resource_id: str
+    resource_type: str
+    label: str | None = None
+    role: str
+    shared_at: str | None = None
+    revoked_at: str | None = None
+
+
+class ShareNoticeInbox(BaseModel):
+    from_tenant: str = Field(min_length=1, max_length=64)
+    notices: list[ShareNotice] = Field(max_length=500)
+
+
+class ShareNoticeKey(BaseModel):
+    share_id: int
+    kind: Literal["created", "revoked"]
+
+
+class ShareNoticeAck(BaseModel):
+    items: list[ShareNoticeKey] = Field(max_length=500)
 
 
 class TenantEntry(BaseModel):

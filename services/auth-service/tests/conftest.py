@@ -124,7 +124,18 @@ async def _clean_tables():
             )
         )
         await conn.execute(text("TRUNCATE auth.ad_group_mapping_default_role"))
-        await conn.execute(text("TRUNCATE auth.tenant_share"))  # P105-S48
+        # P105-S49: S48's table the same ad-hoc way as main.py's lifespan.
+        for statement in (
+            "ALTER TABLE auth.tenant_share ALTER COLUMN guest_sub DROP NOT NULL",
+            "ALTER TABLE auth.tenant_share ALTER COLUMN guest_username DROP NOT NULL",
+            "ALTER TABLE auth.tenant_share ALTER COLUMN guest_email DROP NOT NULL",
+            "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS guest_group VARCHAR(256)",
+            "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS guest_group_id VARCHAR(128)",
+            "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS notice_created_at TIMESTAMPTZ",
+            "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS notice_revoked_at TIMESTAMPTZ",
+        ):
+            await conn.execute(text(statement))
+        await conn.execute(text("TRUNCATE auth.tenant_share, auth.received_share"))
         # P105-S8 (ADR 0284): the AD/LDAP directory; P105-S9's columns the
         # same ad-hoc way as main.py's lifespan.
         for column in (

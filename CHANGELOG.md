@@ -22,6 +22,17 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Sharing with other tenants in user-ui, „Geteilt aus“, group shares** (P105-S49, ADR 0288) —
+  user-ui, auth-service, permission-service, fleet-management-service, CLI:
+  - whoever has full access to a folder or case shares it from the folder's menu or the case header,
+    choosing the tenant and a person or a group, with „Lesen“ or „Bearbeiten“; the dialog lists and
+    revokes the object's shares;
+  - guests start on „Für Sie freigegeben“ and see a note that they are guests;
+  - the people of the other tenant see „Geteilt aus <Mandant>“ in their own user-ui („Geteilt“), with
+    a link; their tenant records each share's receipt and end in its audit trail. The platform
+    carries the notices between tenants (`dms platform share-relay` sends them at once);
+  - the role „Vollzugriff“ now includes the right to share (`folder.share`), also on running
+    installations.
 - **Shares with people of other tenants** (P105-S48, ADR 0288) — auth-service, permission-service,
   document-service, CLI:
   - a tenant shares a folder or case with a person of another tenant, by username and email, with
@@ -412,6 +423,11 @@ versions per [SemVer](https://semver.org/).
 
 ### Fixed
 
+- **Long context menus ran off a phone's screen** (P105-S49) — user-ui: a menu stays inside the
+  viewport and scrolls, so a folder's last entries can be reached at 390 px.
+- **A tenant from fleet-management started its UIs against the platform's gateway** (P105-S49) —
+  fleet-management-service: the Compose bundle now carries the UIs' gateway address and the gateway's
+  allowed origins.
 - **Filing into a folder without access answered 500** (P105-S48) — document-service: filing into or
   moving to a folder the caller may not read now answers `403` „Kein Zugriff auf den Zielordner".
 - **Helm: config-service without document- and folder-service addresses** (P105-S33) — the chart

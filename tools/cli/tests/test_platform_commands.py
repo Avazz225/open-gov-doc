@@ -123,3 +123,18 @@ def test_user_join_and_tenants(cli_home, runner, logged_in, mock_transport_facto
     )
     listed = runner.invoke(app, ["user", "tenants"])
     assert listed.exit_code == 0 and "Kreis Nord" in listed.output
+
+
+def test_share_relay_calls_fleet(runner, monkeypatch):
+    """P105-S49: relaying share notices now."""
+    paths = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        paths.append((request.method, request.url.path))
+        return httpx.Response(200, json={"collected": 1, "delivered": 1, "errors": []})
+
+    monkeypatch.setattr(platform, "TRANSPORT", httpx.MockTransport(handler))
+    monkeypatch.setenv("DMS_FLEET_OPERATOR_TOKEN", "op-token")
+    result = runner.invoke(app, ["platform", "share-relay"])
+    assert result.exit_code == 0, result.output
+    assert paths == [("POST", "/share-notices/relay")]

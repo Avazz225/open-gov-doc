@@ -401,6 +401,23 @@ class GuestPrincipalOut(BaseModel):
     created_at: datetime
 
 
+class GuestGroupIn(BaseModel):
+    """P105-S49: a group of another tenant (its path, e.g. `/t3/Bauamt`)."""
+
+    source: str = Field(min_length=2, max_length=128)
+    label: str = Field(default="", max_length=512)
+
+
+class GuestGroupOut(BaseModel):
+    id: str
+    name: str
+    source: str
+
+
+class GuestGroupsIn(BaseModel):
+    group_ids: list[str] = Field(default_factory=list, max_length=200)
+
+
 class MachinePrincipalIn(BaseModel):
     """P105-S28 (ADR 0287): a Fachverfahren's service account."""
 

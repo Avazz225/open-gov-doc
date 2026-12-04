@@ -57,6 +57,9 @@ from permission_service.schemas import (
     GroupMemberOut,
     GroupOrgUnitUpdate,
     GroupOut,
+    GuestGroupIn,
+    GuestGroupOut,
+    GuestGroupsIn,
     GuestPrincipalIn,
     GuestPrincipalOut,
     MachinePrincipalIn,
@@ -990,6 +993,55 @@ async def remove_guest_principal(
         await publish_event(
             "permission.guest_principal.removed", {"principal_id": principal_id}, actor=actor
         )
+
+
+@app.post("/guest-groups", response_model=GuestGroupOut)
+async def ensure_guest_group(
+    payload: GuestGroupIn,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> GuestGroupOut:
+    """The guest group for a group of another tenant (P105-S49, ADR 0288),
+    created on first use; its role assignments obey the guest rules."""
+    actor = await _require_machine_principal_admin(session, identity)
+    group = await repository.ensure_guest_group(session, payload.source, payload.label)
+    await session.commit()
+    await publish_event(
+        "permission.guest_group.ensured",
+        {"group_id": group.id, "source": payload.source},
+        actor=actor,
+    )
+    return GuestGroupOut(id=group.id, name=group.name, source=payload.source)
+
+
+@app.delete("/guest-groups/{group_id}", status_code=204)
+async def remove_guest_group(
+    group_id: str,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    actor = await _require_machine_principal_admin(session, identity)
+    removed = await repository.remove_guest_group(session, group_id)
+    await session.commit()
+    if removed:
+        await publish_event("permission.guest_group.removed", {"group_id": group_id}, actor=actor)
+
+
+@app.put("/guest-principals/{principal_id}/groups", status_code=204)
+async def set_guest_groups(
+    principal_id: str,
+    payload: GuestGroupsIn,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """A guest's guest groups, set by auth-service at each guest login from
+    the groups the person has in their home tenant (P105-S49)."""
+    await _require_machine_principal_admin(session, identity)
+    try:
+        await repository.set_guest_groups(session, principal_id, payload.group_ids)
+    except repository.GuestRestrictionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    await session.commit()
 
 
 @app.put("/machine-principals/{principal_id}", status_code=204)

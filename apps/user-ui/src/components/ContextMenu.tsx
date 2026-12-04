@@ -20,6 +20,23 @@ export function menuPosition(event: {
   return { x: event.clientX, y: event.clientY };
 }
 
+// Inside the viewport (P105-S49): a long menu (a folder's has a dozen
+// entries) opened low on a phone ran off the screen, and its last entries
+// couldn't be reached. It starts at most so low that a good part of it fits,
+// never wider than the screen, and scrolls when still too tall.
+function menuStyle(x: number, y: number) {
+  if (typeof window === "undefined") return { top: y, left: x };
+  const top = Math.max(8, Math.min(y, window.innerHeight - 320));
+  const left = Math.max(8, Math.min(x, window.innerWidth - 200));
+  return {
+    top,
+    left,
+    maxHeight: `calc(100dvh - ${top}px - 8px)`,
+    maxWidth: "calc(100vw - 16px)",
+    overflowY: "auto" as const,
+  };
+}
+
 export interface ContextMenuItem {
   label: string;
   onSelect: () => void;
@@ -108,7 +125,7 @@ export function ContextMenu({
       className="fixed z-[10001] min-w-[12rem] rounded-md border border-border bg-surface p-1 text-surface-fg shadow-sm"
       role="menu"
       aria-label={label}
-      style={{ top: y, left: x }}
+      style={menuStyle(x, y)}
     >
       {items.map((item) => (
         <button
