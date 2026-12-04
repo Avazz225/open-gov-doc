@@ -350,6 +350,13 @@ integration-service (P105-S33) uses `subtree-ids` for webhook scopes, plus a thi
 - A test folder that is gone already answers `{blockers: [], discarded: []}`.
 - Tests: `test_import_discard.py` (5).
 
+## Start-up against a permission-service not yet answering (P105-S52)
+
+At start-up folder-service registers the inbox and outbox with permission-service. Compose starts it
+once permission-service has *started*, not once it answers, and on freshly started tenants the first
+call failed often enough that folder-service exited for good. It now retries for up to a minute
+(transport errors and `5xx`) and only then gives up; a `4xx` still stops it at once.
+
 ## Open Points
 
 - ~~**Untyped folders bypass the structure rules, and the root accepts anything.**~~ Rules and

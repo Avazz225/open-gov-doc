@@ -17,6 +17,12 @@
   fetch `-o json` into a file and summarise with `jq` (count by type, newest first) instead of reading
   the table.
 
+- **Platform commands** (`dms platform …`) talk to fleet-management, not to the installation, with
+  an operator's token in `DMS_FLEET_OPERATOR_TOKEN` (and `DMS_FLEET_URL`). `dms login` doesn't apply
+  to them. See `recipes/24-tenants.md`.
+- **Shares across tenants:** `dms share create|list|revoke|tenants|received`, with the installation's
+  login, on a tenant installation only.
+
 ## Errors
 
 | Answer | Meaning | What to do |

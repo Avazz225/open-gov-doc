@@ -115,6 +115,7 @@ async def store_directory(session: AsyncSession, tenants: list[dict]) -> int:
                 user_ui_url=entry.get("user_ui_url"),
                 admin_ui_url=entry.get("admin_ui_url"),
                 keycloak=entry.get("keycloak") or "shared",
+                suspended=bool(entry.get("suspended")),
                 updated_at=now,
             )
         )
@@ -169,3 +170,12 @@ async def record_broker(session: AsyncSession, display_name: str) -> None:
         session.add(PlatformBroker(id=1, display_name=display_name, applied_at=datetime.now(UTC)))
     else:
         row.display_name, row.applied_at = display_name, datetime.now(UTC)
+
+
+async def suspended_tenants(session: AsyncSession, tenants: list[str]) -> set[str]:
+    rows = await session.scalars(
+        select(PlatformTenant.id).where(
+            PlatformTenant.id.in_(tenants), PlatformTenant.suspended.is_(True)
+        )
+    )
+    return set(rows)

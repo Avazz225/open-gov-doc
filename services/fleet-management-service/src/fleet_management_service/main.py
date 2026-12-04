@@ -1209,15 +1209,26 @@ async def _set_suspended(
 ):
     tenant = await _get_tenant(session, tenant_id)
     _require_state(tenant, "active" if suspend else "suspended")
-    if _shared_keycloak(tenant):
+    brokered = bool((tenant.identity_result or {}).get("brokering"))
+    if _shared_keycloak(tenant) or brokered:
         admin = _keycloak_admin()
         try:
+            if _shared_keycloak(tenant):
+                await asyncio.to_thread(
+                    tenant_identity.set_clients_enabled,
+                    admin,
+                    settings.platform_tenant_realm,
+                    tenant.id,
+                    not suspend,
+                )
+            # P105-S52: its people aren't admitted as guests elsewhere either
+            # (their sign-in there runs through the other tenant's client).
             await asyncio.to_thread(
-                tenant_identity.set_clients_enabled,
+                tenant_identity.set_suspended_mark,
                 admin,
                 settings.platform_tenant_realm,
                 tenant.id,
-                not suspend,
+                suspend,
             )
         except KeycloakError as exc:
             raise HTTPException(status_code=502, detail=_keycloak_message(exc)) from exc
@@ -1237,7 +1248,9 @@ async def suspend_tenant(
     session: AsyncSession = Depends(get_session),
 ) -> TenantOut:
     """Nobody of the tenant gets a token any more: its clients in the shared
-    realm are switched off (tokens already issued run out within minutes).
+    realm are switched off (tokens already issued run out within minutes),
+    and - since P105-S52 - the other tenants admit none of its people as
+    guests (root group mark, tenant directory).
     Its installation keeps running; maintenance mode on it stays a gate the
     operator sets there (ADR 0038). A dedicated Keycloak: only the state."""
     return await _set_suspended(tenant_id, operator, session, True)
@@ -1319,6 +1332,7 @@ async def _tenant_directory(session: AsyncSession) -> list[dict]:
                 "user_ui_url": entry.get("user_ui_url"),
                 "admin_ui_url": entry.get("admin_ui_url"),
                 "keycloak": t.components.get("keycloak", "shared"),
+                "suspended": t.status == "suspended",
             }
         )
     return result

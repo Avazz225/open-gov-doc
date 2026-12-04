@@ -380,3 +380,10 @@ Keycloak).
 `--category` query parameter) and `dms config compare` (reads file(s), sends the correct
 request body including optional `base`/`ignore_regex`, table vs. JSON output) — mocked
 gateway (`httpx.MockTransport`), no running stack needed.
+
+## Invalid documents (P105-S52)
+
+An import whose document fails validation (`POST /config/import`, `/config/fleet-import`, also a
+tenant template through fleet-management) answers `422` with pydantic's error list; it was an
+unhandled `500` before (found by the platform rehearsal: a template without `exported_at`).
+

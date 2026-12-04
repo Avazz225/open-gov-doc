@@ -115,6 +115,9 @@ class Recorder:
         self.calls.append(("enabled", tenant, enabled))
         return 3
 
+    def set_suspended_mark(self, admin, realm, tenant, suspended):
+        self.calls.append(("suspended-mark", tenant, suspended))
+
     def tenant_people(self, admin, realm, tenant):
         return [{"id": str(i)} for i in range(self.people)]
 
@@ -155,6 +158,7 @@ def platform(engine, monkeypatch):
         "ensure_platform_client",
         "ensure_tenant_admin_account",
         "set_clients_enabled",
+        "set_suspended_mark",
         "set_directory_entry",
         "tenant_people",
         "remove_tenant",
@@ -235,6 +239,11 @@ def test_suspend_resume_switch_the_tenants_clients(platform):
     assert [c for c in recorder.calls if c[0] == "enabled"] == [
         ("enabled", "t3", False),
         ("enabled", "t3", True),
+    ]
+    # P105-S52: the other tenants admit none of its people as guests meanwhile.
+    assert [c for c in recorder.calls if c[0] == "suspended-mark"] == [
+        ("suspended-mark", "t3", True),
+        ("suspended-mark", "t3", False),
     ]
 
 

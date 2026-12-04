@@ -248,6 +248,11 @@ class TenantKeycloakAdmin:
         here says so, written by the platform's brokering step."""
         return (self._root_attributes(tenant).get(KEYCLOAK_MODE) or [""])[0] == "dedicated"
 
+    def tenant_is_suspended(self, tenant: str) -> bool:
+        """Suspended by the platform (P105-S52): its people aren't admitted
+        as guests here."""
+        return (self._root_attributes(tenant).get("og_suspended") or [""])[0] == "true"
+
     def broker_logins(self) -> list[dict]:
         """The dedicated tenants whose people can sign in here through the
         platform's brokering (P105-S50), for the login page."""

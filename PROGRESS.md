@@ -72,6 +72,61 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S52, rehearsal and close of candidate 5
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S52").
+**Candidate 5 is closed, and with it the six candidates of phase 105** (P105-S1 to P105-S52). **The
+plan is complete.** The next step is a decision: candidates 7–15 and the organisational work are listed
+under „Product work" in IMPLEMENTATION_PLAN's phase 105.
+
+**What changed:**
+- **Rehearsal:** `scripts/platform/rehearsal.py` (new, executable: `git add --chmod=+x`).
+- **Docs:** operator guide `docs/operations/mandanten.md` (new). **Skill:** `recipes/24-tenants.md`
+  (new), SKILL.md index, CLI reference, scenario T22.
+- **Found by the rehearsal and fixed:**
+  - **suspended tenants and guests:**
+    - fleet marks a suspended tenant's root group (`og_suspended`, `tenant.set_suspended_mark` in
+      dms-tenant-identity) and passes `suspended` in the tenant directory;
+    - auth-service refuses guest admission when every home tenant is suspended (shared realm and
+      dedicated tenant; `platform_tenant.suspended`, ad-hoc migration);
+  - **folder-service:** bounded retry when registering inbox/outbox with permission-service at
+    start-up (`_register_resource_at_startup`, new test `test_startup_retry.py`);
+  - **config-service:** an invalid configuration document answers `422` with the validation errors.
+- **Docs:** ADR 0288 (status: built; S52 section), IMPLEMENTATION_PLAN, auth-service, fleet-management,
+  folder-service, config-service, CHANGELOG.
+
+**Checks:**
+- **Rehearsal** (final run): 31 passed, 0 failed, 3 notes (footprint), 50 minutes.
+  - **Built and set up:** three tenants from scratch, with the steps as printed; template applied in
+    t2, brokering in t4.
+  - **Scenarios:**
+    - the object type from the template; bert of t3 admitted to t2 (both tenants in his token and the
+      switcher);
+    - carla of t3 a guest in t2 with „Geteilt aus Kreis Nord" at home after the relay; a pending share
+      with dora of t4;
+    - t3 suspended: carla neither at t3 nor as a guest in t2, bert still at t2; resumed: both back;
+    - t4 a platform tenant with its login button at t2.
+  - **Removed:** deleted with a second operator and the printed removal steps; nothing left (realm,
+    fleet rows, databases, containers, volumes).
+  - **Earlier runs:**
+    - the first broke on my own step parsing (a digit in a password variable's name) and skipped the
+      cleanup. That is fixed: the env files are now recorded as they're created, and t2's leftovers
+      were removed by hand;
+    - the second found config-service's `500` (my template lacked `exported_at`).
+- **Footprint** (Compose, no UIs, idle, almost no data): t2 39 containers / 5.1 GiB / 28 MiB database;
+  t3 37 / 4.9 GiB / 28 MiB; t4 (own Keycloak) 39 / 6.0 GiB / 20 MiB. A tenant took 13–18 minutes from
+  scratch, mostly image builds.
+- **Unit tests of the fixes:** auth-service +2 (suspended home tenant, shared and dedicated),
+  fleet-management (suspend marks), folder-service +2, config-service +1.
+- **Full regression:**
+  - 34 services, 3,971 tests green; ruff green; API contract (50 operations) in order;
+  - libraries: dms-auth-client 17, dms-common 51, dms-connector-sdk 21, dms-constraint-engine 41,
+    dms-db-base 7, dms-einvoice 17, dms-eventbus-client 24 (needs `TEST_NATS_URL` with the platform's
+    NATS credentials when run by hand, as `run-tests.sh` sets for the services), dms-metrics-client 31,
+    dms-odata 25, dms-permission-client 17, dms-registry-client 13, dms-retry 6, dms-xdomea 46;
+  - CLI 456; chart tests 5; user-ui 412, admin-ui 508.
+- `versions.py check` green.
+- **`graphify update .`** run once (end of the plan).
+
 **Last completed:** P105-S51, separation evidence
 ([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S51").
 **Next: P105-S52**, rehearsal and close of candidate 5:

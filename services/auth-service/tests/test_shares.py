@@ -471,3 +471,16 @@ async def test_what_other_tenants_share_with_me(session_factory):
         assert sorted(r.share_id for r in mine) == [1, 2]
         assert [r.share_id for r in await shares.received_for(session, "u2", [])] == [1]
         assert await shares.received_for(session, "u9", []) == []
+
+
+def test_a_suspended_tenants_people_arent_guests(
+    client, domain_admin_auth_headers, shared_realm, realm_login
+):
+    """P105-S52: the platform suspended t3 - bert of t3 gets no guest token
+    at t2, even with a share; resumed, he does again."""
+    client.post("/shares", json=SHARE, headers=domain_admin_auth_headers)
+    groups = main.app.state.keycloak_admin._admin.groups
+    groups["/t3"]["attributes"]["og_suspended"] = ["true"]
+    assert client.post("/login", json={"username": "bert", "password": "pw"}).status_code == 401
+    groups["/t3"]["attributes"].pop("og_suspended")
+    assert client.post("/login", json={"username": "bert", "password": "pw"}).status_code == 200

@@ -403,3 +403,24 @@ async def test_the_home_side_finds_people_by_their_username(session_factory):
         await session.commit()
         assert [r.share_id for r in await shares.received_for(session, "u2", [], "Anna")] == [1]
         assert await shares.received_for(session, "u2", [], "bert") == []
+
+
+def test_a_suspended_tenants_person_isnt_a_guest_in_the_dedicated_tenant(
+    client, domain_admin_auth_headers, t4, monkeypatch
+):
+    realm, _ = t4
+    suspended = {"tenants": [{"id": "t2", "display_name": "Kreis Nord", "suspended": True}]}
+    client.post("/platform/tenant-directory", json=suspended, headers=KEY)
+    share = {
+        "tenant": "t2", "username": "anna", "email": "anna@nord.test",
+        "resource_id": "akte-9", "resource_type": "folder",
+    }  # fmt: skip
+    assert client.post("/shares", json=share, headers=domain_admin_auth_headers).status_code == 201
+    realm.broker_in_anna()
+
+    def brokered(token):
+        return {"sub": "b1", "preferred_username": "anna@platform", "og_external": "true"}
+
+    assert _sso(client, monkeypatch, validate=brokered).status_code == 401
+    client.post("/platform/tenant-directory", json=DIRECTORY, headers=KEY)
+    assert _sso(client, monkeypatch, validate=brokered).status_code == 200

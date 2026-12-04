@@ -6840,6 +6840,17 @@ reward integration, migration, identity and evidence more than single features.
 - **P105-S52 — Rehearsal and close.** Test platform with three tenants (two shared, one dedicated), a
   tenant from a template, a person in two tenants, a share, a suspension; footprint measured; operator
   guide, skill recipe, full regression; candidate 5 closed.
+  - ✅ **Result** (ADR 0288, "Built in P105-S52 — rehearsal and close of candidate 5"):
+    - `scripts/platform/rehearsal.py`: three tenants (two shared, one with its own Keycloak, one from a
+      template) through `dms platform` and the bundles' steps; admission, shares, suspension and
+      resuming, footprint, deletion with four eyes; 31 checks green, 3 notes, 50 min, nothing left;
+    - found and fixed: a suspended tenant's people were still guests elsewhere; folder-service could
+      exit at start-up on a fresh tenant; config-service answered an invalid document with `500`;
+    - footprint about 5 GiB and 37–39 containers per tenant (own Keycloak +1 GiB); operator guide
+      `docs/operations/mandanten.md`; skill recipe 24 and scenario T22;
+    - full regression: 34 services, 3,971 tests green, ruff and API contract green; libraries 13 (incl.
+      dms-common 51, dms-xdomea 46, dms-odata 25, dms-eventbus-client 24), CLI 456, chart tests 5,
+      user-ui 412, admin-ui 508. **Candidate 5 closed** - and with it all six candidates of phase 105.
 
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk

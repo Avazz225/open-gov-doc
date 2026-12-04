@@ -458,6 +458,8 @@ class PlatformTenant(Base):
     user_ui_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     admin_ui_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     keycloak: Mapped[str] = mapped_column(String(16), default="shared")
+    # P105-S52: suspended by the platform - its people aren't guests here.
+    suspended: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

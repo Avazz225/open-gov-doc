@@ -251,6 +251,7 @@ class PlatformTenantIn(BaseModel):
     user_ui_url: str | None = Field(default=None, max_length=512)
     admin_ui_url: str | None = Field(default=None, max_length=512)
     keycloak: str = Field(default="shared", max_length=16)
+    suspended: bool = False
 
 
 class TenantDirectoryIn(BaseModel):

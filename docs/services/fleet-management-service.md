@@ -205,6 +205,12 @@ The platform carries a sharing tenant's notices to the home tenants: tenants nev
 - **Deletion:** once brokering was applied, deleting the tenant also removes its side in `mandanten`
   (identity provider and client `<id>-broker`, root group, the people brokered from it).
 
+## Suspension and the other tenants (P105-S52)
+
+Suspending also marks the tenant's root group in the shared realm (`og_suspended`, also for a dedicated
+tenant with brokering). The tenant directory delivered to dedicated tenants carries `suspended`. The
+other tenants then admit none of its people as guests; resuming removes the mark.
+
 ## NetworkPolicies of a tenant release (P105-S51)
 
 The Helm values of a tenant's bundle switch the chart's NetworkPolicies on. `sharedComponents` gets

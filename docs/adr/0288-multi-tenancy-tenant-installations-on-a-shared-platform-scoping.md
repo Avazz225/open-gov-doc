@@ -1,6 +1,6 @@
 # 0288 — Multi-tenancy: tenant installations on a shared platform — scoping
 
-**Status:** accepted (P105-S40, scoping only; the build is P105-S41 to P105-S52)
+**Status:** accepted and built (P105-S40 scoping, P105-S41 to P105-S52 build; candidate 5 closed in P105-S52)
 
 ## Context
 
@@ -673,4 +673,29 @@ dedicated is always allowed, for example for a tenant with stricter protection n
 - **Found by the suite:** a password reset for an id unknown to the shared realm answered `500`. The
   tenant facade passed Keycloak's not-found on in the wrong error type; it now answers `404`, like for
   another tenant's person. No data was exposed.
+
+## Built in P105-S52 — rehearsal and close of candidate 5
+
+- **Rehearsal:** `scripts/platform/rehearsal.py`, run through the operator's tools only.
+  - Three tenants from scratch with `dms platform tenant create` and each bundle's printed steps: t2
+    „Kreis Nord" (shared, from a template), t3 „Amt Süd" (shared), t4 „Zweckverband" (Keycloak of its
+    own, brokered). Their env files stay in a temporary bundle directory.
+  - Then: the template's object type in t2; a person of t3 admitted to t2 (both tenants in the token
+    and the switcher); a share with a person of t3 (guest, relayed, „Geteilt aus" at home) and a pending
+    share with a person of t4; suspending t3 (no sign-in at t3, no guest in t2, the person admitted to
+    t2 unaffected) and resuming; t4 as a platform tenant with its login button.
+  - Footprint per tenant, then deletion with a second operator and the printed removal steps.
+  - Final run: 31 passed, 0 failed, 3 notes (footprint), 50 minutes, nothing left behind.
+- **Found by the rehearsal and fixed:**
+  - a suspended tenant's people were still admitted as guests elsewhere (their sign-in runs through
+    the other tenant's client). fleet now marks the root group (`og_suspended`) and passes `suspended`
+    in the tenant directory; auth-service refuses guest admission when every home tenant is suspended;
+  - folder-service exited at start-up when permission-service didn't answer yet (three times on fresh
+    tenants in S50/S51); it now retries for up to a minute;
+  - config-service answered an invalid configuration document (a template without `exported_at`) with
+    `500`; now `422` with the validation errors.
+- **Footprint** (Compose, no UIs, idle, almost no data): about 5 GiB of memory and 37–39 containers per
+  tenant; a Keycloak of its own adds about 1 GiB. Details in `docs/operations/mandanten.md`.
+- **Operator guide:** `docs/operations/mandanten.md`. **Skill:** recipe 24 (tenants, shares across
+  tenants), scenario T22, CLI reference.
 

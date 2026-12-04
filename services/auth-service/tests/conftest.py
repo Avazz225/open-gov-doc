@@ -133,6 +133,8 @@ async def _clean_tables():
             "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS guest_group_id VARCHAR(128)",
             "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS notice_created_at TIMESTAMPTZ",
             "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS notice_revoked_at TIMESTAMPTZ",
+            "ALTER TABLE auth.platform_tenant "
+            "ADD COLUMN IF NOT EXISTS suspended BOOLEAN NOT NULL DEFAULT false",
         ):
             await conn.execute(text(statement))
         await conn.execute(

@@ -437,6 +437,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS guest_group_id VARCHAR(128)",
             "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS notice_created_at TIMESTAMPTZ",
             "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS notice_revoked_at TIMESTAMPTZ",
+            # P105-S52: suspended tenants in a dedicated tenant's directory.
+            "ALTER TABLE auth.platform_tenant "
+            "ADD COLUMN IF NOT EXISTS suspended BOOLEAN NOT NULL DEFAULT false",
         ):
             await conn.execute(text(statement))
     app.state.engine = engine
@@ -950,6 +953,19 @@ async def _guest_profile(sub: str) -> dict | None:
     return None
 
 
+async def _suspended(session: AsyncSession, tenants: list[str]) -> set[str]:
+    """Which of these tenants the platform has suspended."""
+    if settings.keycloak_tenant:
+        admin = app.state.keycloak_admin
+        flags = await asyncio.gather(
+            *(asyncio.to_thread(admin.tenant_is_suspended, t) for t in tenants)
+        )
+        return {t for t, flag in zip(tenants, flags, strict=True) if flag}
+    if dedicated_tenant(settings):
+        return await dedicated.suspended_tenants(session, tenants)
+    return set()
+
+
 async def _bind_pending_shares(sub: str, profile: dict, session: AsyncSession) -> None:
     """Shares that waited for this person's first sign-in (P105-S50): bound
     to the account by tenant, home username and email, and their right
@@ -1004,6 +1020,8 @@ async def _admit_guest(sub: str, raw_claims: dict, session: AsyncSession) -> Tok
     home = [t for t in profile["tenants"] if t != tenant_id(settings)]
     if not home:
         return None  # a person of this tenant meanwhile
+    if set(home) <= await _suspended(session, home):
+        return None  # their tenant is suspended by the platform (P105-S52)
     await _bind_pending_shares(sub, profile, session)
     applying = await shares.applicable_shares(session, sub, profile["groups"])
     if not applying:

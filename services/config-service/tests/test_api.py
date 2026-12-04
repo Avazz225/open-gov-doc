@@ -307,6 +307,18 @@ def test_fleet_import_with_fleet_agent_key_bypasses_rbac():
     assert response.status_code == 200
 
 
+def test_fleet_import_of_an_invalid_document_is_422():
+    """P105-S52: a template without `exported_at` was a 500."""
+    with _client() as client:
+        response = client.post(
+            "/config/fleet-import",
+            json={"schema_version": "1.0", "object_types": []},
+            headers={"Authorization": "Bearer dev-fleet-agent-key"},
+        )
+    assert response.status_code == 422, response.text
+    assert any(e["loc"] == ["exported_at"] for e in response.json()["detail"])
+
+
 def test_fleet_import_with_wrong_fleet_agent_key_returns_403():
     with _client() as client:
         response = client.post(

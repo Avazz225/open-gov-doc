@@ -108,6 +108,7 @@ only if the admin wants one, then follow the workflow above.
 | Aussonderung to the archive: set up, run, „Lauf hängt"; Abgabe to another authority; xdomea conformity | `recipes/21-aussonderung.md` |
 | Accessibility statement: feedback contact, conciliation body; "Ist OG Doc barrierefrei?" | `recipes/22-accessibility.md` |
 | Connect a Fachverfahren: client, rights, webhooks; "sieht nichts", "Webhooks kommen nicht an", FVDaten, hand-overs | `recipes/23-fachverfahren.md` |
+| Tenants of the platform (create, suspend, delete) and shares across tenants; "Gast sieht nichts", "Geteilt aus …" | `recipes/24-tenants.md` |
 | "Warum sieht X den Ordner Y (nicht)?" | `recipes/d1-permission.md` |
 | "Was ist fehlgeschlagen?" | `recipes/d2-failures.md` |
 | "Welche Alarme sind aktiv?" | `recipes/d3-alerts.md` |

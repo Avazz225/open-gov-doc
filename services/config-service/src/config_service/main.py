@@ -1,3 +1,4 @@
+import json
 import logging
 import re
 from collections.abc import AsyncIterator
@@ -17,6 +18,7 @@ from dms_metrics_client import (
 )
 from dms_registry_client import maybe_start_registration
 from fastapi import FastAPI, Header, HTTPException, Query, Response, status
+from pydantic import ValidationError
 
 from config_service import compare, consumer, export, imports, migrations
 from config_service.approval_client import ApprovalClient
@@ -341,7 +343,14 @@ async def _apply_config_document(payload: dict, categories: list[str] | None) ->
         upgraded = migrations.upgrade_to_current(payload)
     except migrations.UnsupportedSchemaVersionError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    doc = ConfigDocument.model_validate(upgraded)
+    try:
+        doc = ConfigDocument.model_validate(upgraded)
+    except ValidationError as exc:
+        # An invalid document is the caller's error (found by the platform
+        # rehearsal, P105-S52: a template without `exported_at` gave 500).
+        raise HTTPException(
+            status_code=422, detail=json.loads(exc.json(include_url=False))
+        ) from exc
     results = await imports.apply_import(
         doc,
         categories=resolved,

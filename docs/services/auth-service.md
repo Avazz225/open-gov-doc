@@ -735,6 +735,11 @@ several tenant installations. `tenancy.py`:
     sign-in it is bound and its right granted (event `auth.share.bound`).
   - **Home usernames:** shares record a person's username at home; notices carry it
     (`guest_home_username`), and `GET /me/received-shares` matches by account or username.
+- **Suspended tenants (P105-S52):** a person whose every home tenant the platform has suspended gets
+  no guest token, neither at login nor at refresh. The shared realm reads it from the tenant's root
+  group (`og_suspended`, written by fleet-management); a dedicated tenant reads it from the delivered
+  tenant directory (`platform_tenant.suspended`). People admitted to this tenant as members aren't
+  affected.
 
 ## Open Points
 

@@ -270,3 +270,23 @@ def set_directory_entry(
     for key, value in (extra or {}).items():
         attributes[key] = [value]
     admin.update_group(group["id"], {"name": group["name"], "attributes": attributes})
+
+
+SUSPENDED = "og_suspended"
+
+
+def set_suspended_mark(admin: KeycloakAdmin, realm: str, tenant: str, suspended: bool) -> None:
+    """A suspended tenant's root group says so (P105-S52): the other tenants
+    then admit none of its people as guests. Nothing to mark without a root
+    group (a dedicated tenant before brokering)."""
+    admin.change_current_realm(realm)
+    try:
+        group = admin.get_group_by_path(naming.group_root(tenant))
+    except KeycloakError:
+        return
+    attributes = dict(group.get("attributes") or {})
+    if suspended:
+        attributes[SUSPENDED] = ["true"]
+    else:
+        attributes.pop(SUSPENDED, None)
+    admin.update_group(group["id"], {"name": group["name"], "attributes": attributes})

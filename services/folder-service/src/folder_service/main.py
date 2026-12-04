@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
+import httpx
 from dms_common import (
     SERVICE_PRINCIPALS,
     ActingIdentity,
@@ -297,6 +298,27 @@ async def _retention_poll_loop(session_factory) -> None:
         await asyncio.sleep(settings.retention_poll_interval_seconds)
 
 
+async def _register_resource_at_startup(client, folder_id: str, attempts: int = 30) -> None:
+    """Bounded retry (P105-S52): Compose starts this service once
+    permission-service has *started*, not once it answers. On a freshly
+    started tenant the first call failed often enough that folder-service
+    exited for good (three times on the rehearsal platform); Kubernetes would
+    show the same as a crash loop."""
+    for attempt in range(attempts):
+        try:
+            await client.create_resource_node(resource_id=folder_id, parent_id=ROOT_FOLDER_ID)
+            return
+        except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+            if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500:
+                raise
+            if attempt == attempts - 1:
+                raise
+            logger.warning(
+                "permission_service_not_ready", extra={"attempt": attempt + 1, "folder": folder_id}
+            )
+            await asyncio.sleep(2)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
@@ -412,9 +434,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # primitive as `case-service`'s/`teamspace-service`'s own resource
     # bootstrap) is needed on every startup.
     for folder_id in (INBOX_FOLDER_ID, OUTBOX_FOLDER_ID):
-        await app.state.permission_client.create_resource_node(
-            resource_id=folder_id, parent_id=ROOT_FOLDER_ID
-        )
+        await _register_resource_at_startup(app.state.permission_client, folder_id)
 
     # Sensor concept (10.1, full rollout): a fresh `SensorConfigClient` per
     # startup, bound into the module-level `sensor_config_proxy` (its

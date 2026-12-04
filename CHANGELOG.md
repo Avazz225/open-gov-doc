@@ -22,6 +22,10 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Platform rehearsal and operator guide** (P105-S52, ADR 0288) — `scripts/platform/rehearsal.py`
+  builds three tenants through the operator's tools and exercises them;
+  `docs/operations/mandanten.md` is the guide for running tenants; the admin skill has a recipe for
+  tenants and shares across tenants.
 - **Evidence of tenant separation** (P105-S51, ADR 0288) — docs, platform scripts, Helm chart,
   fleet-management-service:
   - `docs/security/mandantentrennung.md`: how OG Doc separates tenants per component, its limits, and
@@ -441,6 +445,13 @@ versions per [SemVer](https://semver.org/).
 
 ### Fixed
 
+- **A suspended tenant's people could still be guests elsewhere** (P105-S52) — auth-service,
+  fleet-management-service: suspending a tenant now also stops its people's guest access at other
+  tenants.
+- **folder-service could exit at start-up on a freshly started installation** (P105-S52) — it now
+  waits for permission-service instead of giving up at the first refused connection.
+- **An invalid configuration document answered 500** (P105-S52) — config-service: now `422` with the
+  validation errors.
 - **Password reset for an unknown person answered 500** (P105-S51) — auth-service on a shared
   realm: now `404`, as for another tenant's person.
 - **Long context menus ran off a phone's screen** (P105-S49) — user-ui: a menu stays inside the
