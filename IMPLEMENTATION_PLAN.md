@@ -6852,6 +6852,41 @@ reward integration, migration, identity and evidence more than single features.
       dms-common 51, dms-xdomea 46, dms-odata 25, dms-eventbus-client 24), CLI 456, chart tests 5,
       user-ui 412, admin-ui 508. **Candidate 5 closed** - and with it all six candidates of phase 105.
 
+**Candidate 7, operations hardening
+([ADR 0289](docs/adr/0289-operations-hardening-scoping.md)):**
+
+- **P105-S53 — Scoping.** ✅ ADR 0289. User decisions (2026-12-04):
+  - schema migrations: the runner of ADR 0260 (option B), now scheduled;
+  - in transit: a service mesh on Kubernetes (Linkerd chosen), TLS to the shared components; Compose
+    stays plain;
+  - at rest: envelope encryption in storage-service (data key per object, master key from a key
+    provider, rotation, migration of existing objects);
+  - HA database: CloudNativePG in the chart, or an external managed database (`postgresql.mode`);
+    RTO/RPO measured on kind;
+  - the first real Kubernetes run on kind on the development machine (Calico for NetworkPolicies);
+  - releases: committed vulnerability fix deadlines (48 h / 7 d / 30 d / 90 d), **no LTS line** - NRW's
+    LTS requirement stays unmet;
+  - mass re-assignment as a reorganisation job, measured against NRW's 3,000/9,000/10,000 in 4 h.
+- **P105-S54 — Migration runner** in `dms-db-base`: steps, journal, advisory lock, `lock_timeout` with
+  retry, contract gate, `migrate` entry point, Helm pre-upgrade Job behind a flag.
+- **P105-S55 — Conversion** of all services to the runner; schema step in `/healthz`; rolling-update
+  doc and contract rule.
+- **P105-S56 — kind cluster:** scripts, Calico, local images, a full release from the chart, chart
+  fixes from the first install, smoke checks, NetworkPolicies enforced.
+- **P105-S57 — Linkerd mTLS** and TLS to Postgres, NATS, S3 and Keycloak.
+- **P105-S58 — Encryption at rest I:** envelope encryption in storage-service, both formats readable,
+  master-key rotation.
+- **P105-S59 — Encryption at rest II:** resumable encryption of existing objects, archive target and
+  replicas, status in admin-ui and CLI, performance.
+- **P105-S60 — HA database:** `postgresql.mode`; CloudNativePG with replicas, synchronous option,
+  backup and PITR, TLS; failover and restore measured on kind; external-DB requirements.
+- **P105-S61 — Reorganisation job I:** mapping, dry run, batched resumable job, rights follow, audit,
+  four-eyes option; admin-ui and CLI.
+- **P105-S62 — Reorganisation job II:** NRW's volume on kind within 4 h, tuning, results.
+- **P105-S63 — Fix deadlines:** policy document, deadlines and overdue findings in admin-ui and the CLI.
+- **P105-S64 — Rehearsal and close:** kind with mesh, failover, encrypted storage, reorganisation and an
+  upgrade with migrations; operator guide; skill recipe; full regression; candidate 7 closed.
+
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk
    xdomea 3.x/4.0 packages and CMIS pull from a legacy DMS, keeping history and rights; test migrations
@@ -6876,7 +6911,7 @@ reward integration, migration, identity and evidence more than single features.
    query, versioning, ACLs, change log), a published OpenAPI contract with a stability policy, an OData
    read endpoint, two or three connector templates. *Most frequent municipal requirement; CMIS in 3 of 4
    state tenders.*
-7. **Operations hardening (M–L):**
+7. **Operations hardening (M–L)** — *scoped in P105-S53 (ADR 0289), build P105-S54 to S64:*
    - the scoped schema migrations (ADR 0260);
    - TLS between services and at-rest encryption of documents;
    - an HA database with RTO/RPO, a first real Kubernetes run;

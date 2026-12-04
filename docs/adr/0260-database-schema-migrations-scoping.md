@@ -1,6 +1,7 @@
 # 0260 — Database schema migrations (scoping)
 
-**Status:** accepted (scoping, P94-S4; no code)
+**Status:** accepted (scoping, P94-S4; no code). Its build sessions are scheduled as P105-S54/S55 in
+candidate 7 ([ADR 0289](0289-operations-hardening-scoping.md)).
 **Context:** P94-S4. Schemas evolve through `Base.metadata.create_all` plus ad-hoc statements in each
 service's lifespan. Is that good enough for the fleet's rolling updates and the Helm upgrade path, should
 it be formalised, or should Alembic replace it?

@@ -1,0 +1,196 @@
+# 0289 — Operations hardening: migrations, encryption, HA database, a real Kubernetes run — scoping
+
+**Status:** accepted (P105-S53, scoping only; the build is P105-S54 to P105-S64)
+
+## Context
+
+This is phase 105, candidate 7 (after candidates 1 to 6, closed by P105-S52). P103-S5's tender
+research names it „operations hardening for state scale":
+
+- **NRW's Leistungsbeschreibung:**
+  - ≥ 99.9 % availability and geo-redundant data centres at least 100 km apart;
+  - an annual LTS release with ≥ 24 months of support;
+  - SLA restore times of 4 h (blocking), 8 h (hindering) and 32 h (minor);
+  - a mass re-assignment of 3,000 files, 9,000 cases and 10,000 documents within 4 h.
+- **Dataport:** vulnerability fix deadlines of 48 h (critical), 7 days (high), 30 days (medium) and
+  90 days (low).
+- **IT-Grundschutz:** encryption in transit and at rest, a documented backup and recovery concept.
+
+The research ranks the bulk re-organisation „important (evidence only)": the load tests exist, the
+scenario was never measured.
+
+## What exists
+
+- **Schema migrations:** each service runs idempotent DDL in its lifespan (153 statements in 28
+  services, counted in P94-S4). [ADR 0260](0260-database-schema-migrations-scoping.md) decided on a
+  migration runner in `dms-db-base` (option B: named steps, journal, advisory lock, `lock_timeout`,
+  contract gate, `migrate` entry point). Not built: its sessions were never scheduled.
+- **In transit:**
+  - TLS ends at the edge (the ingress, Keycloak's public address);
+  - inside an installation, services, Postgres, NATS, MinIO and Keycloak talk plain HTTP or TCP;
+  - since P105-S51, NetworkPolicies limit who may talk to whom on Kubernetes;
+  - the federation hub signs its messages (ADR 0028/0039/0085).
+- **At rest:**
+  - documents lie unencrypted in the storage targets (S3, Azure Blob, the local archive). The backend
+    interface reads and writes whole objects; keys are content-addressed (sha256 of the content);
+    replicas and the identity and retention guards compare checksums;
+  - Postgres has no encryption of its own; mail credentials are encrypted in the database
+    (ADR 0244).
+- **Database availability:**
+  - one Postgres (bundled StatefulSet in the chart, one container in Compose) or an external one
+    (`postgresql.external`);
+  - Compose has continuous WAL archiving and `pg_basebackup` (`docs/operations/backup-restore.md`).
+    There is no replica, no failover and no measured RTO/RPO.
+- **Kubernetes:** the chart (`infra/k8s/dms`) has only ever been rendered (`helm template`, `helm
+  lint`, `kubeconform`, the chart tests of P105-S51), never installed on a cluster.
+- **Releases:** SemVer per component with a product release on top
+  ([ADR 0282](0282-versioning-and-closing-cves.md)), a changelog, `releases/<version>.json`, the
+  vulnerability scan with fix-version lookup (ADR 0272). There is no support period and no commitment
+  to fix deadlines.
+- **Bulk changes:** bulk metadata editing (P14-S12), moving single folders, changing a case's
+  responsibility at a hand-over (P105-S35). The k6 load tests (P89/P95) measure people's everyday
+  traffic. There is no operation that reorganises thousands of files at once.
+
+## Decision
+
+User decisions this session (2026-12-04):
+
+### 1. Schema migrations: the runner of ADR 0260
+
+Built as ADR 0260 decided (option B), in two sessions: the runner, then the conversion of all services.
+It is the precondition for the Helm upgrade path on a real cluster (pre-upgrade Job) and for rolling
+updates without table locks.
+
+### 2. In transit: a service mesh on Kubernetes, TLS to the shared components
+
+- **Mesh:** on Kubernetes a service mesh gives every pod mutual TLS without code changes, with
+  identities per service account, so traffic inside the cluster is encrypted and authenticated.
+  - **Linkerd** is chosen over Istio: automatic mTLS by default, no proxy configuration per service,
+    small resource needs, and its `viz` extension shows which edges are secured. Istio stays possible:
+    the chart only adds pod annotations behind a flag (`mesh.enabled`, `mesh.provider`).
+  - The NetworkPolicies of P105-S51 stay; the mesh's ports are added to them.
+- **Shared and external components:** TLS from the services:
+  - Postgres with `sslmode=verify-full` and a CA bundle;
+  - NATS with TLS and verified server certificates;
+  - S3 over HTTPS;
+  - Keycloak's internal address over HTTPS.
+
+  Each is switchable in the chart, because a mesh-internal component needs no second layer. Not in
+  the mesh: Postgres operated by CloudNativePG (its own TLS, Decision 4) and external services.
+- **Compose** (development) stays plain inside the project network; this is documented as such.
+
+### 3. At rest: envelope encryption in storage-service
+
+- **Per object:** storage-service encrypts every object it writes with a **data key of its own**
+  (AES-256-GCM).
+  - The data key is stored with the object, wrapped by a **master key**.
+  - The master key comes from a **key provider**: a Kubernetes or Compose secret first, behind an
+    interface that a KMS (Vault Transit, a cloud KMS) can implement later.
+  - Objects carry the key id and a format version in a small header.
+- **Independent of the backend:** it works on every target (S3, Azure Blob, local archive),
+  independently of the operator's storage.
+  - Content addresses stay the sha256 of the plaintext, so deduplication and the document-side
+    checksums don't change.
+  - Backend checksums (replication, identity and retention guards) refer to the stored, encrypted
+    bytes.
+- **Rotation:** a new master key wraps the data keys again (no re-encryption of the content).
+  Replacing a data key means rewriting the object.
+- **Existing objects:** a resumable background job encrypts them in place, per target, with progress.
+  Reading handles both formats until it has run.
+- **What it doesn't cover:** the database (metadata, full-text index) is encrypted by the operator on
+  the volume or by the managed service; the operator guide says so.
+
+### 4. HA database: CloudNativePG, or an external managed database
+
+- **Choice in the chart (user decision):** `postgresql.mode` = `bundled` (today's single instance),
+  `cloudnativepg` or `external`.
+- **CloudNativePG:** a `Cluster` resource with a primary and replicas, an optional synchronous replica
+  (RPO 0), automatic failover, continuous backup with point-in-time recovery to S3 (barman), and TLS
+  between instances.
+  - The services reach the primary through the operator's read-write service.
+  - The tenant model (database and roles per tenant, ADR 0288) works on it unchanged.
+- **External managed database:** the chart and the operator guide state what it must provide:
+  replication with failover, PITR, TLS, the connection budget of ADR 0254, and the roles of
+  `tenant-postgres.sh` / `serviceRoles`. RTO and RPO are then the provider's.
+- **Measured** on the kind cluster: failover time (RTO) and data loss with an asynchronous and a
+  synchronous replica (RPO), and a point-in-time restore. The numbers go into
+  `docs/operations/backup-restore.md`, honestly labelled as measured on kind, not on production
+  hardware.
+- **Geo-redundancy** (two data centres 100 km apart) is a deployment of the same pieces, a replica
+  cluster in the second site. It is described, not built: there is no second site to test on.
+
+### 5. The first real Kubernetes run: kind on the development machine
+
+- A script (`scripts/k8s/kind-up.sh`) creates a multi-node kind cluster with **Calico**, so
+  NetworkPolicies are enforced. It loads the locally built images, installs the platform pieces
+  (Linkerd, the CloudNativePG operator, MinIO, NATS, Keycloak as needed) and an OG Doc release from the
+  chart. It runs the existing smoke and isolation checks against it. A teardown script removes
+  everything.
+- What the first run finds in the chart is fixed in that session (it has never been installed).
+- kind is not production-like in network or storage: measurements from it (RTO, the re-organisation)
+  are labelled as such.
+
+### 6. Releases: fix deadlines, no LTS line
+
+- **No long-term-support releases (user decision):** every release supersedes the previous one.
+  Customers update to the current release; there is no back-porting into older lines.
+- **Committed fix deadlines for vulnerabilities in OG Doc and its dependencies,** by severity (CVSS
+  of the scan, ADR 0272): critical **48 h**, high **7 days**, medium **30 days**, low **90 days**,
+  counted from when a fix is available upstream or the finding is confirmed.
+  - The deadline is met by a release that closes the finding.
+  - The policy is written down (`docs/security/schwachstellen-fristen.md`).
+  - The vulnerability view in admin-ui and `dms vulnerabilities` show each finding's age against its
+    deadline, so overdue ones stand out.
+- **Consequence for tenders:** NRW's „annual LTS release with ≥ 24 months of support" is **not met**;
+  bids must say so. The fix deadlines and the upgrade path (migrations without downtime, Decision 1)
+  are the counter-offer. This can be revisited.
+
+### 7. Mass re-assignment: a reorganisation job
+
+- **A real bulk operation:** after an organisational change, files move to a new place in the filing
+  structure (Aktenplan or org unit), and their cases and documents get a new responsible unit. Rights
+  follow the new place.
+- **One job:**
+  - planned from a mapping (old → new: folders, org units), with a dry run that counts and lists what
+    would change;
+  - then run in batches, resumable after an interruption, with progress, an audit record per object
+    and a summary;
+  - the four-eyes principle (ADR 0153) can gate starting it.
+  - Where it lives is decided in its first session (folder-service with case-service, or a small job
+    in an existing service), following the services that own the data.
+- **Measured** on the kind cluster against NRW's volume: 3,000 files, 9,000 cases and 10,000
+  documents within 4 h. Tuned until it fits, or the shortfall is documented.
+
+## Plan
+
+| Session | Content |
+|---|---|
+| P105-S54 | Migration runner in `dms-db-base`: steps, journal, advisory lock, `lock_timeout` with retry, contract gate, `migrate` entry point, Helm pre-upgrade Job behind a flag; tests with concurrent runners and a held lock |
+| P105-S55 | Conversion of all services to the runner (document, folder, object-type, workflow and federation-hub first); schema step in `/healthz`; rolling-update doc and contract rule |
+| P105-S56 | kind cluster: `scripts/k8s/kind-up.sh`/`kind-down.sh`, Calico, local images, a full release from the chart; chart fixes from the first install; smoke checks and the NetworkPolicies enforced |
+| P105-S57 | Linkerd mTLS: chart annotations and values, NetworkPolicy ports, every edge shown secured; TLS to Postgres, NATS, S3 and Keycloak switchable in the chart and Compose-documented |
+| P105-S58 | Encryption at rest I: envelope encryption in storage-service (data key per object, master key from a key provider, header with key id and format), read both formats, master-key rotation; tests |
+| P105-S59 | Encryption at rest II: resumable encryption of existing objects per target, archive target and replicas, status in admin-ui and CLI, performance measured |
+| P105-S60 | HA database: `postgresql.mode` bundled/cloudnativepg/external; CloudNativePG cluster with replicas, synchronous option, backup and PITR to S3, TLS; failover and restore measured on kind (RTO/RPO); external-DB requirements documented |
+| P105-S61 | Reorganisation job I: mapping, dry run, batched resumable job with progress, rights follow, audit, four-eyes option; admin-ui and CLI |
+| P105-S62 | Reorganisation job II: NRW's volume on kind (3,000/9,000/10,000 within 4 h), tuning, results documented |
+| P105-S63 | Fix deadlines: `docs/security/schwachstellen-fristen.md`, deadlines and overdue findings in admin-ui's vulnerability view and `dms vulnerabilities`, release process note |
+| P105-S64 | Rehearsal and close: kind with mesh, CloudNativePG failover, encrypted storage, reorganisation and an upgrade with migrations; operator guide `docs/operations/betrieb-kubernetes.md`; skill recipe; full regression; candidate 7 closed |
+
+## Consequences
+
+- **Kubernetes becomes a tested target,** not only a rendered one.
+  - The kind scripts let anyone repeat the run.
+  - Production differences (network, storage, geo-redundancy) stay the operator's and are named.
+- **New moving parts on Kubernetes** (Linkerd, CloudNativePG, Calico in the test cluster) are optional
+  in the chart: a plain install without them keeps working.
+- **The storage format changes:** objects get a header.
+  - The migration of existing objects is resumable.
+  - Losing the master key loses the documents: the operator guide makes key backup a first step, and
+    rotation keeps old keys until no object needs them.
+- **The tender answer on LTS stays negative** (Decision 6). This is a deliberate decision, open to
+  revision.
+- **Measurements** (RTO/RPO, the reorganisation) come from kind and are labelled as such; they are
+  evidence of behaviour, not of production capacity.
+- **Compose stays the development platform:** plain traffic inside a project, one Postgres; its
+  documents are encrypted like everywhere else once Decision 3 is built.

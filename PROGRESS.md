@@ -72,6 +72,39 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S53, scoping of candidate 7, operations hardening
+([ADR 0289](docs/adr/0289-operations-hardening-scoping.md)). No code.
+**Next: P105-S54**, the migration runner in `dms-db-base` (ADR 0260 option B):
+- steps, journal, advisory lock, `lock_timeout` with retry, contract gate;
+- `migrate` entry point, Helm pre-upgrade Job behind a flag;
+- tests with concurrent runners and a held lock.
+
+**User decisions (2026-12-04):**
+- **Candidate:** 7, operations hardening (out of candidates 7–15).
+- **In transit:** a service mesh on Kubernetes. Linkerd is chosen in the ADR: automatic mTLS, small,
+  edges visible; Istio stays possible. TLS to the shared components; Compose stays plain.
+- **At rest:** envelope encryption in storage-service.
+- **HA database:** CloudNativePG, or an external managed database (`postgresql.mode`).
+- **Kubernetes:** the first real run on kind on this machine.
+- **Releases:** fix deadlines only (48 h / 7 d / 30 d / 90 d), **no LTS line**; NRW's LTS requirement
+  stays unmet and bids must say so.
+- **Mass re-assignment:** a reorganisation job, measured against NRW's volume.
+
+**Plan:** 11 build sessions, P105-S54 to P105-S64 (see ADR 0289 and IMPLEMENTATION_PLAN):
+- migrations (2);
+- kind (1);
+- mTLS (1);
+- encryption at rest (2);
+- HA database (1);
+- reorganisation (2);
+- fix deadlines (1);
+- rehearsal and close (1).
+
+**What changed:** `docs/adr/0289-operations-hardening-scoping.md` (new); IMPLEMENTATION_PLAN (candidate 7
+with S53–S64; the product-work list marks it scoped); ADR 0260's status names its scheduled sessions.
+
+**Checks:** none needed (no code). `graphify update` stays for the end of this plan.
+
 **Last completed:** P105-S52, rehearsal and close of candidate 5
 ([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S52").
 **Candidate 5 is closed, and with it the six candidates of phase 105** (P105-S1 to P105-S52). **The
