@@ -485,3 +485,41 @@ dedicated is always allowed, for example for a tenant with stricter protection n
 - **Development:** `tenant-up.sh --with-ui` also builds and starts the tenant's user-ui and admin-ui
   with its addresses.
 
+
+## Built in P105-S48 — shares across tenants I
+
+- **Scope of S48:** shares with *people* of another tenant of the shared realm, at the API and the
+  CLI. Moved to S49: the share dialog, „Geteilt aus Mandant X", the home tenant's notice and its audit
+  of receipt and end, shares with groups, and guests from tenants with a dedicated Keycloak (brokering).
+  Sign-in of guests through SSO also comes in S49; S48 covers the password login.
+- **Guest principals (permission-service):** table `guest_principal`.
+  - Like machine principals, guests are outside „everyone".
+  - Role assignments only „Lesen" or „Bearbeiten", only on `folder`/`case` resources, never at the
+    root; no group membership (`409` each).
+  - `GET`/`PUT`/`DELETE /guest-principals/{id}` for auth-service or user management; events
+    `permission.guest_principal.set|removed`.
+- **Shares (auth-service):** `POST /shares` (`admin.user_management`, tenant mode).
+  - The person is identified like for admitting: username and email, otherwise `404`. A person of
+    this tenant gets `409`.
+  - The share marks the guest and assigns the role on the object; with four-eyes on role assignments
+    it is recorded as `pending_approval`.
+  - Table `tenant_share` is the record; `GET /shares`; `DELETE /shares/{id}`; events
+    `auth.share.created|revoked`.
+- **Admission:** Keycloak signs the guest in (one realm), and the tenant check refuses the token.
+  - With an active share, auth-service issues a token of its own: local issuer, role `og-guest` only,
+    claims `og_guest` and `og_home_tenant`, no `og_tenant`.
+  - The gateway passes local tokens with their roles, so it needed no change: every service sees
+    `X-DMS-Roles: og-guest` and the guest's own `sub` as principal.
+  - Refreshing needs an active share and an enabled account.
+- **Audit in the sharing installation:**
+  - the share, its revocation and the guest mark are events;
+  - document-service traces every view and download by `og-guest`, whatever the trace configuration
+    says;
+  - writes carry the guest as actor, like any person's.
+- **Revocation:** the role assignment goes, so access ends at once, even with a token still valid.
+  - The guest mark stays. The live check found that removing it after the last share put the person
+    back into „everyone", and their still-valid guest token then carried everyone's rights.
+  - The mark goes only when the person is admitted to the tenant as a member (`POST /users/join`).
+- **Found along the way:** document-service answered a folder that folder-service refuses with `500`;
+  it now answers `403`.
+- **CLI:** `dms share create|list|revoke`.

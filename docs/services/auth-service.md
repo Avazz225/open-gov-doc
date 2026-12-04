@@ -673,6 +673,25 @@ several tenant installations. `tenancy.py`:
     from each tenant's root group, which fleet-management or `tenant-keycloak.py add` write. It is
     empty for a standalone installation and for local accounts.
   - `GET /tenant-mode` → `{tenant}`, so admin-ui knows to offer admitting.
+- **Shares with people of other tenants (P105-S48, ADR 0288 Decision 5):**
+  - `POST /shares {username, email, resource_id, resource_type: folder|case, role: Lesen|Bearbeiten,
+    label}` (`admin.user_management`, tenant mode only). The person is found like for admitting
+    (both must match, otherwise `404`); a person of this tenant gets `409` (give the right directly).
+  - A share marks the person as a **guest principal** in permission-service and assigns the role on
+    the object. A `409` from there (root, other resource type) is passed on. With four-eyes on role
+    assignments the share is recorded as `pending_approval`.
+  - Table `tenant_share` (guest, home tenants, object, role, state, who and when for creating and
+    revoking). Events `auth.share.created`/`auth.share.revoked`.
+  - `GET /shares[?include_revoked=true]`; `DELETE /shares/{id}` removes the role assignment (access
+    ends at once) and marks the share revoked. The guest mark stays: without it the person would be
+    back in „everyone", and a guest token still within its lifetime would carry everyone's rights
+    (found live). `POST /users/join` removes it when the person becomes a member here.
+  - **Guest login:** Keycloak signs the guest in (one realm), the tenant check refuses the token, and
+    with an active share auth-service issues a **local** token instead: role `og-guest` only, claims
+    `og_guest` and `og_home_tenant`, no `og_tenant`. Refreshing needs an active share and an enabled
+    account; after revoking, refresh and login answer `401`.
+  - Not yet: sign-in of guests through SSO, shares with groups, the home tenant's notice and audit
+    (P105-S49).
 
 ## Open Points
 

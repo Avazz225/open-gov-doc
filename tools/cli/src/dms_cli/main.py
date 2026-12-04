@@ -40,6 +40,7 @@ from dms_cli.commands import (
     retention,
     role,
     saml,
+    share,
     storage_quotas,
     user,
     vulnerabilities,
@@ -74,6 +75,7 @@ config.register(app)
 query.register(app)
 object_type.register(app)
 user.register(app)
+share.register(app)
 role.register(app)
 registry.register(app)
 workflow.register(app)

@@ -1,6 +1,11 @@
 import httpx
 
 
+class FolderAccessDeniedError(Exception):
+    """folder-service refused the acting user the folder (401/403) - the
+    caller answers 403, not 500 (found with a revoked guest, P105-S48)."""
+
+
 class FolderClient:
     """HTTP client for the Folder Service (2.1) - Document Service uses
     this to check the existence of a given ``folder_id`` and read its
@@ -25,6 +30,8 @@ class FolderClient:
         )
         if response.status_code == 404:
             return None
+        if response.status_code in (401, 403):
+            raise FolderAccessDeniedError(folder_id)
         response.raise_for_status()
         return response.json()
 

@@ -64,6 +64,7 @@ def mint_token(
     username: str,
     roles: list[str],
     expires_in_seconds: int,
+    extra_claims: dict | None = None,
 ) -> str:
     """Issues a single token with the same claim shape as Keycloak
     (`sub`, `preferred_username`, `realm_access.roles`, `aud`) - downstream
@@ -90,6 +91,10 @@ def mint_token(
         "exp": now + expires_in_seconds,
         "jti": secrets.token_urlsafe(16),
     }
+    if extra_claims:
+        # A guest token (P105-S48) adds who the guest is; the registered
+        # claims above always win.
+        claims = {**extra_claims, **claims}
     return jwt.encode(
         claims, private_key_pem.decode("ascii"), algorithm="RS256", headers={"kid": kid}
     )

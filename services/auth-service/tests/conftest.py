@@ -124,6 +124,7 @@ async def _clean_tables():
             )
         )
         await conn.execute(text("TRUNCATE auth.ad_group_mapping_default_role"))
+        await conn.execute(text("TRUNCATE auth.tenant_share"))  # P105-S48
         # P105-S8 (ADR 0284): the AD/LDAP directory; P105-S9's columns the
         # same ad-hoc way as main.py's lifespan.
         for column in (

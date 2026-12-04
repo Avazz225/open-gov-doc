@@ -380,3 +380,29 @@ class SamlIdp(Base):
     imported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+
+
+class TenantShare(Base):
+    """A folder or case shared with a person of another tenant of the shared
+    realm (P105-S48, ADR 0288 Decision 5). The right itself is a role
+    assignment in permission-service; this row is the share's record (who,
+    what, by whom, until when) and admits the guest at login."""
+
+    __tablename__ = "tenant_share"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    guest_sub: Mapped[str] = mapped_column(String(64), index=True)
+    guest_username: Mapped[str] = mapped_column(String(256))
+    guest_email: Mapped[str] = mapped_column(String(320))
+    # The guest's tenants when shared, comma-separated (for the record).
+    home_tenants: Mapped[str] = mapped_column(String(256))
+    resource_id: Mapped[str] = mapped_column(String(128))
+    resource_type: Mapped[str] = mapped_column(String(16))  # folder | case
+    label: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    role: Mapped[str] = mapped_column(String(32))  # Lesen | Bearbeiten
+    # active | pending_approval (the role assignment waits for four eyes)
+    state: Mapped[str] = mapped_column(String(24), default="active")
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

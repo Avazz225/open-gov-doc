@@ -16,6 +16,7 @@ from permission_service.models import (
     EffectivePermissionCache,
     Group,
     GroupMembership,
+    GuestPrincipal,
     MachinePrincipal,
     PermissionCacheGeneration,
     PrincipalCacheGeneration,
@@ -903,16 +904,97 @@ EVERYONE_ROLE_NAME = "everyone"
 def _everyone_match(principal_id: str):
     """The "everyone" group's assignments, for every principal except a
     machine client (P105-S28, ADR 0287): a Fachverfahren holds only the roles
-    assigned to it. A correlated NOT EXISTS, so no extra round trip."""
+    assigned to it - and, since P105-S48 (ADR 0288), except a guest of another
+    tenant, who holds only what was shared. Correlated NOT EXISTS, so no extra
+    round trip."""
     return and_(
         RoleAssignment.principal_type == EVERYONE_PRINCIPAL_TYPE,
         RoleAssignment.principal_id == EVERYONE_PRINCIPAL_ID,
         ~exists().where(MachinePrincipal.principal_id == principal_id),
+        ~exists().where(GuestPrincipal.principal_id == principal_id),
     )
 
 
 async def is_machine_principal(session: AsyncSession, principal_id: str) -> bool:
     return await session.get(MachinePrincipal, principal_id) is not None
+
+
+async def outside_everyone(session: AsyncSession, principal_id: str) -> bool:
+    """Machine clients and guests aren't members of "everyone"."""
+    return await is_machine_principal(session, principal_id) or (
+        await session.get(GuestPrincipal, principal_id) is not None
+    )
+
+
+# --- Guests of other tenants (P105-S48, ADR 0288 Decision 5) ----------------
+
+GUEST_ROLES = ("Lesen", "Bearbeiten")
+GUEST_RESOURCE_TYPES = ("folder", "case")
+
+
+class GuestRestrictionError(Exception):
+    """What a guest of another tenant may not hold or join."""
+
+
+async def is_guest_principal(session: AsyncSession, principal_id: str) -> bool:
+    return await session.get(GuestPrincipal, principal_id) is not None
+
+
+async def check_guest_assignment(
+    session: AsyncSession, *, principal_type: str, principal_id: str, role: Role, resource
+) -> None:
+    if principal_type != "user" or not await is_guest_principal(session, principal_id):
+        return
+    if role.name not in GUEST_ROLES:
+        raise GuestRestrictionError(
+            "Gäste anderer Mandanten erhalten nur „Lesen“ oder „Bearbeiten“"
+        )
+    if resource.resource_id == "root" or resource.resource_type not in GUEST_RESOURCE_TYPES:
+        raise GuestRestrictionError(
+            "Gäste anderer Mandanten erhalten Rechte nur an Ordnern und Vorgängen"
+        )
+
+
+async def set_guest_principal(
+    session: AsyncSession, principal_id: str, home_tenant: str, label: str
+) -> bool:
+    existing = await session.get(GuestPrincipal, principal_id)
+    if existing is not None:
+        existing.home_tenant, existing.label = home_tenant, label
+        return False
+    if await session.get(MachinePrincipal, principal_id) is not None:
+        raise GuestRestrictionError("Ein Maschinenkonto kann kein Gast sein")
+    memberships = await session.execute(
+        select(GroupMembership.group_id).where(GroupMembership.principal_id == principal_id)
+    )
+    if memberships.first() is not None:
+        raise GuestRestrictionError("Die Person ist Mitglied einer Gruppe dieses Mandanten")
+    session.add(
+        GuestPrincipal(
+            principal_id=principal_id,
+            home_tenant=home_tenant,
+            label=label,
+            created_at=datetime.now(UTC),
+        )
+    )
+    await session.flush()
+    await invalidate_principals(session, {principal_id})
+    return True
+
+
+async def remove_guest_principal(session: AsyncSession, principal_id: str) -> bool:
+    existing = await session.get(GuestPrincipal, principal_id)
+    if existing is None:
+        return False
+    await session.delete(existing)
+    await session.flush()
+    await invalidate_principals(session, {principal_id})
+    return True
+
+
+async def list_guest_principals(session: AsyncSession) -> list[GuestPrincipal]:
+    rows = await session.execute(select(GuestPrincipal).order_by(GuestPrincipal.label))
+    return list(rows.scalars())
 
 
 async def list_machine_principals(session: AsyncSession) -> list[MachinePrincipal]:
@@ -1186,6 +1268,9 @@ async def add_group_member(
     if await _lock_group_members(session, group_id) is None:
         raise NotFoundError(f"group_id {group_id!r} unbekannt")
     _refuse_directory_group(await session.get(Group, group_id), "Mitglieder ändern")
+    if await is_guest_principal(session, principal_id):
+        # A group's roles reach further than a share (P105-S48).
+        raise GuestRestrictionError("Gäste anderer Mandanten werden nicht Mitglied von Gruppen")
     existing = await session.execute(
         select(GroupMembership).where(
             GroupMembership.group_id == group_id, GroupMembership.principal_id == principal_id
@@ -1506,6 +1591,13 @@ async def create_role_assignment(
     role = await session.get(Role, role_id)
     if role is None:
         raise NotFoundError(f"role_id {role_id!r} unbekannt")
+    await check_guest_assignment(
+        session,
+        principal_type=principal_type,
+        principal_id=principal_id,
+        role=role,
+        resource=resource,
+    )
 
     insert_stmt = (
         pg_insert(RoleAssignment)
@@ -2712,7 +2804,7 @@ async def principal_memberships(session: AsyncSession, principal_id: str) -> dic
     )
     groups = list(rows.scalars())
     group_ids = [g.id for g in groups]
-    if not await is_machine_principal(session, principal_id):
+    if not await outside_everyone(session, principal_id):
         group_ids.append(EVERYONE_PRINCIPAL_ID)
     role_rows = await session.execute(
         select(Role.name)

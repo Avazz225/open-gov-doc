@@ -50,6 +50,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -76,7 +77,7 @@ from document_service.consumer import start_consuming
 from document_service.content_type_sniffer import sniff_content_type
 from document_service.embedded_metadata import apply_mappings as apply_metadata_mappings
 from document_service.embedded_metadata import extract as extract_embedded_metadata
-from document_service.folder_client import FolderClient
+from document_service.folder_client import FolderAccessDeniedError, FolderClient
 from document_service.html_preview_guard import rewrite_external_references
 from document_service.license_client import LicenseLimitClient
 from document_service.models import (
@@ -279,6 +280,11 @@ def _is_html_content_type(content_type: str | None) -> bool:
     return content_type.split(";", 1)[0].strip().lower() == "text/html"
 
 
+# Role of a guest token minted by auth-service for a person of another
+# tenant (P105-S48); mirrors `auth_service.shares.GUEST_ROLE`.
+GUEST_ROLE = "og-guest"
+
+
 async def _should_log_document_access(
     session: AsyncSession, category: str, x_dms_roles: str
 ) -> bool:
@@ -289,6 +295,11 @@ async def _should_log_document_access(
     config = await repository.get_audit_trace_config(session)
     overrides = await repository.list_role_overrides(session)
     roles = {role.strip() for role in x_dms_roles.split(",") if role.strip()}
+    if GUEST_ROLE in roles:
+        # A guest of another tenant (P105-S48, ADR 0288): every view and
+        # download is traced, whatever the trace configuration says - the
+        # sharing tenant must be able to show what left it.
+        return True
     return repository.resolve_should_log(category, roles, config, overrides)
 
 
@@ -1204,6 +1215,13 @@ app = FastAPI(
 # Aussonderung hooks for archival-service (P105-S14, ADR 0285).
 app.include_router(aussonderung.router)
 setup_observability(app, settings)
+
+
+@app.exception_handler(FolderAccessDeniedError)
+async def _folder_access_denied(request, exc: FolderAccessDeniedError):
+    """Filing into or moving to a folder the caller may not read: 403 like
+    folder-service's own answer, not an unhandled 500 (P105-S48)."""
+    return JSONResponse(status_code=403, content={"detail": "Kein Zugriff auf den Zielordner"})
 
 
 # Trusted service reads (P94-S3, user decision 2026-11-24): a service that

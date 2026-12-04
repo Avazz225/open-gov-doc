@@ -8,6 +8,7 @@ from dms_permission_client import RoleAssignmentPendingApprovalError, RoleNotFou
 logger = logging.getLogger(__name__)
 
 __all__ = [
+    "GuestRefusedError",
     "PermissionServiceClient",
     "RoleAssignmentPendingApprovalError",
     "RoleNotFoundError",
@@ -15,6 +16,10 @@ __all__ = [
 
 
 _SERVICE_PRINCIPAL = "auth-service"
+
+
+class GuestRefusedError(Exception):
+    """permission-service refused a guest's mark or right (P105-S48)."""
 
 
 def _on_behalf_headers(initiated_by: str) -> dict[str, str]:
@@ -78,6 +83,75 @@ class PermissionServiceClient(_BasePermissionServiceClient):
             response.raise_for_status()
         except httpx.HTTPError:
             logger.warning("machine_principal_remove_failed", extra={"principal_id": principal_id})
+
+    async def set_guest_principal(
+        self, principal_id: str, *, home_tenant: str, label: str, initiated_by: str
+    ) -> None:
+        """Marks a person of another tenant as a guest (P105-S48, ADR 0288):
+        outside "everyone", only „Lesen"/„Bearbeiten" on folders and cases.
+        Raises on failure - a share must never hand out everyone's rights.
+        A refusal (machine principal, group member) is `GuestRefusedError`."""
+        response = await self._client.put(
+            f"/guest-principals/{principal_id}",
+            json={"home_tenant": home_tenant, "label": label},
+            headers=_on_behalf_headers(initiated_by),
+        )
+        if response.status_code == 409:
+            raise GuestRefusedError(response.json().get("detail", ""))
+        response.raise_for_status()
+
+    async def remove_guest_principal(self, principal_id: str, initiated_by: str) -> None:
+        """After the last share: fail-soft, the guest holds no right anymore."""
+        try:
+            response = await self._client.delete(
+                f"/guest-principals/{principal_id}", headers=_on_behalf_headers(initiated_by)
+            )
+            response.raise_for_status()
+        except httpx.HTTPError:
+            logger.warning("guest_principal_remove_failed", extra={"principal_id": principal_id})
+
+    async def grant_guest_role(self, principal_id: str, *, role: str, resource_id: str) -> str:
+        """The share's right: `created`, or `pending_approval` when role
+        assignments need four eyes here. `GuestRefusedError` when
+        permission-service refuses it (wrong role or resource type)."""
+        role_id = await self.get_role_id(role)
+        if role_id is None:
+            raise RoleNotFoundError(f"Rolle {role!r} ist im Permission Service unbekannt")
+        response = await self._client.post(
+            "/role-assignments",
+            json={
+                "principal_type": "user",
+                "principal_id": principal_id,
+                "role_id": role_id,
+                "resource_id": resource_id,
+            },
+        )
+        if response.status_code in (404, 409):
+            raise GuestRefusedError(response.json().get("detail", ""))
+        response.raise_for_status()
+        return response.json()["status"]
+
+    async def revoke_guest_role(
+        self, principal_id: str, *, role: str, resource_id: str, initiated_by: str
+    ) -> int:
+        """Removes the share's role assignment(s); the number removed. Raises
+        on failure - a revoked share must not keep its right."""
+        role_id = await self.get_role_id(role)
+        response = await self._client.get(
+            "/role-assignments", params={"principal_id": principal_id, "resource_id": resource_id}
+        )
+        response.raise_for_status()
+        removed = 0
+        for assignment in response.json():
+            if assignment["role_id"] != role_id:
+                continue
+            deleted = await self._client.delete(
+                f"/role-assignments/{assignment['id']}",
+                headers=_on_behalf_headers(initiated_by),
+            )
+            deleted.raise_for_status()
+            removed += 1
+        return removed
 
     async def requires_approval(self, action_type: str) -> bool:
         """Post-Roadmap Phase 39 Session 3 (ADR 0153) - `auth-service`'s

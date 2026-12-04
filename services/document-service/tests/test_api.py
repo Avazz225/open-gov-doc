@@ -1621,6 +1621,45 @@ def test_get_document_does_not_publish_when_base_config_disables_viewed(client, 
     assert "document.viewed" not in _published_event_types(published)
 
 
+def test_filing_into_a_folder_the_caller_may_not_read_is_403(client, monkeypatch):
+    """P105-S48: folder-service's 403 was an unhandled 500 (a revoked guest)."""
+    from document_service.folder_client import FolderAccessDeniedError
+
+    async def refused(folder_id, *, x_dms_principal=""):
+        raise FolderAccessDeniedError(folder_id)
+
+    monkeypatch.setattr(app.state.folder_client, "get", refused)
+    response = upload(client, folder_id="fremd")
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Kein Zugriff auf den Zielordner"
+
+
+def test_a_guest_of_another_tenant_is_always_traced(client, monkeypatch):
+    """P105-S48: views by a guest token are logged even with the trace off."""
+    published: list[Event] = []
+
+    async def fake_publish(subject: str, data: bytes) -> None:
+        published.append(Event.from_bytes(data))
+
+    monkeypatch.setattr(app.state.event_bus, "publish", fake_publish)
+    client.put(
+        "/audit-trace-config",
+        json={"log_viewed": False, "log_downloaded": False},
+        headers=DOCUMENT_CONFIG_ADMIN_HEADERS,
+    )
+    body = upload(client).json()
+    published.clear()
+
+    client.get(f"/documents/{body['id']}", headers={"X-DMS-Roles": "user"})
+    assert "document.viewed" not in _published_event_types(published)
+    client.get(
+        f"/documents/{body['id']}", headers={"X-DMS-Roles": "og-guest", "X-DMS-Username": "bert"}
+    )
+    client.get(f"/documents/{body['id']}/content", headers={"X-DMS-Roles": "og-guest"})
+    types = _published_event_types(published)
+    assert "document.viewed" in types and "document.downloaded" in types
+
+
 def test_role_override_can_disable_viewed_for_specific_role(client, monkeypatch):
     published: list[Event] = []
 

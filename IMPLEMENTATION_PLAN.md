@@ -6789,9 +6789,19 @@ reward integration, migration, identity and evidence more than single features.
     - live: a t3 person admitted to t2 and switching in t2's real user-ui at 1400/390 px.
 - **P105-S48 — Shares across tenants I.** Guest principals, shares of folders and cases (at most
   „Bearbeiten"), gateway admission, audit on both sides, revocation.
+  - ✅ **Result** (ADR 0288, "Built in P105-S48"):
+    - permission-service `guest_principal`: outside „everyone", only „Lesen"/„Bearbeiten" on folders
+      and cases, never root, no groups;
+    - auth-service `POST/GET/DELETE /shares` (username and email of a person of another tenant),
+      table `tenant_share`; guest login with a local `og-guest` token, refresh only while shared;
+    - document-service traces every guest view and download; revocation ends access at once, and the
+      guest mark stays (found live); a refused target folder is `403`, not `500`;
+    - CLI `dms share`; live in t2 with a t3 person, 26 checks;
+    - home-side audit and notice, groups, SSO guests moved to S49.
 - **P105-S49 — Shares across tenants II.** Share dialog with tenant choice, „Geteilt aus Mandant X" in
-  user-ui, notices to the home tenant, the brokering variant - also identity brokering for tenants with
-  a dedicated Keycloak (moved from S47).
+  user-ui, notices to the home tenant and its audit of a share's receipt and end, shares with groups,
+  guest sign-in through SSO, the brokering variant - also identity brokering for tenants with a
+  dedicated Keycloak (moved from S47).
 - **P105-S50 — Separation evidence.** `docs/security/mandantentrennung.md`, isolation test suite over
   every channel (shared and dedicated), NetworkPolicies per tenant release, chart tests.
 - **P105-S51 — Rehearsal and close.** Test platform with three tenants (two shared, one dedicated), a

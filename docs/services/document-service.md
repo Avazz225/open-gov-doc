@@ -750,6 +750,13 @@ Full implementation of Concept §2.5's special trash areas (regular/personal/cla
 
 ## Audit Depth for the Forensic Trace (5.4b, since P7-S2c)
 
+**Guests of other tenants (P105-S48, ADR 0288):** a caller with the role `og-guest` in `X-DMS-Roles`
+(auth-service's guest token) is always traced, whatever the base configuration and role overrides
+say.
+
+**Target folder refused (P105-S48):** filing into or moving to a folder that folder-service refuses
+the caller answers `403` „Kein Zugriff auf den Zielordner" (before, an unhandled `500`).
+
 The basis for object-related traceability (forensic trace, see `docs/services/reporting-service.md`) includes gapless visibility of read access — until P7-S2c this service published no event at all for this (`GET /documents/{id}` and the content downloads ran completely unaudited). Since this session, this is configurably loggable:
 
 - **Two new event types**: `document.viewed` (only on the single retrieval `GET /documents/{id}`, not on the listing) and `document.downloaded` (both content endpoints) — both fall under the already-existing `document.>` wildcard, `audit-service` needed no code change for it.

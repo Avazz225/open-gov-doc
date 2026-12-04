@@ -22,6 +22,13 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Shares with people of other tenants** (P105-S48, ADR 0288) — auth-service, permission-service,
+  document-service, CLI:
+  - a tenant shares a folder or case with a person of another tenant, by username and email, with
+    „Lesen" or „Bearbeiten" (`dms share create|list|revoke`);
+  - the guest signs in with their own password and sees only what was shared, not what „everyone"
+    may see here; every view and download by a guest is in the audit trail;
+  - revoking ends access at once.
 - **People in several tenants** (P105-S47, ADR 0288) — auth-service, admin-ui, user-ui, CLI:
   - an admin admits a person of another tenant by username and email (admin-ui „Person aus einem
     anderen Mandanten aufnehmen", `dms user join`); the person keeps their own password;
@@ -405,6 +412,8 @@ versions per [SemVer](https://semver.org/).
 
 ### Fixed
 
+- **Filing into a folder without access answered 500** (P105-S48) — document-service: filing into or
+  moving to a folder the caller may not read now answers `403` „Kein Zugriff auf den Zielordner".
 - **Helm: config-service without document- and folder-service addresses** (P105-S33) — the chart
   didn't pass them, so the categories `deletion_reason_catalogs` and `export_config` failed on
   Kubernetes; the chart also lacked an `existingSecret` entry for import-service's database password.

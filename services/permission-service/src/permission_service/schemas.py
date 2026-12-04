@@ -385,6 +385,22 @@ class OrgHierarchyGrantOut(BaseModel):
     deputy_principal_ids: list[str]
 
 
+class GuestPrincipalIn(BaseModel):
+    """P105-S48: a person of another tenant holding a share here."""
+
+    home_tenant: str = Field(min_length=1, max_length=64)
+    label: str = Field(default="", max_length=256)
+
+
+class GuestPrincipalOut(BaseModel):
+    model_config = {"from_attributes": True}
+
+    principal_id: str
+    home_tenant: str
+    label: str
+    created_at: datetime
+
+
 class MachinePrincipalIn(BaseModel):
     """P105-S28 (ADR 0287): a Fachverfahren's service account."""
 

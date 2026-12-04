@@ -125,6 +125,37 @@ class UserJoin(BaseModel):
     email: str = Field(min_length=3, max_length=255)
 
 
+class ShareCreate(BaseModel):
+    """P105-S48: share a folder or case with a person of another tenant,
+    identified like admitting by username and email; at most „Bearbeiten"."""
+
+    username: str = Field(min_length=1, max_length=255)
+    email: str = Field(min_length=3, max_length=255)
+    resource_id: str = Field(min_length=1, max_length=128)
+    resource_type: Literal["folder", "case"]
+    role: Literal["Lesen", "Bearbeiten"] = "Lesen"
+    label: str | None = Field(default=None, max_length=256)
+
+
+class ShareOut(BaseModel):
+    model_config = {"from_attributes": True}
+
+    id: int
+    guest_sub: str
+    guest_username: str
+    guest_email: str
+    home_tenants: str
+    resource_id: str
+    resource_type: str
+    label: str | None
+    role: str
+    state: str
+    created_by: str
+    created_at: datetime
+    revoked_by: str | None
+    revoked_at: datetime | None
+
+
 class TenantEntry(BaseModel):
     id: str
     display_name: str

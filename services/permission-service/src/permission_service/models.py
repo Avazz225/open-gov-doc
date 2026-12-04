@@ -373,3 +373,19 @@ class SeedStep(Base):
 
     name: Mapped[str] = mapped_column(String(128), primary_key=True)
     applied_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class GuestPrincipal(Base):
+    """A person of another tenant of the platform's shared realm holding a
+    share here (P105-S48, ADR 0288 Decision 5). Like a machine client not a
+    member of "everyone"; on top, it may only hold „Lesen" or „Bearbeiten" on
+    folders and cases (never the root, never an admin role) and joins no
+    group. auth-service registers it with the first share and removes it with
+    the last."""
+
+    __tablename__ = "guest_principal"
+
+    principal_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    home_tenant: Mapped[str] = mapped_column(String(64))
+    label: Mapped[str] = mapped_column(String(256), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

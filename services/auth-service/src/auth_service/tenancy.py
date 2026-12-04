@@ -180,6 +180,29 @@ class TenantKeycloakAdmin:
         self._admin.update_user(raw["id"], payload=representation)
         return {**raw, "attributes": attributes}
 
+    def find_guest(self, username: str, email: str) -> dict | None:
+        """A person of another tenant to share with (P105-S48): username and
+        email must both match, like admitting. None when nothing matches,
+        when the account is disabled or belongs to no tenant. A person of
+        this tenant is returned too - the caller tells the two apart."""
+        matches = self._admin.get_users({"username": username, "exact": True})
+        raw = matches[0] if matches else None
+        if raw is None or (raw.get("email") or "").lower() != email.strip().lower():
+            return None
+        if not raw.get("enabled", True) or not user_tenants(raw):
+            return None
+        return raw
+
+    def guest_still_active(self, user_id: str) -> bool:
+        """The guest's account still exists and is enabled (checked at every
+        refresh of a guest token) - read past the tenant's own view, since a
+        guest is by definition not a person of this tenant."""
+        try:
+            raw = self._admin.get_user(user_id)
+        except KeycloakGetError:
+            return False
+        return bool(raw.get("enabled", True)) and bool(user_tenants(raw))
+
     def directory_entries(self, tenants: list[str]) -> list[dict]:
         """Name and addresses of the given tenants, which fleet-management
         keeps on each tenant's root group (`og_display_name`,

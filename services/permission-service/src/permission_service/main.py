@@ -57,6 +57,8 @@ from permission_service.schemas import (
     GroupMemberOut,
     GroupOrgUnitUpdate,
     GroupOut,
+    GuestPrincipalIn,
+    GuestPrincipalOut,
     MachinePrincipalIn,
     MachinePrincipalOut,
     MaintenanceModeActionResult,
@@ -513,6 +515,8 @@ async def update_role(
         )
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except repository.GuestRestrictionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     await session.commit()
     # P71-S2: same gap as `create_role` above.
     await publish_event(
@@ -631,6 +635,8 @@ async def add_group_member(
         membership = await repository.add_group_member(session, group_id, payload.principal_id)
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except repository.GuestRestrictionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except repository.DirectoryGroupReadOnlyError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     await session.commit()
@@ -834,6 +840,8 @@ async def create_role_assignment(
         )
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except repository.GuestRestrictionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     await session.commit()
     # P71-S2: same gap as `create_role` above - the four-eyes-approved path
     # already publishes this, the direct/default path never did.
@@ -927,6 +935,61 @@ async def _require_machine_principal_admin(session: AsyncSession, identity: Acti
     if identity.principal != "auth-service":
         await _require_role_management(session, identity.principal)
     return identity.on_behalf_of or identity.principal
+
+
+@app.get("/guest-principals", response_model=list[GuestPrincipalOut])
+async def list_guest_principals(
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> list:
+    """Guests of other tenants (P105-S48, ADR 0288)."""
+    await _require_machine_principal_admin(session, identity)
+    return await repository.list_guest_principals(session)
+
+
+@app.put("/guest-principals/{principal_id}", status_code=204)
+async def set_guest_principal(
+    principal_id: str,
+    payload: GuestPrincipalIn,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Marks a person of another tenant as a guest here (auth-service, with
+    their first share): outside "everyone", only „Lesen"/„Bearbeiten" on
+    folders and cases, no group."""
+    actor = await _require_machine_principal_admin(session, identity)
+    try:
+        created = await repository.set_guest_principal(
+            session, principal_id, payload.home_tenant, payload.label
+        )
+    except repository.GuestRestrictionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    await session.commit()
+    if created:
+        await publish_event(
+            "permission.guest_principal.set",
+            {
+                "principal_id": principal_id,
+                "home_tenant": payload.home_tenant,
+                "label": payload.label,
+            },
+            actor=actor,
+        )
+
+
+@app.delete("/guest-principals/{principal_id}", status_code=204)
+async def remove_guest_principal(
+    principal_id: str,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    actor = await _require_machine_principal_admin(session, identity)
+    removed = await repository.remove_guest_principal(session, principal_id)
+    await session.commit()
+    if removed:
+        await publish_event(
+            "permission.guest_principal.removed", {"principal_id": principal_id}, actor=actor
+        )
 
 
 @app.put("/machine-principals/{principal_id}", status_code=204)

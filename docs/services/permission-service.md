@@ -3,7 +3,7 @@
 **Responsibility:** RBAC — roles, assignments to principals (users/groups) on resources, inheritance along a resource hierarchy, a materialized event-driven permissions cache (Concept 4.1). Since P3-S4, additionally scope locks (4.7): temporary, RBAC-overriding locking of entire resource subtrees. Since P6-S4, additionally the generic four-eyes approval mechanism (4.3), also used by other services (e.g. Document Service). Since P6-S5, additionally home of the system's own, domain-separated admin roles (4.6) — completely separate from Keycloak realm roles, see [ADR 0023](../adr/0023-superuser-breakglass-and-domain-admin-accounts.md). Since P6-S6, additionally home of the system-wide maintenance-mode state (emergency shutdown, 4.8) — see [ADR 0024](../adr/0024-not-shutdown-gateway-enforced.md).
 
 **Concept reference:** 4.1, 4.3, 4.6, 4.7, 4.8, 4.4a (deputizing during absence, since P14-S11), 14.2 (org-hierarchy foundation, Post-Roadmap Phase 31 Session 9)
-**Own Postgres schema:** `permission` (tables `role`, `role_assignment`, `resource_node`, `effective_permission_cache`, `permission_cache_generation`, `principal_cache_generation`, `scope_lock`, `approval_action_config`, `approval_request`, `system_maintenance_mode`, `delegation`, `group`, `group_membership`, `supervisor_assignment`)
+**Own Postgres schema:** `permission` (tables `role`, `role_assignment`, `resource_node`, `effective_permission_cache`, `permission_cache_generation`, `principal_cache_generation`, `scope_lock`, `approval_action_config`, `approval_request`, `system_maintenance_mode`, `delegation`, `group`, `group_membership`, `supervisor_assignment`, `machine_principal` (P105-S28), `guest_principal` (P105-S48))
 
 ## API
 
@@ -613,6 +613,19 @@ access to its document.
   subscriptions.
 - **Consequence:** a machine client sees the root only with a right there; it addresses its folders by
   id (or through CMIS, which lists what it may read).
+
+## Guest principals (P105-S48, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+
+- **Table `guest_principal`** (`principal_id`, `home_tenant`, `label`, `created_at`): people of
+  another tenant that this tenant shared a folder or case with. Like machine principals they are
+  **outside „everyone"** (the same `NOT EXISTS`, and `principal_memberships`).
+- **Restrictions** (`409`): role assignments only „Lesen" or „Bearbeiten", only on resources of type
+  `folder` or `case`, never at the root; no group membership; a machine principal or an existing
+  group member can't become a guest.
+- **API:** `GET /guest-principals`, `PUT`/`DELETE /guest-principals/{id}`, for auth-service (also on
+  an admin's behalf) or user management. Events `permission.guest_principal.set|removed`. auth-service
+  sets the mark with a share and removes it only when the person is admitted to the tenant; revoking
+  a share leaves it, so the person never falls back into „everyone" while a guest token is alive.
 
 ## Seeded role `service-change-log` (P105-S32, [ADR 0287](../adr/0287-integration-surface-for-fachverfahren-scoping.md))
 

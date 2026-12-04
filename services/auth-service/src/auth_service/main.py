@@ -50,6 +50,7 @@ from auth_service import (
     local_token_issuer,
     metrics,
     saml,
+    shares,
     superuser,
     tenancy,
     tracking,
@@ -72,9 +73,15 @@ from auth_service.models import (
     SamlIdp,
     SsoConfig,
     TechnicalAccount,
+    TenantShare,
     UserTrackingConfig,
 )
-from auth_service.permission_client import PermissionServiceClient
+from auth_service.permission_client import (
+    GuestRefusedError,
+    PermissionServiceClient,
+    RoleAssignmentPendingApprovalError,
+    RoleNotFoundError,
+)
 from auth_service.schemas import (
     AdGroupCompositeRuleActionResult,
     AdGroupCompositeRuleIn,
@@ -120,6 +127,8 @@ from auth_service.schemas import (
     SamlIdpOut,
     SamlIdpPublic,
     SamlSpInfo,
+    ShareCreate,
+    ShareOut,
     SsoConfigIn,
     SsoConfigOut,
     SuperuserStatus,
@@ -609,6 +618,18 @@ _keycloak_validator = MultiIssuerTokenValidator(
     )
 )
 
+# The whole shared realm, no tenant check (P105-S48): who a refused person is,
+# to admit them as a guest when this tenant shared something with them.
+_realm_validator = MultiIssuerTokenValidator(
+    keycloak_validators(
+        settings.keycloak_base_url,
+        settings.keycloak_realm,
+        settings.keycloak_client_id,
+        settings.keycloak_public_base_url,
+        tenant=None,
+    )
+)
+
 
 # Keycloak's own answers to a failed grant - a tenant's refusal repeats them
 # word for word, so it can't tell anyone that an account exists elsewhere.
@@ -851,9 +872,17 @@ async def login(
         except InvalidCredentialsError as exc:
             metrics.count_login("keycloak", "rejected")
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
-        await _require_tenant(raw_tokens)
-        tokens = TokenResponse(**raw_tokens)
-        auth_method = "keycloak"
+        try:
+            await _require_tenant(raw_tokens)
+            tokens = TokenResponse(**raw_tokens)
+            auth_method = "keycloak"
+        except HTTPException:
+            # Not a person of this tenant - perhaps a guest (P105-S48).
+            guest_tokens = await _guest_tokens_for(raw_tokens["access_token"], session)
+            if guest_tokens is None:
+                metrics.count_login("keycloak", "rejected")
+                raise
+            tokens, auth_method = guest_tokens, "guest"
     metrics.count_login(auth_method, "success")
     await _maybe_track_session_event(
         session,
@@ -865,6 +894,66 @@ async def login(
     )
     await session.commit()
     return tokens
+
+
+def _mint_guest_tokens(*, subject: str, username: str, extra: dict) -> TokenResponse:
+    """A guest's token pair (P105-S48): this installation's own issuer, the
+    single role `og-guest` - never the roles of the guest's home tenant."""
+    signing_key = app.state.local_signing_key
+
+    def mint(ttl: int) -> str:
+        return local_token_issuer.mint_token(
+            private_key_pem=signing_key.private_key_pem,
+            kid=signing_key.kid,
+            audience=settings.keycloak_client_id,
+            subject=subject,
+            username=username,
+            roles=[shares.GUEST_ROLE],
+            expires_in_seconds=ttl,
+            extra_claims=extra,
+        )
+
+    return TokenResponse(
+        access_token=mint(settings.local_access_token_ttl_seconds),
+        refresh_token=mint(settings.local_refresh_token_ttl_seconds),
+        expires_in=settings.local_access_token_ttl_seconds,
+        token_type="bearer",
+    )
+
+
+async def _guest_tokens_for(access_token: str, session: AsyncSession) -> TokenResponse | None:
+    """A person the tenant check refused, signed in by the shared realm: a
+    guest token when this tenant has an active share with them, else None
+    (the caller then answers exactly like for wrong credentials). Keycloak's
+    session was already ended by the tenant check."""
+    if not settings.keycloak_tenant:
+        return None
+    try:
+        claims = _realm_validator.validate(access_token)
+    except InvalidTokenError:
+        return None
+    if not claims.get("sub") or not await shares.has_active_share(session, claims["sub"]):
+        return None
+    home = [t for t in token_tenants(claims) if t != settings.keycloak_tenant]
+    return _mint_guest_tokens(
+        subject=claims["sub"],
+        username=claims.get("preferred_username", ""),
+        extra=shares.guest_claims(claims, home),
+    )
+
+
+async def _refresh_guest_token(claims: dict, session: AsyncSession) -> TokenResponse:
+    """Only while a share is active and the account is still enabled - a
+    revoked share ends the guest's session at the next refresh."""
+    refused = HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Keine Freigabe mehr")
+    if not await shares.has_active_share(session, claims["sub"]):
+        raise refused
+    if not await asyncio.to_thread(app.state.keycloak_admin.guest_still_active, claims["sub"]):
+        raise refused
+    extra = {k: claims.get(k) for k in shares.guest_claims({}, []).keys()}
+    return _mint_guest_tokens(
+        subject=claims["sub"], username=claims.get("preferred_username", ""), extra=extra
+    )
 
 
 async def _refresh_technical_account_token(
@@ -882,6 +971,8 @@ async def _refresh_technical_account_token(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Ungültiges Refresh-Token"
         ) from exc
+    if shares.is_guest_token(claims):
+        return await _refresh_guest_token(claims, session)
     account = await session.get(TechnicalAccount, int(claims["sub"]))
     if account is None or not account.enabled:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Konto nicht aktiv")
@@ -1362,12 +1453,150 @@ async def join_user(payload: UserJoin, user: dict = Depends(get_current_user)) -
             detail="Keine Person mit diesem Benutzernamen und dieser E-Mail, "
             "die noch nicht zu diesem Mandanten gehört",
         )
+    # A former guest is now a person of this tenant (P105-S48): back in
+    # "everyone", groups allowed.
+    await app.state.permission_client.remove_guest_principal(joined["id"], initiated_by=user["sub"])
     await publish_event(
         "auth.user.joined",
         {"user_id": joined["id"], "username": joined["username"], "joined_by": user["sub"]},
         actor=user["sub"],
     )
     return admin_users._to_user_dict(joined)
+
+
+@app.post("/shares", response_model=ShareOut, status_code=201)
+async def create_share(
+    payload: ShareCreate,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> TenantShare:
+    """Shares a folder or case with a person of another tenant of the shared
+    realm (P105-S48, ADR 0288 Decision 5): identified by username and email
+    (`404` without saying which part didn't match), at most „Bearbeiten".
+    The person becomes a guest here: outside "everyone", only what was
+    shared. A person of this tenant gets `409` - give them the right
+    directly."""
+    await _require_user_management(user)
+    if not settings.keycloak_tenant:
+        raise HTTPException(status_code=404, detail="Nur im gemeinsamen Keycloak der Plattform")
+    person = await asyncio.to_thread(
+        app.state.keycloak_admin.find_guest, payload.username, payload.email
+    )
+    if person is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Keine Person eines anderen Mandanten mit diesem Benutzernamen "
+            "und dieser E-Mail",
+        )
+    home = tenancy.user_tenants(person)
+    if settings.keycloak_tenant in home:
+        raise HTTPException(
+            status_code=409,
+            detail="Die Person gehört zu diesem Mandanten - Rechte direkt vergeben, nicht teilen",
+        )
+    if await shares.find_active(
+        session, guest_sub=person["id"], resource_id=payload.resource_id, role=payload.role
+    ):
+        raise HTTPException(status_code=409, detail="Diese Freigabe besteht bereits")
+    client = app.state.permission_client
+    label = f"{person['username']} ({', '.join(home)})"
+    try:
+        await client.set_guest_principal(
+            person["id"], home_tenant=",".join(home), label=label, initiated_by=user["sub"]
+        )
+        # The guest mark stays even when this fails (see `revoke_share`).
+        state = await client.grant_guest_role(
+            person["id"], role=payload.role, resource_id=payload.resource_id
+        )
+    except (GuestRefusedError, RoleNotFoundError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except RoleAssignmentPendingApprovalError:
+        state = "pending_approval"
+    share = TenantShare(
+        guest_sub=person["id"],
+        guest_username=person["username"],
+        guest_email=person.get("email") or "",
+        home_tenants=",".join(home),
+        resource_id=payload.resource_id,
+        resource_type=payload.resource_type,
+        label=payload.label,
+        role=payload.role,
+        state="active" if state == "created" else "pending_approval",
+        created_by=user["sub"],
+        created_at=datetime.now(UTC),
+    )
+    session.add(share)
+    await session.commit()
+    await session.refresh(share)
+    await publish_event(
+        "auth.share.created",
+        {
+            "share_id": share.id,
+            "guest_sub": share.guest_sub,
+            "guest_username": share.guest_username,
+            "home_tenants": home,
+            "resource_id": share.resource_id,
+            "resource_type": share.resource_type,
+            "role": share.role,
+            "state": share.state,
+        },
+        actor=user["sub"],
+    )
+    return share
+
+
+@app.get("/shares", response_model=list[ShareOut])
+async def list_shares(
+    include_revoked: bool = False,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[TenantShare]:
+    """This tenant's shares with people of other tenants (P105-S48)."""
+    await _require_user_management(user)
+    return await shares.list_shares(session, include_revoked=include_revoked)
+
+
+@app.delete("/shares/{share_id}", response_model=ShareOut)
+async def revoke_share(
+    share_id: int,
+    user: dict = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> TenantShare:
+    """Revokes a share (P105-S48): its role assignment goes, so the guest's
+    access ends at once; their token can't be refreshed without another
+    active share. The guest mark stays: without it the person would be back
+    in "everyone" here, and a guest token still within its lifetime would
+    carry everyone's rights. It goes only when the person is admitted to
+    this tenant (`POST /users/join`)."""
+    await _require_user_management(user)
+    share = await session.get(TenantShare, share_id)
+    if share is None or share.revoked_at is not None:
+        raise HTTPException(status_code=404, detail="Keine aktive Freigabe mit dieser Nummer")
+    client = app.state.permission_client
+    others = [s for s in await shares.active_shares(session, share.guest_sub) if s.id != share.id]
+    if not any(s.resource_id == share.resource_id and s.role == share.role for s in others):
+        await client.revoke_guest_role(
+            share.guest_sub,
+            role=share.role,
+            resource_id=share.resource_id,
+            initiated_by=user["sub"],
+        )
+    share.revoked_at = datetime.now(UTC)
+    share.revoked_by = user["sub"]
+    await session.commit()
+    await session.refresh(share)
+    await publish_event(
+        "auth.share.revoked",
+        {
+            "share_id": share.id,
+            "guest_sub": share.guest_sub,
+            "guest_username": share.guest_username,
+            "resource_id": share.resource_id,
+            "role": share.role,
+        },
+        actor=user["sub"],
+    )
+    return share
 
 
 @app.get("/users/{user_id}", openapi_extra=PUBLIC, response_model=UserLookupOut)
