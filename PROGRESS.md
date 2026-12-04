@@ -72,6 +72,53 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S57, service mesh and TLS to the shared components
+([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S57"; candidate 7).
+**Next: P105-S58**, encryption at rest I: envelope encryption in storage-service (data key per object,
+master key from a key provider, header with key id and format), both formats readable, master-key
+rotation.
+
+**What changed:**
+- **New:**
+  - `scripts/k8s/mesh-up.sh`, `infra/k8s/kind/values-hardened.yaml`;
+  - `infra/k8s/dms/templates/tls.yaml`;
+  - `infra/k8s/tests/test_mesh_and_tls.py`.
+- **Chart:**
+  - `mesh.*`: injection annotations (services, Keycloak, Redis), NATS port skipped by the proxy;
+  - a ServiceAccount per component, API token only for `networkPolicy.kubernetesApi.components`;
+  - a mesh NetworkPolicy;
+  - `tls.*` with URLs, server configuration (PostgreSQL `hostssl` only), CA bundle init container and
+    env for the services and migration Jobs, generated or existing certificates.
+- **kind-up.sh:** `DMS_K8S_HARDENED=1`.
+- **smoke-check.py:** `--hardened`.
+- **gateway-service:** the Redis client retries on a broken connection (test with `CLIENT KILL`).
+- **fleet-management-service:** the tenant bundle opens Keycloak's 8443.
+- **Docs:**
+  - ADR 0289, `infra/k8s/README.md` (mesh and TLS);
+  - `docs/security/mandantentrennung.md` (2.6a Transportverschlüsselung, Compose stays plain);
+  - CHANGELOG, IMPLEMENTATION_PLAN.
+
+**Checks:**
+- **Live on kind, hardened release:** `smoke-check.py --hardened` 18/18:
+  - 119 edges mTLS with both sides' own identities;
+  - 51 PostgreSQL connections and 51 NATS clients on TLS 1.3;
+  - MinIO and Keycloak only over HTTPS;
+  - API path and NetworkPolicy probes as before.
+- **Further live checks:**
+  - a PostgreSQL connection with `ssl=disable` refused by `pg_hba`; `verify-full` connects;
+  - Redis restarted: the first sign-in afterwards answered 200, where it had answered 500 before the fix.
+- **Found and fixed on the way:**
+  - NATS behind the Linkerd proxy timed out (server speaks first);
+  - every pod shared the `default` identity;
+  - Redis had no identity and no TLS.
+- **Tests:**
+  - chart tests 16 (+6);
+  - gateway-service rate limiter 5 (+1; without the retry the same sequence raised `ConnectionError`);
+  - fleet-management `test_tenants` green.
+- The rest of the gateway and fleet suites needs the full Compose stack (stopped): not run.
+- ruff and `versions.py check` green.
+- The kind cluster still runs, hardened (`scripts/k8s/kind-down.sh` removes it).
+
 **Last completed:** P105-S56, the first real Kubernetes install, on kind
 ([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S56"; candidate 7).
 **Next: P105-S57**, Linkerd mTLS on kind and TLS to PostgreSQL, NATS, S3 and Keycloak.

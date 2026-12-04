@@ -313,7 +313,9 @@ def helm(
     # P105-S51 (ADR 0288 Decision 6): NetworkPolicies on, and the shared
     # components reachable on their ports only - from the platform's
     # namespace, nothing else of it.
-    ports = {"postgres": [5432], "nats": [4222], "s3": [9000, 443], "keycloak": [8080]}
+    # Keycloak also on 8443: its HTTPS port once the platform runs it with TLS
+    # (P105-S57, ADR 0289 Decision 2).
+    ports = {"postgres": [5432], "nats": [4222], "s3": [9000, 443], "keycloak": [8080, 8443]}
     namespace = platform.get("namespace", "platform")
     values["networkPolicy"] = {
         "enabled": True,

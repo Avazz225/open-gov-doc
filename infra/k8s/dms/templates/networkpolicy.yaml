@@ -66,6 +66,58 @@ spec:
           port: {{ . }}
         {{- end }}
     {{- end }}
+{{- /* P105-S57 (ADR 0289 Decision 2): with the mesh on, the proxies reach
+their control plane, and its metrics and tap reach the proxies. Traffic
+between the release's pods keeps going through the policy above (the proxy
+talks to the same pod IPs and ports, port 4143 included). */}}
+{{- if .Values.mesh.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "dms.fullname" . }}-mesh
+  labels:
+    {{- include "dms.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- $release | nindent 6 }}
+  {{- if eq .Values.mesh.provider "linkerd" }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.mesh.linkerd.vizNamespace }}
+      ports:
+        - protocol: TCP
+          port: 4190 # tap
+        - protocol: TCP
+          port: 4191 # proxy admin: metrics
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.mesh.linkerd.controlPlaneNamespace }}
+      ports:
+        - protocol: TCP
+          port: 8080 # identity
+        - protocol: TCP
+          port: 8086 # destination
+        - protocol: TCP
+          port: 8090 # policy
+  {{- else }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.mesh.istio.controlPlaneNamespace }}
+      ports:
+        - protocol: TCP
+          port: 15012 # istiod: xDS and certificates
+  {{- end }}
+{{- end }}
 {{- $published := list }}
 {{- range $name, $svc := .Values.services }}
 {{- if and $svc.enabled $svc.ingress $svc.ingress.enabled }}

@@ -5,6 +5,8 @@
 #
 #   scripts/k8s/kind-up.sh              # tools, cluster, images, release
 #   scripts/k8s/kind-up.sh --no-images  # skip tagging and loading the images
+#   DMS_K8S_HARDENED=1 scripts/k8s/kind-up.sh  # plus Linkerd, and mesh and TLS on
+#                                             # (P105-S57, kind/values-hardened.yaml)
 #   scripts/k8s/kind-down.sh            # remove the cluster
 #
 # Builds nothing: the images come from `docker compose -f infra/docker-compose.yml
@@ -108,8 +110,14 @@ PY
     done
 fi
 
+hardened=()
+if [[ "${DMS_K8S_HARDENED:-0}" == "1" ]]; then
+    "$root/scripts/k8s/mesh-up.sh"
+    hardened=(-f "$root/infra/k8s/kind/values-hardened.yaml")
+fi
+
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 helm upgrade --install "$release" "$root/infra/k8s/dms" -n "$namespace" \
-    -f "$root/infra/k8s/kind/values.yaml" ${DMS_K8S_EXTRA_VALUES:+-f "$DMS_K8S_EXTRA_VALUES"} \
+    -f "$root/infra/k8s/kind/values.yaml" "${hardened[@]}" ${DMS_K8S_EXTRA_VALUES:+-f "$DMS_K8S_EXTRA_VALUES"} \
     --wait --timeout 20m
 kubectl -n "$namespace" get pods -o wide

@@ -263,16 +263,20 @@ postgresql+asyncpg://{{ include "dms.postgresServiceRole" (dict "root" .root "na
 {{- else -}}
 postgresql+asyncpg://{{ include "dms.postgresUsername" .root }}:$(DMS_POSTGRES_PASSWORD)@{{ include "dms.postgresHost" .root }}:{{ include "dms.postgresPort" .root }}/{{ include "dms.postgresDatabase" .root }}
 {{- end -}}
+{{- /* P105-S57: verify-full against PGSSLROOTCERT (dms.tlsClientEnv). */}}
+{{- if .root.Values.tls.postgres.enabled }}?ssl=verify-full{{ end -}}
 {{- end -}}
 
 {{/* DMS_NATS_URL of the bundled NATS; an external one comes from a secret (dms.baseEnv, P105-S42). */}}
 {{- define "dms.natsUrl" -}}
-nats://{{ include "dms.fullname" . }}-nats:{{ .Values.nats.port }}
+{{ if .Values.tls.nats.enabled }}tls{{ else }}nats{{ end }}://{{ include "dms.fullname" . }}-nats:{{ .Values.nats.port }}
 {{- end -}}
 
 {{/* DMS_KEYCLOAK_BASE_URL — respektiert keycloak.enabled (bundled) vs. external. */}}
 {{- define "dms.keycloakBaseUrl" -}}
-{{- if .Values.keycloak.enabled -}}
+{{- if and .Values.keycloak.enabled .Values.tls.keycloak.enabled -}}
+https://{{ include "dms.fullname" . }}-keycloak:8443
+{{- else if .Values.keycloak.enabled -}}
 http://{{ include "dms.fullname" . }}-keycloak:8080
 {{- else -}}
 {{ .Values.keycloak.external.baseUrl }}
@@ -341,7 +345,7 @@ dafür nicht). Gleiches existingSecret-Muster wie bei Postgres oben. */}}
 respektiert minio.enabled (bundled) vs. external. */}}
 {{- define "dms.minioEndpoint" -}}
 {{- if .Values.minio.enabled -}}
-http://{{ include "dms.fullname" . }}-minio:9000
+{{ if .Values.tls.minio.enabled }}https{{ else }}http{{ end }}://{{ include "dms.fullname" . }}-minio:9000
 {{- else -}}
 {{ .Values.minio.external.endpoint }}
 {{- end -}}
@@ -579,4 +583,113 @@ enabled static frontend's internal components port, as JSON.
 {{- end -}}
 {{- end -}}
 {{- toJson $urls -}}
+{{- end -}}
+
+{{/*
+Service mesh (P105-S57, ADR 0289 Decision 2): the pod annotations that ask
+the mesh to inject its proxy. Empty when the mesh is off. Expects the root.
+*/}}
+{{- define "dms.meshPodAnnotations" -}}
+{{- if .Values.mesh.enabled }}
+{{- if eq .Values.mesh.provider "linkerd" }}
+linkerd.io/inject: enabled
+{{- /* NATS speaks first (its INFO line); Linkerd's protocol detection waits
+for the client's first bytes and times out, so the NATS port bypasses the
+proxy - NATS has its own TLS (tls.nats) and stays outside the mesh. */}}
+config.linkerd.io/skip-outbound-ports: {{ .Values.nats.port | quote }}
+{{- else if eq .Values.mesh.provider "istio" }}
+sidecar.istio.io/inject: "true"
+{{- else }}
+{{- fail (printf "mesh.provider must be linkerd or istio, not %q" .Values.mesh.provider) }}
+{{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
+TLS to the shared components (P105-S57, ADR 0289 Decision 2).
+dms.tlsAny: "true" when any component has TLS on.
+*/}}
+{{- define "dms.tlsAny" -}}
+{{- $t := .Values.tls -}}
+{{- if or $t.postgres.enabled $t.nats.enabled $t.minio.enabled $t.keycloak.enabled -}}true{{- end -}}
+{{- end -}}
+
+{{- define "dms.tlsCaSecretName" -}}
+{{- if eq .Values.tls.certificates "generate" -}}
+{{ include "dms.fullname" . }}-tls-ca
+{{- else -}}
+{{ required "tls.ca.existingSecret is required with tls.certificates=existing" .Values.tls.ca.existingSecret }}
+{{- end -}}
+{{- end -}}
+
+{{/* Server certificate of a bundled component; dict "root" $ "component" <postgres|nats|minio|keycloak>. */}}
+{{- define "dms.tlsServerSecretName" -}}
+{{- $c := index .root.Values.tls .component -}}
+{{- if $c.serverExistingSecret -}}
+{{ $c.serverExistingSecret }}
+{{- else if eq .root.Values.tls.certificates "generate" -}}
+{{ include "dms.fullname" .root }}-tls-{{ .component }}
+{{- else -}}
+{{- fail (printf "tls.%s.serverExistingSecret is required with tls.certificates=existing" .component) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+The client side, for every service pod (and the migration Jobs): the CA is
+appended to the image's system bundle by an init container, so outgoing
+internet calls (mail, webhooks, timestamps) keep their public CAs; Python's
+ssl/httpx (SSL_CERT_FILE), requests (REQUESTS_CA_BUNDLE), botocore
+(AWS_CA_BUNDLE) and asyncpg (PGSSLROOTCERT) read it. Expects the root and
+the pod's image: dict "root" $ "image" <image>.
+*/}}
+{{- define "dms.tlsClientInitContainer" -}}
+{{- if include "dms.tlsAny" .root }}
+- name: ca-bundle
+  image: {{ .image | quote }}
+  imagePullPolicy: {{ .root.Values.global.image.pullPolicy }}
+  command: ["sh", "-c", "cat /etc/ssl/certs/ca-certificates.crt /og-doc-ca/ca.crt > /og-doc-tls/ca-bundle.crt"]
+  volumeMounts:
+    - name: og-doc-ca
+      mountPath: /og-doc-ca
+      readOnly: true
+    - name: og-doc-tls
+      mountPath: /og-doc-tls
+{{- end }}
+{{- end -}}
+
+{{- define "dms.tlsClientEnv" -}}
+{{- if include "dms.tlsAny" . }}
+- name: SSL_CERT_FILE
+  value: /og-doc-tls/ca-bundle.crt
+- name: REQUESTS_CA_BUNDLE
+  value: /og-doc-tls/ca-bundle.crt
+- name: AWS_CA_BUNDLE
+  value: /og-doc-tls/ca-bundle.crt
+- name: PGSSLROOTCERT
+  value: /og-doc-ca/ca.crt
+{{- end }}
+{{- end -}}
+
+{{- define "dms.tlsClientVolumeMounts" -}}
+{{- if include "dms.tlsAny" . }}
+- name: og-doc-ca
+  mountPath: /og-doc-ca
+  readOnly: true
+- name: og-doc-tls
+  mountPath: /og-doc-tls
+  readOnly: true
+{{- end }}
+{{- end -}}
+
+{{- define "dms.tlsClientVolumes" -}}
+{{- if include "dms.tlsAny" . }}
+- name: og-doc-ca
+  secret:
+    secretName: {{ include "dms.tlsCaSecretName" . }}
+    items:
+      - key: ca.crt
+        path: ca.crt
+- name: og-doc-tls
+  emptyDir: {}
+{{- end }}
 {{- end -}}

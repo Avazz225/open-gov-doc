@@ -2,6 +2,10 @@ import time
 import uuid
 
 from redis import asyncio as redis
+from redis.asyncio.retry import Retry
+from redis.backoff import ExponentialBackoff
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 
 class RateLimiter:
@@ -25,7 +29,18 @@ class RateLimiter:
     def __init__(self, *, redis_url: str, max_requests: int, window_seconds: float) -> None:
         self.max_requests = max_requests
         self.window_seconds = window_seconds
-        self._redis = redis.from_url(redis_url, decode_responses=True)
+        # Retry on a broken connection (P105-S57, found on kind): after a
+        # Redis restart the pool still held connections to the old process,
+        # and the first request through each failed with a 500. redis-py
+        # retries nothing by default; now a dead connection is replaced and
+        # the command sent again (twice at most, a few ms apart).
+        self._redis = redis.from_url(
+            redis_url,
+            decode_responses=True,
+            retry=Retry(ExponentialBackoff(cap=0.2, base=0.02), 2),
+            retry_on_error=[RedisConnectionError, RedisTimeoutError],
+            health_check_interval=30,
+        )
 
     async def allow(self, key: str, max_requests: int | None = None) -> bool:
         """`max_requests` overrides the default for this key - a

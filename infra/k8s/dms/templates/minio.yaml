@@ -43,7 +43,16 @@ spec:
         - name: minio
           image: {{ printf "%s%s:%s" .Values.global.image.registry .Values.minio.image.repository .Values.minio.image.tag | quote }}
           imagePullPolicy: {{ .Values.global.image.pullPolicy }}
-          args: ["server", "/data", "--console-address", ":9001"]
+          args:
+            - "server"
+            - "/data"
+            - "--console-address"
+            - ":9001"
+            {{- if .Values.tls.minio.enabled }}
+            {{- /* P105-S57: the S3 API (and the console) over HTTPS. */}}
+            - "--certs-dir"
+            - "/tls"
+            {{- end }}
           ports:
             - name: api
               containerPort: 9000
@@ -62,6 +71,11 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            {{- if .Values.tls.minio.enabled }}
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            {{- end }}
           # infra/docker-compose.yml checks via `mc ready local` (MinIO CLI in the
           # image) - here instead the officially documented HTTP
           # health endpoints of the MinIO server itself are used, same semantics without
@@ -70,12 +84,18 @@ spec:
             httpGet:
               path: /minio/health/ready
               port: api
+              {{- if .Values.tls.minio.enabled }}
+              scheme: HTTPS
+              {{- end }}
             initialDelaySeconds: 5
             periodSeconds: 5
           livenessProbe:
             httpGet:
               path: /minio/health/live
               port: api
+              {{- if .Values.tls.minio.enabled }}
+              scheme: HTTPS
+              {{- end }}
             initialDelaySeconds: 10
             periodSeconds: 10
           resources:
@@ -89,6 +109,17 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "dms.serviceFullname" (dict "root" . "name" "minio") }}-data
+        {{- if .Values.tls.minio.enabled }}
+        - name: tls
+          secret:
+            secretName: {{ include "dms.tlsServerSecretName" (dict "root" . "component" "minio") }}
+            defaultMode: 0440
+            items:
+              - key: tls.crt
+                path: public.crt
+              - key: tls.key
+                path: private.key
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service

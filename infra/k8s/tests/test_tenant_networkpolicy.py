@@ -91,7 +91,14 @@ def test_a_tenant_release_talks_only_to_itself_dns_and_the_shared_components(ren
         if r["to"][0].get("namespaceSelector", {}).get("matchLabels")
         == {"kubernetes.io/metadata.name": "platform"}
     ]  # fmt: skip
-    assert sorted(p["port"] for r in platform for p in r["ports"]) == [443, 4222, 5432, 8080, 9000]
+    assert sorted(p["port"] for r in platform for p in r["ports"]) == [
+        443,
+        4222,
+        5432,
+        8080,
+        8443,
+        9000,
+    ]
     dns = [r for r in egress if r not in own and r not in platform]
     assert len(dns) == 1 and {p["port"] for p in dns[0]["ports"]} == {53}
 

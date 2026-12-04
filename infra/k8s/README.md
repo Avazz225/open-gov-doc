@@ -108,6 +108,32 @@ scripts/k8s/kind-down.sh                   # removes the cluster
 - Measurements on kind (start-up times, later RTO and the reorganisation
   job) aren't production-like in network or storage, and are labelled so.
 
+## Mesh and TLS (P105-S57)
+
+`mesh.*` and `tls.*` in values.yaml (ADR 0289 Decision 2), both off by default:
+
+- **`mesh.enabled`** (provider `linkerd`, tested; `istio`, untested): the
+  services, Keycloak and Redis get the injection annotation; every one of
+  them has its own ServiceAccount (its mTLS identity; an API token only for
+  `networkPolicy.kubernetesApi.components`); a NetworkPolicy lets the proxies
+  reach the control plane (8080/8086/8090) and viz reach them (4190/4191).
+  The NATS port bypasses the proxy (NATS speaks first). The mesh itself is
+  installed by the operator; on kind `scripts/k8s/mesh-up.sh` (Linkerd and
+  viz).
+- **`tls.postgres|nats|minio|keycloak.enabled`**: `verify-full` DSNs and
+  JDBC URL, `tls://`, `https://` (MinIO) and `https://…:8443` (Keycloak).
+  The bundled components serve TLS; PostgreSQL then accepts network
+  clients only over TLS. Services get the CA added to the system bundle by
+  an init container (`SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`,
+  `AWS_CA_BUNDLE`, `PGSSLROOTCERT`).
+- **Certificates:** `tls.certificates: generate` creates a CA and server
+  certificates as pre-install/pre-upgrade hook secrets, reused across
+  upgrades via `lookup`; `existing` takes `tls.ca.existingSecret` (key
+  `ca.crt`) and `tls.<component>.serverExistingSecret` (`tls.crt`,
+  `tls.key`).
+- On kind: `DMS_K8S_HARDENED=1 scripts/k8s/kind-up.sh` (adds
+  `kind/values-hardened.yaml`), then `smoke-check.py --hardened`.
+
 ## `values.yaml` conventions
 
 - **`services.<name>`**: one entry per container, identical shape for

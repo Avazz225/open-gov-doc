@@ -2,9 +2,10 @@
 """Smoke check of an OG Doc release on Kubernetes (P105-S56, ADR 0289): the
 first real install on kind (scripts/k8s/kind-up.sh) and any later one.
 
-    .venv/bin/python scripts/k8s/smoke-check.py [--namespace og-doc] [--release og]
+    .venv/bin/python scripts/k8s/smoke-check.py [--namespace og-doc] [--release og] [--hardened]
 
-Three parts, each line ok/FAIL, exit code 1 on any failure:
+Three parts (four with --hardened), each line ok/FAIL, exit code 1 on any
+failure:
 
 1. Workloads: every Deployment of the release is available, and every
    service with its own schema reports its migration state in /healthz
@@ -17,6 +18,12 @@ Three parts, each line ok/FAIL, exit code 1 on any failure:
    namespace reaches the gateway but not PostgreSQL; one carrying the
    release's labels reaches PostgreSQL (control) but not the internet. The
    probe pods (and the probe namespaces) are removed again.
+4. `--hardened` (P105-S57, a release with kind/values-hardened.yaml): every
+   edge between the release's meshed pods is mutual TLS with the two
+   services' own identities (`linkerd viz edges`); every service connection
+   to PostgreSQL uses TLS (pg_stat_ssl), every NATS client too (/connz);
+   MinIO and Keycloak answer over HTTPS with the release's CA, and their
+   plain ports are closed.
 
 Needs kubectl on the PATH with the cluster as current context; the probe
 pods use the release's gateway image, which is already on the node.
@@ -247,16 +254,119 @@ def check_network_policies(ns: str, release: str, image: str) -> None:
             kubectl("delete", "namespace", extra, "--wait=false", check_rc=False)
 
 
+# --- 4. mesh and TLS ------------------------------------------------------------------
+
+# Outside the mesh, with TLS of their own (checked below); NATS bypasses the proxy.
+OWN_TLS = ("postgresql", "minio")
+
+
+def check_hardened(ns: str, release: str) -> None:
+    prefix = f"{release}-dms-"
+    edges = json.loads(
+        subprocess.run(
+            ["linkerd", "viz", "edges", "deploy", "-n", ns, "-o", "json"],
+            capture_output=True, text=True, timeout=60,
+        ).stdout or "[]"
+    )  # fmt: skip
+    inner = [
+        e for e in edges
+        if e["src_namespace"] == ns and e["dst_namespace"] == ns
+        and not e["dst"].removeprefix(prefix).startswith(OWN_TLS)
+    ]  # fmt: skip
+    plain = [f"{e['src']}->{e['dst']}" for e in inner if e["no_tls_reason"]]
+    wrong_id = [
+        f"{e['src']}->{e['dst']}"
+        for e in inner
+        if e["client_id"] != f"{e['src']}.{ns}" or e["server_id"] != f"{e['dst']}.{ns}"
+    ]
+    check(
+        "every edge between the release's meshed pods is mTLS",
+        len(inner) >= 50 and not plain,
+        f"{len(inner)} edges" + (f", plain: {plain[:5]}" if plain else ""),
+    )
+    check(
+        "each side of every edge has its own service identity",
+        not wrong_id,
+        f"e.g. {inner[0]['client_id']} -> {inner[0]['server_id']}" if inner else "no edges",
+    )
+    check(
+        "gateway-service reaches Redis (no TLS of its own) over mTLS",
+        any(e["dst"] == f"{prefix}redis" and not e["no_tls_reason"] for e in edges),
+    )
+
+    rows = kubectl(
+        "-n", ns, "exec", f"deploy/{prefix}postgresql", "-c", "postgresql", "--", "psql", "-U",
+        "dms", "-d", "dms", "-Atc",
+        "SELECT a.usename, s.ssl FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid) "
+        "WHERE a.client_addr IS NOT NULL",
+    ).split()  # fmt: skip
+    plain_pg = sorted({r.split("|")[0] for r in rows if r.endswith("|f")})
+    check(
+        "every network connection to PostgreSQL uses TLS",
+        len(rows) >= 30 and not plain_pg,
+        f"{len(rows)} connections" + (f", plain: {plain_pg}" if plain_pg else ""),
+    )
+    connz = json.loads(
+        kubectl(
+            "-n",
+            ns,
+            "exec",
+            f"deploy/{prefix}nats",
+            "--",
+            "wget",
+            "-qO-",
+            "http://localhost:8222/connz?limit=1000",
+        )  # fmt: skip
+    )
+    conns = connz.get("connections", [])
+    check(
+        "every NATS client uses TLS",
+        len(conns) >= 20 and all(c.get("tls_version") for c in conns),
+        f"{len(conns)} connections, {sorted({c.get('tls_version') for c in conns})}",
+    )
+
+    probe = (
+        "import sys,urllib.request\n"
+        "def get(u):\n"
+        "    try:\n"
+        "        return urllib.request.urlopen(u, timeout=8).status\n"
+        "    except Exception as e:\n"
+        "        return type(e).__name__\n"
+        "m, k = sys.argv[1], sys.argv[2]\n"
+        "print(get(f'https://{m}:9000/minio/health/live'), get(f'http://{m}:9000/minio/health/live'),"
+        " get(f'https://{k}:8443/realms/master'), get(f'http://{k}:8080/realms/master'))\n"
+    )
+    out = kubectl(
+        "-n", ns, "exec", f"deploy/{prefix}storage-service", "-c", "storage-service", "--",
+        "/app/.venv/bin/python", "-c", probe, f"{prefix}minio", f"{prefix}keycloak",
+    ).split()  # fmt: skip
+    check(
+        "MinIO answers over HTTPS with the release's CA, not over HTTP",
+        len(out) == 4 and out[0] == "200" and out[1] != "200",
+        " ".join(out[:2]),
+    )
+    check(
+        "Keycloak answers over HTTPS on 8443; its HTTP port is closed",
+        # A request, not a TCP connect: from a meshed pod the local proxy
+        # accepts any connection.
+        len(out) == 4 and out[2] == "200" and out[3] != "200",
+        " ".join(out[2:]),
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--namespace", default="og-doc")
     parser.add_argument("--release", default="og")
     parser.add_argument("--skip-network", action="store_true", help="without the probe pods")
+    parser.add_argument("--hardened", action="store_true", help="mesh and TLS checks (P105-S57)")
     args = parser.parse_args()
     image = check_workloads(args.namespace, args.release)
     check_api(args.namespace, args.release)
     if not args.skip_network:
         check_network_policies(args.namespace, args.release, image)
+    if args.hardened:
+        check_hardened(args.namespace, args.release)
     failed = [label for label, ok in results if not ok]
     print(f"\n{len(results) - len(failed)}/{len(results)} ok")
     return 1 if failed else 0

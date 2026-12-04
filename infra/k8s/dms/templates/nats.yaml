@@ -45,7 +45,18 @@ spec:
         - name: nats
           image: {{ printf "%s%s:%s" .Values.global.image.registry .Values.nats.image.repository .Values.nats.image.tag | quote }}
           imagePullPolicy: {{ .Values.global.image.pullPolicy }}
-          args: ["-js", "-sd", "/data", "-m", {{ .Values.nats.monitorPort | quote }}]
+          args:
+            - "-js"
+            - "-sd"
+            - "/data"
+            - "-m"
+            - {{ .Values.nats.monitorPort | quote }}
+            {{- if .Values.tls.nats.enabled }}
+            {{- /* P105-S57: clients only over TLS; the monitor port stays HTTP for the probes. */}}
+            - "--tls"
+            - "--tlscert=/tls/tls.crt"
+            - "--tlskey=/tls/tls.key"
+            {{- end }}
           ports:
             - name: client
               containerPort: {{ .Values.nats.port }}
@@ -56,6 +67,11 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            {{- if .Values.tls.nats.enabled }}
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            {{- end }}
           readinessProbe:
             httpGet:
               path: /healthz
@@ -79,6 +95,12 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "dms.serviceFullname" (dict "root" . "name" "nats") }}-data
+        {{- if .Values.tls.nats.enabled }}
+        - name: tls
+          secret:
+            secretName: {{ include "dms.tlsServerSecretName" (dict "root" . "component" "nats") }}
+            defaultMode: 0440
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service

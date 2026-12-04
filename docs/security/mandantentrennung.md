@@ -100,6 +100,28 @@ gemeinsamen Konten.
   führen nur Weiterleitungen zu den gemeinsamen Bestandteilen; die Dienste eines Mandanten sind aus
   dem Plattformnetz nicht erreichbar.
 
+### 2.6a Transportverschlüsselung (Kubernetes, seit P105-S57)
+
+- **Zwischen den Diensten:** Mit `mesh.enabled` läuft jeder Dienst-Pod mit dem Proxy eines Service
+  Mesh (erprobt: Linkerd). Jede Verbindung zwischen zwei Diensten ist dann gegenseitig authentisiertes
+  TLS. Jeder Dienst hat ein eigenes Dienstkonto und damit eine eigene Identität im Mesh. Redis, das
+  kein eigenes TLS hat, ist ebenfalls im Mesh.
+- **Zu den gemeinsamen Bestandteilen:** einzeln schaltbar (`tls.*`):
+  - PostgreSQL mit `verify-full`. Ein mitgeliefertes PostgreSQL nimmt Netzverbindungen dann nur noch
+    über TLS an;
+  - NATS über TLS mit geprüftem Serverzertifikat;
+  - S3 über HTTPS;
+  - die interne Adresse von Keycloak über HTTPS.
+- **Zertifikate:** für die Entwicklung erzeugt das Chart eine eigene CA. Im Betrieb kommen CA und
+  Serverzertifikate vom Betreiber.
+- **Nachweis auf kind:** `scripts/k8s/smoke-check.py --hardened` prüft:
+  - alle Kanten zwischen Diensten sind gegenseitiges TLS mit den Identitäten beider Seiten;
+  - alle Verbindungen zu PostgreSQL und NATS sind TLS;
+  - MinIO und Keycloak antworten nur über HTTPS;
+  - eine PostgreSQL-Verbindung ohne TLS wird abgewiesen.
+- **Docker Compose** bleibt innerhalb des Projektnetzes unverschlüsselt (Entwicklungsplattform, siehe
+  Abschnitt 5).
+
 ### 2.7 Plattformdienste
 
 - Die Flottenverwaltung läuft einmal je Plattform. Sie spricht jeden Mandanten über dessen Gateway
@@ -165,7 +187,8 @@ als eigenen.
    alle Mandanten betroffen, die ihn teilen. Die Verbindungsbudgets begrenzen, dass ein Mandant die
    Datenbank für die anderen auslastet; eine vollständige Leistungsisolation leisten sie nicht.
 4. **Entwicklungsplattform:** Docker Compose dient der Entwicklung und Erprobung. Die Netzregeln aus
-   Abschnitt 2.6 (Kubernetes) gelten dort nicht.
+   Abschnitt 2.6 und die Transportverschlüsselung aus Abschnitt 2.6a (Kubernetes) gelten dort nicht;
+   der Verkehr im Projektnetz ist unverschlüsselt.
 5. **Betreiber:** siehe Abschnitt 4.
 
 ## 6. Nachweis

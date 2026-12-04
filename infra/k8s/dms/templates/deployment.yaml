@@ -28,6 +28,19 @@ Seit P26-S5:
 */}}
 {{- range $name, $svc := .Values.services }}
 {{- if $svc.enabled }}
+{{- /* P105-S57 (ADR 0289 Decision 2): one ServiceAccount per service - the
+mesh's mTLS identity is the service account, so with the shared `default`
+every pod was the same identity. No API token in the pod unless the service
+talks to the Kubernetes API (networkPolicy.kubernetesApi.components). */}}
+{{- $apiAccess := has $name $.Values.networkPolicy.kubernetesApi.components }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "dms.serviceFullname" (dict "root" $ "name" $name) }}
+  labels:
+    {{- include "dms.serviceLabels" (dict "root" $ "name" $name) | nindent 4 }}
+automountServiceAccountToken: {{ $apiAccess }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -40,14 +53,27 @@ spec:
   selector:
     matchLabels:
       {{- include "dms.serviceSelectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
+  {{- $image := printf "%s%s:%s" $.Values.global.image.registry $svc.image.repository $svc.image.tag }}
+  {{- $tls := and (include "dms.tlsAny" $) (not $svc.staticFrontend) }}
   template:
     metadata:
       labels:
         {{- include "dms.serviceSelectorLabels" (dict "root" $ "name" $name) | nindent 8 }}
+      {{- with include "dms.meshPodAnnotations" $ }}
+      # P105-S57: the mesh's proxy (mesh.enabled).
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
     spec:
+      serviceAccountName: {{ include "dms.serviceFullname" (dict "root" $ "name" $name) }}
+      {{- if $tls }}
+      # P105-S57: the CA of the shared components added to the system bundle.
+      initContainers:
+        {{- include "dms.tlsClientInitContainer" (dict "root" $ "image" $image) | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ $name }}
-          image: {{ printf "%s%s:%s" $.Values.global.image.registry $svc.image.repository $svc.image.tag | quote }}
+          image: {{ $image | quote }}
           imagePullPolicy: {{ $.Values.global.image.pullPolicy }}
           ports:
             - name: http
@@ -85,6 +111,9 @@ spec:
             {{- if $svc.storageTargetsEnv }}
             {{- include "dms.storageServiceTargetsEnv" $ | nindent 12 }}
             {{- end }}
+            {{- if $tls }}
+            {{- include "dms.tlsClientEnv" $ | nindent 12 }}
+            {{- end }}
             {{- range $key, $value := $svc.env }}
             {{- if and $svc.staticFrontend (hasPrefix "NEXT_PUBLIC_" $key) }}
             {{- fail (printf "services.%s.env.%s: NEXT_PUBLIC_*-Variablen werden beim Next.js-Build per --build-arg eingebrannt (siehe apps/%s/Dockerfile), nicht zur Container-Laufzeit gelesen — ein hier gesetzter Wert hätte keinerlei Wirkung. Siehe ADR 0102." $name $key $name) }}
@@ -111,10 +140,16 @@ spec:
               port: http
             periodSeconds: 5
             failureThreshold: 60
-          {{- if and $svc.storageTargetsEnv $.Values.storageService.localVolume.existingClaim }}
+          {{- $localVolume := and $svc.storageTargetsEnv $.Values.storageService.localVolume.existingClaim }}
+          {{- if or $localVolume $tls }}
           volumeMounts:
+            {{- if $localVolume }}
             - name: storage-local
               mountPath: {{ $.Values.storageService.localVolume.mountPath | quote }}
+            {{- end }}
+            {{- if $tls }}
+            {{- include "dms.tlsClientVolumeMounts" $ | nindent 12 }}
+            {{- end }}
           {{- end }}
           readinessProbe:
             httpGet:
@@ -128,12 +163,17 @@ spec:
               port: http
             periodSeconds: 20
             failureThreshold: 3
-      {{- if and $svc.storageTargetsEnv $.Values.storageService.localVolume.existingClaim }}
-      # P105-S56: the persistent volume of `local` storage targets.
+      {{- if or $localVolume $tls }}
       volumes:
+        {{- if $localVolume }}
+        # P105-S56: the persistent volume of `local` storage targets.
         - name: storage-local
           persistentVolumeClaim:
             claimName: {{ $.Values.storageService.localVolume.existingClaim | quote }}
+        {{- end }}
+        {{- if $tls }}
+        {{- include "dms.tlsClientVolumes" $ | nindent 8 }}
+        {{- end }}
       {{- end }}
 {{- end }}
 {{- end }}

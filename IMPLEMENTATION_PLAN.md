@@ -6894,6 +6894,12 @@ reward integration, migration, identity and evidence more than single features.
     default replaced by MinIO; ocr-service no longer crashes without a licence; the migration Job's
     interpreter.
 - **P105-S57 — Linkerd mTLS** and TLS to Postgres, NATS, S3 and Keycloak.
+  - **Result:** done. `scripts/k8s/mesh-up.sh`; chart `mesh.*` (annotations, a ServiceAccount per
+    component, mesh NetworkPolicy) and `tls.*` (generated or existing certificates, CA bundle for the
+    services); `smoke-check.py --hardened` 18/18 on kind: 119 edges mTLS with own identities, every
+    PostgreSQL and NATS connection TLS, MinIO/Keycloak HTTPS only, plain PostgreSQL refused;
+  - found: gateway's Redis client didn't survive a Redis restart (fixed); NATS needs to bypass the
+    proxy; the tenant bundle now opens Keycloak's 8443.
 - **P105-S58 — Encryption at rest I:** envelope encryption in storage-service, both formats readable,
   master-key rotation.
 - **P105-S59 — Encryption at rest II:** resumable encryption of existing objects, archive target and

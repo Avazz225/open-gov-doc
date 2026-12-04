@@ -1,0 +1,72 @@
+{{/*
+Generated certificates for TLS to the shared components (P105-S57, ADR 0289
+Decision 2) - only with `tls.certificates: generate` (development, kind): a
+CA and one server certificate per bundled component with TLS on. Each is
+read back with `lookup` and reused, so an upgrade keeps them (and the
+services' trust). Hook resources ahead of everything else, so the
+pre-upgrade migration Jobs already find the CA. Production brings its own
+certificates (`tls.certificates: existing`), e.g. from cert-manager.
+*/}}
+{{- if and (include "dms.tlsAny" .) (eq .Values.tls.certificates "generate") }}
+{{- $ns := .Release.Namespace }}
+{{- $caName := printf "%s-tls-ca" (include "dms.fullname" .) }}
+{{- $caSecret := lookup "v1" "Secret" $ns $caName }}
+{{- $ca := dict }}
+{{- if $caSecret }}
+{{- $ca = buildCustomCert (index $caSecret.data "tls.crt") (index $caSecret.data "tls.key") }}
+{{- else }}
+{{- $ca = genCA "OG Doc development CA" 3650 }}
+{{- end }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $caName }}
+  labels:
+    {{- include "dms.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+type: Opaque
+data:
+  tls.crt: {{ $ca.Cert | b64enc }}
+  tls.key: {{ $ca.Key | b64enc }}
+  ca.crt: {{ $ca.Cert | b64enc }}
+{{- $bundled := dict "postgres" .Values.postgresql.enabled "nats" .Values.nats.enabled "minio" .Values.minio.enabled "keycloak" .Values.keycloak.enabled }}
+{{- $hosts := dict "postgres" "postgresql" "nats" "nats" "minio" "minio" "keycloak" "keycloak" }}
+{{- range $component := list "postgres" "nats" "minio" "keycloak" }}
+{{- $c := index $.Values.tls $component }}
+{{- if and $c.enabled (index $bundled $component) (not $c.serverExistingSecret) }}
+{{- $name := printf "%s-tls-%s" (include "dms.fullname" $) $component }}
+{{- $host := include "dms.serviceFullname" (dict "root" $ "name" (index $hosts $component)) }}
+{{- $existing := lookup "v1" "Secret" $ns $name }}
+{{- $crt := "" }}
+{{- $key := "" }}
+{{- if and $existing $caSecret }}
+{{- $crt = index $existing.data "tls.crt" }}
+{{- $key = index $existing.data "tls.key" }}
+{{- else }}
+{{- $cert := genSignedCert $host nil (list $host (printf "%s.%s" $host $ns) (printf "%s.%s.svc" $host $ns) (printf "%s.%s.svc.cluster.local" $host $ns)) 825 $ca }}
+{{- $crt = $cert.Cert | b64enc }}
+{{- $key = $cert.Key | b64enc }}
+{{- end }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "dms.labels" $ | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+    helm.sh/hook-delete-policy: before-hook-creation
+type: kubernetes.io/tls
+data:
+  tls.crt: {{ $crt }}
+  tls.key: {{ $key }}
+  ca.crt: {{ $ca.Cert | b64enc }}
+{{- end }}
+{{- end }}
+{{- end }}

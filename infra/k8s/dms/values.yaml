@@ -1841,6 +1841,64 @@ networkPolicy:
   sharedComponents: []
 
 # ---------------------------------------------------------------------------
+# Service mesh (P105-S57, ADR 0289 Decision 2): mutual TLS between the
+# release's pods, identities per service account, without code changes. The
+# chart only annotates its Deployments (the services, Keycloak and Redis,
+# which has no TLS of its own) for injection, gives each its own service
+# account (the mTLS identity) and opens the mesh's ports in the
+# NetworkPolicies; the mesh itself is the operator's (on kind:
+# scripts/k8s/mesh-up.sh). PostgreSQL, NATS and MinIO stay outside the mesh:
+# their traffic is secured by `tls` below (or by the operator, when external).
+# NATS speaks first, so its port bypasses the proxy. Linkerd is tested; Istio
+# gets its injection annotation and istiod's port, untested.
+# ---------------------------------------------------------------------------
+mesh:
+  enabled: false
+  provider: linkerd # linkerd | istio
+  linkerd:
+    controlPlaneNamespace: linkerd # proxies reach destination/identity/policy here
+    vizNamespace: linkerd-viz # Prometheus scrapes and tap reach the proxies from here
+  istio:
+    controlPlaneNamespace: istio-system
+
+# ---------------------------------------------------------------------------
+# TLS from the services to the shared components (P105-S57, ADR 0289
+# Decision 2), each switchable - a component inside a mesh needs no second
+# layer. On:
+#   postgres  - clients use sslmode verify-full (asyncpg; Keycloak's JDBC
+#               likewise); a bundled PostgreSQL serves TLS and accepts network
+#               clients only over TLS (hostssl);
+#   nats      - tls:// with a verified server certificate;
+#   minio     - the S3 endpoint over HTTPS;
+#   keycloak  - Keycloak's internal address over HTTPS (port 8443, HTTP off).
+# Certificates: `certificates: generate` lets the chart create a CA and the
+# bundled components' server certificates (development and kind; kept across
+# upgrades); `existing` takes the CA from `ca.existingSecret` (key ca.crt)
+# and each bundled component's certificate from its `serverExistingSecret`
+# (tls.crt, tls.key). For an external component only the CA is needed. The
+# services get the CA added to the system bundle (SSL_CERT_FILE,
+# REQUESTS_CA_BUNDLE, AWS_CA_BUNDLE) and PGSSLROOTCERT, so their outgoing
+# internet calls keep working.
+# Compose (development) stays plain inside its project network.
+# ---------------------------------------------------------------------------
+tls:
+  certificates: generate # generate | existing
+  ca:
+    existingSecret: ""
+  postgres:
+    enabled: false
+    serverExistingSecret: ""
+  nats:
+    enabled: false
+    serverExistingSecret: ""
+  minio:
+    enabled: false
+    serverExistingSecret: ""
+  keycloak:
+    enabled: false
+    serverExistingSecret: ""
+
+# ---------------------------------------------------------------------------
 # Schema migrations (P105-S54, ADR 0260 option B, ADR 0289). Every service
 # applies its missing migration steps once at start-up (journal per schema,
 # advisory lock, lock_timeout). `preUpgradeJob` additionally runs them in a

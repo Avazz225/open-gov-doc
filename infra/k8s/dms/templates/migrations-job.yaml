@@ -32,11 +32,17 @@ spec:
     metadata:
       labels:
         {{- include "dms.serviceSelectorLabels" (dict "root" $ "name" (printf "%s-migrate" $name)) | nindent 8 }}
+    {{- $image := printf "%s%s:%s" $.Values.global.image.registry $svc.image.repository $svc.image.tag }}
     spec:
       restartPolicy: Never
+      {{- if include "dms.tlsAny" $ }}
+      # P105-S57: TLS to PostgreSQL needs the CA here too.
+      initContainers:
+        {{- include "dms.tlsClientInitContainer" (dict "root" $ "image" $image) | nindent 8 }}
+      {{- end }}
       containers:
         - name: migrate
-          image: {{ printf "%s%s:%s" $.Values.global.image.registry $svc.image.repository $svc.image.tag | quote }}
+          image: {{ $image | quote }}
           imagePullPolicy: {{ $.Values.global.image.pullPolicy }}
           # The service's own virtualenv (P105-S56, first real run on kind):
           # the image's system `python` doesn't see the service package.
@@ -45,8 +51,17 @@ spec:
             {{- include "dms.baseEnv" (dict "root" $ "name" $name) | nindent 12 }}
             - name: DMS_SCHEMA_CONTRACT_UP_TO
               value: {{ index ($.Values.migrations.contractUpTo | default dict) $name | default "" | quote }}
+            {{- include "dms.tlsClientEnv" $ | nindent 12 }}
+          {{- if include "dms.tlsAny" $ }}
+          volumeMounts:
+            {{- include "dms.tlsClientVolumeMounts" $ | nindent 12 }}
+          {{- end }}
           resources:
             {{- toYaml $job.resources | nindent 12 }}
+      {{- if include "dms.tlsAny" $ }}
+      volumes:
+        {{- include "dms.tlsClientVolumes" $ | nindent 8 }}
+      {{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

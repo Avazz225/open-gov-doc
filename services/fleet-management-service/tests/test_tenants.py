@@ -74,6 +74,9 @@ def test_helm_values_reference_secrets_and_keep_dedicated_components_bundled():
         next(s for s in secrets_list if s["name"] == "t3-storage-targets")["stringData"]["targets"]
     )
     assert targets[0]["bucket"] == "t3-dms-storage"
+    # P105-S57: the shared Keycloak also on its HTTPS port.
+    ports = {c["name"]: c["ports"] for c in values["networkPolicy"]["sharedComponents"]}
+    assert ports["keycloak"] == [8080, 8443]
     # A dedicated component isn't configured as external.
     mixed = {**shared, "nats": "dedicated", "keycloak": "dedicated"}
     values, secrets_list = bundle.helm(

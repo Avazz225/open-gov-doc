@@ -1,0 +1,18 @@
+# The kind release with the operations hardening of P105-S57 (ADR 0289
+# Decision 2): Linkerd mTLS between the pods, TLS to PostgreSQL, NATS, MinIO
+# and Keycloak with chart-generated development certificates. Used by
+#   DMS_K8S_HARDENED=1 scripts/k8s/kind-up.sh
+# on top of values.yaml (scripts/k8s/mesh-up.sh installs Linkerd first).
+mesh:
+  enabled: true
+  provider: linkerd
+tls:
+  certificates: generate
+  postgres:
+    enabled: true
+  nats:
+    enabled: true
+  minio:
+    enabled: true
+  keycloak:
+    enabled: true

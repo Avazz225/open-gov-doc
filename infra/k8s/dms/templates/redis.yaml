@@ -6,6 +6,15 @@ values.yaml-Kommentar am redis-Block — rein transienter Rate-Limit-Store,
 ADR 0097).
 */}}
 ---
+# Its own identity in the mesh (P105-S57); no API token needed.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "dms.serviceFullname" (dict "root" . "name" "redis") }}
+  labels:
+    {{- include "dms.serviceLabels" (dict "root" . "name" "redis") | nindent 4 }}
+automountServiceAccountToken: false
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -21,7 +30,14 @@ spec:
     metadata:
       labels:
         {{- include "dms.serviceSelectorLabels" (dict "root" . "name" "redis") | nindent 8 }}
+      {{- with include "dms.meshPodAnnotations" . }}
+      # P105-S57: Redis has no TLS of its own here; with the mesh on, its only
+      # client (gateway-service's rate limiter) reaches it over mTLS.
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
     spec:
+      serviceAccountName: {{ include "dms.serviceFullname" (dict "root" . "name" "redis") }}
       containers:
         - name: redis
           image: {{ printf "%s%s:%s" .Values.global.image.registry .Values.redis.image.repository .Values.redis.image.tag | quote }}

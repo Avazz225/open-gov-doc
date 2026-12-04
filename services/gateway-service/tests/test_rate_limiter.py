@@ -90,3 +90,22 @@ async def test_state_is_shared_across_separate_limiter_instances(make_limiter):
     assert await limiter_b.allow(key) is True
     assert await limiter_a.allow(key) is False
     assert await limiter_b.allow(key) is False
+
+
+async def test_a_connection_closed_by_redis_is_replaced(make_limiter):
+    """P105-S57 (found on kind): after a Redis restart the pool held dead
+    connections and the first request through each answered 500. Here
+    Redis drops the limiter's connection (CLIENT KILL by its id); the next
+    call reconnects and still counts."""
+    from redis import asyncio as redis
+
+    limiter = make_limiter(max_requests=5, window_seconds=60)
+    key = _unique_key("killed")
+    assert await limiter.allow(key)
+    client_id = await limiter._redis.client_id()
+    admin = redis.from_url(REDIS_URL)
+    try:
+        assert await admin.client_kill_filter(_id=client_id) == 1
+    finally:
+        await admin.aclose()
+    assert await limiter.allow(key)
