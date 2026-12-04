@@ -1774,6 +1774,16 @@ networkPolicy:
     cidr: 0.0.0.0/0
     ports: [443, 6443]
   extraEgress: {}
+  # A tenant release on a shared platform (P105-S51, ADR 0288): the
+  # platform's shared Postgres, NATS, S3 and Keycloak, each as a namespace
+  # (and optionally pod) selector with its ports. fleet-management's tenant
+  # bundle fills it in; every pod of the release may reach these, nothing
+  # else of the platform. Example:
+  #   - name: postgres
+  #     namespaceSelector: {kubernetes.io/metadata.name: platform}
+  #     podSelector: {app.kubernetes.io/name: postgresql}
+  #     ports: [5432]
+  sharedComponents: []
 
 # ---------------------------------------------------------------------------
 # Distributed tracing (P94-S1, ADR 0250). Off by default. When on, every

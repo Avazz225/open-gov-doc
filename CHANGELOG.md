@@ -22,6 +22,14 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Evidence of tenant separation** (P105-S51, ADR 0288) — docs, platform scripts, Helm chart,
+  fleet-management-service:
+  - `docs/security/mandantentrennung.md`: how OG Doc separates tenants per component, its limits, and
+    the related IT-Grundschutz modules (no certification claimed);
+  - `scripts/platform/isolation-check.py` checks two running tenants across every channel; the results
+    for this release are in `docs/security/`;
+  - NetworkPolicies of a tenant release allow only the platform's shared components on their ports;
+    fleet's tenant bundle switches them on.
 - **Tenants with a Keycloak of their own: brokering, guests through SSO** (P105-S50, ADR 0288) —
   auth-service, gateway, fleet-management-service, dms-tenant-identity, user-ui, admin-ui, CLI:
   - people of a tenant with its own Keycloak sign in at the platform's other tenants („Anmelden über
@@ -433,6 +441,8 @@ versions per [SemVer](https://semver.org/).
 
 ### Fixed
 
+- **Password reset for an unknown person answered 500** (P105-S51) — auth-service on a shared
+  realm: now `404`, as for another tenant's person.
 - **Long context menus ran off a phone's screen** (P105-S49) — user-ui: a menu stays inside the
   viewport and scrolls, so a folder's last entries can be reached at 390 px.
 - **A tenant from fleet-management started its UIs against the platform's gateway** (P105-S49) —

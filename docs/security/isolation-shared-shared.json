@@ -1,0 +1,440 @@
+{
+  "tenants": [
+    {
+      "id": "t2",
+      "keycloak": "shared"
+    },
+    {
+      "id": "t3",
+      "keycloak": "shared"
+    }
+  ],
+  "at": "2026-12-04T13:10:59Z",
+  "counts": {
+    "pass": 54,
+    "fail": 0,
+    "note": 6
+  },
+  "results": [
+    {
+      "channel": "REST",
+      "direction": "t2→t3",
+      "check": "A's technical account token at B's gateway",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "REST",
+      "direction": "t2→t3",
+      "check": "A's person token at B's gateway",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "REST",
+      "direction": "t2→t3",
+      "check": "A's person signs in at B",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "REST",
+      "direction": "t2→t3",
+      "check": "A's machine-client token at B's gateway",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "REST",
+      "direction": "t2→t3",
+      "check": "B's document id at A's gateway",
+      "outcome": "pass",
+      "detail": "404"
+    },
+    {
+      "channel": "REST",
+      "direction": "t2→t3",
+      "check": "B's folder id at A's gateway",
+      "outcome": "pass",
+      "detail": "404"
+    },
+    {
+      "channel": "Suche",
+      "direction": "t2→t3",
+      "check": "control: B finds its own document",
+      "outcome": "pass",
+      "detail": ""
+    },
+    {
+      "channel": "Suche",
+      "direction": "t2→t3",
+      "check": "A's search doesn't find B's document",
+      "outcome": "pass",
+      "detail": "200"
+    },
+    {
+      "channel": "CMIS",
+      "direction": "t2→t3",
+      "check": "control: B's person at B's CMIS",
+      "outcome": "pass",
+      "detail": "200"
+    },
+    {
+      "channel": "CMIS",
+      "direction": "t2→t3",
+      "check": "A's person at B's CMIS",
+      "outcome": "pass",
+      "detail": "403"
+    },
+    {
+      "channel": "WebDAV",
+      "direction": "t2→t3",
+      "check": "control: B's person at B's WebDAV",
+      "outcome": "pass",
+      "detail": "207"
+    },
+    {
+      "channel": "WebDAV",
+      "direction": "t2→t3",
+      "check": "A's person at B's WebDAV",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "OData",
+      "direction": "t2→t3",
+      "check": "control: B's machine client at B's OData",
+      "outcome": "pass",
+      "detail": "200"
+    },
+    {
+      "channel": "OData",
+      "direction": "t2→t3",
+      "check": "A's machine client at B's OData",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "Ereignisse",
+      "direction": "t2→t3",
+      "check": "control: B's account sees B's event",
+      "outcome": "pass",
+      "detail": "10 messages"
+    },
+    {
+      "channel": "Ereignisse",
+      "direction": "t2→t3",
+      "check": "A's account sees none of B's events",
+      "outcome": "pass",
+      "detail": "0 own messages"
+    },
+    {
+      "channel": "Speicher",
+      "direction": "t2→t3",
+      "check": "control: B's key lists B's bucket",
+      "outcome": "pass",
+      "detail": "__dms_storage_identity__"
+    },
+    {
+      "channel": "Speicher",
+      "direction": "t2→t3",
+      "check": "A's key can't list B's bucket",
+      "outcome": "pass",
+      "detail": "AccessDenied"
+    },
+    {
+      "channel": "Speicher",
+      "direction": "t2→t3",
+      "check": "A's key can't read B's object",
+      "outcome": "pass",
+      "detail": "AccessDenied"
+    },
+    {
+      "channel": "Datenbank",
+      "direction": "t2→t3",
+      "check": "control: A's role connects to A's database",
+      "outcome": "pass",
+      "detail": "connected"
+    },
+    {
+      "channel": "Datenbank",
+      "direction": "t2→t3",
+      "check": "A's role can't connect to B's database",
+      "outcome": "pass",
+      "detail": "refused: InsufficientPrivilegeError"
+    },
+    {
+      "channel": "Identität",
+      "direction": "t2→t3",
+      "check": "A's user list holds none of B's people",
+      "outcome": "pass",
+      "detail": "1 people"
+    },
+    {
+      "channel": "Identität",
+      "direction": "t2→t3",
+      "check": "B's person by id at A",
+      "outcome": "pass",
+      "detail": "404"
+    },
+    {
+      "channel": "Identität",
+      "direction": "t2→t3",
+      "check": "A can't reset B's person's password",
+      "outcome": "pass",
+      "detail": "404"
+    },
+    {
+      "channel": "Identität",
+      "direction": "t2→t3",
+      "check": "A's Keycloak service account directly in the shared realm",
+      "outcome": "note",
+      "detail": "sees B's people (known limitation of a shared realm; separation by auth-service)"
+    },
+    {
+      "channel": "Plattform",
+      "direction": "t2→t3",
+      "check": "A's platform key at B's share notices",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "Plattform",
+      "direction": "t2→t3",
+      "check": "A's platform key at B's inbox",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "Plattform",
+      "direction": "t2→t3",
+      "check": "A's admin token at fleet-management",
+      "outcome": "pass",
+      "detail": "403"
+    },
+    {
+      "channel": "REST",
+      "direction": "t3→t2",
+      "check": "A's technical account token at B's gateway",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "REST",
+      "direction": "t3→t2",
+      "check": "A's person token at B's gateway",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "REST",
+      "direction": "t3→t2",
+      "check": "A's person signs in at B",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "REST",
+      "direction": "t3→t2",
+      "check": "A's machine-client token at B's gateway",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "REST",
+      "direction": "t3→t2",
+      "check": "B's document id at A's gateway",
+      "outcome": "pass",
+      "detail": "404"
+    },
+    {
+      "channel": "REST",
+      "direction": "t3→t2",
+      "check": "B's folder id at A's gateway",
+      "outcome": "pass",
+      "detail": "404"
+    },
+    {
+      "channel": "Suche",
+      "direction": "t3→t2",
+      "check": "control: B finds its own document",
+      "outcome": "pass",
+      "detail": ""
+    },
+    {
+      "channel": "Suche",
+      "direction": "t3→t2",
+      "check": "A's search doesn't find B's document",
+      "outcome": "pass",
+      "detail": "200"
+    },
+    {
+      "channel": "CMIS",
+      "direction": "t3→t2",
+      "check": "control: B's person at B's CMIS",
+      "outcome": "pass",
+      "detail": "200"
+    },
+    {
+      "channel": "CMIS",
+      "direction": "t3→t2",
+      "check": "A's person at B's CMIS",
+      "outcome": "pass",
+      "detail": "403"
+    },
+    {
+      "channel": "WebDAV",
+      "direction": "t3→t2",
+      "check": "control: B's person at B's WebDAV",
+      "outcome": "pass",
+      "detail": "207"
+    },
+    {
+      "channel": "WebDAV",
+      "direction": "t3→t2",
+      "check": "A's person at B's WebDAV",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "OData",
+      "direction": "t3→t2",
+      "check": "control: B's machine client at B's OData",
+      "outcome": "pass",
+      "detail": "200"
+    },
+    {
+      "channel": "OData",
+      "direction": "t3→t2",
+      "check": "A's machine client at B's OData",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "Ereignisse",
+      "direction": "t3→t2",
+      "check": "control: B's account sees B's event",
+      "outcome": "pass",
+      "detail": "10 messages"
+    },
+    {
+      "channel": "Ereignisse",
+      "direction": "t3→t2",
+      "check": "A's account sees none of B's events",
+      "outcome": "pass",
+      "detail": "0 own messages"
+    },
+    {
+      "channel": "Speicher",
+      "direction": "t3→t2",
+      "check": "control: B's key lists B's bucket",
+      "outcome": "pass",
+      "detail": "__dms_storage_identity__"
+    },
+    {
+      "channel": "Speicher",
+      "direction": "t3→t2",
+      "check": "A's key can't list B's bucket",
+      "outcome": "pass",
+      "detail": "AccessDenied"
+    },
+    {
+      "channel": "Speicher",
+      "direction": "t3→t2",
+      "check": "A's key can't read B's object",
+      "outcome": "pass",
+      "detail": "AccessDenied"
+    },
+    {
+      "channel": "Datenbank",
+      "direction": "t3→t2",
+      "check": "control: A's role connects to A's database",
+      "outcome": "pass",
+      "detail": "connected"
+    },
+    {
+      "channel": "Datenbank",
+      "direction": "t3→t2",
+      "check": "A's role can't connect to B's database",
+      "outcome": "pass",
+      "detail": "refused: InsufficientPrivilegeError"
+    },
+    {
+      "channel": "Identität",
+      "direction": "t3→t2",
+      "check": "A's user list holds none of B's people",
+      "outcome": "pass",
+      "detail": "1 people"
+    },
+    {
+      "channel": "Identität",
+      "direction": "t3→t2",
+      "check": "B's person by id at A",
+      "outcome": "pass",
+      "detail": "404"
+    },
+    {
+      "channel": "Identität",
+      "direction": "t3→t2",
+      "check": "A can't reset B's person's password",
+      "outcome": "pass",
+      "detail": "404"
+    },
+    {
+      "channel": "Identität",
+      "direction": "t3→t2",
+      "check": "A's Keycloak service account directly in the shared realm",
+      "outcome": "note",
+      "detail": "sees B's people (known limitation of a shared realm; separation by auth-service)"
+    },
+    {
+      "channel": "Plattform",
+      "direction": "t3→t2",
+      "check": "A's platform key at B's share notices",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "Plattform",
+      "direction": "t3→t2",
+      "check": "A's platform key at B's inbox",
+      "outcome": "pass",
+      "detail": "401"
+    },
+    {
+      "channel": "Plattform",
+      "direction": "t3→t2",
+      "check": "A's admin token at fleet-management",
+      "outcome": "pass",
+      "detail": "403"
+    },
+    {
+      "channel": "Webhooks",
+      "direction": "t2→t3",
+      "check": "ride on the tenant's own events and API (above)",
+      "outcome": "note",
+      "detail": ""
+    },
+    {
+      "channel": "Föderations-Hub",
+      "direction": "t2→t3",
+      "check": "once per platform; not part of a tenant here",
+      "outcome": "note",
+      "detail": ""
+    },
+    {
+      "channel": "Webhooks",
+      "direction": "t3→t2",
+      "check": "ride on the tenant's own events and API (above)",
+      "outcome": "note",
+      "detail": ""
+    },
+    {
+      "channel": "Föderations-Hub",
+      "direction": "t3→t2",
+      "check": "once per platform; not part of a tenant here",
+      "outcome": "note",
+      "detail": ""
+    }
+  ]
+}

@@ -205,6 +205,12 @@ The platform carries a sharing tenant's notices to the home tenants: tenants nev
 - **Deletion:** once brokering was applied, deleting the tenant also removes its side in `mandanten`
   (identity provider and client `<id>-broker`, root group, the people brokered from it).
 
+## NetworkPolicies of a tenant release (P105-S51)
+
+The Helm values of a tenant's bundle switch the chart's NetworkPolicies on. `sharedComponents` gets
+one entry per shared component: the platform's namespace (`platform_namespace`, default `platform`)
+and its ports. The tenant's pods reach nothing else of the platform.
+
 ## Open Points
 
 - ~~No key rotation~~ — **partially resolved in Post-Roadmap Phase 21 Session 1** ([ADR 0084](../adr/0084-fleet-license-key-rotation.md)): `POST /installations/{id}/rotate-key` replaces the stored value immediately. **Remaining, deliberately documented limitation**: this service only PRESENTS the key, never verifies it itself — the target installation still checks against its own value, statically configured via `DMS_FLEET_AGENT_API_KEY`. A compromised key therefore still requires a manual change on the installation side (env var + restart); the rotation endpoint only makes this service's own side more secure/easier to operate, but does not replace the second, manual step.

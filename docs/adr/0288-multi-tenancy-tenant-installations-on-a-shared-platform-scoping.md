@@ -634,3 +634,43 @@ dedicated is always allowed, for example for a tenant with stricter protection n
 - **Not built:** admitting a platform person to D as a member (D treats every brokered person as a
   guest). Two dedicated tenants with each other would go through the shared realm twice (chained
   brokering); not tried.
+
+## Built in P105-S51 — separation evidence
+
+- **Tenant separation concept:** [`docs/security/mandantentrennung.md`](../security/mandantentrennung.md),
+  in German, for buyers and security officers. It covers:
+  - the model and the separation per component;
+  - the intended cross-tenant access (people in several tenants, shares, brokering) and its
+    safeguards;
+  - what the platform operators can see, and the limits and residual risks (above all the shared
+    Keycloak realm, whose tenant service accounts have realm-wide rights);
+  - the evidence;
+  - a table of the IT-Grundschutz modules whose requirements the measures address. Module level only;
+    it claims neither a certification nor the fulfilment of single requirements.
+- **Isolation suite:** `scripts/platform/isolation-check.py`, live against two running tenants, both
+  directions.
+  - Channels: REST through the gateway (technical-account, person and machine-client tokens, the other
+    tenant's ids), search, CMIS, WebDAV, OData, NATS events, S3, database, identity (people,
+    password reset, Keycloak) and the platform endpoints (platform key, fleet-management).
+  - Positive controls where one makes sense.
+  - Webhooks and the federation hub are named as notes: webhooks ride on the tenant's own events and
+    API; the hub runs once per platform.
+  - Reports in `docs/security/isolation-*.json`: shared/shared 54 passed, 0 failed, 6 notes;
+    shared/dedicated Keycloak 56 passed, 0 failed, 4 notes. The shared realm's note is the known
+    service-account limit.
+- **NetworkPolicies per tenant release:** the chart's `networkPolicy.sharedComponents` gives a release
+  egress to the platform's shared components (namespace, ports) and nothing else of the platform.
+  fleet's tenant bundle switches the policies on and fills it in (`platform_namespace`). The release
+  selector already keeps two tenants in one namespace apart.
+- **Chart tests:** `infra/k8s/tests/test_tenant_networkpolicy.py` renders two tenant releases (and one
+  with a dedicated Keycloak) with the bundle's values, through helm and kubeconform from Docker, and
+  checks:
+  - every peer stays in the own release;
+  - platform egress only on the named ports;
+  - internet egress excludes the private ranges;
+  - a dedicated Keycloak needs no platform route;
+  - `kubeconform -strict` validates the output (122 resources).
+- **Found by the suite:** a password reset for an id unknown to the shared realm answered `500`. The
+  tenant facade passed Keycloak's not-found on in the wrong error type; it now answers `404`, like for
+  another tenant's person. No data was exposed.
+

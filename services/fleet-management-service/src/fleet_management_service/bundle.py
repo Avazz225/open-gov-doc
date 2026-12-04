@@ -310,6 +310,23 @@ def helm(
                 },
             ),
         }
+    # P105-S51 (ADR 0288 Decision 6): NetworkPolicies on, and the shared
+    # components reachable on their ports only - from the platform's
+    # namespace, nothing else of it.
+    ports = {"postgres": [5432], "nats": [4222], "s3": [9000, 443], "keycloak": [8080]}
+    namespace = platform.get("namespace", "platform")
+    values["networkPolicy"] = {
+        "enabled": True,
+        "sharedComponents": [
+            {
+                "name": name,
+                "namespaceSelector": {"kubernetes.io/metadata.name": namespace},
+                "ports": ports[name],
+            }
+            for name in COMPONENTS
+            if components[name] == "shared"
+        ],
+    }
     return values, secret_list
 
 

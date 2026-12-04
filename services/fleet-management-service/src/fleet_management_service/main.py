@@ -1142,6 +1142,7 @@ async def create_tenant(
             "nats_host": settings.platform_nats_host,
             "s3_endpoint": settings.platform_s3_endpoint,
             "keycloak_url": settings.platform_keycloak_internal_url,
+            "namespace": settings.platform_namespace,
         },
     )
     compose = None

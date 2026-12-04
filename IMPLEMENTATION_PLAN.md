@@ -6828,6 +6828,15 @@ reward integration, migration, identity and evidence more than single features.
     - live with t2 (shared realm) and t4 (own Keycloak), both directions in the browser at 1400/390 px.
 - **P105-S51 — Separation evidence.** `docs/security/mandantentrennung.md`, isolation test suite over
   every channel (shared and dedicated), NetworkPolicies per tenant release, chart tests.
+  - ✅ **Result** (ADR 0288, "Built in P105-S51"):
+    - `docs/security/mandantentrennung.md` (German): separation per component, intended cross-tenant
+      access, operators' view, limits (shared realm), evidence, IT-Grundschutz modules (no
+      certification claimed);
+    - `scripts/platform/isolation-check.py`: every channel both ways with positive controls; live
+      shared/shared 54/0/6, shared/dedicated 56/0/4 (reports in `docs/security/`);
+    - chart `networkPolicy.sharedComponents`, switched on by fleet's tenant bundle; chart tests with
+      helm and kubeconform from Docker;
+    - found by the suite: password reset for an unknown id answered `500`, now `404`.
 - **P105-S52 — Rehearsal and close.** Test platform with three tenants (two shared, one dedicated), a
   tenant from a template, a person in two tenants, a share, a suspension; footprint measured; operator
   guide, skill recipe, full regression; candidate 5 closed.

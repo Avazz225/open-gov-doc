@@ -80,6 +80,9 @@ def test_helm_values_reference_secrets_and_keep_dedicated_components_bundled():
         "t3", "T3", passwords, mixed, realm="mandanten", platform=platform
     )
     assert "nats" not in values and "keycloak" not in values
+    # P105-S51: NetworkPolicies on; only the shared components are reachable.
+    shared_names = [c["name"] for c in values["networkPolicy"]["sharedComponents"]]
+    assert values["networkPolicy"]["enabled"] and shared_names == ["postgres", "s3"]
     assert values["postgresql"]["external"]["keycloakUsername"] == "t3_keycloak"
     # A dedicated Keycloak: install, then the brokering step (P105-S50).
     assert bundle.steps("t3", mixed, compose=False)[-2].startswith("kubectl apply")

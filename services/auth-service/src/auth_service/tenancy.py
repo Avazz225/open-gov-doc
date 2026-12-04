@@ -88,7 +88,13 @@ class TenantKeycloakAdmin:
         return self.tenant in user_tenants(raw)
 
     def _member(self, user_id: str, error: type[Exception] = KeycloakGetError) -> dict:
-        raw = self._admin.get_user(user_id)
+        try:
+            raw = self._admin.get_user(user_id)
+        except KeycloakGetError as exc:
+            # An id unknown to the whole realm answers like another tenant's
+            # person, in the error type the caller handles (found by the
+            # isolation suite, P105-S51: a password reset gave 500).
+            raise _not_found(error, "User") from exc
         if not self._belongs(raw):
             raise _not_found(error, "User")
         return raw

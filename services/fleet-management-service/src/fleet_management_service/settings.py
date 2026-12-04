@@ -59,3 +59,6 @@ class Settings(BaseServiceSettings):
     platform_nats_host: str = "platform-nats"
     platform_s3_endpoint: str = "http://platform-minio:9000"
     platform_keycloak_internal_url: str = "http://platform-keycloak:8080"
+    # P105-S51: the Kubernetes namespace of the platform's shared components,
+    # for the NetworkPolicies of a tenant release.
+    platform_namespace: str = "platform"

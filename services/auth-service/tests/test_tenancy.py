@@ -168,6 +168,10 @@ def test_password_only_for_a_person_of_this_tenant_alone(t2, fake):
         t2.set_user_password("u23", "x" * 10)
     with pytest.raises(KeycloakPutError):
         t2.set_user_password("u3", "x" * 10)
+    with pytest.raises(KeycloakPutError):  # unknown to the realm (P105-S51)
+        t2.set_user_password("u-unknown", "x" * 10)
+    with pytest.raises(KeycloakDeleteError):
+        t2.delete_user("u-unknown")
 
 
 def test_realm_roles_are_the_tenants_client_roles(t2, fake):

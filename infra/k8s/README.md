@@ -100,6 +100,13 @@ tar xzf helm.tar.gz
   Kubernetes API for `kubernetesApi.components` (Alloy, plugin-orchestration-service), and raw
   `extraEgress` rules per component (e.g. an external Postgres). Checked with `helm template` and
   `kubeconform -strict`, not on a live cluster.
+  - **Tenant releases (P105-S51, ADR 0288):** `sharedComponents` lists the platform's shared
+    components (namespace and optional pod selector, ports); every pod of the release may reach them
+    and nothing else of the platform. fleet-management's tenant bundle switches the policies on and
+    fills it in.
+  - The release selector keeps two tenants in one namespace apart.
+  - Chart tests: `.venv/bin/python -m pytest infra/k8s/tests` renders two tenant releases with the
+    bundle's values (helm and kubeconform from Docker) and checks the policies.
 - **`logging`** (P94-S2, [ADR 0251](../../docs/adr/0251-central-log-aggregation.md)): off by default.
   `enabled: true` deploys a Grafana Alloy Deployment that streams the namespace's pod logs through the
   Kubernetes API (ServiceAccount + namespace-scoped Role on `pods`, `pods/log`) to the bundled Loki

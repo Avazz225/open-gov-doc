@@ -72,6 +72,51 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S51, separation evidence
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S51").
+**Next: P105-S52**, rehearsal and close of candidate 5:
+- test platform with three tenants (two shared, one dedicated);
+- a tenant from a template, a person in two tenants, a share, a suspension;
+- footprint measured, operator guide, skill recipe, full regression.
+
+**What changed:**
+- **Docs:** `docs/security/mandantentrennung.md` (new, German). Reports `isolation-shared-shared.json`
+  and `isolation-shared-dedicated.json` (new).
+- **Platform:** `scripts/platform/isolation-check.py` (new, executable: `git add --chmod=+x`).
+- **Helm chart:** `networkPolicy.sharedComponents` (template and values); `infra/k8s/tests/`
+  (new: `test_tenant_networkpolicy.py`).
+- **fleet-management:** the tenant bundle's Helm values switch the NetworkPolicies on with the shared
+  components (setting `platform_namespace`).
+- **auth-service:** `TenantKeycloakAdmin._member` answers an id unknown to the realm in the caller's
+  error type (password reset gave `500`).
+- **Docs:** ADR 0288, IMPLEMENTATION_PLAN, k8s README, platform README, fleet-management, CHANGELOG.
+
+**Checks:**
+- **Chart tests:** 5 green (helm 3.16.4 and kubeconform 0.6.7 from Docker; 122 resources valid, none
+  skipped).
+- **fleet-management:** 64; **auth-service:** 259 (`test_tenancy.py` with 2 more asserts).
+- **Live, three tenants created through fleet:** t2 „Kreis Nord", t3 „Amt Süd" (shared realm), t4
+  „Zweckverband" (own Keycloak); Postgres, NATS and S3 shared.
+  - t2↔t3: 54 passed, 0 failed, 6 notes. t2↔t4: 56 passed, 0 failed, 4 notes.
+  - The shared realm's note: a tenant's Keycloak service account sees the other tenant's people
+    directly in Keycloak; through auth-service it sees none. This is the documented limit.
+  - The other notes: webhooks, federation hub.
+- **Getting the suite right (no product faults):**
+  - a fresh tenant's folder-service still registering, and the first upload slower than httpx's
+    default timeout: the suite now retries and waits up to 30 s or 120 s;
+  - t3's folder-service had lost the known start-up race (S50) and was started again;
+  - the events check looked for the folder name instead of its id;
+  - a probe client left from an aborted run made setup idempotent;
+  - a connector reset at t4 was a cold start; rechecked green.
+- **Found by the suite and fixed:** the `500` on a password reset (see above). t2 and t3 were rebuilt
+  and both runs repeated with the fix.
+- ruff and `versions.py check` green.
+- **Cleaned up:**
+  - t2, t3 and t4 deleted through fleet (second probe operator); containers and volumes down, NATS
+    accounts, buckets and databases removed;
+  - fleet rows, the probe operator and the env files deleted; `mandanten` is empty.
+- No full regression (candidate end, S52), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S50, shares across tenants III: brokering and SSO guests
 ([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S50").
 **Next: P105-S51**, separation evidence:

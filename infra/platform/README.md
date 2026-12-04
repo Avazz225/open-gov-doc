@@ -181,7 +181,21 @@ doesn't do (ADR 0038).
 - **Shares across tenants:** they work in both directions. A share with a person who hasn't signed in
   through the platform yet waits for that first sign-in.
 
-## Kubernetes
+## Checking the separation (P105-S51)
+
+`scripts/platform/isolation-check.py <a.env> <b.env> [--report out.json]` checks two running tenants
+in both directions:
+
+- REST (gateway), search, CMIS, WebDAV and OData;
+- events (NATS), storage (S3), database;
+- identity (people, Keycloak) and the platform endpoints.
+
+Each check has a positive control where one makes sense. It uses only the tenants' own credentials
+from their env files, and removes its probe people and clients at the end. The results for the
+current release, and what they mean, are in
+[`docs/security/mandantentrennung.md`](../../docs/security/mandantentrennung.md).
+
+
 
 The Helm chart takes the same model:
 - `postgresql.enabled=false` with the cluster's address and the tenant's database in
