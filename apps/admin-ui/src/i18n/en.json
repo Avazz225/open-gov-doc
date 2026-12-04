@@ -2803,5 +2803,26 @@
     "current": "Tenant: {name}",
     "switchTo": "Switch to {name}",
     "noAddress": "{name} (no address recorded)"
+  },
+  "storageEncryption": {
+    "title": "Encryption of the stored documents",
+    "hint": "Every document is encrypted with a key of its own, protected by the master key. A regular run converts existing documents and copies under an older master key; it can also be started here. The master keys themselves are operations configuration and must be backed up separately.",
+    "off": "Encryption off: new documents are stored unencrypted.",
+    "currentKey": "Master key: {key}",
+    "overall": "{percent} % of all copies protected by the current master key",
+    "target": "Storage target",
+    "roleRegular": "Filing/replica",
+    "roleArchive": "Archive",
+    "progress": "Progress",
+    "progressLabel": "Encryption progress {target}",
+    "counts": "{current} of {total} · {plaintext} unencrypted · {older} older key",
+    "run": "Convert now",
+    "running": "Running…",
+    "runResult": "{encrypted} encrypted, {rewrapped} re-keyed, {failed} failed.",
+    "more": "More is left - the regular run goes on, or start it again.",
+    "missingKeys": "Attention: copies need master keys that aren't configured ({keys}). These documents can't be read.",
+    "unusedKeys": "No longer needed and removable: {keys}",
+    "empty": "No stored copies yet.",
+    "loadError": "Encryption status unavailable."
   }
 }

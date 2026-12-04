@@ -251,6 +251,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step("app.state.event_bus.close", app.state.event_bus.close())
     if registration:
         await bounded_shutdown_step("registration.stop", registration.stop())
+    # The backends' long-lived clients (P105-S59).
+    for target_id, backend in app.state.backends.items():
+        raw = encryption.raw_backend(backend)
+        if hasattr(raw, "aclose"):
+            await bounded_shutdown_step(f"backend {target_id}.aclose", raw.aclose())
     await bounded_shutdown_step("engine.dispose", engine.dispose())
 
 
@@ -865,7 +870,52 @@ async def encryption_status(session: AsyncSession = Depends(get_session)) -> dic
     target, how many still need a rotation, plaintext copies (encrypted by
     P105-S59's job), keys that copies need but aren't configured, and keys
     no copy needs any more."""
-    return await rotation.status(session, provider=app.state.key_provider)
+    return await rotation.status(session, provider=app.state.key_provider, roles=_target_roles())
+
+
+def _target_roles() -> dict[str, str]:
+    return {
+        **{t: "regular" for t in app.state.targets},
+        **{t: "archive" for t in app.state.archive_targets},
+    }
+
+
+@app.post("/encryption/process-pending")
+async def encryption_process_pending(
+    limit: int = 100,
+    max_seconds: float = 240.0,
+    target: str | None = None,
+    after_key: str | None = None,
+    after_target: str | None = None,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Brings copies to the current master key (P105-S59, ADR 0289
+    Decision 3): encrypts existing plaintext copies and rotates those under
+    an older key - every target, replicas and archive copies included -
+    batch by batch (`limit`) for up to `max_seconds`; `more`/`last` say
+    where to go on. Resumable: each copy's state is in the database. Called
+    by the chart's CronJob (a trusted internal caller, like replication) or
+    by an admin with `admin.storage` (admin-ui)."""
+    if x_dms_principal not in _TRUSTED_STORAGE_CALLERS:
+        await _require_storage_permission(x_dms_principal)
+    if target is not None and target not in app.state.backends:
+        raise HTTPException(status_code=404, detail=f"Unbekanntes Ziel: {target!r}")
+    try:
+        return await rotation.process(
+            session,
+            backends=app.state.backends,
+            provider=app.state.key_provider,
+            lock_target_ids=app.state.lock_target_ids,
+            batch=max(1, min(limit, 1000)),
+            max_seconds=max(1.0, min(max_seconds, 3600.0)),
+            after=(after_key, after_target) if after_key and after_target else None,
+            target=target,
+            session_factory=app.state.session_factory,
+            concurrency=settings.encryption_concurrency,
+        )
+    except encryption.EncryptionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.post("/encryption/rewrap")

@@ -9,6 +9,15 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Encryption of existing documents and progress** (P105-S59,
+  [ADR 0289](docs/adr/0289-operations-hardening-scoping.md)) — storage-service, admin-ui, CLI, chart:
+  - `POST /encryption/process-pending`: encrypts objects stored before encryption was on and rotates
+    older master keys, on every target (replicas and archive copies), resumable and time-boxed; the
+    chart's CronJob `storage-encryption`; `python -m storage_service.encryption_cli process`;
+  - `GET /encryption/status` with progress per target; admin-ui section on the storage-guard page;
+    `dms storage-encryption status|run`;
+  - `loadtest/storage_encryption.py` (crypto, MinIO latency, job throughput).
+
 - **Encryption at rest in storage-service** (P105-S58,
   [ADR 0289](docs/adr/0289-operations-hardening-scoping.md)):
   - every new object is encrypted with a data key of its own (AES-256-GCM), wrapped by a master key
@@ -494,6 +503,10 @@ versions per [SemVer](https://semver.org/).
   product attributes say „OG Doc".
 
 ### Fixed
+
+- **Every S3 call of storage-service was slow** (P105-S59) — `S3Backend` created a new client per
+  call (~7 ms CPU each); it now keeps one: a small write 9.4 → 2.5 ms, a read 6.9 → 0.9 ms, and
+  concurrent calls overlap.
 
 - **gateway-service after a Redis restart** (P105-S57): the first request through each pooled
   connection answered 500; the rate limiter now replaces a dead connection and retries.

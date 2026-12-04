@@ -1,4 +1,4 @@
-"""`python -m storage_service.encryption_cli status|rewrap` - the envelope
+"""`python -m storage_service.encryption_cli status|process|rewrap` - the envelope
 encryption's operator commands (P105-S58, ADR 0289 Decision 3), run where
 the service runs (e.g. `kubectl exec deploy/<release>-dms-storage-service --
 /app/.venv/bin/python -m storage_service.encryption_cli rewrap`), with the
@@ -6,9 +6,13 @@ service's own configuration and master keys - like `migrate`, an operator
 step next to the HTTP endpoints (`GET /encryption/status`, `POST
 /encryption/rewrap` behind `admin.storage`).
 
-    status              copies per master key, keys missing or unused
-    rewrap [--batch N]  wrap every copy's data key with the current master
-                        key, batch by batch until none is left
+    status                 copies per master key and target, keys missing
+                           or unused, progress
+    process [--target ID]  bring every copy to the current master key:
+                           encrypt plaintext copies (stored before
+                           encryption was on, P105-S59) and rotate the rest
+    rewrap                 the rotation alone (no plaintext)
+    [--batch N]            copies per batch (default 200)
 
 Prints JSON. Exit code 0 when done, 1 when copies failed (see `errors`), 2
 without a current master key.
@@ -28,7 +32,7 @@ from storage_service.backends import build_backends
 from storage_service.settings import Settings
 
 
-async def _run(command: str, batch: int) -> tuple[dict, int]:
+async def _run(command: str, batch: int, target: str | None = None) -> tuple[dict, int]:
     settings = Settings()
     provider = encryption.StaticKeyProvider.from_settings(
         settings.encryption_keys, settings.encryption_keys_file, settings.encryption_current_key
@@ -51,32 +55,21 @@ async def _run(command: str, batch: int) -> tuple[dict, int]:
                 target_id: encryption.EncryptingBackend(backend, provider)
                 for target_id, backend in build_backends(settings).items()
             }
-            total, failed, errors = 0, 0, []
-            after = None
-            while True:
-                result = await rotation.rewrap_pending(
-                    session,
-                    backends=backends,
-                    provider=provider,
-                    lock_target_ids=lock_target_ids,
-                    limit=batch,
-                    after=after,
-                )
-                total += result["rewrapped"]
-                failed += result["failed"]
-                errors.extend(result["errors"])
-                # Each copy once per run: a failed one stays in the list for
-                # the next run, behind the cursor for this one.
-                if not result["more"]:
-                    break
-                after = tuple(result["last"])
-            report = {
-                "current_key": provider.current_key_id,
-                "rewrapped": total,
-                "failed": failed,
-                "errors": errors[:20],
-                "status": await rotation.status(session, provider=provider),
-            }
+            # Without a time budget: until nothing is left behind the cursor.
+            report = await rotation.process(
+                session,
+                backends=backends,
+                provider=provider,
+                lock_target_ids=lock_target_ids,
+                batch=batch,
+                max_seconds=float("inf"),
+                target=target,
+                include_plaintext=command == "process",
+                session_factory=factory,
+                concurrency=settings.encryption_concurrency,
+            )
+            report["status"] = await rotation.status(session, provider=provider)
+            failed = report["failed"]
             return report, 1 if failed else 0
     finally:
         await engine.dispose()
@@ -84,10 +77,11 @@ async def _run(command: str, batch: int) -> tuple[dict, int]:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m storage_service.encryption_cli")
-    parser.add_argument("command", choices=["status", "rewrap"])
+    parser.add_argument("command", choices=["status", "process", "rewrap"])
     parser.add_argument("--batch", type=int, default=200)
+    parser.add_argument("--target", default=None, help="only this target")
     args = parser.parse_args(argv)
-    report, code = asyncio.run(_run(args.command, max(1, args.batch)))
+    report, code = asyncio.run(_run(args.command, max(1, args.batch), args.target))
     print(json.dumps(report, indent=2, default=str))
     sys.exit(code)
 

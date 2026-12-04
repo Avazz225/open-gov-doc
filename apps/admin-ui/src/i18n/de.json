@@ -2803,5 +2803,26 @@
     "current": "Mandant: {name}",
     "switchTo": "Zu {name} wechseln",
     "noAddress": "{name} (keine Adresse hinterlegt)"
+  },
+  "storageEncryption": {
+    "title": "Verschlüsselung der gespeicherten Dokumente",
+    "hint": "Jedes Dokument wird mit einem eigenen Schlüssel verschlüsselt, der mit dem Hauptschlüssel geschützt ist. Bestandsdokumente und Kopien mit einem älteren Hauptschlüssel stellt ein regelmäßiger Lauf um; hier lässt er sich auch sofort anstoßen. Die Hauptschlüssel selbst sind Betriebskonfiguration und müssen getrennt gesichert werden.",
+    "off": "Verschlüsselung aus: neue Dokumente werden unverschlüsselt gespeichert.",
+    "currentKey": "Hauptschlüssel: {key}",
+    "overall": "{percent} % aller Kopien mit dem aktuellen Hauptschlüssel geschützt",
+    "target": "Speicherziel",
+    "roleRegular": "Ablage/Replikat",
+    "roleArchive": "Archiv",
+    "progress": "Fortschritt",
+    "progressLabel": "Verschlüsselungsfortschritt {target}",
+    "counts": "{current} von {total} · {plaintext} unverschlüsselt · {older} älterer Schlüssel",
+    "run": "Jetzt umstellen",
+    "running": "Läuft…",
+    "runResult": "{encrypted} verschlüsselt, {rewrapped} umgeschlüsselt, {failed} fehlgeschlagen.",
+    "more": "Es bleibt mehr zu tun - der regelmäßige Lauf macht weiter, oder erneut anstoßen.",
+    "missingKeys": "Achtung: Kopien brauchen Hauptschlüssel, die nicht konfiguriert sind ({keys}). Diese Dokumente sind nicht lesbar.",
+    "unusedKeys": "Nicht mehr benötigt und entfernbar: {keys}",
+    "empty": "Noch keine gespeicherten Kopien.",
+    "loadError": "Verschlüsselungsstatus nicht abrufbar."
   }
 }

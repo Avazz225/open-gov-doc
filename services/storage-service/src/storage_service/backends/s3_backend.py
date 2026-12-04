@@ -1,4 +1,6 @@
+import asyncio
 import hashlib
+from contextlib import asynccontextmanager
 from datetime import datetime
 
 import aioboto3
@@ -32,15 +34,35 @@ class S3Backend(StorageBackend):
         # `ensure_bucket()`/`write()`; `delete()` receives
         # `bypass_governance` directly from the caller regardless.
         self._object_lock_enabled = object_lock_enabled
+        self._client_cm = None
+        self._client_obj = None
+        self._client_lock = asyncio.Lock()
 
-    def _client(self):
-        return self._session.client(
-            "s3",
-            endpoint_url=self._endpoint_url,
-            aws_access_key_id=self._access_key,
-            aws_secret_access_key=self._secret_key,
-            region_name=self._region,
-        )
+    @asynccontextmanager
+    async def _client(self):
+        """One long-lived client per backend (P105-S59, measured in
+        loadtest/storage_encryption.py): creating a botocore client per call
+        cost ~7 ms of CPU each - most of a small object's write - and, being
+        CPU work on the event loop, kept concurrent calls from overlapping.
+        Its connection pool reconnects by itself; `aclose()` ends it."""
+        if self._client_obj is None:
+            async with self._client_lock:
+                if self._client_obj is None:
+                    cm = self._session.client(
+                        "s3",
+                        endpoint_url=self._endpoint_url,
+                        aws_access_key_id=self._access_key,
+                        aws_secret_access_key=self._secret_key,
+                        region_name=self._region,
+                    )
+                    self._client_obj = await cm.__aenter__()
+                    self._client_cm = cm
+        yield self._client_obj
+
+    async def aclose(self) -> None:
+        if self._client_cm is not None:
+            cm, self._client_cm, self._client_obj = self._client_cm, None, None
+            await cm.__aexit__(None, None, None)
 
     async def ensure_bucket(self) -> None:
         async with self._client() as s3:

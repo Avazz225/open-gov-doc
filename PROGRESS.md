@@ -72,6 +72,61 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S59, encryption at rest II
+([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S59"; candidate 7).
+**Next: P105-S60**, HA database:
+- `postgresql.mode` bundled/cloudnativepg/external;
+- CloudNativePG with replicas, synchronous option, backup and PITR to S3, TLS;
+- failover and restore measured on kind (RTO/RPO); external-DB requirements documented.
+
+**What changed:**
+- **storage-service:**
+  - `rotation.py` rewritten: one job for existing plaintext copies (checked against their checksum,
+    encrypted in place) and older keys (rewrapped);
+    - every target; resumable; time-boxed; `encryption_concurrency` (default 2) copies at a time in
+      their own sessions;
+    - status per target with role and percent;
+  - `POST /encryption/process-pending` (CronJob or `admin.storage`); `encryption_cli process --target`;
+  - `S3Backend` keeps one long-lived client (closed at shutdown); decrypt without copying the body;
+  - tests +5 (186).
+- **Chart:** CronJob `storage-encryption` (`storageCronJob.encryption`); chart test.
+- **admin-ui:**
+  - new `StorageEncryption` on `/storage-guard/` (progress meters, missing/unused keys, „Jetzt
+    umstellen"); api.ts, i18n de/en, CSS;
+  - test `storage-encryption.test.tsx` (3).
+- **CLI:** new `dms storage-encryption status|run` with a test.
+- **loadtest:** new `storage_encryption.py`.
+- **Docs:**
+  - ADR 0289, `docs/services/storage-service.md` (job, limitation of versioned buckets,
+    performance), `docs/services/admin-ui.md`, `infra/k8s/README.md`;
+  - CHANGELOG, IMPLEMENTATION_PLAN.
+
+**Checks:**
+- **Tests:**
+  - storage-service 186 green;
+  - admin-ui 85 files / 511 tests, tsc clean;
+  - CLI test green;
+  - chart tests 18.
+- **Performance (this machine, Compose MinIO, own database and bucket, removed afterwards):**
+  - AES-GCM 5-8 GB/s;
+  - MinIO write/read overhead unmeasurable up to 1 MB, +11 %/+28 % at 10 MB;
+  - job 43 copies/s at first, and more concurrency didn't help. The cause was a botocore client per
+    S3 call. After the fix: 207 copies/s (100 KB, concurrency 2), 330 (8), 164 MB/s for 5 MB objects;
+  - the whole S3 path is faster: write 9.4 → 2.5 ms, read 6.9 → 0.9 ms.
+- **kind:**
+  - the encryption CronJob, started by hand, encrypted the 6 plaintext copies; 100 % under chart-2;
+  - fixity 16/16; `smoke-check.py --hardened` 20/20 with the new image.
+- **UI at 1400 and 390 px:**
+  - against the running Compose stack, no horizontal overflow;
+  - 390 px first overflowed inside the table (the quota class's minimum width): the kind moved under
+    the name, own cell class;
+  - the probe account lacks `admin.storage`, so only the client-side permission list was extended for
+    the screenshots. The data came from the real, ungated GET endpoints.
+- **Not run:**
+  - The immediate run from admin-ui against the development stack: 241,122 plaintext copies there,
+    not rewritten unasked. Compose has no scheduler for it (documented).
+- ruff and `versions.py check` green.
+
 **Last completed:** P105-S58, encryption at rest I in storage-service
 ([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S58"; candidate 7).
 **Next: P105-S59**, encryption at rest II:

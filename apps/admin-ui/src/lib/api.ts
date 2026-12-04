@@ -1863,6 +1863,61 @@ export async function getGuardStatus(token: string): Promise<GuardStatusEntry[]>
   return response.json();
 }
 
+// Envelope encryption of the stored documents (P105-S58/S59, ADR 0289
+// Decision 3): progress per target, and a time-boxed run that encrypts
+// existing objects and rotates copies under an older master key.
+export interface EncryptionTargetStatus {
+  target: string;
+  role: "regular" | "archive";
+  total: number;
+  current: number;
+  older: number;
+  plaintext: number;
+  percent: number;
+}
+
+export interface EncryptionStatus {
+  enabled: boolean;
+  current_key: string | null;
+  configured_keys: string[];
+  targets: EncryptionTargetStatus[];
+  plaintext: number;
+  to_rewrap: number;
+  percent: number;
+  missing_keys: string[];
+  unused_keys: string[];
+}
+
+export interface EncryptionRunResult {
+  encrypted: number;
+  rewrapped: number;
+  recorded: number;
+  failed: number;
+  errors: { object_key: string; backend_id: string; error: string }[];
+  more: boolean;
+  seconds: number;
+}
+
+export async function getEncryptionStatus(token: string): Promise<EncryptionStatus> {
+  const response = await request("storage-service", "encryption/status", {}, token);
+  return response.json();
+}
+
+export async function runEncryption(
+  token: string,
+  params: { target?: string; maxSeconds?: number } = {}
+): Promise<EncryptionRunResult> {
+  const query = new URLSearchParams({ limit: "200", max_seconds: String(params.maxSeconds ?? 60) });
+  if (params.target) query.set("target", params.target);
+  const response = await request(
+    "storage-service",
+    `encryption/process-pending?${query.toString()}`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}
+
 export async function reidentifyTarget(token: string, targetId: string): Promise<GuardStatusEntry> {
   const response = await request(
     "storage-service",

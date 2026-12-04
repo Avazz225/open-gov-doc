@@ -41,6 +41,7 @@ from dms_cli.commands import (
     role,
     saml,
     share,
+    storage_encryption,
     storage_quotas,
     user,
     vulnerabilities,
@@ -103,6 +104,8 @@ failures.register(app)
 annotations.register(app)
 form_letters.register(app)
 storage_quotas.register(app)
+# P105-S59 (ADR 0289): encryption of the stored documents.
+storage_encryption.register(app)
 batch_scan.register(app)
 # P104-S2 (ADR 0279): TR-ESOR evidence-preserving storage.
 preservation.register(app)

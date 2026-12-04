@@ -290,3 +290,27 @@ table took 1.6 s, and other queries weren't held up.
 - Open for P105-S59: encrypting the existing plaintext objects, archive target and replicas in the
   status, admin-ui and CLI, performance.
 
+## Built in P105-S59 — encryption at rest II
+
+- **One job for existing objects and rotation** (`rotation.process`): every copy to the current master
+  key - plaintext checked against its reference checksum and encrypted in place, older keys rewrapped,
+  a copy written by a run that died before its commit only recorded. Every target on its own, replicas
+  and archive copies included; resumable (state per copy, cursor, commit per copy), time-boxed, with
+  `encryption_concurrency` copies at a time in sessions of their own. `POST /encryption/process-pending`
+  (CronJob or `admin.storage`), the chart's CronJob `storage-encryption`, `encryption_cli process`.
+- **Status with progress** per target and role in `GET /encryption/status`; admin-ui section on
+  `/storage-guard/` (progress meters, missing/unused keys, an immediate run; checked at 1400 and 390 px);
+  CLI `dms storage-encryption status|run`.
+- **Performance** (`loadtest/storage_encryption.py`, own database and bucket on the Compose PostgreSQL
+  and MinIO; this machine): AES-GCM 5-8 GB/s; no measurable write/read overhead up to 1 MB per object,
+  +11 %/+28 % at 10 MB. The first job run did only 43 copies/s and more concurrency didn't help: the
+  `S3Backend` created a botocore client per call (~7 ms CPU each, on the event loop). With one
+  long-lived client: 207 copies/s of 100 KB at concurrency 2, 330 at 8; 164 MB/s for 5 MB objects at 2
+  (more is slower there). Side effect for everything on S3: a 4 KB write 9.4 → 2.5 ms, a read 6.9 →
+  0.9 ms, a fixity sweep of 1,000 objects 10.7 → 2.3 s.
+- **On kind:** the CronJob encrypted the 6 remaining plaintext copies (16 of 16 under the current key),
+  the fixity CronJob verified 16/16, the hardened smoke check stays 20/20.
+- **Limitation:** a versioned S3 bucket keeps the older plaintext version after the in-place rewrite
+  until its lifecycle or retention removes it (documented). Compose has no scheduler: its existing
+  objects (241,122 copies in the development stack) stay plaintext until a run is started.
+

@@ -489,6 +489,16 @@
   background: var(--dms-success, #2e8b57);
 }
 
+/* P105-S59: the encryption progress - a track that stays visible at 0 %. */
+.storage-encryption-bar {
+  border: 1px solid var(--dms-border, #c8c8c8);
+}
+
+/* Unlike the quota cell, no minimum width: the text wraps on a phone. */
+.storage-encryption-usage {
+  min-width: 0;
+}
+
 .storage-quota-bar.level-1 > span {
   background: var(--dms-warn, #c98a00);
 }

@@ -266,3 +266,165 @@ async def test_failing_copies_dont_block_the_rest_and_the_operator_command(
     monkeypatch.setenv("DMS_ENCRYPTION_CURRENT_KEY", "k2")
     report, code = await encryption_cli._run("status", 10)  # main() runs it with asyncio.run
     assert code == 0 and report["missing_keys"] == ["k0"] and report["current_key"] == "k2"
+
+
+# --- P105-S59: encrypting existing objects ----------------------------------------
+
+
+async def _empty(session):
+    await session.execute(text("DELETE FROM storage.object_copy"))
+    await session.execute(text("DELETE FROM storage.object_metadata"))
+    await session.commit()
+
+
+def _off() -> encryption.StaticKeyProvider:
+    return encryption.StaticKeyProvider({"k1": K1, "k2": K2}, None)
+
+
+async def test_existing_plaintext_copies_get_encrypted_on_every_target(session, tmp_path):
+    """Replicas and archive copies alike; resumable (a run stopped after one
+    batch goes on where it stopped); the reference checksums don't change."""
+    await _empty(session)
+    raw = {name: LocalFilesystemBackend(str(tmp_path / name)) for name in ("p", "s", "archive")}
+    before = {t: encryption.EncryptingBackend(b, _off()) for t, b in raw.items()}
+    keys = [_key() for _ in range(4)]
+    for key in keys:
+        await _write(session, {"p": before["p"], "s": before["s"]}, key, f"alt {key}".encode())
+    await replication.write_to_targets(
+        session, backends=before, targets=["archive"], key=keys[0], data=f"alt {keys[0]}".encode(),
+        checksum=hashlib.sha256(f"alt {keys[0]}".encode()).hexdigest(),
+    )  # fmt: skip
+    await session.commit()
+    assert all([not encryption.is_encrypted(await raw["p"].read(k)) for k in keys])
+
+    provider = _provider("k1")
+    on = {t: encryption.EncryptingBackend(b, provider) for t, b in raw.items()}
+    roles = {"p": "regular", "s": "regular", "archive": "archive"}
+    status = await rotation.status(session, provider=provider, roles=roles)
+    assert status["plaintext"] == 9 and status["percent"] == 0.0
+
+    # Interrupted after the first batch, then resumed.
+    first = await rotation.process(
+        session, backends=on, provider=provider, lock_target_ids=set(), batch=3, max_seconds=0
+    )
+    assert first["encrypted"] == 3 and first["more"] is True
+    status = await rotation.status(session, provider=provider, roles=roles)
+    assert status["plaintext"] == 6
+    rest = await rotation.process(
+        session, backends=on, provider=provider, lock_target_ids=set(), batch=3
+    )
+    assert rest["encrypted"] == 6 and rest["more"] is False and rest["failed"] == 0
+
+    status = await rotation.status(session, provider=provider, roles=roles)
+    assert status["percent"] == 100.0 and status["plaintext"] == 0
+    by_target = {t["target"]: t for t in status["targets"]}
+    assert by_target["archive"] == {
+        "target": "archive", "role": "archive", "total": 1, "current": 1, "older": 0,
+        "plaintext": 0, "percent": 100.0,
+    }  # fmt: skip
+    for key in keys:
+        for name in ("p", "s"):
+            stored = await raw[name].read(key)
+            assert encryption.stored_key_id(stored) == "k1" and f"alt {key}".encode() not in stored
+            assert await on[name].read(key) == f"alt {key}".encode()
+        meta = await repository.get_metadata(session, key)
+        assert meta.checksum_sha256 == hashlib.sha256(f"alt {key}".encode()).hexdigest()
+        results = await replication.verify_all_copies(
+            session, backends=on, key=key, expected_checksum=meta.checksum_sha256
+        )
+        assert all(r["ok"] for r in results)
+    assert await on["archive"].read(keys[0]) == f"alt {keys[0]}".encode()
+
+
+async def test_a_damaged_plaintext_copy_is_left_alone_and_one_target_at_a_time(session, tmp_path):
+    await _empty(session)
+    raw = {name: LocalFilesystemBackend(str(tmp_path / name)) for name in ("p", "s")}
+    before = {t: encryption.EncryptingBackend(b, _off()) for t, b in raw.items()}
+    key, other = _key(), _key()
+    await _write(session, before, key, b"original")
+    await _write(session, before, other, b"zweites")
+    await raw["s"].write(key, b"bitrot!!")  # damaged on the replica
+    provider = _provider("k1")
+    on = {t: encryption.EncryptingBackend(b, provider) for t, b in raw.items()}
+
+    only_p = await rotation.process(
+        session, backends=on, provider=provider, lock_target_ids=set(), target="p"
+    )
+    assert only_p["encrypted"] == 2 and only_p["failed"] == 0
+    assert not encryption.is_encrypted(await raw["s"].read(other))  # other target untouched
+
+    both = await rotation.process(session, backends=on, provider=provider, lock_target_ids=set())
+    assert both["encrypted"] == 1 and both["failed"] == 1
+    assert "checksum" in both["errors"][0]["error"] and both["errors"][0]["backend_id"] == "s"
+    assert await raw["s"].read(key) == b"bitrot!!"  # not encrypted, left for fixity/replication
+    copy = await repository.get_copy(session, key, "s")
+    assert copy.encryption_key_id is None
+
+
+async def test_a_row_that_lagged_behind_is_only_recorded(session, tmp_path):
+    """A run that wrote the object but died before its commit: the next
+    run finds it encrypted already and only records it."""
+    await _empty(session)
+    raw = LocalFilesystemBackend(str(tmp_path))
+    key = _key()
+    await _write(session, {"p": encryption.EncryptingBackend(raw, _off())}, key, b"daten")
+    provider = _provider("k1")
+    await raw.write(key, encryption.encrypt(b"daten", provider))  # the write happened ...
+    result = await rotation.process(  # ... the commit didn't
+        session, backends={"p": encryption.EncryptingBackend(raw, provider)}, provider=provider,
+        lock_target_ids=set(),
+    )  # fmt: skip
+    assert (result["encrypted"], result["recorded"]) == (0, 1)
+    assert (await repository.get_copy(session, key, "p")).encryption_key_id == "k1"
+
+
+def test_the_endpoints_and_their_gate():
+    """`GET /encryption/status` with progress per target; `POST
+    /encryption/process-pending` for a trusted caller (the CronJob) or an
+    admin with `admin.storage`, nobody else."""
+    from fastapi.testclient import TestClient
+    from storage_service.main import app
+
+    with TestClient(app) as c:
+        status = c.get("/encryption/status").json()
+        assert {"targets", "percent", "plaintext", "missing_keys"} <= set(status)
+        assert c.post("/encryption/process-pending").status_code == 401
+        refused = c.post("/encryption/process-pending", headers={"X-DMS-Principal": "someone"})
+        assert refused.status_code == 403
+        allowed = c.post(
+            "/encryption/process-pending?limit=10&max_seconds=5",
+            headers={"X-DMS-Principal": "system:storage-replication-cronjob"},
+        )
+        # Without a current master key in this test run: 409, otherwise the report.
+        assert allowed.status_code == (200 if status["enabled"] else 409)
+        assert (
+            c.post(
+                "/encryption/process-pending?target=nope",
+                headers={"X-DMS-Principal": "system:storage-replication-cronjob"},
+            ).status_code
+            == 404
+        )
+
+
+async def test_copies_run_side_by_side_with_their_own_sessions(engine, session, tmp_path):
+    """Several copies at a time (P105-S59: the job is I/O-bound); the two
+    copies of one object wait for each other on its row lock."""
+    from dms_db_base import make_session_factory
+
+    await _empty(session)
+    raw = {name: LocalFilesystemBackend(str(tmp_path / name)) for name in ("p", "s")}
+    before = {t: encryption.EncryptingBackend(b, _off()) for t, b in raw.items()}
+    keys = [_key() for _ in range(12)]
+    for key in keys:
+        await _write(session, before, key, key.encode())
+    provider = _provider("k1")
+    on = {t: encryption.EncryptingBackend(b, provider) for t, b in raw.items()}
+    result = await rotation.process(
+        session, backends=on, provider=provider, lock_target_ids=set(), batch=10,
+        session_factory=make_session_factory(engine), concurrency=4,
+    )  # fmt: skip
+    assert (result["encrypted"], result["failed"], result["more"]) == (24, 0, False)
+    for key in keys:
+        for name in ("p", "s"):
+            assert await on[name].read(key) == key.encode()
+            assert (await repository.get_copy(session, key, name)).encryption_key_id == "k1"

@@ -103,6 +103,12 @@ class Settings(BaseServiceSettings):
     encryption_keys: dict[str, str] = {}
     encryption_keys_file: str | None = None
     encryption_current_key: str | None = None
+    # Copies the encryption job works on at the same time (P105-S59), each
+    # with a database connection of its own - keep it well below the pool
+    # (DMS_DB_POOL_SIZE + DMS_DB_MAX_OVERFLOW, 2 + 3 by default) so uploads
+    # still get one; for a bulk run raise both (measured in
+    # loadtest/storage_encryption.py).
+    encryption_concurrency: int = 2
     quorum_count: int = 1
 
     # After this many unsuccessful replication attempts, a copy is

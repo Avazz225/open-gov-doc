@@ -141,9 +141,13 @@ from a mounted secret (`keys.json`). With `existingSecret` the operator
 brings the keys and names `currentKey`; without it the chart creates
 `<release>-dms-storage-encryption` once (key `chart-1`), reads it back on
 every upgrade and keeps it on uninstall. Rotation there: set `currentKey`
-to a new id (the chart adds a key, the old ones stay), then
-`kubectl exec deploy/<release>-dms-storage-service -- /app/.venv/bin/python
--m storage_service.encryption_cli rewrap`. Back the secret up separately.
+to a new id (the chart adds a key, the old ones stay); the CronJob
+`<release>-dms-storage-encryption` (P105-S59, `storageCronJob.encryption`,
+every 10 minutes for up to 240 s) then rotates every copy - and encrypts the
+objects stored before encryption was on - batch by batch, resumable. Run it
+by hand with `kubectl create job --from=cronjob/<release>-dms-storage-encryption`
+or `kubectl exec deploy/<release>-dms-storage-service -- /app/.venv/bin/python
+-m storage_service.encryption_cli process`. Back the secret up separately.
 On kind it is on in `kind/values-hardened.yaml`.
 
 ## `values.yaml` conventions

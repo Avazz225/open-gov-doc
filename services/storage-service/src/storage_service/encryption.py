@@ -199,7 +199,9 @@ def decrypt(blob: bytes, provider: KeyProvider) -> bytes:
         return blob
     data_key = _unwrap(provider, header)
     try:
-        return AESGCM(data_key).decrypt(header.nonce, blob[header.body_offset :], _format_aad())
+        # A view, not a slice: no copy of a large object before decrypting.
+        body = memoryview(blob)[header.body_offset :]
+        return AESGCM(data_key).decrypt(header.nonce, body, _format_aad())
     except InvalidTag:
         raise EncryptionError(
             "the stored object doesn't authenticate (damaged or altered)"

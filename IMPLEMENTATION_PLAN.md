@@ -6909,6 +6909,10 @@ reward integration, migration, identity and evidence more than single features.
     on the plaintext.
 - **P105-S59 — Encryption at rest II:** resumable encryption of existing objects, archive target and
   replicas, status in admin-ui and CLI, performance.
+  - **Result:** done. One resumable, time-boxed job for existing objects and rotation (every target,
+    replicas and archive), CronJob, `encryption_cli process`, status per target; admin-ui section and
+    `dms storage-encryption`; measured: crypto negligible, job 207 copies/s (100 KB) after `S3Backend`
+    stopped creating a client per call (43/s before; every S3 call faster).
 - **P105-S60 — HA database:** `postgresql.mode`; CloudNativePG with replicas, synchronous option,
   backup and PITR, TLS; failover and restore measured on kind; external-DB requirements.
 - **P105-S61 — Reorganisation job I:** mapping, dry run, batched resumable job, rights follow, audit,

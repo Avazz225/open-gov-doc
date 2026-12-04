@@ -32,6 +32,7 @@
 | `DELETE` | `/objects/{key:path}/live-copies` | "Dehydrate" (5.6, since P7-S3) — removes copies only from the regular live targets, the archive copy remains untouched. Same governance-lock gate as the regular delete. **Since Phase 59 Session 2**: trusted-caller gate, see below |
 | `GET` | `/healthz` | Health check incl. active targets, write strategy and the current master key (`encryption_key`) |
 | `GET` | `/encryption/status` | Envelope encryption (since **P105-S58**): current and configured master keys, copies per key and per target, `to_rewrap`, `plaintext`, `missing_keys` (needed but not configured), `unused_keys` (safe to remove) |
+| `POST` | `/encryption/process-pending?limit=100&max_seconds=240&target=&after_key=&after_target=` | Brings copies to the current master key (since **P105-S59**): encrypts existing plaintext copies and rotates those under an older key, every target (replicas and archive copies included), batch by batch for up to `max_seconds`, `encryption_concurrency` copies at a time; resumable. The chart's CronJob (trusted caller) or `admin.storage`. CLI: `dms storage-encryption run`; operator command: `python -m storage_service.encryption_cli process` |
 | `POST` | `/encryption/rewrap?limit=100&after_key=&after_target=` | Master-key rotation in batches: wraps the data keys of copies under an older master key with the current one (no re-encryption of content); repeat while `more`, passing `last` back. Gated by `admin.storage`. Operator command: `python -m storage_service.encryption_cli status\|rewrap` |
 
 ## Envelope encryption at rest (P105-S58, [ADR 0289](../adr/0289-operations-hardening-scoping.md) Decision 3)
@@ -55,6 +56,25 @@
   its metadata row lock (an upload or delete of the same object waits). Remove an old key only once
   `unused_keys` lists it.
 - **Back the keys up separately** (see `docs/operations/backup-restore.md`).
+- **Existing objects (P105-S59):** one job brings every copy to the current key - plaintext copies are
+  checked against their reference checksum and encrypted in place (a damaged one is left for the
+  fixity check and replication), copies under an older key are rewrapped, a copy written by a run that
+  died before its commit is only recorded. Every target counts on its own (replicas, archive copies).
+  Runs: the chart's CronJob `storage-encryption` (every 10 min, 240 s each), admin-ui
+  (`/storage-guard/`), `dms storage-encryption run`, `encryption_cli process`. **Compose has no
+  scheduler**: there, existing objects stay plaintext until one of these runs.
+- **Limitation - versioned buckets:** on an S3 bucket with versioning (Object Lock implies it) the
+  in-place rewrite adds a new version; the older plaintext version stays until the bucket's lifecycle
+  or retention removes it. Expire noncurrent versions on such buckets.
+- **Performance** (P105-S59, `loadtest/storage_encryption.py`, this machine, Compose MinIO): AES-GCM
+  itself 5-8 GB/s; through MinIO no measurable overhead up to 1 MB per object (+0.3 ms write at
+  1 MB), +11 %/+28 % write/read at 10 MB. The job: 1,000 objects of 100 KB at 207 copies/s with the
+  default concurrency 2 (330/s at 8); 200 objects of 5 MB at 164 MB/s with 2 (more concurrency is
+  slower there - MinIO's disk is the limit). With `encryption_concurrency` above 2, raise the DB pool
+  (`DMS_DB_POOL_SIZE`) too.
+- **S3 client reuse (P105-S59):** `S3Backend` keeps one client instead of creating one per call (that
+  cost ~7 ms of CPU each and kept calls from overlapping): a 4 KB write went from 9.4 to 2.5 ms, a
+  read from 6.9 to 0.9 ms, a fixity sweep over 1,000 objects from 10.7 to 2.3 s.
 
 ## Backend Plugin Interface (3.6)
 

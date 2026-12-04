@@ -2235,3 +2235,17 @@ storageCronJob:
     activeDeadlineSeconds: 300
     successfulJobsHistoryLimit: 3
     failedJobsHistoryLimit: 3
+  # Encryption of existing objects and master-key rotation (P105-S59, ADR
+  # 0289 Decision 3): POST /encryption/process-pending - only rendered with
+  # storageService.encryption.enabled. Every run works for up to
+  # `maxSeconds` (batches of `limit` copies) and the next goes on; each
+  # copy's state is in the database, so nothing is lost when a run stops.
+  # Once every copy is under the current key a run costs one query.
+  encryption:
+    enabled: true
+    schedule: "*/10 * * * *"
+    limit: 200
+    maxSeconds: 240
+    activeDeadlineSeconds: 300
+    successfulJobsHistoryLimit: 3
+    failedJobsHistoryLimit: 3

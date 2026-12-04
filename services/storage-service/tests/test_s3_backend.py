@@ -30,6 +30,7 @@ async def backend():
         for obj in response.get("Contents", []):
             await s3.delete_object(Bucket=bucket, Key=obj["Key"])
         await s3.delete_bucket(Bucket=bucket)
+    await b.aclose()
 
 
 @pytest.fixture
@@ -60,6 +61,7 @@ async def locked_backend():
                 BypassGovernanceRetention=True,
             )
         await s3.delete_bucket(Bucket=bucket)
+    await b.aclose()
 
 
 async def test_ensure_bucket_is_idempotent(backend):

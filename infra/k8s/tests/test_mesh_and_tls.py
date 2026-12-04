@@ -178,3 +178,18 @@ def test_envelope_encryption_keys(tmp_path):
     assert _env(_by(own, "Deployment")["r-dms-storage-service"])["DMS_ENCRYPTION_CURRENT_KEY"] == (
         "2026-12"
     )
+
+
+def test_the_encryption_cronjob(tmp_path):
+    """P105-S59: only with the encryption on; time-boxed runs of the job."""
+    assert "r-dms-storage-encryption" not in _by(_docs(tmp_path, "{}\n"), "CronJob")
+    docs = _docs(tmp_path, "storageService:\n  encryption:\n    enabled: true\n")
+    job = _by(docs, "CronJob")["r-dms-storage-encryption"]
+    container = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
+    assert (
+        "/encryption/process-pending?limit=${LIMIT}&max_seconds=${MAX_SECONDS}"
+        in (container["command"][2])
+    )
+    env = {e["name"]: e["value"] for e in container["env"]}
+    assert env["MAX_SECONDS"] == "240" and env["PRINCIPAL"] == "system:storage-replication-cronjob"
+    assert job["spec"]["concurrencyPolicy"] == "Forbid"

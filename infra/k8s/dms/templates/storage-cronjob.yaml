@@ -138,3 +138,60 @@ spec:
                   memory: {{ .Values.storageCronJob.resources.memory.limits | quote }}
                   cpu: {{ .Values.storageCronJob.resources.cpu.limits | quote }}
 {{- end }}
+{{- /* P105-S59 (ADR 0289 Decision 3): existing objects encrypted, copies under
+an older master key rotated - in time-boxed runs, resumable. */}}
+{{- if and .Values.storageCronJob.enabled .Values.storageCronJob.encryption.enabled .Values.storageService.encryption.enabled }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "dms.fullname" . }}-storage-encryption
+  labels:
+    {{- include "dms.labels" . | nindent 4 }}
+    app.kubernetes.io/component: storage-encryption-cronjob
+spec:
+  schedule: {{ .Values.storageCronJob.encryption.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: {{ .Values.storageCronJob.encryption.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.storageCronJob.encryption.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: {{ .Values.storageCronJob.encryption.activeDeadlineSeconds }}
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            {{- include "dms.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: storage-encryption-cronjob
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: trigger-encryption
+              image: {{ printf "%s%s:%s" .Values.global.image.registry .Values.storageCronJob.image.repository .Values.storageCronJob.image.tag | quote }}
+              imagePullPolicy: {{ .Values.global.image.pullPolicy }}
+              command:
+                - sh
+                - -c
+                - |
+                  set -eu
+                  curl -sS -f --connect-timeout 5 --max-time $((MAX_SECONDS + 60)) \
+                    -X POST \
+                    -H "X-DMS-Principal: ${PRINCIPAL}" \
+                    "${STORAGE_BASE_URL}/encryption/process-pending?limit=${LIMIT}&max_seconds=${MAX_SECONDS}"
+              env:
+                - name: STORAGE_BASE_URL
+                  value: {{ include "dms.storageServiceBaseUrl" . | quote }}
+                - name: LIMIT
+                  value: {{ .Values.storageCronJob.encryption.limit | quote }}
+                - name: MAX_SECONDS
+                  value: {{ .Values.storageCronJob.encryption.maxSeconds | quote }}
+                - name: PRINCIPAL
+                  value: {{ .Values.storageCronJob.principalHeader | quote }}
+              resources:
+                requests:
+                  memory: {{ .Values.storageCronJob.resources.memory.requests | quote }}
+                  cpu: {{ .Values.storageCronJob.resources.cpu.requests | quote }}
+                limits:
+                  memory: {{ .Values.storageCronJob.resources.memory.limits | quote }}
+                  cpu: {{ .Values.storageCronJob.resources.cpu.limits | quote }}
+{{- end }}

@@ -60,21 +60,26 @@ async def lock_metadata(session: AsyncSession, object_key: str) -> ObjectMetadat
     return metadata
 
 
-async def copies_to_rewrap(
+async def copies_to_process(
     session: AsyncSession,
     current_key_id: str,
     limit: int,
     after: tuple[str, str] | None = None,
+    *,
+    target: str | None = None,
+    include_plaintext: bool = True,
 ) -> list[ObjectCopy]:
-    """Encrypted copies whose data key a master key other than the current
-    one wraps (P105-S58) - the work list of a rotation, in key order;
-    `after` (object key, target) continues behind a position, so a run
-    visits every copy once even when some keep failing."""
-    query = select(ObjectCopy).where(
-        ObjectCopy.status == "ok",
-        ObjectCopy.encryption_key_id.is_not(None),
-        ObjectCopy.encryption_key_id != current_key_id,
-    )
+    """Confirmed copies not yet under the current master key (P105-S58/S59):
+    an older key (rotation) and, with `include_plaintext`, none at all
+    (encryption of existing objects) - in key order; `after` (object key,
+    target) continues behind a position, so a run visits every copy once
+    even when some keep failing; `target` limits it to one target."""
+    pending = ObjectCopy.encryption_key_id != current_key_id
+    if include_plaintext:
+        pending = or_(pending, ObjectCopy.encryption_key_id.is_(None))
+    query = select(ObjectCopy).where(ObjectCopy.status == "ok", pending)
+    if target is not None:
+        query = query.where(ObjectCopy.backend_id == target)
     if after is not None:
         query = query.where(tuple_(ObjectCopy.object_key, ObjectCopy.backend_id) > tuple_(*after))
     result = await session.execute(
