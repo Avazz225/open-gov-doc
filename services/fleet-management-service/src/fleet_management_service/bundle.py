@@ -56,6 +56,11 @@ DEV_PORTS = {
 }  # fmt: skip
 
 
+def dev_url(port: str, offset: int, host: str = "localhost") -> str:
+    """An address of a tenant on the development platform."""
+    return f"http://{host}:{DEV_PORTS[port] + offset}"
+
+
 def _password() -> str:
     return secrets.token_urlsafe(24)
 
@@ -261,9 +266,13 @@ def helm(
     return values, secret_list
 
 
-def steps(tenant: str, components: dict[str, str], *, compose: bool) -> list[str]:
+def steps(
+    tenant: str, components: dict[str, str], *, compose: bool, template: bool = False
+) -> list[str]:
     """What the operator runs, in this order, with the tenant's env file
-    saved as `infra/platform/tenants/<tenant>.env`."""
+    saved as `infra/platform/tenants/<tenant>.env` - commands only; the
+    clients (admin-ui, CLI) explain them in their own language. The shared
+    Keycloak needs no step: fleet-management set it up already."""
     env = f"infra/platform/tenants/{tenant}.env"
     result = []
     if components["postgres"] == "shared":
@@ -272,10 +281,6 @@ def steps(tenant: str, components: dict[str, str], *, compose: bool) -> list[str
         result.append(f".venv/bin/python scripts/platform/tenant-nats.py add {env}")
     if components["s3"] == "shared":
         result.append(f"PLATFORM_S3_ROOT_PASSWORD=… scripts/platform/tenant-s3.sh {env}")
-    if components["keycloak"] == "shared":
-        result.append(
-            "(fleet-management has set up the tenant's Keycloak client and service account)"
-        )
     if compose:
         result.append(f"scripts/platform/tenant-up.sh {env}")
     else:
@@ -283,13 +288,16 @@ def steps(tenant: str, components: dict[str, str], *, compose: bool) -> list[str
             f"kubectl apply -f {tenant}-secrets.yaml && "
             f"helm install {tenant} infra/k8s/dms -f {tenant}-values.yaml"
         )
-    result.append(f"dms platform tenant template-apply {tenant}   # when it answers")
+    if template:
+        result.append(f"dms platform tenant template-apply {tenant}")
     return result
 
 
 def removal_steps(tenant: str, components: dict[str, str]) -> list[str]:
+    """Commands only, like `steps`; on Kubernetes the first is
+    `helm uninstall <tenant>` instead."""
     env = f"infra/platform/tenants/{tenant}.env"
-    result = [f"scripts/platform/tenant-up.sh {env} down -v   # or: helm uninstall {tenant}"]
+    result = [f"scripts/platform/tenant-up.sh {env} down -v"]
     if components["postgres"] == "shared":
         result.append(
             f"PLATFORM_POSTGRES_PASSWORD=… scripts/platform/tenant-postgres.sh {env} --drop"

@@ -76,6 +76,10 @@ def create(
     tenant: str = typer.Argument(..., help="Kennung (a-z, 0-9, -), z. B. kreis-nord."),
     name: str = typer.Option(..., "--name", help="Anzeigename."),
     gateway: str = typer.Option(..., "--gateway", help="Adresse des Gateways der Installation."),
+    user_ui_url: str | None = typer.Option(
+        None, "--user-ui-url", help="Adresse der Benutzeroberfläche."
+    ),
+    admin_ui_url: str | None = typer.Option(None, "--admin-ui-url", help="Adresse der Verwaltung."),
     component: list[str] = typer.Option(
         [], "--component", help="z. B. keycloak=dedicated (Standard: alle gemeinsam)."
     ),
@@ -98,6 +102,8 @@ def create(
         "id": tenant,
         "display_name": name,
         "gateway_base_url": gateway,
+        "user_ui_url": user_ui_url,
+        "admin_ui_url": admin_ui_url,
         "components": _components(component),
         "quotas": {"users": users, "storage_gb": storage_gb},
         "compose_port_offset": compose_port_offset,

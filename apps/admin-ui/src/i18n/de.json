@@ -186,7 +186,13 @@
     "resetCancel": "Abbrechen",
     "resetHint": "Standard ist ein temporäres Passwort: Das Konto muss beim nächsten Login ein eigenes wählen. Konten mit Rechten, die Sie nicht haben, können Sie nicht zurücksetzen.",
     "resetDoneTemporary": "Temporäres Passwort gesetzt – beim nächsten Login muss ein eigenes gewählt werden.",
-    "resetDonePermanent": "Passwort gesetzt."
+    "resetDonePermanent": "Passwort gesetzt.",
+    "join": {
+      "heading": "Person aus einem anderen Mandanten aufnehmen",
+      "hint": "Gehört eine Person schon zu einem anderen Mandanten der Plattform, legen Sie sie nicht neu an, sondern nehmen sie auf. Benutzername und E-Mail müssen beide passen; ihr Kennwort bleibt ihres. Rollen vergeben Sie danach wie für alle anderen.",
+      "submit": "Aufnehmen",
+      "done": "{name} gehört jetzt auch zu diesem Mandanten."
+    }
   },
   "roles": {
     "sectionTitle": "Rollen",
@@ -2696,5 +2702,106 @@
       "failed": "Die Plattform konnte es nicht anwenden: {error}",
       "applied": "Von der Plattform angewendet"
     }
+  },
+  "fleetTenants": {
+    "heading": "Mandanten der Plattform",
+    "hint": "Jeder Mandant ist eine vollständige OG-Doc-Installation. Postgres, NATS, Objektspeicher und Keycloak teilt er sich mit den anderen Mandanten oder hat sie für sich allein. Hier legen Sie Mandanten an, sperren sie, wenden ihre Vorlage und ihre Anmeldedienste an und löschen sie.",
+    "new": "Neuer Mandant",
+    "empty": "Noch keine Mandanten.",
+    "loadError": "Die Mandanten konnten nicht geladen werden.",
+    "actionError": "Die Aktion ist fehlgeschlagen.",
+    "status": {
+      "active": "Aktiv",
+      "suspended": "Gesperrt",
+      "deletion_requested": "Löschen beantragt",
+      "deleted": "Gelöscht"
+    },
+    "components": "Bestandteile",
+    "component": {
+      "postgres": "Datenbank",
+      "nats": "Ereignisbus",
+      "s3": "Objektspeicher",
+      "keycloak": "Anmeldung"
+    },
+    "mode": {
+      "shared": "gemeinsam",
+      "dedicated": "eigen"
+    },
+    "people": "Personen / Kontingent",
+    "overQuota": "über dem Kontingent",
+    "template": "Vorlage",
+    "identity": "AD und SAML",
+    "appliedAt": "angewendet am {at}",
+    "notApplied": "noch nicht angewendet",
+    "noTemplate": "keine",
+    "suspendedSince": "Gesperrt seit",
+    "deletionRequestedBy": "Löschen beantragt von",
+    "suspend": "Sperren",
+    "resume": "Freigeben",
+    "applyIdentity": "AD und SAML anwenden",
+    "applyTemplate": "Vorlage einspielen",
+    "requestDeletion": "Löschen beantragen",
+    "approveDeletion": "Löschen freigeben",
+    "cancelDeletion": "Antrag zurückziehen",
+    "ownRequest": "Sie haben das Löschen selbst beantragt – freigeben muss eine zweite Person (Vier-Augen-Prinzip).",
+    "confirmDelete": "Löschen von „{name}“ beantragen? Eine zweite Person muss es freigeben.",
+    "confirmApprove": "„{name}“ endgültig löschen? Seine Anmeldedaten, Personen und Anbindungen im gemeinsamen Keycloak werden entfernt.",
+    "suspended": "Mandant gesperrt – niemand von ihm erhält mehr eine Anmeldung.",
+    "resumed": "Mandant wieder freigegeben.",
+    "identityApplied": "AD und SAML angewendet.",
+    "templateApplied": "Vorlage eingespielt.",
+    "deletionRequested": "Löschen beantragt.",
+    "deletionCancelled": "Antrag zurückgezogen.",
+    "deleted": "Mandant gelöscht.",
+    "removed": "„{name}“ ist gelöscht.",
+    "removedKeycloak": "Im gemeinsamen Keycloak entfernt: {people} Personen, {clients} Clients; {kept} Personen bleiben für ihre anderen Mandanten.",
+    "removalSteps": "Noch zu erledigen – Datenbank, Ereignisbus und Objektspeicher des Mandanten entfernen:",
+    "dismiss": "Ausblenden",
+    "deletedHeading": "Gelöschte Mandanten ({count})",
+    "deletedBy": "gelöscht von {by} am {at}",
+    "form": {
+      "heading": "Neuer Mandant",
+      "basics": "Grunddaten",
+      "id": "Kennung",
+      "idHint": "Kleinbuchstaben, Ziffern und Bindestrich, z. B. kreis-nord. Sie steht in Datenbank, Realm und Dateinamen.",
+      "name": "Anzeigename",
+      "gateway": "Adresse des Gateways der Installation",
+      "gatewayHint": "Unter dieser Adresse erreicht die Plattform die Installation des Mandanten.",
+      "components": "Bestandteile",
+      "componentsHint": "Gemeinsam: von der Plattform, mit eigener Datenbank, eigenem Konto, Bucket und eigenen Personen je Mandant. Eigen: läuft nur für diesen Mandanten.",
+      "quotas": "Kontingente (optional)",
+      "users": "Personen",
+      "storage": "Speicher (GB)",
+      "more": "Vorlage und Entwicklung",
+      "template": "Konfigurationsvorlage (JSON)",
+      "templateHint": "Ein Konfigurationsexport, mit dem der Mandant startet: Objekttypen, Rollen, Aufbewahrung …",
+      "templateLoaded": "Geladen: {name}",
+      "templateInvalid": "Die Datei ist kein gültiges JSON.",
+      "portOffset": "Entwicklungsplattform: Port-Versatz",
+      "portOffsetHint": "Nur für die Entwicklungsumgebung (Compose): die Ports des Mandanten sind die üblichen plus dieser Versatz.",
+      "portOffsetShared": "Nur wenn alle vier Bestandteile gemeinsam sind.",
+      "create": "Mandant anlegen",
+      "cancel": "Abbrechen"
+    },
+    "bundle": {
+      "heading": "Bündel für „{name}“",
+      "once": "Die Kennwörter des Mandanten stehen nur in diesem Bündel und werden nur jetzt angezeigt. Laden Sie die Dateien herunter und bewahren Sie sie wie Geheimnisse auf.",
+      "env": "Umgebungsdatei",
+      "values": "Helm-Werte",
+      "secrets": "Kubernetes-Secrets",
+      "steps": "Danach, in dieser Reihenfolge:",
+      "saved": "Ich habe das Bündel gesichert",
+      "keycloakDone": "Die Anmeldung braucht keinen Schritt: Client und Dienstkonto des Mandanten im gemeinsamen Keycloak sind schon eingerichtet.",
+      "lastStep": "Der letzte Schritt spielt die Vorlage ein, sobald die Installation des Mandanten antwortet – oder hier mit „Vorlage einspielen“."
+    },
+    "unknown": "–",
+    "notMeasured": "nicht gemessen (eigene Anmeldung)",
+    "removalKubernetes": "Auf Kubernetes ist der erste Schritt stattdessen „helm uninstall {id}“."
+  },
+  "tenants": {
+    "navLabel": "Mandanten",
+    "current": "Mandant: {name}",
+    "switchTo": "Zu {name} wechseln",
+    "noAddress": "{name} (keine Adresse hinterlegt)"
   }
 }

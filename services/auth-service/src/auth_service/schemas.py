@@ -117,6 +117,22 @@ class UserCreate(BaseModel):
     last_name: str
 
 
+class UserJoin(BaseModel):
+    """P105-S47: a person of another tenant on the shared realm, identified
+    by both their username and their email."""
+
+    username: str = Field(min_length=1, max_length=255)
+    email: str = Field(min_length=3, max_length=255)
+
+
+class TenantEntry(BaseModel):
+    id: str
+    display_name: str
+    user_ui_url: str | None = None
+    admin_ui_url: str | None = None
+    current: bool = False
+
+
 class PasswordReset(BaseModel):
     """P98-S3: a new password for another account. Temporary by default -
     the user must choose their own at the next login."""

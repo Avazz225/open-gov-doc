@@ -76,7 +76,9 @@ def test_helm_values_reference_secrets_and_keep_dedicated_components_bundled():
     )
     assert "nats" not in values and "keycloak" not in values
     assert values["postgresql"]["external"]["keycloakUsername"] == "t3_keycloak"
-    assert "steps" and bundle.steps("t3", mixed, compose=False)[-2].startswith("kubectl apply")
+    assert bundle.steps("t3", mixed, compose=False)[-1].startswith("kubectl apply")
+    with_template = bundle.steps("t3", mixed, compose=False, template=True)
+    assert with_template[-1] == "dms platform tenant template-apply t3"
 
 
 # --- the API -----------------------------------------------------------------
@@ -92,6 +94,9 @@ class Recorder:
 
     def ensure_tenant_admin_account(self, admin, realm, tenant, secret=None):
         self.calls.append(("admin-account", tenant))
+
+    def set_directory_entry(self, admin, realm, tenant, **entry):
+        self.calls.append(("entry", tenant, entry))
 
     def set_clients_enabled(self, admin, realm, tenant, enabled):
         self.calls.append(("enabled", tenant, enabled))
@@ -137,6 +142,7 @@ def platform(engine, monkeypatch):
         "ensure_platform_client",
         "ensure_tenant_admin_account",
         "set_clients_enabled",
+        "set_directory_entry",
         "tenant_people",
         "remove_tenant",
         "apply_identity",
@@ -177,6 +183,16 @@ def test_create_returns_the_bundle_once_and_sets_up_keycloak(platform):
     assert "KEYCLOAK_TENANT=t3" in body["bundle"]["compose_env"]
     assert body["bundle"]["kubernetes_secrets"]
     assert recorder.calls[:2] == [("client", "t3", "t3-dms-api"), ("admin-account", "t3")]
+    # The switcher's entry (P105-S47), with the development platform's UI addresses.
+    assert recorder.calls[2] == (
+        "entry",
+        "t3",
+        {
+            "display_name": "Mandant t3",
+            "user_ui_url": "http://localhost:23000",
+            "admin_ui_url": "http://localhost:23001",
+        },
+    )
     assert _create(client).status_code == 409
     # Nothing of the passwords is kept: the tenant record carries none.
     shown = client.get("/tenants/t3").json()

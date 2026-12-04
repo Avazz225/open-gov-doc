@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
+import { TenantJoinForm } from "./TenantJoinForm";
 import { PrincipalName } from "@/components/PrincipalName";
 import {
   ApiError,
@@ -424,6 +425,8 @@ export function UserManagement() {
             {t("common.create")}
           </button>
         </form>
+        {/* P105-S47: a person of another tenant of the platform. */}
+        <TenantJoinForm onJoined={reload} fieldInput={fieldInput} primaryBtn={primaryBtn} />
 
         <BoundedList label={t("users.sectionTitle")} total={users.length} shown={userFilter.filtered.length} query={userFilter.query} onQueryChange={userFilter.setQuery}>
           <table className="data-table">

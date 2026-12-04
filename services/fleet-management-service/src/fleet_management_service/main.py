@@ -1024,6 +1024,11 @@ async def create_tenant(
     if await session.get(Tenant, payload.id) is not None:
         raise HTTPException(status_code=409, detail=f"Mandant {payload.id!r} existiert bereits")
     components = payload.components.model_dump()
+    user_ui_url, admin_ui_url = payload.user_ui_url, payload.admin_ui_url
+    if payload.compose_port_offset is not None:
+        # The development platform's UIs are the stack's ports plus the offset.
+        user_ui_url = user_ui_url or bundle.dev_url("USER_UI_PORT", payload.compose_port_offset)
+        admin_ui_url = admin_ui_url or bundle.dev_url("ADMIN_UI_PORT", payload.compose_port_offset)
     passwords = bundle.generate_secrets(payload.id)
     names = bundle.names(payload.id)
     realm = settings.platform_tenant_realm
@@ -1044,6 +1049,14 @@ async def create_tenant(
             )
             tenant_identity.ensure_tenant_admin_account(
                 admin, realm, payload.id, secret=passwords["keycloak_admin_client"]
+            )
+            tenant_identity.set_directory_entry(
+                admin,
+                realm,
+                payload.id,
+                display_name=payload.display_name,
+                user_ui_url=user_ui_url,
+                admin_ui_url=admin_ui_url,
             )
 
         try:
@@ -1109,7 +1122,12 @@ async def create_tenant(
             compose_env=compose,
             helm_values=values,
             kubernetes_secrets=secrets_list,
-            steps=bundle.steps(payload.id, components, compose=compose is not None),
+            steps=bundle.steps(
+                payload.id,
+                components,
+                compose=compose is not None,
+                template=payload.template is not None,
+            ),
         ),
     )
 

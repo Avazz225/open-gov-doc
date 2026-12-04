@@ -443,3 +443,45 @@ dedicated is always allowed, for example for a tenant with stricter protection n
   - storage use isn't measured;
   - the bundle can't be fetched again (rotating a tenant's passwords would be a later step).
 
+## Built in P105-S46 — the platform view in admin-ui
+
+- **„Mandanten der Plattform"** on „Flottenverwaltung" (after the operator token):
+  - cards with state, components, people against the quota, template and identity state, and the
+    actions that fit the state;
+  - a creation form in four groups;
+  - the bundle panel with three downloads created in the browser, the commands and their explanation;
+  - deletion with four-eyes: the requester's „freigeben" is greyed out with the reason; after the
+    approval, what was removed and what remains to run.
+- **fleet-management:** the bundle's steps are commands only. The clients explain them in their own
+  language; before, English prose and comments appeared in the German UI. The template step only
+  appears with a template.
+- **Checked in the browser** at 1400 and 390 px, without horizontal scrolling: list, form, bundle
+  panel, three real downloads (env file with the tenant, Helm values, Kubernetes `List`), approval
+  greyed out for the requester, approval by a second operator on the phone width, removal panel.
+
+## Built in P105-S47 — people in several tenants
+
+- **Plan adjusted:** identity brokering for tenants with a dedicated Keycloak is done once, in S49,
+  together with shares across tenants. Brokering there needs the same rule about who gets in from
+  outside. S47 covers people in several tenants of the shared realm.
+- **Admitting:** `POST /users/join` (auth-service, tenant mode).
+  - Username and email must both match an account of the realm. Otherwise, and when the person is
+    already here, the answer is `404` without saying which.
+  - The person keeps their password; the tenant is added to `og_tenant`. The tenant's existing rules
+    apply: a password reset by one tenant is refused for a shared person, and removal takes away only
+    this tenant.
+  - The `409` on a taken username now points to admitting.
+- **The tenant list:**
+  - `GET /me/tenants` names the tenants of the person's token, with display name and UI addresses
+    from each tenant's root group. They are read past the tenant's own view, as the platform's public
+    facts about a tenant;
+  - fleet-management (`POST /tenants` with `user_ui_url`/`admin_ui_url`, derived on the development
+    platform) and `tenant-keycloak.py add` write them (`dms_tenant_identity.tenant.set_directory_entry`).
+- **UIs:**
+  - `TenantSwitcher` in the account menu of user-ui and admin-ui: „Mandant: …" and „Zu … wechseln";
+  - `TenantJoinForm` in admin-ui's user management (only with `GET /tenant-mode`).
+- **CLI:** `dms user join`, `dms user tenants`; `dms platform tenant create --user-ui-url
+  --admin-ui-url`.
+- **Development:** `tenant-up.sh --with-ui` also builds and starts the tenant's user-ui and admin-ui
+  with its addresses.
+

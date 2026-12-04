@@ -661,8 +661,18 @@ several tenant installations. `tenancy.py`:
     (`tenant-keycloak.py kerberos on|off`), and each tenant's directory carries its keytab.
   - **Limit:** usernames are realm-wide, so two tenants' directories must not bring the same username.
     A person can't be imported by two directories.
-- **Known gap:** creating a person whose username exists in another tenant gives `409`, which reveals
-  the name; joining such a person to a second tenant comes with P105-S47.
+- **People in several tenants (P105-S47):**
+  - `POST /users/join {username, email}` (`admin.user_management`, tenant mode only) admits a person of
+    another tenant. Username and email must both match, case aside. Otherwise, and when the person is
+    already here, the answer is `404` without saying which, so a guessed name admits nobody.
+  - The person keeps their password; `og_tenant` gets this tenant too. Event `auth.user.joined`;
+    counts against the licence's user limit like a new account.
+  - `POST /users` with a taken username answers `409` with a hint to admit the person instead. That
+    still reveals that the name exists in the realm, as any `409` would.
+  - `GET /me/tenants` lists the tenants of the signed-in person's token, with name and UI addresses
+    from each tenant's root group, which fleet-management or `tenant-keycloak.py add` write. It is
+    empty for a standalone installation and for local accounts.
+  - `GET /tenant-mode` → `{tenant}`, so admin-ui knows to offer admitting.
 
 ## Open Points
 

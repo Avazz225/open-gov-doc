@@ -6,12 +6,13 @@
 #
 #   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env          # build and start
 #   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env --no-build  # start with the built images
+#   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env --with-ui   # also user-ui and admin-ui
 #   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env ps       # any compose command
 #   scripts/platform/tenant-up.sh infra/platform/tenants/t2.env down -v  # stop and remove
 #
 # Started without a command, it brings up the tenant's services without the
 # ones that run once per platform (fleet-management, observability) and
-# without the UIs (their build-time addresses; later sessions).
+# without the UIs (unless --with-ui: they need the tenant's addresses at build time).
 
 set -euo pipefail
 
@@ -33,16 +34,21 @@ compose=(
 compose+=(--env-file "$env_file")
 
 build=(--build)
-if [[ "${1:-}" == "--no-build" ]]; then
-    build=()
+with_ui=0
+while [[ "${1:-}" == --no-build || "${1:-}" == --with-ui ]]; do
+    [[ "$1" == --no-build ]] && build=()
+    # P105-S47: user-ui and admin-ui too, built with the tenant's gateway
+    # address (its env file's *_GATEWAY_BASE_URL).
+    [[ "$1" == --with-ui ]] && with_ui=1
     shift
-fi
+done
 if [[ $# -gt 0 ]]; then
     exec "${compose[@]}" "$@"
 fi
 
 platform_only=" fleet-management-service federation-hub-service prometheus cadvisor otel-collector tempo loki alloy grafana "
 uis=" user-ui admin-ui process-designer reviewer-ui migration-console office-addin "
+[[ $with_ui == 1 ]] && uis=" process-designer reviewer-ui migration-console office-addin "
 services=()
 while read -r service; do
     [[ "$platform_only$uis" == *" $service "* ]] && continue

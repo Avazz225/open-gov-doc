@@ -22,6 +22,15 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **People in several tenants** (P105-S47, ADR 0288) — auth-service, admin-ui, user-ui, CLI:
+  - an admin admits a person of another tenant by username and email (admin-ui „Person aus einem
+    anderen Mandanten aufnehmen", `dms user join`); the person keeps their own password;
+  - the account menu of user-ui and admin-ui names the current tenant and links to the person's other
+    tenants.
+- **„Mandanten der Plattform" in admin-ui** (P105-S46, ADR 0288): on „Flottenverwaltung" an operator
+  sees the platform's tenants with state, components and people against the quota, creates tenants
+  (with the bundle as three downloads, shown once), suspends and resumes them, applies their template
+  and sign-in services, and deletes them with a second operator's approval.
 - **Tenants in fleet-management** (P105-S45, ADR 0288) — fleet-management-service 1.1.0, CLI, new
   library dms-tenant-identity:
   - `dms platform tenant create` registers a tenant, sets up its Keycloak client and service account

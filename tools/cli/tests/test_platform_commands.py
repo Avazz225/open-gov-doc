@@ -93,3 +93,33 @@ def test_a_component_must_be_named_properly(runner, monkeypatch):
          "--component", "keycloak=halb"],
     )  # fmt: skip
     assert result.exit_code != 0
+
+
+def test_user_join_and_tenants(cli_home, runner, logged_in, mock_transport_factory):
+    """`dms user join` / `dms user tenants` (P105-S47) go to the installation."""
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(
+            (
+                request.method,
+                request.url.path,
+                json.loads(request.content) if request.content else None,
+            )
+        )
+        if request.url.path.endswith("/me/tenants"):
+            return httpx.Response(
+                200, json=[{"id": "t2", "display_name": "Kreis Nord", "current": True}]
+            )
+        return httpx.Response(200, json={"id": "u3", "username": "bert", "email": "b@x"})
+
+    mock_transport_factory(handler)
+    joined = runner.invoke(app, ["user", "join", "--username", "bert", "--email", "b@x"])
+    assert joined.exit_code == 0, joined.output
+    assert calls[0] == (
+        "POST",
+        "/api/auth-service/users/join",
+        {"username": "bert", "email": "b@x"},
+    )
+    listed = runner.invoke(app, ["user", "tenants"])
+    assert listed.exit_code == 0 and "Kreis Nord" in listed.output

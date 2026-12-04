@@ -1219,5 +1219,11 @@
     },
     "responsibilityShown": "Zuständigkeitswechsel: {note}",
     "retry": "Erneut übergeben"
+  },
+  "tenants": {
+    "navLabel": "Mandanten",
+    "current": "Mandant: {name}",
+    "switchTo": "Zu {name} wechseln",
+    "noAddress": "{name} (keine Adresse hinterlegt)"
   }
 }

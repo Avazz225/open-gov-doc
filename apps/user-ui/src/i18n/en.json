@@ -1219,5 +1219,11 @@
     },
     "responsibilityShown": "Change of responsibility: {note}",
     "retry": "Hand over again"
+  },
+  "tenants": {
+    "navLabel": "Tenants",
+    "current": "Tenant: {name}",
+    "switchTo": "Switch to {name}",
+    "noAddress": "{name} (no address recorded)"
   }
 }

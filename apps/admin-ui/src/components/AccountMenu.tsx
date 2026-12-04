@@ -6,6 +6,7 @@ import { ChevronDown, CircleUserRound } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { LocaleSwitcher } from "./LocaleSwitcher";
+import { TenantSwitcher } from "./TenantSwitcher";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 
 // The account menu (P86-S1, ADR 0238 Decision 2 as amended): the header shows
@@ -78,6 +79,8 @@ export function AccountMenu({ leading }: { leading?: (touch: boolean) => ReactNo
               {user.username}
             </p>
           )}
+          {/* P105-S47: the tenant, for people in several of the platform's. */}
+          <TenantSwitcher />
           {leading?.(true)}
           <LocaleSwitcher touch />
           <ThemeSwitcher touch />

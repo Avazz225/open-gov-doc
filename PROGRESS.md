@@ -72,6 +72,100 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S47, people in several tenants
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S47").
+**Next: P105-S48**, shares across tenants I:
+- guest principals and shares of folders and cases (at most „Bearbeiten");
+- gateway admission, audit on both sides, revocation.
+
+**Plan adjusted:** identity brokering for dedicated Keycloaks moves to S49, together with shares
+(the same rule about who gets in from outside).
+
+**What changed:**
+- **auth-service:**
+  - `POST /users/join` (username and email; `404` without saying which; event `auth.user.joined`;
+    licence user limit);
+  - `GET /me/tenants`, `GET /tenant-mode`;
+  - `409` hint on a taken username;
+  - `tenancy.TenantKeycloakAdmin.join_user`/`directory_entries`.
+- **dms-tenant-identity:** `tenant.set_directory_entry`.
+- **fleet-management:** `user_ui_url`/`admin_ui_url` on `POST /tenants` (derived with
+  `compose_port_offset`, `bundle.dev_url`), written to the tenant's root group.
+- **`tenant-keycloak.py add`:** writes the entry from the env file. **`tenant-up.sh --with-ui`**.
+- **user-ui and admin-ui:** `TenantSwitcher.tsx` (new, in `AccountMenu`). **admin-ui:**
+  `TenantJoinForm.tsx` (new, in user management); `lib/api.ts` `getMyTenants`/`getTenantMode`/
+  `joinUser`; German and English texts.
+- **CLI:** `dms user join`, `dms user tenants`, `dms platform tenant create --user-ui-url/--admin-ui-url`.
+- **Docs:** auth-service, fleet-management, user-ui, admin-ui, CLI, platform README.
+
+**Checks:**
+- **auth-service:** `test_tenancy.py` 11 (+2: admitting needs both and keeps other tenants; tenant
+  list). **fleet-management:** 61 (the entry with derived addresses). **CLI:** 435 (+1).
+- **admin-ui:** vitest 507 (+5: switcher, admission form, both with axe; the user-management mock
+  extended). **user-ui:** vitest 403 (+2). tsc and eslint green in both.
+- **Live API (t2 started with `--with-ui`, t3 through fleet with Keycloak only), 13 checks:**
+  - t2 is a tenant; bert (t3 only) doesn't get into t2;
+  - creating bert in t2: `409` with the hint;
+  - admitting with a wrong email and with an unknown name: the same `404`; with username and email
+    (case aside): admitted; a second time: `404`;
+  - bert is in t2's list and signs in with his own password; his token carries t2 and t3;
+  - `/me/tenants` gives both with name and addresses; a local account gets none;
+  - t2 can't reset bert's password (`409`).
+
+  The check printed 12/13: its test for the hint looked for the word „aufnehmen", while the answer says
+  „nehmen Sie sie … auf". The behaviour is correct.
+- **Browser, t2's real UIs at 1400 and 390 px, no horizontal scrolling:**
+  - user-ui as bert: the account menu shows „Mandant: Mandant t2 (Entwicklung)" and „Zu Amt Süd
+    wechseln" → `http://localhost:23000`;
+  - admin-ui: the admission form, and a wrong email answered at the form.
+- **Removal across tenants:** removing t2 kept bert for t3; deleting t3 through fleet (second operator)
+  deleted him.
+- ruff, `versions.py check` green.
+- **Cleaned up:** t2 and t3 removed completely, fleet records and the probe operator deleted;
+  `mandanten` is empty. The `dms-t2-*` images, now including both UIs, stay.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
+**Last completed:** P105-S46, admin-ui platform view
+([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S46").
+**Next: P105-S47**, people in several tenants:
+- tenant list per person, switcher in user-ui and admin-ui;
+- identity brokering for dedicated Keycloaks;
+- joining an existing person to a second tenant (closes S43's `409` on a taken username).
+
+**What changed:**
+- **admin-ui:**
+  - `FleetTenants.tsx` (new) in the fleet view. Cards show state badge, components, people/quota
+    („über dem Kontingent", „nicht gemessen" for an own sign-in), template and identity state with
+    the platform's errors, and actions by state;
+  - „Neuer Mandant" form (basics, components, quotas, template file, port offset);
+  - bundle panel: shown once, three downloads, commands plus explanation;
+  - deletion with the requester's approval greyed out and the reason, and a removal panel;
+  - `lib/api.ts` tenant functions and types; German and English texts.
+- **fleet-management:** `bundle.steps`/`removal_steps` are commands only (the Keycloak prose and
+  `#` comments went into the clients), and `template-apply` only appears with a template.
+- **Docs:** admin-ui service doc.
+
+**Checks:**
+- **admin-ui:** vitest 502 (+4 `fleet-tenants.test.tsx`: list with usage and axe, actions, four-eyes in
+  the UI, form with bundle and axe), tsc and eslint green. **fleet-management:** 61 green.
+- **Browser (admin-ui container rebuilt), 1400 and 390 px, no horizontal scrolling:**
+  - three sample tenants (active with quota, suspended with own sign-in, deletion requested);
+  - the form; a tenant created, its bundle panel and three real downloads (env file with
+    `KEYCLOAK_TENANT`, Helm values, Kubernetes `List`); the panel closed;
+  - deletion requested, approval greyed out for the requester; approved by a second operator at
+    390 px; the removal panel.
+- **Found in the browser and fixed:**
+  - English prose and comments in the bundle's steps showed in the German UI;
+  - the template step appeared for a tenant without a template;
+  - a tenant with its own sign-in showed „– / 80".
+- **Note:** the platform's stack had been stopped overnight. Bringing it up again rebuilt the platform's
+  images, so it now runs the code of S41-S46.
+- ruff, `versions.py check` green.
+- **Cleaned up:** all sample tenants deleted through fleet (Kreis Nord's Keycloak clients removed), the
+  fleet records and probe operators deleted, and the downloaded bundle files deleted. `mandanten` is
+  empty.
+- No full regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S45, tenants in fleet-management
 ([ADR 0288](docs/adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md), „Built in P105-S45").
 **Next: P105-S46**, admin-ui platform view:

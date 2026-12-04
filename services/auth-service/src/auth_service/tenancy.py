@@ -155,6 +155,59 @@ class TenantKeycloakAdmin:
             self._admin.delete_client_roles_of_user(user_id, self.client_uuid, roles)
         return None
 
+    def join_user(self, username: str, email: str) -> dict | None:
+        """Admits a person of another tenant to this one (P105-S47): the
+        username and the email must both match an account of the realm, so
+        an admin can't take in someone by guessing a name. Returns the
+        account, or None when nothing matches or the person is already in
+        this tenant (the caller answers the same either way). The password
+        stays the person's own."""
+        matches = self._admin.get_users({"username": username, "exact": True})
+        raw = matches[0] if matches else None
+        if raw is None or (raw.get("email") or "").lower() != email.strip().lower():
+            return None
+        tenants = user_tenants(raw)
+        if self.tenant in tenants:
+            return None
+        attributes = dict(raw.get("attributes") or {})
+        attributes[TENANT_ATTRIBUTE] = [*tenants, self.tenant]
+        representation = {
+            key: raw[key]
+            for key in ("username", "email", "firstName", "lastName", "enabled", "emailVerified")
+            if key in raw
+        }
+        representation["attributes"] = attributes
+        self._admin.update_user(raw["id"], payload=representation)
+        return {**raw, "attributes": attributes}
+
+    def directory_entries(self, tenants: list[str]) -> list[dict]:
+        """Name and addresses of the given tenants, which fleet-management
+        keeps on each tenant's root group (`og_display_name`,
+        `og_user_ui_url`, `og_admin_ui_url`). Read directly, past the
+        tenant's own view: they are the platform's public facts about a
+        tenant, and a person sees only the tenants their token names."""
+        entries = []
+        for tenant in tenants:
+            try:
+                group = self._admin.get_group_by_path(group_root(tenant))
+            except KeycloakGetError:
+                group = {}
+            attributes = group.get("attributes") or {}
+
+            def first(key: str, attributes: dict = attributes) -> str | None:
+                return (attributes.get(key) or [None])[0]
+
+            entries.append(
+                {
+                    "id": tenant,
+                    "display_name": first("og_display_name") or tenant,
+                    "user_ui_url": first("og_user_ui_url"),
+                    "admin_ui_url": first("og_admin_ui_url"),
+                    "current": tenant == self.tenant,
+                }
+            )
+        return entries
+
     def user_logout(self, user_id: str) -> Any:
         self._member(user_id)
         return self._admin.user_logout(user_id)

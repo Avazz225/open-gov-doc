@@ -860,6 +860,14 @@ criterion in [`criteria.json`](../accessibility/criteria.json). The browser chec
 - **Page titles (P105-S25):** `usePageTitle` (`libs/dms-a11y`) keeps the page title; the layout's
   metadata `<title>` had put the bare app name back after hydration since the titles were added.
 
+
+## Tenant switcher (P105-S47, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+
+For a person who belongs to several tenants of the platform's shared realm, the account menu shows
+„Mandant: <name>" and a link „Zu <name> wechseln" per other tenant (`TenantSwitcher.tsx`, from
+`GET /api/auth-service/me/tenants`). The link goes to that tenant's user-ui, where the person signs in
+with the same account. With one tenant or a standalone installation nothing is shown.
+
 ## Tests
 
 - `npm run typecheck` / `npm run lint` / `npm run build` — type checking, ESLint, production-ready static export.

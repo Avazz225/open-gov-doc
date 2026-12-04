@@ -6772,12 +6772,26 @@ reward integration, migration, identity and evidence more than single features.
     - not done: quota enforcement, storage measurement, fetching the bundle again.
 - **P105-S46 — admin-ui platform view.** Tenants, creation wizard with bundle download, status, quotas,
   suspend/resume.
+  - ✅ **Result** (ADR 0288, "Built in P105-S46"):
+    - `FleetTenants`: tenant cards with state, components, people vs. quota, template and identity
+      state, actions by state; creation form; bundle panel with three downloads; deletion with
+      four-eyes and the removal panel;
+    - fleet-management: steps as commands only, the template step only with a template;
+    - checked in the browser at 1400/390 px, with real downloads and an approval by a second operator.
 - **P105-S47 — People in several tenants.** Tenant list per person, switcher in user-ui and admin-ui;
   identity brokering for dedicated Keycloaks.
+  - ✅ **Result** (ADR 0288, "Built in P105-S47"):
+    - brokering for dedicated Keycloaks moved to S49 (together with shares);
+    - `POST /users/join` (username and email), `GET /me/tenants`, `GET /tenant-mode`; tenant entries on
+      the realm's root groups by fleet-management and `tenant-keycloak.py`;
+    - `TenantSwitcher` in user-ui and admin-ui, `TenantJoinForm` in admin-ui; CLI `dms user join`/`tenants`;
+      `tenant-up.sh --with-ui`;
+    - live: a t3 person admitted to t2 and switching in t2's real user-ui at 1400/390 px.
 - **P105-S48 — Shares across tenants I.** Guest principals, shares of folders and cases (at most
   „Bearbeiten"), gateway admission, audit on both sides, revocation.
 - **P105-S49 — Shares across tenants II.** Share dialog with tenant choice, „Geteilt aus Mandant X" in
-  user-ui, notices to the home tenant, the brokering variant.
+  user-ui, notices to the home tenant, the brokering variant - also identity brokering for tenants with
+  a dedicated Keycloak (moved from S47).
 - **P105-S50 — Separation evidence.** `docs/security/mandantentrennung.md`, isolation test suite over
   every channel (shared and dedicated), NetworkPolicies per tenant release, chart tests.
 - **P105-S51 — Rehearsal and close.** Test platform with three tenants (two shared, one dedicated), a

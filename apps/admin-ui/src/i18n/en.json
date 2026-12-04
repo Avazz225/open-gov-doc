@@ -186,7 +186,13 @@
     "resetCancel": "Cancel",
     "resetHint": "By default the password is temporary: the account must choose its own at the next login. You can't reset accounts that hold rights you don't have.",
     "resetDoneTemporary": "Temporary password set – a new one must be chosen at the next login.",
-    "resetDonePermanent": "Password set."
+    "resetDonePermanent": "Password set.",
+    "join": {
+      "heading": "Admit a person of another tenant",
+      "hint": "If a person already belongs to another tenant of the platform, don't create them again – admit them. Username and email must both match; their password stays their own. Assign roles afterwards as for everyone else.",
+      "submit": "Admit",
+      "done": "{name} now also belongs to this tenant."
+    }
   },
   "roles": {
     "sectionTitle": "Roles",
@@ -2696,5 +2702,106 @@
       "failed": "The platform couldn't apply it: {error}",
       "applied": "Applied by the platform"
     }
+  },
+  "fleetTenants": {
+    "heading": "The platform's tenants",
+    "hint": "Each tenant is a complete OG Doc installation. It shares Postgres, NATS, object storage and Keycloak with the other tenants or has them to itself. Create tenants here, suspend them, apply their template and sign-in services, and delete them.",
+    "new": "New tenant",
+    "empty": "No tenants yet.",
+    "loadError": "The tenants couldn't be loaded.",
+    "actionError": "The action failed.",
+    "status": {
+      "active": "Active",
+      "suspended": "Suspended",
+      "deletion_requested": "Deletion requested",
+      "deleted": "Deleted"
+    },
+    "components": "Components",
+    "component": {
+      "postgres": "Database",
+      "nats": "Event bus",
+      "s3": "Object storage",
+      "keycloak": "Sign-in"
+    },
+    "mode": {
+      "shared": "shared",
+      "dedicated": "own"
+    },
+    "people": "People / quota",
+    "overQuota": "over quota",
+    "template": "Template",
+    "identity": "AD and SAML",
+    "appliedAt": "applied on {at}",
+    "notApplied": "not applied yet",
+    "noTemplate": "none",
+    "suspendedSince": "Suspended since",
+    "deletionRequestedBy": "Deletion requested by",
+    "suspend": "Suspend",
+    "resume": "Resume",
+    "applyIdentity": "Apply AD and SAML",
+    "applyTemplate": "Apply template",
+    "requestDeletion": "Request deletion",
+    "approveDeletion": "Approve deletion",
+    "cancelDeletion": "Withdraw request",
+    "ownRequest": "You requested the deletion yourself – a second person has to approve it (four-eyes principle).",
+    "confirmDelete": "Request deletion of “{name}”? A second person has to approve it.",
+    "confirmApprove": "Delete “{name}” for good? Its sign-in data, people and connections in the shared Keycloak are removed.",
+    "suspended": "Tenant suspended – nobody of it can sign in any more.",
+    "resumed": "Tenant resumed.",
+    "identityApplied": "AD and SAML applied.",
+    "templateApplied": "Template applied.",
+    "deletionRequested": "Deletion requested.",
+    "deletionCancelled": "Request withdrawn.",
+    "deleted": "Tenant deleted.",
+    "removed": "“{name}” is deleted.",
+    "removedKeycloak": "Removed from the shared Keycloak: {people} people, {clients} clients; {kept} people stay for their other tenants.",
+    "removalSteps": "Still to do – remove the tenant's database, event bus account and object storage:",
+    "dismiss": "Dismiss",
+    "deletedHeading": "Deleted tenants ({count})",
+    "deletedBy": "deleted by {by} on {at}",
+    "form": {
+      "heading": "New tenant",
+      "basics": "Basics",
+      "id": "Identifier",
+      "idHint": "Lowercase letters, digits and hyphens, e.g. kreis-nord. It appears in database, realm and file names.",
+      "name": "Display name",
+      "gateway": "Address of the installation's gateway",
+      "gatewayHint": "The platform reaches the tenant's installation at this address.",
+      "components": "Components",
+      "componentsHint": "Shared: the platform's, with its own database, account, bucket and people per tenant. Own: runs for this tenant only.",
+      "quotas": "Quotas (optional)",
+      "users": "People",
+      "storage": "Storage (GB)",
+      "more": "Template and development",
+      "template": "Configuration template (JSON)",
+      "templateHint": "A configuration export the tenant starts from: object types, roles, retention …",
+      "templateLoaded": "Loaded: {name}",
+      "templateInvalid": "The file isn't valid JSON.",
+      "portOffset": "Development platform: port offset",
+      "portOffsetHint": "Development (Compose) only: the tenant's ports are the usual ones plus this offset.",
+      "portOffsetShared": "Only when all four components are shared.",
+      "create": "Create tenant",
+      "cancel": "Cancel"
+    },
+    "bundle": {
+      "heading": "Bundle for “{name}”",
+      "once": "The tenant's passwords are only in this bundle and are shown only now. Download the files and keep them like secrets.",
+      "env": "Environment file",
+      "values": "Helm values",
+      "secrets": "Kubernetes secrets",
+      "steps": "Then, in this order:",
+      "saved": "I have saved the bundle",
+      "keycloakDone": "Sign-in needs no step: the tenant's client and service account in the shared Keycloak are set up already.",
+      "lastStep": "The last step applies the template once the tenant's installation answers – or here with “Apply template”."
+    },
+    "unknown": "–",
+    "notMeasured": "not measured (own sign-in)",
+    "removalKubernetes": "On Kubernetes the first step is “helm uninstall {id}” instead."
+  },
+  "tenants": {
+    "navLabel": "Tenants",
+    "current": "Tenant: {name}",
+    "switchTo": "Switch to {name}",
+    "noAddress": "{name} (no address recorded)"
   }
 }

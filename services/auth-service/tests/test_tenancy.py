@@ -217,3 +217,88 @@ def test_tenant_client_ids():
     assert tenant_client_id("fv-bau", "t2") == "fv-t2-bau"
     assert tenant_client_id("fv-t2-bau", "t2") == "fv-t2-bau"
     assert tenant_client_id("bau", "t2") == "fv-t2-bau"
+
+
+class JoinAdmin:
+    """Just what admitting and the tenant list need (P105-S47)."""
+
+    def __init__(self) -> None:
+        self.users = {
+            "bert": {
+                "id": "u3",
+                "username": "bert",
+                "email": "Bert@Example.test",
+                "firstName": "Bert",
+                "attributes": {"og_tenant": ["t3"]},
+            },
+            "anna": {
+                "id": "u2",
+                "username": "anna",
+                "email": "anna@example.test",
+                "attributes": {"og_tenant": ["t2"]},
+            },
+        }
+        self.updates: list[tuple[str, dict]] = []
+        self.groups = {
+            "/t2": {
+                "attributes": {
+                    "og_display_name": ["Kreis Nord"],
+                    "og_user_ui_url": ["https://nord"],
+                }
+            },
+            "/t3": {"attributes": {"og_display_name": ["Amt Süd"]}},
+        }
+
+    def get_users(self, query=None):
+        user = self.users.get((query or {}).get("username"))
+        return [user] if user else []
+
+    def update_user(self, user_id, payload):
+        self.updates.append((user_id, payload))
+
+    def get_group_by_path(self, path):
+        if path not in self.groups:
+            raise KeycloakGetError(error_message="nf", response_code=404)
+        return self.groups[path]
+
+
+def test_admitting_needs_username_and_email_and_keeps_other_tenants():
+    admin = JoinAdmin()
+    t2 = TenantKeycloakAdmin(admin, tenant="t2", client_id="t2-dms-api")
+    assert t2.join_user("bert", "wrong@example.test") is None
+    assert t2.join_user("nobody", "bert@example.test") is None
+    assert t2.join_user("anna", "anna@example.test") is None  # already here
+    assert admin.updates == []
+    joined = t2.join_user("bert", " bert@example.test ")
+    assert joined["attributes"]["og_tenant"] == ["t3", "t2"]
+    user_id, payload = admin.updates[0]
+    assert user_id == "u3" and payload["attributes"]["og_tenant"] == ["t3", "t2"]
+    assert payload["firstName"] == "Bert" and "credentials" not in payload
+
+
+def test_the_tenant_list_names_each_tenant_of_the_token():
+    t2 = TenantKeycloakAdmin(JoinAdmin(), tenant="t2", client_id="t2-dms-api")
+    entries = t2.directory_entries(["t2", "t3", "t9"])
+    assert entries == [
+        {
+            "id": "t2",
+            "display_name": "Kreis Nord",
+            "user_ui_url": "https://nord",
+            "admin_ui_url": None,
+            "current": True,
+        },
+        {
+            "id": "t3",
+            "display_name": "Amt Süd",
+            "user_ui_url": None,
+            "admin_ui_url": None,
+            "current": False,
+        },
+        {
+            "id": "t9",
+            "display_name": "t9",
+            "user_ui_url": None,
+            "admin_ui_url": None,
+            "current": False,
+        },
+    ]

@@ -52,6 +52,29 @@ def create_cmd(
     emit(result, output_format=output_format(ctx))
 
 
+@user_app.command("join")
+def join_cmd(
+    ctx: typer.Context,
+    username: str = typer.Option(..., "--username"),
+    email: str = typer.Option(..., "--email", help="Muss zur Person passen."),
+) -> None:
+    """Nimmt eine Person eines anderen Mandanten auf (gemeinsames Keycloak der
+    Plattform, P105-S47): Benutzername und E-Mail müssen beide passen; das
+    Kennwort bleibt ihres."""
+    client = get_client()
+    result = client.post(
+        "auth-service", "users/join", json_body={"username": username, "email": email}
+    )
+    emit(result, output_format=output_format(ctx))
+
+
+@user_app.command("tenants")
+def tenants_cmd(ctx: typer.Context) -> None:
+    """Die Mandanten, zu denen die angemeldete Person gehört (P105-S47)."""
+    client = get_client()
+    emit(client.get("auth-service", "me/tenants"), output_format=output_format(ctx))
+
+
 @user_app.command("delete")
 def delete_cmd(ctx: typer.Context, user_id: str) -> None:
     client = get_client()

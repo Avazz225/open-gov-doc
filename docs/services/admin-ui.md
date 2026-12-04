@@ -524,6 +524,49 @@ Two-stage Docker image (`apps/admin-ui/Dockerfile`), identical to the User UI. `
 
 **Since Phase 49 Session 3**: the build stage's `WORKDIR`/`COPY` layout changed to mirror the actual repo shape (`/repo/apps/admin-ui/`, plus `/repo/libs/dms-ui/`) instead of flattening this app into `/app` — needed so `globals.css`'s new relative `@import` of `libs/dms-ui/tokens.css` resolves identically to a local `npm run build`, same fix as every other app in Phase 49. The two existing build args (`NEXT_PUBLIC_GATEWAY_BASE_URL`, `NEXT_PUBLIC_FEDERATION_HUB_BASE_URL`) carried over unchanged.
 
+## Tenants of the platform (P105-S46, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+
+On „Flottenverwaltung", once an operator token is accepted, the section **„Mandanten der Plattform"**
+(`FleetTenants.tsx`) shows fleet-management's tenants:
+
+- **One card per tenant** with:
+  - its state (Aktiv / Gesperrt / Löschen beantragt);
+  - its four components (gemeinsam / eigen);
+  - people against the quota, with „über dem Kontingent". With its own sign-in: „nicht gemessen";
+  - when its template and its AD/SAML settings were last applied, with the platform's errors if any.
+- **Actions by state:** Sperren/Freigeben, „AD und SAML anwenden" (shared sign-in only), „Vorlage
+  einspielen" (with a template), „Löschen beantragen".
+- **A requested deletion** shows who asked. „Löschen freigeben" is greyed out for that operator, with
+  the reason given (four-eyes; the server enforces it), next to „Antrag zurückziehen". After approval
+  a panel shows what was removed from the shared Keycloak and the commands still to run
+  (database, NATS, bucket; on Kubernetes `helm uninstall`).
+- **„Neuer Mandant"** is a form in four groups:
+  - basics: identifier, name, gateway address;
+  - components, each as a pair of radio buttons;
+  - quotas;
+  - template (a JSON configuration export) and, for the development platform only, the port offset
+    (only with all components shared).
+- **The bundle panel** after creating: the passwords are only in this bundle and shown only now.
+  - It offers three downloads, created in the browser: `<id>.env`, `<id>-values.json` and
+    `<id>-secrets.json` (a Kubernetes `List`).
+  - It lists the commands in order and explains them in the UI's language. The server sends commands
+    only.
+  - „Ich habe das Bündel gesichert" closes it, and the bundle can't be shown again.
+- Deleted tenants are folded away below the list.
+
+API: `listTenants`, `getTenant`, `createTenant`, `suspendTenant`, `resumeTenant`, `applyTenantIdentity`,
+`applyTenantTemplate`, `requestTenantDeletion`, `approveTenantDeletion`, `cancelTenantDeletion`,
+`tenantSecretsManifest` (`lib/api.ts`). Like the rest of the page, these call fleet-management directly
+with the operator token.
+
+## People in several tenants (P105-S47, [ADR 0288](../adr/0288-multi-tenancy-tenant-installations-on-a-shared-platform-scoping.md))
+
+- **Account menu:** the same tenant switcher as user-ui (`TenantSwitcher.tsx`), linking to the other
+  tenants' admin-ui.
+- **User management:** on a tenant installation (`GET /tenant-mode`), below „Neue Person", the form
+  „Person aus einem anderen Mandanten aufnehmen" (`TenantJoinForm.tsx`) takes username and email, and
+  shows the server's answer at the form.
+
 ## Fleet Orchestration (P88-S1, [ADR 0242](../adr/0242-admin-ui-fleet-orchestration-and-rollout-lifecycle.md))
 
 Once a fleet token has been accepted, `FleetOrchestration.tsx` adds four sections below the managed

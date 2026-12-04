@@ -33,6 +33,9 @@ const deleteSupervisorAssignmentMock = vi.fn();
 const getSupervisorChainMock = vi.fn();
 
 vi.mock("@/lib/api", () => ({
+  // P105-S47: admitting a person of another tenant has its own test file.
+  getTenantMode: async () => ({ tenant: null }),
+  joinUser: async () => undefined,
   // P88-S4b: the realm-role section has its own test file.
   listRealmRoles: async () => [],
   listRealmRoleMembers: async () => [],

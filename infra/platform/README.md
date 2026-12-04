@@ -93,6 +93,11 @@ Redis.
   - Usernames are realm-wide: two tenants' directories must not bring the same username.
 - **Kerberos** is the realm's browser flow and therefore switched for all tenants at once by the
   platform (`tenant-keycloak.py kerberos on|off`). Each tenant's directory carries its own keytab.
+- **People in several tenants** (P105-S47): a tenant admits a person of another tenant by username
+  and email (admin-ui „Person aus einem anderen Mandanten aufnehmen", `dms user join`). The UIs'
+  account menu then offers „Zu <Mandant> wechseln". The addresses come from fleet-management (or
+  `tenant-keycloak.py add`, from the env file's `USER_UI_PUBLIC_BASE_URL`/`ADMIN_UI_PUBLIC_BASE_URL`).
+  `tenant-up.sh --with-ui` also starts the tenant's user-ui and admin-ui.
 - **A person's password belongs to the realm.** A tenant can't reset the password of a person who
   also belongs to another tenant (409). Removing such a person from a tenant removes only that
   tenant.

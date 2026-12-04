@@ -239,3 +239,29 @@ def apply_identity(
         except Exception as exc:  # noqa: BLE001 - reported to the tenant
             report["saml"][alias] = {"error": _error(exc)}
     return report
+
+
+def set_directory_entry(
+    admin: KeycloakAdmin,
+    realm: str,
+    tenant: str,
+    *,
+    display_name: str,
+    user_ui_url: str | None,
+    admin_ui_url: str | None,
+) -> None:
+    """The tenant's public facts for the switcher of people in several
+    tenants (P105-S47): name and UI addresses on its root group `/<tenant>`,
+    which each tenant's auth-service reads for the tenants a person's token
+    names."""
+    admin.change_current_realm(realm)
+    admin.create_group({"name": tenant}, skip_exists=True)
+    group = admin.get_group_by_path(naming.group_root(tenant))
+    attributes = dict(group.get("attributes") or {})
+    attributes["og_display_name"] = [display_name]
+    for key, value in (("og_user_ui_url", user_ui_url), ("og_admin_ui_url", admin_ui_url)):
+        if value:
+            attributes[key] = [value]
+        else:
+            attributes.pop(key, None)
+    admin.update_group(group["id"], {"name": group["name"], "attributes": attributes})

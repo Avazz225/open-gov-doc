@@ -117,6 +117,14 @@ def add(env_file: str) -> None:
     identity_tenant.ensure_tenant_admin_account(
         admin, realm, tenant, secret=env["KEYCLOAK_ADMIN_CLIENT_SECRET"]
     )
+    identity_tenant.set_directory_entry(
+        admin,
+        realm,
+        tenant,
+        display_name=env.get("DMS_INSTALLATION_DISPLAY_NAME") or tenant,
+        user_ui_url=env.get("USER_UI_PUBLIC_BASE_URL"),
+        admin_ui_url=env.get("ADMIN_UI_PUBLIC_BASE_URL"),
+    )
     print(
         f"realm {realm}: client {env['KEYCLOAK_CLIENT_ID']} and service account "
         f"{identity_tenant.tenant_admin_client_id(tenant)} for tenant {tenant}"

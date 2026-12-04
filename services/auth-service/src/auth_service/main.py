@@ -18,6 +18,7 @@ from dms_auth_client import (
     keycloak_validators,
     make_current_user_dependency,
     token_roles,
+    token_tenants,
 )
 from dms_common import configure_logging
 from dms_common.api_contract import BETA, PUBLIC
@@ -122,9 +123,11 @@ from auth_service.schemas import (
     SsoConfigIn,
     SsoConfigOut,
     SuperuserStatus,
+    TenantEntry,
     ThemePreference,
     TokenResponse,
     UserCreate,
+    UserJoin,
     UserLookupOut,
     UserOut,
     UserTrackingConfigActionResult,
@@ -1310,7 +1313,61 @@ async def create_user(payload: UserCreate, user: dict = Depends(get_current_user
             last_name=payload.last_name,
         )
     except UserAlreadyExistsError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        detail = str(exc)
+        if settings.keycloak_tenant:
+            # A shared realm (P105-S47): the person may belong to another
+            # tenant; then they are admitted, not created again.
+            detail += (
+                " – gehört die Person zu einem anderen Mandanten, nehmen Sie sie mit "
+                "Benutzername und E-Mail auf"
+            )
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail) from exc
+
+
+@app.get("/tenant-mode")
+async def tenant_mode(user: dict = Depends(get_current_user)) -> dict:
+    """Whether this installation is a tenant on a shared realm (P105-S47) -
+    the admin UI offers admitting people of other tenants then."""
+    return {"tenant": settings.keycloak_tenant or None}
+
+
+@app.get("/me/tenants", response_model=list[TenantEntry])
+async def my_tenants(user: dict = Depends(get_current_user)) -> list[dict]:
+    """The tenants the signed-in person belongs to, with their addresses
+    (P105-S47) - for the switcher in the UIs. Empty for a standalone
+    installation and for this installation's local accounts."""
+    if not settings.keycloak_tenant or user.get("iss") == local_token_issuer.LOCAL_ISSUER:
+        return []
+    tenants = token_tenants(user)
+    return await asyncio.to_thread(app.state.keycloak_admin.directory_entries, tenants)
+
+
+@app.post("/users/join", response_model=UserOut)
+async def join_user(payload: UserJoin, user: dict = Depends(get_current_user)) -> dict:
+    """Admits a person of another tenant of the shared realm (P105-S47).
+    Username and email must both match; otherwise, and when the person is
+    already here, `404` without saying which (nobody learns about accounts
+    by guessing)."""
+    await _require_user_management(user)
+    if not settings.keycloak_tenant:
+        raise HTTPException(status_code=404, detail="Nur im gemeinsamen Keycloak der Plattform")
+    if await app.state.license_limit_client.is_exceeded("users"):
+        raise HTTPException(status_code=403, detail="Nutzerlimit der Lizenz überschritten")
+    joined = await asyncio.to_thread(
+        app.state.keycloak_admin.join_user, payload.username, payload.email
+    )
+    if joined is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Keine Person mit diesem Benutzernamen und dieser E-Mail, "
+            "die noch nicht zu diesem Mandanten gehört",
+        )
+    await publish_event(
+        "auth.user.joined",
+        {"user_id": joined["id"], "username": joined["username"], "joined_by": user["sub"]},
+        actor=user["sub"],
+    )
+    return admin_users._to_user_dict(joined)
 
 
 @app.get("/users/{user_id}", openapi_extra=PUBLIC, response_model=UserLookupOut)

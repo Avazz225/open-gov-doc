@@ -5996,3 +5996,126 @@ export async function listFvMessages(
   const response = await request("integration-service", `fvdaten/messages?${query}`, {}, token);
   return response.json();
 }
+
+// --- Tenants of the platform (P105-S45/S46, ADR 0288) ---------------------
+// fleet-management's `/tenants`: a tenant is a managed installation whose
+// infrastructure is shared with the platform's other tenants or its own.
+
+export type TenantComponentMode = "shared" | "dedicated";
+export type TenantComponents = Record<"postgres" | "nats" | "s3" | "keycloak", TenantComponentMode>;
+export type TenantStatus = "active" | "suspended" | "deletion_requested" | "deleted";
+
+export interface Tenant {
+  id: string;
+  display_name: string;
+  status: TenantStatus;
+  components: TenantComponents;
+  quotas: { users: number | null; storage_gb: number | null };
+  installation_id: string | null;
+  has_template: boolean;
+  template_applied_at: string | null;
+  identity_applied_at: string | null;
+  identity_result: {
+    directory?: { error?: string | null; component_id?: string | null };
+    saml?: Record<string, { error?: string | null; removed?: boolean }>;
+  } | null;
+  suspended_at: string | null;
+  suspended_by: string | null;
+  deletion_requested_by: string | null;
+  deletion_requested_at: string | null;
+  deleted_by: string | null;
+  deleted_at: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  usage?: { users: number | null; users_over_quota: boolean } | null;
+}
+
+export interface TenantCreateInput {
+  id: string;
+  display_name: string;
+  gateway_base_url: string;
+  components: TenantComponents;
+  quotas: { users: number | null; storage_gb: number | null };
+  template: Record<string, unknown> | null;
+  compose_port_offset: number | null;
+}
+
+export interface TenantBundle {
+  compose_env: string | null;
+  helm_values: Record<string, unknown>;
+  kubernetes_secrets: { name: string; stringData: Record<string, string> }[];
+  steps: string[];
+}
+
+export interface TenantDeleted {
+  tenant: Tenant;
+  keycloak: { clients: number; identity_providers: number; people_deleted: number; people_kept: number } | null;
+  removal_steps: string[];
+}
+
+export const listTenants = (key: string) => fleetJson<Tenant[]>("tenants", key);
+export const getTenant = (id: string, key: string) => fleetJson<Tenant>(`tenants/${id}`, key);
+export const createTenant = (payload: TenantCreateInput, key: string) =>
+  fleetJson<{ tenant: Tenant; bundle: TenantBundle }>("tenants", key, "POST", payload);
+export const suspendTenant = (id: string, key: string) =>
+  fleetJson<Tenant>(`tenants/${id}/suspend`, key, "POST");
+export const resumeTenant = (id: string, key: string) =>
+  fleetJson<Tenant>(`tenants/${id}/resume`, key, "POST");
+export const applyTenantIdentity = (id: string, key: string, all = false) =>
+  fleetJson<Tenant>(`tenants/${id}/identity/apply${all ? "?all=true" : ""}`, key, "POST");
+export const applyTenantTemplate = (id: string, key: string) =>
+  fleetJson<Tenant>(`tenants/${id}/template/apply`, key, "POST");
+export const requestTenantDeletion = (id: string, key: string) =>
+  fleetJson<Tenant>(`tenants/${id}/deletion`, key, "POST");
+export const cancelTenantDeletion = (id: string, key: string) =>
+  fleetJson<Tenant>(`tenants/${id}/deletion/cancel`, key, "POST");
+export const approveTenantDeletion = (id: string, key: string) =>
+  fleetJson<TenantDeleted>(`tenants/${id}/deletion/approve`, key, "POST");
+
+/** The bundle's secrets as one Kubernetes List, for `kubectl apply -f`. */
+export function tenantSecretsManifest(bundle: TenantBundle): Record<string, unknown> {
+  return {
+    apiVersion: "v1",
+    kind: "List",
+    items: bundle.kubernetes_secrets.map((s) => ({
+      apiVersion: "v1",
+      kind: "Secret",
+      type: "Opaque",
+      metadata: { name: s.name },
+      stringData: s.stringData,
+    })),
+  };
+}
+
+// --- People in several tenants (P105-S47, ADR 0288) ------------------------
+// On a Keycloak realm shared by the platform's tenants a person may belong to
+// several; the switcher links to the other tenants' addresses.
+
+export interface TenantEntry {
+  id: string;
+  display_name: string;
+  user_ui_url: string | null;
+  admin_ui_url: string | null;
+  current: boolean;
+}
+
+export async function getMyTenants(token: string): Promise<TenantEntry[]> {
+  const response = await request("auth-service", "me/tenants", {}, token);
+  return (await response.json()) as TenantEntry[];
+}
+
+/** Whether this installation is a tenant on the platform's shared realm (P105-S47). */
+export async function getTenantMode(token: string): Promise<{ tenant: string | null }> {
+  const response = await request("auth-service", "tenant-mode", {}, token);
+  return (await response.json()) as { tenant: string | null };
+}
+
+/** Admits a person of another tenant: username and email must both match. */
+export async function joinUser(
+  token: string,
+  params: { username: string; email: string }
+): Promise<KeycloakUser> {
+  const response = await request("auth-service", "users/join", jsonInit(params), token);
+  return (await response.json()) as KeycloakUser;
+}

@@ -210,6 +210,10 @@ class TenantCreate(BaseModel):
     id: str = Field(pattern=r"^[a-z][a-z0-9-]{1,30}$")
     display_name: str = Field(min_length=1, max_length=256)
     gateway_base_url: str = Field(min_length=1, max_length=512)
+    # Where the tenant's people find its UIs - the switcher for people in
+    # several tenants links there (P105-S47).
+    user_ui_url: str | None = Field(default=None, max_length=512)
+    admin_ui_url: str | None = Field(default=None, max_length=512)
     components: TenantComponents = TenantComponents()
     quotas: TenantQuotas = TenantQuotas()
     template: dict | None = None

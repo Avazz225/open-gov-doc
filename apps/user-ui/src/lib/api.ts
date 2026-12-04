@@ -4182,3 +4182,20 @@ export async function retryHandover(token: string, id: string): Promise<Handover
   );
   return response.json();
 }
+
+// --- People in several tenants (P105-S47, ADR 0288) ------------------------
+// On a Keycloak realm shared by the platform's tenants a person may belong to
+// several; the switcher links to the other tenants' addresses.
+
+export interface TenantEntry {
+  id: string;
+  display_name: string;
+  user_ui_url: string | null;
+  admin_ui_url: string | null;
+  current: boolean;
+}
+
+export async function getMyTenants(token: string): Promise<TenantEntry[]> {
+  const response = await request("auth-service", "me/tenants", {}, token);
+  return (await response.json()) as TenantEntry[];
+}

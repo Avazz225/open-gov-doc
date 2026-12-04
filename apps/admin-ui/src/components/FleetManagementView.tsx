@@ -15,6 +15,7 @@ import {
   type FleetOperator,
 } from "@/lib/api";
 import { FleetOrchestration } from "@/components/FleetOrchestration";
+import { FleetTenants } from "@/components/FleetTenants";
 import { BoundedList } from "@/components/BoundedList";
 
 // Fleet Management (P67-S1) - wires up fleet-management-service, which had
@@ -327,6 +328,10 @@ export function FleetManagementView() {
       </div>
       {/* P88-S1: groups, update plans, rollouts and operators, once a token
         has been accepted. */}
+      {/* P105-S46 (ADR 0288): the platform's tenants. */}
+      {installations !== null && operator && (
+        <FleetTenants operatorKey={activeKey} operator={operator} />
+      )}
       {installations !== null && operator && (
         <FleetOrchestration
           operatorKey={activeKey}
