@@ -6869,6 +6869,11 @@ reward integration, migration, identity and evidence more than single features.
   - mass re-assignment as a reorganisation job, measured against NRW's 3,000/9,000/10,000 in 4 h.
 - **P105-S54 — Migration runner** in `dms-db-base`: steps, journal, advisory lock, `lock_timeout` with
   retry, contract gate, `migrate` entry point, Helm pre-upgrade Job behind a flag.
+  - ✅ **Result** (ADR 0260, "Built in P105-S54"):
+    - `dms_db_base.MigrationRunner`/`Step`, `migrate_cli`;
+    - Helm `migrations-job.yaml` behind `migrations.preUpgradeJob`;
+    - 10 tests against Postgres (the concurrency test found the journal created before the advisory
+      lock; fixed), 2 chart tests.
 - **P105-S55 — Conversion** of all services to the runner; schema step in `/healthz`; rolling-update
   doc and contract rule.
 - **P105-S56 — kind cluster:** scripts, Calico, local images, a full release from the chart, chart

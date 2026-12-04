@@ -144,3 +144,31 @@ autogenerate and downgrades are ever wanted.
   - the interim rules above are added.
 - **Two build sessions are proposed for the plan.** Where they go in the order is the user's call at
   the next planning round.
+
+## Built in P105-S54 — the runner
+
+- `dms_db_base.migrations`:
+  - `Step` (id, SQL, a list of SQL or an async callable; kind) and `MigrationRunner` with journal
+    `<schema>.schema_migrations` (step id, kind, checksum, service version, applied at);
+  - applied steps are skipped without a statement;
+  - an advisory lock per schema (`pg_try_advisory_lock(hashtext('dms-migrate:<schema>'))`, waiting up
+    to 10 minutes) around the whole run;
+  - `lock_timeout` per step (3 s) with retries (5), then `MigrationLockTimeout`;
+  - the contract gate (`contract_up_to`); `status()`; a changed released step is logged.
+- **The concurrency test found an ordering fault before any service used it:** the journal's
+  `CREATE SCHEMA/TABLE IF NOT EXISTS` ran before the advisory lock and collided on the system catalog
+  when two runners started together. The lock now comes first.
+- `dms_db_base.migrate_cli.main`: the `python -m <service>.migrate [--status] [--require-complete]`
+  command, a JSON report, exit codes 0/1/2/3.
+- Helm: `templates/migrations-job.yaml`, a `pre-upgrade` hook Job per service listed in
+  `migrations.preUpgradeJob.services` (off, empty), with the service's image and environment and
+  `DMS_SCHEMA_CONTRACT_UP_TO` from `migrations.contractUpTo`.
+- Tests: 10 against PostgreSQL in `libs/dms-db-base/tests/test_migrations.py`, among them:
+  - an applied step takes no lock behind a long reader;
+  - a pending step behind it fails visibly within its retries, while other queries don't queue for
+    long behind it, and succeeds once the reader is gone;
+  - two runners starting together;
+  - the contract gate, rollback of a failing step, Python steps, the command's exit codes.
+
+  Two chart tests cover the Job.
+

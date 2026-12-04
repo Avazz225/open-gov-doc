@@ -133,6 +133,12 @@ without a database schema/storage format change. For schema changes, the
   wait and a 4 s `SELECT` in the test). Avoid starting new instances while
   long transactions (exports, reports) run; ADR 0260 proposes a journal so
   applied steps aren't re-issued at all.
+- **The runner exists since P105-S54** (`dms_db_base.MigrationRunner`): a journal per schema, applied
+  steps skipped without a statement, an advisory lock against replicas starting together, a
+  `lock_timeout` with retries, and a contract gate (`DMS_SCHEMA_CONTRACT_UP_TO`). On Kubernetes an
+  optional Helm pre-upgrade Job runs the migrations before the rollout
+  (`migrations.preUpgradeJob`). The services move onto it in P105-S55; until then the rules above
+  still apply.
 - The same principle applies analogously to storage format changes (3.6) —
   not yet encountered in practice.
 - No claim is made that *every* structural change is

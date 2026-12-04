@@ -11,6 +11,46 @@ Async SQLAlchemy base that enforces the schema-per-service convention (Concept 3
     through compose and the Helm values.
 - `make_declarative_base(schema)` — declarative base whose metadata is fixed to a Postgres schema. Every service calls this **once** with its own schema name.
 - `make_session_factory(engine)` / `session_scope(factory)` — session creation including a commit-or-rollback block.
+- `MigrationRunner` / `Step` (P105-S54, [ADR 0260](../../docs/adr/0260-database-schema-migrations-scoping.md)
+  option B): a service's schema migrations, applied once.
+  - **Steps:** an ordered list of named steps (SQL, a list of SQL, or an async callable); kinds
+    `expand`, `contract`, `seed`, `backfill`.
+  - **Journal:** `<schema>.schema_migrations` records applied steps; an applied step is skipped
+    entirely (no statement, no lock).
+  - **Concurrency:** an advisory lock per schema around the whole run (journal, `create_all`, steps),
+    so replicas starting together run one after the other.
+  - **Locks:** each step runs in its own transaction with `lock_timeout` (default 3 s) and retries
+    (default 5); then `MigrationLockTimeout`, so a start fails visibly instead of stalling the table.
+  - **Contract gate:** a `contract` step runs only up to `contract_up_to` (`DMS_SCHEMA_CONTRACT_UP_TO`);
+    until then it is reported as pending.
+  - **Status:** `status()` reads applied and pending without changing anything (for `/healthz`).
+- `migrate_cli.main(build_runner)` — a service's one-off command (`python -m <service>.migrate
+  [--status] [--require-complete]`): prints a JSON report; exit 0 done, 1 step failed, 2 lock not
+  available, 3 contract steps pending with `--require-complete`.
+
+### Migrations
+
+```python
+from dms_db_base import MigrationRunner, Step
+
+STEPS = [
+    Step("document-0001", "ALTER TABLE document.document ADD COLUMN IF NOT EXISTS note text"),
+    Step("document-0002", backfill_notes, kind="backfill"),
+    Step("document-0003", "ALTER TABLE document.document DROP COLUMN legacy", kind="contract"),
+]
+
+runner = MigrationRunner(
+    engine,
+    schema="document",
+    steps=STEPS,
+    metadata=Base.metadata,
+    service_version=component_version("document-service"),
+    contract_up_to=settings.schema_contract_up_to,
+)
+report = await runner.run()  # at start-up, or in `python -m document_service.migrate`
+```
+
+A step id is never reused and a released step never changed (a changed checksum is logged, not re-run).
 
 ## Usage
 

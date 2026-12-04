@@ -107,6 +107,11 @@ tar xzf helm.tar.gz
   - The release selector keeps two tenants in one namespace apart.
   - Chart tests: `.venv/bin/python -m pytest infra/k8s/tests` renders two tenant releases with the
     bundle's values (helm and kubeconform from Docker) and checks the policies.
+- **`migrations`** (P105-S54, [ADR 0260](../../docs/adr/0260-database-schema-migrations-scoping.md)):
+  `preUpgradeJob.enabled` (off) runs `python -m <service>.migrate` as a Helm `pre-upgrade` hook Job for
+  each service in `preUpgradeJob.services`, with the new image. A failure stops the upgrade before the
+  rollout. `contractUpTo.<service>` names the last contract step allowed (`DMS_SCHEMA_CONTRACT_UP_TO`).
+  The services get their `migrate` module in P105-S55. Chart tests: `infra/k8s/tests/test_migrations_job.py`.
 - **`logging`** (P94-S2, [ADR 0251](../../docs/adr/0251-central-log-aggregation.md)): off by default.
   `enabled: true` deploys a Grafana Alloy Deployment that streams the namespace's pod logs through the
   Kubernetes API (ServiceAccount + namespace-scoped Role on `pods`, `pods/log`) to the bundled Loki

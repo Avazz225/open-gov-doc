@@ -72,6 +72,42 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S54, migration runner
+([ADR 0260](docs/adr/0260-database-schema-migrations-scoping.md), „Built in P105-S54"; candidate 7,
+[ADR 0289](docs/adr/0289-operations-hardening-scoping.md)).
+**Next: P105-S55**, all services onto the runner:
+- document, folder, object-type, workflow and federation-hub first, then the rest;
+- a `migrate` module per service, the schema step in `/healthz`;
+- the rolling-update doc and the contract rule.
+
+**What changed:**
+- **dms-db-base:** `migrations.py` (new: `Step`, `MigrationRunner`, `MigrationReport`,
+  `MigrationError`, `MigrationLockTimeout`) and `migrate_cli.py` (new); exported from the package;
+  README.
+- **Helm:** `templates/migrations-job.yaml` (new; `pre-upgrade` hook Job per listed service) and the
+  `migrations` values block (off). Chart test `infra/k8s/tests/test_migrations_job.py` (new).
+- **Docs:** ADR 0260 („Built in P105-S54"), ADR 0289, rolling-updates, k8s README, CHANGELOG,
+  IMPLEMENTATION_PLAN.
+
+**Checks:**
+- **dms-db-base:** 17 (+10 `test_migrations.py` against Postgres), three runs in a row green:
+  - applied once and skipped after; status before and after;
+  - an applied step takes no lock behind a long reader (under 2 s with a held `ACCESS SHARE`);
+  - a pending step behind the reader fails with `MigrationLockTimeout` within its retries, while a
+    third connection's query isn't held up (under 1 s); the next run applies it;
+  - a retry succeeds when the reader lets go;
+  - two runners starting together, with `create_all`: each step applied once;
+  - the contract gate (pending, then allowed; unknown and duplicate ids refused);
+  - a failing step rolled back and not recorded;
+  - a Python step runs once, and a changed released step is logged;
+  - the command's exit codes (0, 0 with pending contract, 3 with `--require-complete`, 1).
+- **Found by the concurrency test:** the journal was created before the advisory lock, and two runners
+  collided on the system catalog (`CREATE SCHEMA IF NOT EXISTS`). The lock now comes first.
+- **Chart tests:** 7 (+2: no Job by default; Jobs per listed service with hook, command, contract env
+  and release labels); kubeconform green on the rendered Jobs.
+- ruff and `versions.py check` green. No live run: no service uses the runner yet (S55). No full
+  regression (candidate end), no `graphify update` (end of the plan).
+
 **Last completed:** P105-S53, scoping of candidate 7, operations hardening
 ([ADR 0289](docs/adr/0289-operations-hardening-scoping.md)). No code.
 **Next: P105-S54**, the migration runner in `dms-db-base` (ADR 0260 option B):

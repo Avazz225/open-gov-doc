@@ -194,3 +194,10 @@ updates without table locks.
   evidence of behaviour, not of production capacity.
 - **Compose stays the development platform:** plain traffic inside a project, one Postgres; its
   documents are encrypted like everywhere else once Decision 3 is built.
+
+## Built in P105-S54 — migration runner
+
+See [ADR 0260](0260-database-schema-migrations-scoping.md), „Built in P105-S54": the runner and the
+`migrate` command in `dms-db-base`, and the Helm pre-upgrade Job behind a flag. No service uses it yet;
+that is P105-S55.
+

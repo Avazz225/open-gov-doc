@@ -22,6 +22,10 @@ versions per [SemVer](https://semver.org/).
     (`DMS_DIRECTORY_ALLOWED_NETWORKS`);
   - admin-ui page „Verzeichnis (AD/LDAP)"; CLI `dms directory show|set|test|sync|status`;
   - a Samba AD domain controller with seed data in the compose profile `directory`, for testing.
+- **Schema migrations applied once** (P105-S54, ADR 0260/0289) — dms-db-base, Helm chart: a migration
+  runner with a journal per schema, an advisory lock against replicas starting together, a lock timeout
+  instead of a stalled table, and a gate for contract steps; an optional Helm pre-upgrade Job runs the
+  migrations before a rollout. The services move onto it in the next release step.
 - **Platform rehearsal and operator guide** (P105-S52, ADR 0288) — `scripts/platform/rehearsal.py`
   builds three tenants through the operator's tools and exercises them;
   `docs/operations/mandanten.md` is the guide for running tenants; the admin skill has a recipe for

@@ -1786,6 +1786,27 @@ networkPolicy:
   sharedComponents: []
 
 # ---------------------------------------------------------------------------
+# Schema migrations (P105-S54, ADR 0260 option B, ADR 0289). Every service
+# applies its missing migration steps once at start-up (journal per schema,
+# advisory lock, lock_timeout). `preUpgradeJob` additionally runs them in a
+# Helm pre-upgrade Job per listed service, with the new image, before the
+# rollout: a failure stops the upgrade instead of the first pod. List the
+# services once they have a `migrate` module (P105-S55). `contractUpTo` names,
+# per service, the last contract step (drop, NOT NULL) allowed - set it after
+# the previous release is gone everywhere.
+# ---------------------------------------------------------------------------
+migrations:
+  preUpgradeJob:
+    enabled: false
+    services: []
+    backoffLimit: 1
+    activeDeadlineSeconds: 900
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {memory: 512Mi}
+  contractUpTo: {}
+
+# ---------------------------------------------------------------------------
 # Distributed tracing (P94-S1, ADR 0250). Off by default. When on, every
 # service exports OTLP/HTTP to the bundled OpenTelemetry collector (which
 # forwards to a bundled Tempo) or to an existing collector

@@ -1,0 +1,50 @@
+{{/*
+Schema migrations before an upgrade (P105-S54, ADR 0260 option B, ADR 0289
+Decision 1). Off by default. With `migrations.preUpgradeJob.enabled`, one Job
+per service in `migrations.preUpgradeJob.services` runs that service's
+`python -m <service>.migrate` with the new image before the rollout starts:
+the migrations run once, with a deadline and a clear failure, instead of on
+the first new pod. A failed Job stops the upgrade (Helm hook).
+
+Contract steps (drops, NOT NULL) run only up to `migrations.contractUpTo.<service>`
+- set it once no pod of the previous release runs any more (ADR 0260).
+*/}}
+{{- if .Values.migrations.preUpgradeJob.enabled }}
+{{- $job := .Values.migrations.preUpgradeJob }}
+{{- range $name := $job.services }}
+{{- $svc := index $.Values.services $name | default dict }}
+{{- if $svc.enabled }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "dms.serviceFullname" (dict "root" $ "name" (printf "%s-migrate" $name)) }}
+  labels:
+    {{- include "dms.serviceLabels" (dict "root" $ "name" (printf "%s-migrate" $name)) | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ $job.backoffLimit }}
+  activeDeadlineSeconds: {{ $job.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "dms.serviceSelectorLabels" (dict "root" $ "name" (printf "%s-migrate" $name)) | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: {{ printf "%s%s:%s" $.Values.global.image.registry $svc.image.repository $svc.image.tag | quote }}
+          imagePullPolicy: {{ $.Values.global.image.pullPolicy }}
+          command: ["python", "-m", {{ printf "%s.migrate" ($name | replace "-" "_") | quote }}]
+          env:
+            {{- include "dms.baseEnv" (dict "root" $ "name" $name) | nindent 12 }}
+            - name: DMS_SCHEMA_CONTRACT_UP_TO
+              value: {{ index ($.Values.migrations.contractUpTo | default dict) $name | default "" | quote }}
+          resources:
+            {{- toYaml $job.resources | nindent 12 }}
+{{- end }}
+{{- end }}
+{{- end }}
