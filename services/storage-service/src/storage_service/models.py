@@ -65,6 +65,10 @@ class ObjectCopy(Base):
     # `object_lock_mode` set in the Settings configuration is real S3
     # Object Lock additionally used.
     retention_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Envelope encryption (P105-S58, ADR 0289 Decision 3): the master key
+    # that wraps this copy's data key; NULL = stored as plaintext. The work
+    # list of a rotation and of encrypting existing objects (P105-S59).
+    encryption_key_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

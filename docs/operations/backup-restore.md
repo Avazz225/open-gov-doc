@@ -68,6 +68,12 @@ follow-up point.
   the P10-S0 finding on 10.1) — `manifest.json` already carries a `config_export: null`
   placeholder field for this.
 - **Keycloak**: unchanged, automatically captured (uses the same Postgres instance).
+- **Master keys of the storage encryption** (since P105-S58, ADR 0289 Decision 3): **not** part
+  of any backup above, on purpose - a backup of the objects next to their keys would undo the
+  encryption. Back them up separately, before anything else, and keep every key a copy still
+  needs (`GET /encryption/status`, `unused_keys`): `STORAGE_ENCRYPTION_KEYS` under Compose, the
+  `storageService.encryption` secret on Kubernetes (`<release>-dms-storage-encryption` when the
+  chart generated it). **A restore of the objects without their keys restores nothing readable.**
 
 ## `scripts/backup.sh`
 

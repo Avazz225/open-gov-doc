@@ -264,3 +264,29 @@ table took 1.6 s, and other queries weren't held up.
 - **Not in the mesh:** PostgreSQL, NATS and MinIO (own TLS). Compose stays plain, documented in
   `docs/security/mandantentrennung.md`.
 
+## Built in P105-S58 — encryption at rest I
+
+- `storage_service/encryption.py`: AES-256-GCM per object with its own data key, wrapped by a master
+  key; header `OGDOCENC` with format 1, key id and wrapped key; the content's associated data is only
+  magic and format, so a rotation changes the header and keeps the ciphertext. `EncryptingBackend`
+  wraps every target; the disk-identity markers stay plaintext. `StaticKeyProvider` (environment or
+  mounted file) behind a `KeyProvider` interface for a later KMS.
+- **Deviation from Decision 3:** backend checksums refer to the **plaintext**, not the stored bytes.
+  Every copy has its own data key, so stored bytes differ per copy; the plaintext SHA-256 stays the
+  one reference in `object_metadata`/`object_copy`, and a fixity check proves the stored bytes anyway
+  (GCM tag). No reference value changes.
+- `object_copy.encryption_key_id` (migration step `storage-0002`, the first step after a baseline);
+  `GET /encryption/status`; rotation `POST /encryption/rewrap` (`admin.storage`, batches with a cursor)
+  and the operator command `python -m storage_service.encryption_cli status|rewrap`. Each object is
+  rewritten under its metadata row lock; a delete now takes that lock first too. A copy that doesn't
+  decrypt is a failed copy (fixity) and reading falls back to the next.
+- Compose: on, with a fixed development key (`STORAGE_ENCRYPTION_KEYS`/`_CURRENT_KEY` override it).
+  Chart: `storageService.encryption` (operator secret, or a generated key kept across upgrades and
+  uninstall; a new `currentKey` adds a key).
+- **Evidence:** storage-service suite 181 green with encryption off and again with it on; on kind the
+  probe document lies in MinIO as ciphertext (`OGDOCENC`, its words absent), a rotation chart-1 →
+  chart-2 rewrapped 10 copies in batches of 3 and left chart-1 unused, and the fixity CronJob then
+  verified all 16 objects (6 plaintext, 10 rotated).
+- Open for P105-S59: encrypting the existing plaintext objects, archive target and replicas in the
+  status, admin-ui and CLI, performance.
+

@@ -134,6 +134,18 @@ scripts/k8s/kind-down.sh                   # removes the cluster
 - On kind: `DMS_K8S_HARDENED=1 scripts/k8s/kind-up.sh` (adds
   `kind/values-hardened.yaml`), then `smoke-check.py --hardened`.
 
+## Encryption at rest (P105-S58)
+
+`storageService.encryption.enabled` gives storage-service its master keys
+from a mounted secret (`keys.json`). With `existingSecret` the operator
+brings the keys and names `currentKey`; without it the chart creates
+`<release>-dms-storage-encryption` once (key `chart-1`), reads it back on
+every upgrade and keeps it on uninstall. Rotation there: set `currentKey`
+to a new id (the chart adds a key, the old ones stay), then
+`kubectl exec deploy/<release>-dms-storage-service -- /app/.venv/bin/python
+-m storage_service.encryption_cli rewrap`. Back the secret up separately.
+On kind it is on in `kind/values-hardened.yaml`.
+
 ## `values.yaml` conventions
 
 - **`services.<name>`**: one entry per container, identical shape for

@@ -72,6 +72,52 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S58, encryption at rest I in storage-service
+([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S58"; candidate 7).
+**Next: P105-S59**, encryption at rest II:
+- resumable encryption of existing objects per target, archive target and replicas;
+- status in admin-ui and CLI;
+- performance measured.
+
+**What changed:**
+- **storage-service:**
+  - new: `encryption.py` (format, `StaticKeyProvider`, `EncryptingBackend`), `rotation.py`,
+    `encryption_cli.py`;
+  - `object_copy.encryption_key_id` with migration step `storage-0002`;
+  - replication records each copy's master key; reading falls back past a copy that doesn't decrypt;
+    fixity marks it failed;
+  - delete takes the metadata row lock; `/encryption/status`, `/encryption/rewrap`, `healthz` with
+    `encryption_key`;
+  - dependency `cryptography` (uv.lock: one new edge);
+  - tests `test_encryption.py` (10); conftest runs the migration steps.
+- **Compose:** encryption on with a development key.
+- **Chart:**
+  - `storageService.encryption`: operator secret, or generated, kept, and a new `currentKey` adds a key;
+  - on in `kind/values-hardened.yaml`; chart test.
+- **smoke-check.py `--hardened`:** encryption on, probe document as ciphertext in MinIO (checked
+  before it's deleted); self-calls (`Loopback`) aren't edges.
+- **Docs:**
+  - ADR 0289, `docs/services/storage-service.md`, `docs/operations/backup-restore.md` (back the keys
+    up separately), `infra/k8s/README.md`;
+  - CHANGELOG, IMPLEMENTATION_PLAN.
+
+**Checks:**
+- **storage-service:** 181 green with encryption off, and 181 again with a key set (every existing
+  path encrypted).
+- **Chart tests:** 17.
+- **Live on kind:**
+  - `smoke-check.py --hardened` 20/20;
+  - rotation chart-1 → chart-2 through `encryption_cli rewrap --batch 3`: 10 copies, 0 failed,
+    chart-1 then unused;
+  - the fixity CronJob, started by hand, verified 16/16 objects (6 plaintext, 10 rotated).
+- **Deviation from ADR 0289 Decision 3:** checksums stay on the plaintext (documented in the ADR).
+- **Not done:**
+  - Rotation through the HTTP endpoint wasn't run live. It needs a principal with `admin.storage`,
+    and granting that to the probe account was refused in this session. The same code ran through
+    the operator command and in the tests.
+  - The 6 plaintext objects on kind stay for S59's job.
+- ruff and `versions.py check` green.
+
 **Last completed:** P105-S57, service mesh and TLS to the shared components
 ([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S57"; candidate 7).
 **Next: P105-S58**, encryption at rest I: envelope encryption in storage-service (data key per object,

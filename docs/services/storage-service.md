@@ -30,7 +30,31 @@
 | `GET` | `/objects/{key:path}/archive-copy` | Reads exclusively from archive targets (retrieval, since P7-S3) — independent of the live state of the same key. **Since Phase 59 Session 2**: trusted-caller gate, see below |
 | `GET` | `/objects/{key:path}/archive-copy/verify` | Fixity check of the archive copy, filtered to archive targets (since P7-S3). **Since Phase 59 Session 2**: trusted-caller gate, see below |
 | `DELETE` | `/objects/{key:path}/live-copies` | "Dehydrate" (5.6, since P7-S3) — removes copies only from the regular live targets, the archive copy remains untouched. Same governance-lock gate as the regular delete. **Since Phase 59 Session 2**: trusted-caller gate, see below |
-| `GET` | `/healthz` | Health check incl. active targets and write strategy |
+| `GET` | `/healthz` | Health check incl. active targets, write strategy and the current master key (`encryption_key`) |
+| `GET` | `/encryption/status` | Envelope encryption (since **P105-S58**): current and configured master keys, copies per key and per target, `to_rewrap`, `plaintext`, `missing_keys` (needed but not configured), `unused_keys` (safe to remove) |
+| `POST` | `/encryption/rewrap?limit=100&after_key=&after_target=` | Master-key rotation in batches: wraps the data keys of copies under an older master key with the current one (no re-encryption of content); repeat while `more`, passing `last` back. Gated by `admin.storage`. Operator command: `python -m storage_service.encryption_cli status\|rewrap` |
+
+## Envelope encryption at rest (P105-S58, [ADR 0289](../adr/0289-operations-hardening-scoping.md) Decision 3)
+
+- Every object written is encrypted with a **data key of its own** (AES-256-GCM); the data key is
+  wrapped by a **master key** and stored in the object's header (`OGDOCENC`, format 1, key id,
+  wrapped key, nonce). The wrapper `EncryptingBackend` sits under every target (S3, Azure, local,
+  archive); the disk-identity markers stay plaintext.
+- **Master keys** (`StaticKeyProvider`): `DMS_ENCRYPTION_KEYS` (JSON `{"<id>": "<base64 of 32
+  bytes>"}`) or `DMS_ENCRYPTION_KEYS_FILE`, and `DMS_ENCRYPTION_CURRENT_KEY`. Without a current key
+  new objects stay plaintext. The `KeyProvider` interface is where a KMS fits in later.
+- **Unchanged references:** content addresses, `object_metadata.checksum_sha256` and the copies'
+  checksums stay the SHA-256 of the plaintext; a fixity check decrypts (the GCM tag proves the
+  stored bytes) and compares as before. A copy that doesn't decrypt counts as failed and reading
+  falls back to the next copy.
+- **Both formats:** objects without the header (stored before) are read as they are; encrypting
+  them is P105-S59's job. `object_copy.encryption_key_id` (migration step `storage-0002`) records
+  each copy's master key (NULL = plaintext).
+- **Rotation:** set a new current key (keep the old one configured), then `POST /encryption/rewrap`
+  or `python -m storage_service.encryption_cli rewrap` until done; each object is rewritten under
+  its metadata row lock (an upload or delete of the same object waits). Remove an old key only once
+  `unused_keys` lists it.
+- **Back the keys up separately** (see `docs/operations/backup-restore.md`).
 
 ## Backend Plugin Interface (3.6)
 

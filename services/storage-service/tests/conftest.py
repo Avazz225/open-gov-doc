@@ -14,6 +14,7 @@ import httpx  # noqa: E402
 import pytest  # noqa: E402
 from dms_db_base import build_engine, make_session_factory  # noqa: E402
 from sqlalchemy import text  # noqa: E402
+from storage_service import migrations  # noqa: E402
 from storage_service.models import Base  # noqa: E402
 
 DSN = os.environ.get(
@@ -68,6 +69,9 @@ async def engine():
     async with eng.begin() as conn:
         await conn.execute(text("CREATE SCHEMA IF NOT EXISTS storage"))
         await conn.run_sync(Base.metadata.create_all)
+    # The service's migration steps too (P105-S58: `storage-0002` adds a
+    # column that `create_all` doesn't add to an existing table).
+    await migrations.build_runner(eng).run()
     yield eng
     async with eng.begin() as conn:
         await conn.execute(text("DELETE FROM storage.object_copy"))

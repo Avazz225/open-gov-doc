@@ -23,7 +23,9 @@ failure:
    services' own identities (`linkerd viz edges`); every service connection
    to PostgreSQL uses TLS (pg_stat_ssl), every NATS client too (/connz);
    MinIO and Keycloak answer over HTTPS with the release's CA, and their
-   plain ports are closed.
+   plain ports are closed; storage-service encrypts at rest (P105-S58): the
+   probe document lies in MinIO as ciphertext with the format header, and
+   its copies carry the current master key.
 
 Needs kubectl on the PATH with the cluster as current context; the probe
 pods use the release's gateway image, which is already on the node.
@@ -42,6 +44,8 @@ import time
 import httpx
 
 results: list[tuple[str, bool]] = []
+# The probe document's unique word, for the encryption-at-rest check.
+probe_token: dict[str, str] = {}
 
 
 def check(label: str, ok: bool, detail: str = "") -> None:
@@ -115,7 +119,7 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def check_api(ns: str, release: str) -> None:
+def check_api(ns: str, release: str, *, at_rest: bool = False) -> None:
     port = _free_port()
     forward = subprocess.Popen(
         ["kubectl", "-n", ns, "port-forward", f"svc/{release}-dms-gateway-service", f"{port}:8000"],
@@ -139,6 +143,7 @@ def check_api(ns: str, release: str) -> None:
             return
         h = {"Authorization": f"Bearer {r.json()['access_token']}"}
         token = f"kindsmoke{secrets.token_hex(5)}"
+        probe_token["value"] = token
         for _ in range(30):
             folder = http.post(
                 f"{base}/folder-service/folders", headers=h, json={"name": f"Smoke {token}"}
@@ -175,6 +180,8 @@ def check_api(ns: str, release: str) -> None:
                     break
                 time.sleep(2)
             check("full-text search finds it (NATS, search-service)", found)
+            if at_rest:  # while the probe document is still there
+                check_encryption_at_rest(ns, release)
             http.delete(f"{base}/document-service/documents/{doc_id}", headers=h)
         http.delete(f"{base}/folder-service/folders/{folder_id}", headers=h)
     finally:
@@ -272,6 +279,8 @@ def check_hardened(ns: str, release: str) -> None:
         e for e in edges
         if e["src_namespace"] == ns and e["dst_namespace"] == ns
         and not e["dst"].removeprefix(prefix).startswith(OWN_TLS)
+        # A pod calling itself through its Service never leaves the pod.
+        and not (e["src"] == e["dst"] and e["no_tls_reason"] == "Loopback")
     ]  # fmt: skip
     plain = [f"{e['src']}->{e['dst']}" for e in inner if e["no_tls_reason"]]
     wrong_id = [
@@ -354,6 +363,83 @@ def check_hardened(ns: str, release: str) -> None:
     )
 
 
+RAW_OBJECT = """
+import asyncio, json, os, sys
+import aioboto3
+
+async def main():
+    target = next(t for t in json.loads(os.environ["DMS_TARGETS"]) if t["type"] == "s3")
+    session = aioboto3.Session()
+    async with session.client(
+        "s3", endpoint_url=target["endpoint_url"], aws_access_key_id=target["access_key"],
+        aws_secret_access_key=target["secret_key"], region_name=target["region"],
+    ) as s3:
+        newest = None
+        async for page in s3.get_paginator("list_objects_v2").paginate(Bucket=target["bucket"]):
+            for obj in page.get("Contents", []):
+                if not obj["Key"].startswith("__") and (
+                    newest is None or obj["LastModified"] > newest["LastModified"]
+                ):
+                    newest = obj
+        got = await s3.get_object(Bucket=target["bucket"], Key=newest["Key"])
+        body = await got["Body"].read()
+        magic = body[:8].decode("latin-1")
+        print(json.dumps({"magic": magic, "token": sys.argv[1].encode() in body}))
+
+asyncio.run(main())
+"""
+
+
+def check_encryption_at_rest(ns: str, release: str) -> None:
+    prefix = f"{release}-dms-"
+    status = json.loads(
+        kubectl(
+            "-n",
+            ns,
+            "exec",
+            f"deploy/{prefix}storage-service",
+            "-c",
+            "storage-service",
+            "--",
+            "/app/.venv/bin/python",
+            "-c",
+            "import urllib.request,sys;sys.stdout.write(urllib.request.urlopen("
+            "'http://localhost:8000/encryption/status',timeout=10).read().decode())",
+        )  # fmt: skip
+    )
+    current = status.get("current_key")
+    check(
+        "storage-service encrypts new objects (envelope encryption)",
+        status.get("enabled") and status["copies_per_key"].get(current, 0) >= 1
+        and not status["missing_keys"],
+        f"current {current}, copies {status.get('copies_per_key')}",
+    )  # fmt: skip
+    token = probe_token.get("value")
+    if not token:
+        check("the probe document lies encrypted in MinIO", False, "no probe document")
+        return
+    raw = json.loads(
+        kubectl(
+            "-n",
+            ns,
+            "exec",
+            f"deploy/{prefix}storage-service",
+            "-c",
+            "storage-service",
+            "--",
+            "/app/.venv/bin/python",
+            "-c",
+            RAW_OBJECT,
+            token,
+        )  # fmt: skip
+    )
+    check(
+        "the probe document lies in MinIO as ciphertext, not as plaintext",
+        raw["magic"] == "OGDOCENC" and not raw["token"],
+        str(raw),
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--namespace", default="og-doc")
@@ -362,7 +448,7 @@ def main() -> int:
     parser.add_argument("--hardened", action="store_true", help="mesh and TLS checks (P105-S57)")
     args = parser.parse_args()
     image = check_workloads(args.namespace, args.release)
-    check_api(args.namespace, args.release)
+    check_api(args.namespace, args.release, at_rest=args.hardened)
     if not args.skip_network:
         check_network_policies(args.namespace, args.release, image)
     if args.hardened:

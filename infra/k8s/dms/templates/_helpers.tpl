@@ -494,6 +494,19 @@ DMS_TARGETS vs. STORAGE_SERVICE_TARGETS), plus DMS_WRITE_STRATEGY/
 DMS_QUORUM_COUNT. Nur eingebunden, wenn services.<name>.storageTargetsEnv
 true ist. Erwartet den Chart-Root ($).
 */}}
+{{/* Envelope encryption (P105-S58): the master-key secret and current key. */}}
+{{- define "dms.storageEncryptionSecretName" -}}
+{{- .Values.storageService.encryption.existingSecret | default (printf "%s-storage-encryption" (include "dms.fullname" .)) -}}
+{{- end -}}
+
+{{- define "dms.storageEncryptionCurrentKey" -}}
+{{- if .Values.storageService.encryption.existingSecret -}}
+{{- required "storageService.encryption.currentKey is required with an existingSecret" .Values.storageService.encryption.currentKey -}}
+{{- else -}}
+{{- .Values.storageService.encryption.currentKey | default "chart-1" -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "dms.storageTargetsSecretName" -}}
 {{- .Values.storageService.targetsExistingSecret | default (printf "%s-storage-targets" (include "dms.fullname" .)) -}}
 {{- end -}}
@@ -530,6 +543,13 @@ list from targetsExistingSecret is the operator's own). */}}
       key: targets
 - name: DMS_WRITE_STRATEGY
   value: {{ .Values.storageService.writeStrategy | quote }}
+{{- if .Values.storageService.encryption.enabled }}
+{{/* P105-S58: master keys from a mounted secret (see deployment.yaml). */}}
+- name: DMS_ENCRYPTION_KEYS_FILE
+  value: /etc/og-doc/encryption/keys.json
+- name: DMS_ENCRYPTION_CURRENT_KEY
+  value: {{ include "dms.storageEncryptionCurrentKey" . | quote }}
+{{- end }}
 - name: DMS_QUORUM_COUNT
   value: {{ .Values.storageService.quorumCount | quote }}
 {{- end -}}

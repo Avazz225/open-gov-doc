@@ -10,8 +10,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from storage_service import repository
 from storage_service.backends.interface import ObjectNotFoundError, StorageBackend
+from storage_service.encryption import EncryptionError
 
 logger = logging.getLogger(__name__)
+
+
+def _key_id(backend: StorageBackend) -> str | None:
+    """The master key a write through `backend` used (P105-S58): None for a
+    plaintext write (encryption off, or a bare backend in tests)."""
+    return getattr(backend, "current_key_id", None)
 
 
 class PrimaryWriteError(Exception):
@@ -79,6 +86,7 @@ async def write_with_redundancy(
                     status="ok",
                     checksum=checksum,
                     retention_until=retention_until,
+                    encryption_key_id=_key_id(backends[target]),
                 )
 
         successes = sum(1 for status in statuses.values() if status == "ok")
@@ -104,7 +112,13 @@ async def write_with_redundancy(
 
     statuses = {primary: "ok"}
     await repository.record_copy(
-        session, key, primary, status="ok", checksum=checksum, retention_until=retention_until
+        session,
+        key,
+        primary,
+        status="ok",
+        checksum=checksum,
+        retention_until=retention_until,
+        encryption_key_id=_key_id(backends[primary]),
     )
     for secondary in targets[1:]:
         statuses[secondary] = "pending"
@@ -129,6 +143,18 @@ async def read_with_fallback(
         except ObjectNotFoundError as exc:
             last_error = exc
             continue
+        except EncryptionError as exc:
+            # A copy that doesn't decrypt (damaged, or its master key is
+            # missing) falls back to the next one, like a missing copy
+            # (P105-S58).
+            logger.error(
+                "storage_copy_not_decryptable",
+                extra={"object_key": key, "backend_id": target, "error": str(exc)},
+            )
+            last_error = exc
+            continue
+    if isinstance(last_error, EncryptionError):
+        raise last_error
     raise ObjectNotFoundError(key) from last_error
 
 
@@ -151,7 +177,14 @@ async def write_to_targets(
     for target in targets:
         await backends[target].write(key, data)
         statuses[target] = "ok"
-        await repository.record_copy(session, key, target, status="ok", checksum=checksum)
+        await repository.record_copy(
+            session,
+            key,
+            target,
+            status="ok",
+            checksum=checksum,
+            encryption_key_id=_key_id(backends[target]),
+        )
     return statuses
 
 
@@ -212,6 +245,18 @@ async def verify_all_copies(
                 session, key, copy.backend_id, status="failed", last_error="Objekt im Backend fehlt"
             )
             results.append({"backend_id": copy.backend_id, "status": "missing", "ok": False})
+            continue
+        except EncryptionError as exc:
+            # Damaged, or its master key is missing (P105-S58): a failed
+            # copy like a mismatch - replication repairs it from another.
+            await repository.record_copy(
+                session,
+                key,
+                copy.backend_id,
+                status="failed",
+                last_error=f"nicht entschlüsselbar: {exc}"[:1024],
+            )
+            results.append({"backend_id": copy.backend_id, "status": "undecryptable", "ok": False})
             continue
 
         ok = actual == expected_checksum
@@ -395,6 +440,7 @@ async def process_pending(
             checksum=hashlib.sha256(data).hexdigest(),
             increment_attempt=True,
             retention_until=source.retention_until,
+            encryption_key_id=_key_id(backends[copy.backend_id]),
         )
 
     return {

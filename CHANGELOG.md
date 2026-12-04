@@ -9,6 +9,15 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Encryption at rest in storage-service** (P105-S58,
+  [ADR 0289](docs/adr/0289-operations-hardening-scoping.md)):
+  - every new object is encrypted with a data key of its own (AES-256-GCM), wrapped by a master key
+    from `DMS_ENCRYPTION_KEYS`/`DMS_ENCRYPTION_KEYS_FILE` and `DMS_ENCRYPTION_CURRENT_KEY`, on every
+    target; objects stored before stay readable;
+  - `GET /encryption/status`, `POST /encryption/rewrap` (master-key rotation, `admin.storage`) and
+    `python -m storage_service.encryption_cli status|rewrap`;
+  - chart `storageService.encryption`; Compose on with a development key.
+
 - **Service mesh and TLS to the shared components on Kubernetes** (P105-S57,
   [ADR 0289](docs/adr/0289-operations-hardening-scoping.md)):
   - chart `mesh.*`: Linkerd (or Istio, untested) injection for the services, Keycloak and Redis; one
@@ -454,6 +463,12 @@ versions per [SemVer](https://semver.org/).
   - **Skill:** recipe 18 (TR-ESOR).
 
 ### Changed
+
+- **Upgrade note for the storage encryption** (P105-S58): Compose now encrypts new objects with a
+  fixed development key; a real installation sets `STORAGE_ENCRYPTION_KEYS` and
+  `STORAGE_ENCRYPTION_CURRENT_KEY` (or the chart's `storageService.encryption`) and **backs the keys up
+  separately** - without them the documents can't be read. Migration step `storage-0002` adds
+  `object_copy.encryption_key_id`.
 
 - **One ServiceAccount per component in the chart** (P105-S57): pods no longer run as the namespace's
   `default` account, and only plugin-orchestration-service (and Alloy) get an API token. An operator who

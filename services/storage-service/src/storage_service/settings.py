@@ -94,6 +94,15 @@ class Settings(BaseServiceSettings):
     # up via POST /replication/process-pending (default for general
     # day-to-day operation).
     write_strategy: Literal["quorum", "primary_async"] = "primary_async"
+
+    # Envelope encryption at rest (P105-S58, ADR 0289 Decision 3): master
+    # keys as a JSON object {"<key id>": "<base64 of 32 bytes>"}, inline or
+    # in a mounted file; `encryption_current_key` is the one new objects
+    # get. Unset = new objects are stored as plaintext (encrypted ones stay
+    # readable as long as their key is listed).
+    encryption_keys: dict[str, str] = {}
+    encryption_keys_file: str | None = None
+    encryption_current_key: str | None = None
     quorum_count: int = 1
 
     # After this many unsuccessful replication attempts, a copy is

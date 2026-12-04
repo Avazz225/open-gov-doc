@@ -48,7 +48,16 @@ async def _baseline(conn: AsyncConnection) -> None:
     )
 
 
-STEPS = [Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54")]
+STEPS = [
+    Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54"),
+    # P105-S58 (ADR 0289 Decision 3): which master key wraps a copy's data
+    # key. Expand: the previous release ignores the column.
+    Step(
+        f"{SCHEMA}-0002",
+        "ALTER TABLE storage.object_copy ADD COLUMN IF NOT EXISTS encryption_key_id VARCHAR(64)",
+        description="object_copy.encryption_key_id (envelope encryption)",
+    ),
+]
 
 
 def build_runner(engine: AsyncEngine) -> MigrationRunner:

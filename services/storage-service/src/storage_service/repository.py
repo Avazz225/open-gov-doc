@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import delete, func, or_, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from storage_service.models import (
@@ -45,6 +45,54 @@ async def upsert_metadata(
     return existing
 
 
+async def lock_metadata(session: AsyncSession, object_key: str) -> ObjectMetadata:
+    """The metadata row, locked until the transaction ends (P105-S58): a
+    rotation rewriting an object's stored bytes and a delete of the same
+    object run one after the other, never interleaved (an upload already
+    takes the row lock first, through `upsert_metadata`'s flush)."""
+    metadata = (
+        await session.execute(
+            select(ObjectMetadata).where(ObjectMetadata.object_key == object_key).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if metadata is None:
+        raise NotFoundError(object_key)
+    return metadata
+
+
+async def copies_to_rewrap(
+    session: AsyncSession,
+    current_key_id: str,
+    limit: int,
+    after: tuple[str, str] | None = None,
+) -> list[ObjectCopy]:
+    """Encrypted copies whose data key a master key other than the current
+    one wraps (P105-S58) - the work list of a rotation, in key order;
+    `after` (object key, target) continues behind a position, so a run
+    visits every copy once even when some keep failing."""
+    query = select(ObjectCopy).where(
+        ObjectCopy.status == "ok",
+        ObjectCopy.encryption_key_id.is_not(None),
+        ObjectCopy.encryption_key_id != current_key_id,
+    )
+    if after is not None:
+        query = query.where(tuple_(ObjectCopy.object_key, ObjectCopy.backend_id) > tuple_(*after))
+    result = await session.execute(
+        query.order_by(ObjectCopy.object_key, ObjectCopy.backend_id).limit(limit)
+    )
+    return list(result.scalars())
+
+
+async def encryption_counts(session: AsyncSession) -> list[tuple[str, str | None, str, int]]:
+    """(backend_id, encryption_key_id, status, count) over all copies."""
+    result = await session.execute(
+        select(
+            ObjectCopy.backend_id, ObjectCopy.encryption_key_id, ObjectCopy.status, func.count()
+        ).group_by(ObjectCopy.backend_id, ObjectCopy.encryption_key_id, ObjectCopy.status)
+    )
+    return [tuple(row) for row in result.all()]
+
+
 async def get_metadata(session: AsyncSession, object_key: str) -> ObjectMetadata:
     metadata = await session.get(ObjectMetadata, object_key)
     if metadata is None:
@@ -74,6 +122,7 @@ async def record_copy(
     increment_attempt: bool = False,
     retention_until: datetime | None = None,
     next_retry_at: datetime | None = None,
+    encryption_key_id: str | None | object = ...,
 ) -> ObjectCopy:
     """Creates or updates a row in ``object_copy`` (3.6) - one call per
     (object_key, backend_id) for each write/replication/fixity attempt.
@@ -100,6 +149,10 @@ async def record_copy(
         existing.attempts += 1
     if retention_until is not None:
         existing.retention_until = retention_until
+    # P105-S58: set on every write of the copy (None = plaintext); kept by
+    # calls that don't write it (fixity, errors) - hence the `...` default.
+    if encryption_key_id is not ...:
+        existing.encryption_key_id = encryption_key_id
     existing.next_retry_at = next_retry_at
     existing.updated_at = now
 

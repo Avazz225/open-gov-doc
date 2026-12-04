@@ -144,3 +144,37 @@ def test_existing_certificates_need_their_secrets(tmp_path):
 def test_an_unknown_mesh_provider_is_refused(tmp_path):
     out = _render(tmp_path, "mesh: {enabled: true, provider: consul}\n")
     assert out.returncode != 0 and "linkerd or istio" in out.stderr
+
+
+def test_envelope_encryption_keys(tmp_path):
+    """P105-S58 (ADR 0289 Decision 3): off by default; on, storage-service
+    reads its master keys from a mounted secret - generated once and kept, or
+    the operator's own with its current key id."""
+    off = _by(_docs(tmp_path, "{}\n"), "Deployment")["r-dms-storage-service"]
+    assert "DMS_ENCRYPTION_KEYS_FILE" not in _env(off)
+    docs = _docs(tmp_path, "storageService:\n  encryption:\n    enabled: true\n")
+    storage = _by(docs, "Deployment")["r-dms-storage-service"]
+    env = _env(storage)
+    assert env["DMS_ENCRYPTION_KEYS_FILE"] == "/etc/og-doc/encryption/keys.json"
+    assert env["DMS_ENCRYPTION_CURRENT_KEY"] == "chart-1"
+    secret = _by(docs, "Secret")["r-dms-storage-encryption"]
+    assert secret["metadata"]["annotations"]["helm.sh/resource-policy"] == "keep"
+    keys = json.loads(base64.b64decode(secret["data"]["keys.json"]))
+    assert len(base64.b64decode(keys["chart-1"])) == 32
+    volumes = {v["name"]: v for v in storage["spec"]["template"]["spec"]["volumes"]}
+    assert volumes["encryption-keys"]["secret"]["secretName"] == "r-dms-storage-encryption"
+    # Only storage-service gets the keys.
+    document = _by(docs, "Deployment")["r-dms-document-service"]
+    assert "DMS_ENCRYPTION_KEYS_FILE" not in _env(document)
+    refused = _render(
+        tmp_path, "storageService:\n  encryption: {enabled: true, existingSecret: k}\n"
+    )
+    assert refused.returncode != 0 and "currentKey" in refused.stderr
+    own = _docs(
+        tmp_path,
+        "storageService:\n  encryption: {enabled: true, existingSecret: k, currentKey: 2026-12}\n",
+    )
+    assert "r-dms-storage-encryption" not in _by(own, "Secret")
+    assert _env(_by(own, "Deployment")["r-dms-storage-service"])["DMS_ENCRYPTION_CURRENT_KEY"] == (
+        "2026-12"
+    )

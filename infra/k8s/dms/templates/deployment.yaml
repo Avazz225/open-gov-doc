@@ -141,11 +141,17 @@ spec:
             periodSeconds: 5
             failureThreshold: 60
           {{- $localVolume := and $svc.storageTargetsEnv $.Values.storageService.localVolume.existingClaim }}
-          {{- if or $localVolume $tls }}
+          {{- $encryptionKeys := and $svc.storageTargetsEnv $.Values.storageService.encryption.enabled }}
+          {{- if or $localVolume $tls $encryptionKeys }}
           volumeMounts:
             {{- if $localVolume }}
             - name: storage-local
               mountPath: {{ $.Values.storageService.localVolume.mountPath | quote }}
+            {{- end }}
+            {{- if $encryptionKeys }}
+            - name: encryption-keys
+              mountPath: /etc/og-doc/encryption
+              readOnly: true
             {{- end }}
             {{- if $tls }}
             {{- include "dms.tlsClientVolumeMounts" $ | nindent 12 }}
@@ -163,8 +169,18 @@ spec:
               port: http
             periodSeconds: 20
             failureThreshold: 3
-      {{- if or $localVolume $tls }}
+      {{- if or $localVolume $tls $encryptionKeys }}
       volumes:
+        {{- if $encryptionKeys }}
+        # P105-S58: the master keys of the envelope encryption.
+        - name: encryption-keys
+          secret:
+            secretName: {{ include "dms.storageEncryptionSecretName" $ }}
+            defaultMode: 0400
+            items:
+              - key: keys.json
+                path: keys.json
+        {{- end }}
         {{- if $localVolume }}
         # P105-S56: the persistent volume of `local` storage targets.
         - name: storage-local

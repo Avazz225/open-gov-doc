@@ -9,6 +9,8 @@ dependencies = [
     "aioboto3>=13.0",
     "azure-storage-blob>=12.20",
     "aiohttp>=3.14.4",
+    # Envelope encryption at rest (P105-S58, ADR 0289 Decision 3): AES-256-GCM.
+    "cryptography>=50.0.2",
     "dms-common",
     "dms-db-base",
     "dms-registry-client",

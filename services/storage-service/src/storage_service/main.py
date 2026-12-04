@@ -22,12 +22,14 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from storage_service import (
+    encryption,
     identity_guard,
     metrics,
     migrations,
     replication,
     repository,
     retention_guard,
+    rotation,
 )
 from storage_service.backends import (
     AzureBlobBackend,
@@ -122,8 +124,9 @@ async def _run_startup_guard(session_factory, backends: dict, targets: list[str]
     verified: dict[str, bool] = {}
     async with session_factory() as session:
         for target_id in targets:
+            # The disk-identity marker stays plaintext (readable without keys).
             verified[target_id] = await identity_guard.check_target_identity(
-                session, target_id, backends[target_id]
+                session, target_id, encryption.raw_backend(backends[target_id])
             )
         await session.commit()
 
@@ -205,12 +208,22 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.archive_targets,
         app.state.lock_target_ids,
     ) = _compute_target_state(settings.targets, target_overrides)
-    app.state.backends = build_backends(settings)
-    for backend in app.state.backends.values():
+    raw_backends = build_backends(settings)
+    for backend in raw_backends.values():
         if isinstance(backend, S3Backend):
             await backend.ensure_bucket()
         elif isinstance(backend, AzureBlobBackend):
             await backend.ensure_container()
+    # Envelope encryption under every target (P105-S58, ADR 0289 Decision 3).
+    # Without a current master key new objects stay plaintext; encrypted
+    # ones are read with whichever configured key wraps them.
+    app.state.key_provider = encryption.StaticKeyProvider.from_settings(
+        settings.encryption_keys, settings.encryption_keys_file, settings.encryption_current_key
+    )
+    app.state.backends = {
+        target_id: encryption.EncryptingBackend(backend, app.state.key_provider)
+        for target_id, backend in raw_backends.items()
+    }
 
     await _run_startup_guard(app.state.session_factory, app.state.backends, app.state.targets)
 
@@ -305,6 +318,8 @@ def healthz() -> dict:
         "primary_target": targets[0],
         "targets": targets,
         "write_strategy": settings.write_strategy,
+        # P105-S58: the master key new objects get (None = plaintext).
+        "encryption_key": settings.encryption_current_key or None,
         "schema": getattr(app.state, "schema", None),
     }
 
@@ -647,6 +662,10 @@ async def download_object(key: str, session: AsyncSession = Depends(get_session)
         raise HTTPException(
             status_code=404, detail="Objekt in keinem konfigurierten Backend (mehr) vorhanden"
         ) from exc
+    except encryption.EncryptionError as exc:
+        # No copy decrypts (P105-S58): a missing master key or damage on
+        # every target - an operator matter, not the caller's.
+        raise HTTPException(status_code=503, detail=f"Objekt nicht entschlüsselbar: {exc}") from exc
 
     return Response(content=data, media_type=metadata.content_type or "application/octet-stream")
 
@@ -659,7 +678,8 @@ async def delete_object(
     session: AsyncSession = Depends(get_session),
 ) -> None:
     try:
-        await repository.get_metadata(session, key)
+        # Locked (P105-S58): a rotation can't write the object back meanwhile.
+        await repository.lock_metadata(session, key)
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail="Objekt nicht gefunden") from exc
 
@@ -838,6 +858,43 @@ async def verify_pending_objects(
     return result
 
 
+@app.get("/encryption/status")
+async def encryption_status(session: AsyncSession = Depends(get_session)) -> dict:
+    """Envelope encryption (P105-S58, ADR 0289 Decision 3): the current
+    master key, the configured ones, the copies per master key and per
+    target, how many still need a rotation, plaintext copies (encrypted by
+    P105-S59's job), keys that copies need but aren't configured, and keys
+    no copy needs any more."""
+    return await rotation.status(session, provider=app.state.key_provider)
+
+
+@app.post("/encryption/rewrap")
+async def encryption_rewrap(
+    limit: int = 100,
+    after_key: str | None = None,
+    after_target: str | None = None,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Master-key rotation in batches (P105-S58): wraps the data keys of up
+    to `limit` copies with the current master key; repeat while `more`,
+    passing `last` back as `after_key`/`after_target` so copies that keep
+    failing don't block the rest. Gated by `admin.storage`. The same as an
+    operator command: `python -m storage_service.encryption_cli rewrap`."""
+    await _require_storage_permission(x_dms_principal)
+    try:
+        return await rotation.rewrap_pending(
+            session,
+            backends=app.state.backends,
+            provider=app.state.key_provider,
+            lock_target_ids=app.state.lock_target_ids,
+            limit=max(1, min(limit, 1000)),
+            after=(after_key, after_target) if after_key and after_target else None,
+        )
+    except encryption.EncryptionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 @app.get("/operational-config", response_model=OperationalConfigOut)
 async def get_operational_config(
     session: AsyncSession = Depends(get_session),
@@ -935,7 +992,7 @@ async def reidentify_target(
 
     try:
         identity = await identity_guard.reidentify_target(
-            session, target_id, app.state.backends[target_id]
+            session, target_id, encryption.raw_backend(app.state.backends[target_id])
         )
     except Exception as exc:
         await session.rollback()

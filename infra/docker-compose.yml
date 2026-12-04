@@ -790,6 +790,14 @@ services:
       # status/{id}/config`/`guard-status/{id}/reidentify`/`operational-
       # config` now require `admin.storage`.
       DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000
+      # Envelope encryption at rest (P105-S58, ADR 0289 Decision 3): new
+      # objects are encrypted with a data key of their own, wrapped by this
+      # master key. A fixed development key like the other *_dev_only
+      # secrets here - a real installation sets STORAGE_ENCRYPTION_KEYS and
+      # STORAGE_ENCRYPTION_CURRENT_KEY, and backs the keys up (losing them
+      # loses the documents). Objects stored before stay readable.
+      DMS_ENCRYPTION_KEYS: ${STORAGE_ENCRYPTION_KEYS:-{"dev-only-1":"tVnTWWB4n7eA5YRKCOSf5LUZIXFbBO/nkz2BL7LSv8Q="}}
+      DMS_ENCRYPTION_CURRENT_KEY: ${STORAGE_ENCRYPTION_CURRENT_KEY:-dev-only-1}
     volumes:
       - storage-local-data:/data/storage
       - storage-archive-data:/data/archive

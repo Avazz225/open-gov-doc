@@ -6902,6 +6902,11 @@ reward integration, migration, identity and evidence more than single features.
     proxy; the tenant bundle now opens Keycloak's 8443.
 - **P105-S58 — Encryption at rest I:** envelope encryption in storage-service, both formats readable,
   master-key rotation.
+  - **Result:** done. `EncryptingBackend` under every target, `StaticKeyProvider`, header format 1,
+    `object_copy.encryption_key_id` (`storage-0002`), `/encryption/status`, `/encryption/rewrap` and
+    `encryption_cli`; Compose on with a dev key, chart `storageService.encryption`; suite green off and
+    on; on kind: ciphertext in MinIO, rotation of 10 copies, fixity 16/16. Deviation: checksums stay
+    on the plaintext.
 - **P105-S59 — Encryption at rest II:** resumable encryption of existing objects, archive target and
   replicas, status in admin-ui and CLI, performance.
 - **P105-S60 — HA database:** `postgresql.mode`; CloudNativePG with replicas, synchronous option,

@@ -2126,6 +2126,21 @@ storageService:
   localVolume:
     existingClaim: ""
     mountPath: /data/storage
+  # Envelope encryption at rest (P105-S58, ADR 0289 Decision 3): every new
+  # object gets a data key of its own (AES-256-GCM), wrapped by a master key.
+  # `existingSecret` (production): a secret with key `keys.json` holding
+  # {"<key id>": "<base64 of 32 bytes>", ...} and `currentKey` naming the one
+  # new objects use; keep older keys listed until GET /encryption/status
+  # shows them unused. Without `existingSecret` the chart creates one key
+  # ("chart-1") once and keeps it across upgrades and an uninstall
+  # (helm.sh/resource-policy: keep); setting `currentKey` to a new id there
+  # adds a key for it (rotation, then POST /encryption/rewrap until done).
+  # BACK THE KEYS UP: losing them loses the documents. Objects stored before
+  # stay readable.
+  encryption:
+    enabled: false
+    existingSecret: ""
+    currentKey: ""
 
 # ---------------------------------------------------------------------------
 # storageCronJob (P26-S4) — an external periodic trigger for the
