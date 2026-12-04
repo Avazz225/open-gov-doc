@@ -172,3 +172,29 @@ autogenerate and downgrades are ever wanted.
 
   Two chart tests cover the Job.
 
+## Built in P105-S55 — every service on the runner
+
+- **30 services** with a schema of their own now migrate through the runner. The four without one
+  (cmis-connector, config-service, gateway-service, webdav-connector) are unchanged.
+- **One baseline step per service, `<schema>-0001`:** the statements the service ran in its lifespan up
+  to P105-S54, moved verbatim into `<service>/migrations.py` (`_baseline`), with the guarded
+  backfills, the drift corrections and the historical drops. They are idempotent, so an installation
+  of any age converges once and is then recorded; the skip-versions property stays. `create_all` runs
+  under the runner's lock.
+- **The data statements in the baselines are one-time migrations:** `registered_at` backfills when the
+  column is first added, mail-connector's `mailbox_id` filled before `NOT NULL`. Running them once is
+  their intent. Seeds through sessions (root folders, roles) stay in the lifespans; they take no
+  exclusive table locks.
+- **Per service:** `migrate.py` (`python -m <service>.migrate [--status] [--require-complete]`), the
+  lifespan calls `migrations.build_runner(engine).run()`, and `GET /healthz` carries `schema`
+  (`last_step`, `applied`, `skipped`, `pending_contract`, `seconds`).
+- **The conversion was AST-assisted** (a helper outside the repo):
+  - 26 services automatically;
+  - case- and import-service once the quoted schema names (`"case"`, `"import"`) were handled;
+  - archival- and import-service with the module and constant their block imported;
+  - the healthz of storage- and import-service by hand.
+- **Found along the way:** the runner's `status()` didn't quote the schema in `to_regclass`, so it
+  failed for `"case"`/`"import"`. Fixed, with a test on a reserved schema name.
+- **New schema changes** are new steps (`<schema>-0002`, …): CONTRIBUTING, the service template and
+  `docs/operations/rolling-updates.md` say so, with the contract rule.
+

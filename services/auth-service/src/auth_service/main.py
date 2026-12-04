@@ -36,7 +36,7 @@ from dms_registry_client import maybe_start_registration
 from dms_tenant_identity import broker
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from keycloak.exceptions import KeycloakError
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth_service import (
@@ -51,6 +51,7 @@ from auth_service import (
     keycloak_client,
     local_token_issuer,
     metrics,
+    migrations,
     saml,
     shares,
     superuser,
@@ -70,7 +71,6 @@ from auth_service.keycloak_client import InvalidCredentialsError
 from auth_service.license_client import LicenseLimitClient
 from auth_service.models import (
     AdGroupRoleMapping,
-    Base,
     FederationIdentity,
     SamlIdp,
     SsoConfig,
@@ -400,48 +400,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.teamspace_client = TeamspaceClient(settings.teamspace_service_base_url)
 
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS auth"))
-        await conn.run_sync(Base.metadata.create_all)
-        # P105-S9 (ADR 0284): columns added to an existing `directory_config`
-        # (ad-hoc migration, like the other services).
-        for column in (
-            "groups_mirror BOOLEAN NOT NULL DEFAULT false",
-            "groups_allow JSON",
-            "last_mirror JSON",
-            # P105-S11: Kerberos through the directory.
-            "kerberos_enabled BOOLEAN NOT NULL DEFAULT false",
-            "kerberos_realm VARCHAR(256)",
-            "kerberos_server_principal VARCHAR(512)",
-            "kerberos_keytab VARCHAR(1024)",
-        ):
-            await conn.execute(
-                text(f"ALTER TABLE auth.directory_config ADD COLUMN IF NOT EXISTS {column}")
-            )
-        # P105-S44: the platform's apply step on a shared realm.
-        for table in ("directory_config", "saml_idp"):
-            for column in (
-                "platform_state VARCHAR(16)",
-                "platform_error TEXT",
-                "platform_applied_at TIMESTAMPTZ",
-            ):
-                await conn.execute(
-                    text(f"ALTER TABLE auth.{table} ADD COLUMN IF NOT EXISTS {column}")
-                )
-        # P105-S49: group shares and the home tenant's notice (S48's table).
-        for statement in (
-            "ALTER TABLE auth.tenant_share ALTER COLUMN guest_sub DROP NOT NULL",
-            "ALTER TABLE auth.tenant_share ALTER COLUMN guest_username DROP NOT NULL",
-            "ALTER TABLE auth.tenant_share ALTER COLUMN guest_email DROP NOT NULL",
-            "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS guest_group VARCHAR(256)",
-            "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS guest_group_id VARCHAR(128)",
-            "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS notice_created_at TIMESTAMPTZ",
-            "ALTER TABLE auth.tenant_share ADD COLUMN IF NOT EXISTS notice_revoked_at TIMESTAMPTZ",
-            # P105-S52: suspended tenants in a dedicated tenant's directory.
-            "ALTER TABLE auth.platform_tenant "
-            "ADD COLUMN IF NOT EXISTS suspended BOOLEAN NOT NULL DEFAULT false",
-        ):
-            await conn.execute(text(statement))
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
     app.state.federation_hub_client = await _ensure_federation_identity(app.state.session_factory)
@@ -707,7 +668,11 @@ async def publish_event(event_type: str, payload: dict, actor: str | None = None
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

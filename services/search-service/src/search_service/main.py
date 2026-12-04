@@ -20,7 +20,7 @@ from dms_metrics_client import (
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from search_service import metrics, repository
+from search_service import metrics, migrations, repository
 from search_service.consumer import (
     start_consuming_documents,
     start_consuming_folder_references,
@@ -28,14 +28,12 @@ from search_service.consumer import (
 )
 from search_service.document_client import DocumentServiceClient
 from search_service.folder_client import FolderServiceClient
-from search_service.models import Base
 from search_service.object_type_client import ObjectTypeServiceClient
 from search_service.ocr_client import OcrServiceClient
 from search_service.query_language import QuerySyntaxError
 from search_service.rendering_client import RenderingServiceClient
 from search_service.repository import AttrFilter
 from search_service.settings import Settings
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 settings = Settings()
@@ -49,51 +47,9 @@ _SNIPPET_LENGTH = 200
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS search"))
-        await conn.run_sync(Base.metadata.create_all)
-        # Work-tray browsing (Post-Roadmap Phase 35 Session 4, ADR 0146) -
-        # same ad-hoc migration pattern as every other service in this
-        # project (`create_all` only creates brand-new tables/columns for a
-        # fresh database, not columns added to an already-existing table).
-        await conn.execute(
-            text(
-                "ALTER TABLE search.search_document "
-                "ADD COLUMN IF NOT EXISTS registered_at TIMESTAMPTZ"
-            )
-        )
-        # Records quarantine (Post-Roadmap Phase 36 Session 2, ADR 0116) -
-        # same ad-hoc migration pattern.
-        await conn.execute(
-            text(
-                "ALTER TABLE search.search_document "
-                "ADD COLUMN IF NOT EXISTS records_quarantine_active BOOLEAN "
-                "DEFAULT FALSE NOT NULL"
-            )
-        )
-        # Provenance filters (P105-S6, ADR 0283) - same ad-hoc migration.
-        for column in ("source_system VARCHAR(128)", "original_date TIMESTAMPTZ"):
-            await conn.execute(
-                text(f"ALTER TABLE search.search_document ADD COLUMN IF NOT EXISTS {column}")
-            )
-        # Fuzzy search (concept 3.7a, P14-S7, see ADR 0044) - pg_trgm is a
-        # standard contrib module, available in the postgres:16-alpine image
-        # without any further build step (already verified in ADR 0012).
-        # Dedicated trigram indexes in addition to the existing GIN index on
-        # `search_vector` - `word_similarity()` would not use them otherwise.
-        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
-        await conn.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_search_document_title_trgm "
-                "ON search.search_document USING gin (title gin_trgm_ops)"
-            )
-        )
-        await conn.execute(
-            text(
-                "CREATE INDEX IF NOT EXISTS ix_search_document_full_text_trgm "
-                "ON search.search_document USING gin (full_text gin_trgm_ops)"
-            )
-        )
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -194,7 +150,11 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

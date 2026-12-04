@@ -72,6 +72,43 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S55, every service on the migration runner
+([ADR 0260](docs/adr/0260-database-schema-migrations-scoping.md), „Built in P105-S55"; candidate 7).
+**Next: P105-S56**, the first real Kubernetes run on kind:
+- `scripts/k8s/kind-up.sh`/`kind-down.sh`, Calico, the local images, a full release from the chart;
+- chart fixes from the first install; smoke checks; the NetworkPolicies enforced.
+
+**What changed:**
+- **30 services** (all with their own schema; not cmis-connector, config-service, gateway-service,
+  webdav-connector) each got:
+  - `migrations.py` (new: baseline step `<schema>-0001` with the former lifespan DDL verbatim,
+    `build_runner`) and `migrate.py` (new);
+  - a lifespan that runs the runner, and `/healthz` with `schema`.
+- **dms-db-base:** `status()` quotes the schema in `to_regclass` (reserved names); test for a reserved
+  schema name.
+- **Docs:** ADR 0260/0289, CONTRIBUTING (schema changes as new steps), service template,
+  rolling-updates (runner in use, contract rule), CHANGELOG, IMPLEMENTATION_PLAN.
+
+**Checks:**
+- **dms-db-base:** 18 (+1).
+- **All 34 service suites:** 3,971 tests green; ruff and API contract green.
+
+  This is the full run, because every service's start-up changed; none of the tests relied on the DDL
+  running again.
+- **`migrate --status`** from the host for case-, favorite- and document-service: before the first run
+  everything pending, exit 0.
+- **Live, main stack rebuilt with all images:**
+  - 30 services report their baseline in `/healthz`; 29 applied it at this first start with the
+    runner, the rest skipped;
+  - document-service restarted behind an open read transaction on `document.document` in 1.6 s (its
+    migration step took 0.036 s), and another query on the table took 0.002 s. In P94-S4 the restart
+    had waited behind the reader, and other queries queued behind it;
+  - `python -m document_service.migrate --status` in the container works.
+- **Noticed, not caused by this:** case-service took 58 s to start after the rebuild. Its migration
+  took 0.075 s; the rest is its existing start-up work (resource backfill, connections).
+- The conversion helper (AST-assisted) stayed outside the repo.
+- ruff and `versions.py check` green. No `graphify update` (end of the plan).
+
 **Last completed:** P105-S54, migration runner
 ([ADR 0260](docs/adr/0260-database-schema-migrations-scoping.md), „Built in P105-S54"; candidate 7,
 [ADR 0289](docs/adr/0289-operations-hardening-scoping.md)).

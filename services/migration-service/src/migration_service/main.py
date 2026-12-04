@@ -34,11 +34,11 @@ from fastapi import (
     UploadFile,
     status,
 )
-from migration_service import consumer, repository, transfer_steps
+from migration_service import consumer, migrations, repository, transfer_steps
 from migration_service.approval_client import ApprovalClient
 from migration_service.dms_client import LocalDmsClient, RoleAssignmentInfo
 from migration_service.license_client import LicenseStatusClient
-from migration_service.models import Base, Transfer
+from migration_service.models import Transfer
 from migration_service.peer_client import PeerClient
 from migration_service.schemas import (
     PairedInstallationCreate,
@@ -50,7 +50,6 @@ from migration_service.schemas import (
 )
 from migration_service.settings import Settings
 from migration_service.workflow_client import WorkflowServiceClient
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 settings = Settings()
@@ -357,9 +356,9 @@ async def _ensure_process_definition_with_retry(*, name: str, bpmn_xml: str) -> 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS migration"))
-        await conn.run_sync(Base.metadata.create_all)
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
     app.state.local_dms = LocalDmsClient(settings)
@@ -505,7 +504,11 @@ def _make_peer_client(installation) -> PeerClient:
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

@@ -32,14 +32,14 @@ from dms_odata.sql import scan as odata_scan
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, status
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from case_service import crypto, repository, status_transitions
+from case_service import crypto, migrations, repository, status_transitions
 from case_service.consumer import start_consuming
 from case_service.document_client import DocumentClient
-from case_service.models import Base, Case
+from case_service.models import Case
 from case_service.object_type_client import ObjectTypeClient
 from case_service.schemas import (
     CaseArchivalConfigIn,
@@ -78,56 +78,9 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        # "case" is a reserved SQL keyword (CASE WHEN) - unlike
-        # Base.metadata.create_all (which quotes automatically via
-        # SQLAlchemy's IdentifierPreparer), this raw SQL string must quote
-        # it itself.
-        await conn.execute(text('CREATE SCHEMA IF NOT EXISTS "case"'))
-        await conn.run_sync(Base.metadata.create_all)
-        # Records disposal (5.6, since P7-S3b) - ad-hoc migration like
-        # everywhere in this system (no Alembic), "case" must continue to
-        # be quoted.
-        await conn.execute(
-            text('ALTER TABLE "case".cases ADD COLUMN IF NOT EXISTS archive_after TIMESTAMPTZ')
-        )
-        await conn.execute(
-            text('ALTER TABLE "case".cases ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ')
-        )
-        # Destruction (P89-S1, ADR 0235) - same ad-hoc migration pattern.
-        for column, ddl in (
-            ("cases", "retention_until TIMESTAMPTZ"),
-            ("cases", "full_deletion BOOLEAN NOT NULL DEFAULT FALSE"),
-            ("cases", "destroyed_at TIMESTAMPTZ"),
-            ("case_archival_config", "default_retention_days_after_archived INTEGER"),
-            ("case_archival_config", "default_full_deletion BOOLEAN NOT NULL DEFAULT FALSE"),
-        ):
-            await conn.execute(text(f'ALTER TABLE "case".{column} ADD COLUMN IF NOT EXISTS {ddl}'))
-        # Case number (2.3/2.5, P15-S3) - same ad-hoc migration pattern.
-        await conn.execute(
-            text('ALTER TABLE "case".cases ADD COLUMN IF NOT EXISTS vorgangsnummer VARCHAR(64)')
-        )
-        # Draft / pre-registration lifecycle (post-roadmap phase 31 session
-        # 2, ADR 0113): backfill only runs the very first time the column is
-        # added - unlike `vorgangsnummer` above (deliberately never
-        # backfilled), every already-existing case IS considered already
-        # registered (it already has a real Vorgangsnummer or predates the
-        # numbering scheme entirely, either way it's not a genuine new-style
-        # draft) - but only at that one first-add moment, never again, or a
-        # real still-unregistered draft's `NULL` would be overwritten on
-        # every later restart.
-        registered_at_exists = await conn.execute(
-            text(
-                "SELECT 1 FROM information_schema.columns "
-                "WHERE table_schema = 'case' AND table_name = 'cases' "
-                "AND column_name = 'registered_at'"
-            )
-        )
-        if registered_at_exists.scalar() is None:
-            await conn.execute(
-                text('ALTER TABLE "case".cases ADD COLUMN registered_at TIMESTAMPTZ')
-            )
-            await conn.execute(text('UPDATE "case".cases SET registered_at = created_at'))
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -395,7 +348,11 @@ async def _resolve_reference(session: AsyncSession, case, reference) -> CaseDocu
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

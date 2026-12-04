@@ -22,10 +22,9 @@ from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rendering_service import form_letter, metrics, repository, tagged_pdf
+from rendering_service import form_letter, metrics, migrations, repository, tagged_pdf
 from rendering_service.annotations_pdf import add_annotations
 from rendering_service.consumer import start_consuming, start_consuming_ocr
 from rendering_service.document_client import DocumentServiceClient
@@ -41,7 +40,7 @@ from rendering_service.export_pdf import (
 from rendering_service.export_pdf import (
     _render_toc_pdf as render_toc_pdf,
 )
-from rendering_service.models import Base, Rendition
+from rendering_service.models import Rendition
 from rendering_service.ocr_client import OcrServiceClient
 from rendering_service.pipeline import retry_rendition
 from rendering_service.redaction import (
@@ -116,21 +115,9 @@ async def _rendition_retry_poll_loop(session_factory) -> None:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS rendering"))
-        await conn.run_sync(Base.metadata.create_all)
-        # Retry/backoff (post-roadmap phase 20 session 4, ADR 0080).
-        await conn.execute(
-            text(
-                "ALTER TABLE rendering.rendition "
-                "ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0"
-            )
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE rendering.rendition ADD COLUMN IF NOT EXISTS next_retry_at TIMESTAMPTZ"
-            )
-        )
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -260,7 +247,11 @@ async def publish_event(
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

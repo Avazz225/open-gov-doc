@@ -187,7 +187,8 @@ class MigrationRunner:
         async with self.engine.connect() as conn:
             exists = await conn.scalar(
                 text("SELECT to_regclass(:name) IS NOT NULL"),
-                {"name": f"{self.schema}.{JOURNAL_TABLE}"},
+                # Quoted: "case" and "import" are reserved words.
+                {"name": f"{_quoted(self.schema)}.{JOURNAL_TABLE}"},
             )
             applied = await self._applied(conn) if exists else {}
             await conn.rollback()

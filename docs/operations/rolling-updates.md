@@ -133,12 +133,23 @@ without a database schema/storage format change. For schema changes, the
   wait and a 4 s `SELECT` in the test). Avoid starting new instances while
   long transactions (exports, reports) run; ADR 0260 proposes a journal so
   applied steps aren't re-issued at all.
-- **The runner exists since P105-S54** (`dms_db_base.MigrationRunner`): a journal per schema, applied
-  steps skipped without a statement, an advisory lock against replicas starting together, a
-  `lock_timeout` with retries, and a contract gate (`DMS_SCHEMA_CONTRACT_UP_TO`). On Kubernetes an
-  optional Helm pre-upgrade Job runs the migrations before the rollout
-  (`migrations.preUpgradeJob`). The services move onto it in P105-S55; until then the rules above
-  still apply.
+- **Since P105-S54/S55 every service with its own schema uses the runner** (`dms_db_base.MigrationRunner`,
+  steps in `<service>/migrations.py`):
+  - a journal per schema; an applied step is skipped without a statement, so the lock queue above no
+    longer happens on a restart;
+  - an advisory lock against replicas starting together; a `lock_timeout` (3 s) with retries, then the
+    start fails visibly;
+  - each service's statements up to P105-S54 form its baseline step `<schema>-0001`, applied once per
+    installation;
+  - `GET /healthz` reports the schema state (`schema.last_step`, `schema.pending_contract`), for a
+    fleet `verify` gate;
+  - `python -m <service>.migrate [--status]` runs or shows the migrations; on Kubernetes the optional
+    pre-upgrade Job (`migrations.preUpgradeJob`) runs them before the rollout.
+- **The contract rule now:** a drop, `NOT NULL` or type change is a `contract` step in a later release
+  than the one that stopped using the structure. It runs only once `DMS_SCHEMA_CONTRACT_UP_TO` (Helm:
+  `migrations.contractUpTo.<service>`) names it, which the operator sets after no instance of the
+  previous release runs any more. Until then the start reports it as pending (`schema.pending_contract`)
+  and goes on.
 - The same principle applies analogously to storage format changes (3.6) —
   not yet encountered in practice.
 - No claim is made that *every* structural change is

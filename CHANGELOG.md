@@ -25,7 +25,9 @@ versions per [SemVer](https://semver.org/).
 - **Schema migrations applied once** (P105-S54, ADR 0260/0289) — dms-db-base, Helm chart: a migration
   runner with a journal per schema, an advisory lock against replicas starting together, a lock timeout
   instead of a stalled table, and a gate for contract steps; an optional Helm pre-upgrade Job runs the
-  migrations before a rollout. The services move onto it in the next release step.
+  migrations before a rollout. Since P105-S55 every service with a database schema uses it: a
+  restart no longer waits behind long transactions on its tables, `/healthz` reports the schema state,
+  and `python -m <service>.migrate` runs or shows the migrations.
 - **Platform rehearsal and operator guide** (P105-S52, ADR 0288) — `scripts/platform/rehearsal.py`
   builds three tenants through the operator's tools and exercises them;
   `docs/operations/mandanten.md` is the guide for running tenants; the admin skill has a recipe for

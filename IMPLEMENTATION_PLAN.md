@@ -6876,6 +6876,13 @@ reward integration, migration, identity and evidence more than single features.
       lock; fixed), 2 chart tests.
 - **P105-S55 — Conversion** of all services to the runner; schema step in `/healthz`; rolling-update
   doc and contract rule.
+  - ✅ **Result** (ADR 0260, "Built in P105-S55"):
+    - 30 services on the runner, one baseline step each (AST-assisted move of the lifespan DDL);
+      `migrate.py` per service; `/healthz` with the schema state;
+    - CONTRIBUTING, service template and rolling-update doc with the step and contract rules;
+    - found: `status()` failed for the reserved schema names `"case"`/`"import"` (fixed, tested);
+    - all 34 service suites green (3,971 tests); live: every service reports its baseline, a restart
+      behind an open read transaction took 1.6 s.
 - **P105-S56 — kind cluster:** scripts, Calico, local images, a full release from the chart, chart
   fixes from the first install, smoke checks, NetworkPolicies enforced.
 - **P105-S57 — Linkerd mTLS** and TLS to Postgres, NATS, S3 and Keycloak.

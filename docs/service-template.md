@@ -69,8 +69,10 @@ class Settings(BaseServiceSettings):
 from contextlib import asynccontextmanager
 
 from dms_common import configure_logging
+from dms_db_base import build_engine
 from fastapi import FastAPI
 
+from <name> import migrations
 from <name>.settings import Settings
 
 settings = Settings()
@@ -79,7 +81,12 @@ configure_logging(settings)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Registry registration (3.2), DB engine, event bus connect etc. go here.
+    engine = build_engine(settings.postgres_dsn)
+    # Schema migrations (ADR 0260): `migrations.py` holds `STEPS` and
+    # `build_runner`, and `migrate.py` the one-off command - see
+    # document-service for the shape.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
+    # Registry registration (3.2), event bus connect etc. go here.
     yield
 
 
@@ -88,7 +95,11 @@ app = FastAPI(title=settings.service_name, lifespan=lifespan)
 
 @app.get("/healthz")
 def healthz():
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 ```
 
 ## Dockerfile (self-contained: libs are copied from the monorepo and installed

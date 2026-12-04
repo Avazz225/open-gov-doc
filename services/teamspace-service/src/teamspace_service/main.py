@@ -19,16 +19,15 @@ from dms_metrics_client import (
 )
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from teamspace_service import consumer, repository
+from teamspace_service import consumer, migrations, repository
 from teamspace_service.clients import (
     AuthServiceClient,
     FolderServiceClient,
     PermissionServiceClient,
 )
-from teamspace_service.models import Base, TeamspaceAdGroupBinding, TeamspaceMember
+from teamspace_service.models import TeamspaceAdGroupBinding, TeamspaceMember
 from teamspace_service.schemas import (
     AdGroupMemberPreview,
     TeamspaceAdGroupBindingCreate,
@@ -266,21 +265,9 @@ async def _ad_group_reconciliation_poll_loop(session_factory) -> None:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS teamspace"))
-        await conn.run_sync(Base.metadata.create_all)
-        # Ad-hoc schema extension (no Alembic in this early phase, see
-        # CONTRIBUTING.md): `create_all` creates missing TABLES (like the
-        # new `teamspace_ad_group_binding` above) but doesn't alter an
-        # already-existing one - `source_ad_group_name` is new in
-        # Post-Roadmap Phase 74 Session 3 (ADR 0160/ADR 0217). Idempotent
-        # thanks to IF NOT EXISTS.
-        await conn.execute(
-            text(
-                "ALTER TABLE teamspace.teamspace_member "
-                "ADD COLUMN IF NOT EXISTS source_ad_group_name VARCHAR(256)"
-            )
-        )
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
     app.state.folder_client = FolderServiceClient(settings.folder_service_base_url)
@@ -415,7 +402,11 @@ async def _require_manager(
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

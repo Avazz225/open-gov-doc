@@ -14,17 +14,16 @@ from dms_eventbus_client import Event, NatsEventBusClient
 from dms_metrics_client import SensorConfigClient, bootstrap_http_sensors, metrics_payload
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from plugin_orchestration_service import metrics, placement, sampler
+from plugin_orchestration_service import metrics, migrations, placement, sampler
 from plugin_orchestration_service.clients import (
     AuthServiceClient,
     PermissionServiceClient,
     RegistryClient,
 )
 from plugin_orchestration_service.models import (
-    Base,
     ClusterNode,
     PlacementDecision,
     PluginManifest,
@@ -98,20 +97,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
 
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS orchestration"))
-        await conn.run_sync(Base.metadata.create_all)
-        # `create_all` legt fehlende TABELLEN an, aendert aber keine
-        # bestehenden - `placement_method` (Plattform-Scheduler-Erkennung,
-        # 3.8, P10-S2) kam erst nachtraeglich dazu, gleiches additive
-        # Ad-hoc-Migrationsmuster wie z. B. document-service. Idempotent
-        # dank IF NOT EXISTS.
-        await conn.execute(
-            text(
-                "ALTER TABLE orchestration.placement_decision "
-                "ADD COLUMN IF NOT EXISTS placement_method VARCHAR(32) DEFAULT 'ffd' NOT NULL"
-            )
-        )
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -217,7 +205,11 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

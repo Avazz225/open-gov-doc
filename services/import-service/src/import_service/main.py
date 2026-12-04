@@ -47,14 +47,12 @@ from fastapi import (
     Response,
     UploadFile,
 )
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from import_service import cmis_client, crypto, outbound, report, runs, sources
+from import_service import cmis_client, crypto, migrations, outbound, report, runs, sources
 from import_service.clients import Upstream, UpstreamError
 from import_service.models import (
-    MIGRATIONS,
-    Base,
     ImportConnection,
     ImportItem,
     ImportMapping,
@@ -87,11 +85,9 @@ _BUSY = {"queued", "running", "awaiting_approval", "discarding"}
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text('CREATE SCHEMA IF NOT EXISTS "import"'))
-        await conn.run_sync(Base.metadata.create_all)
-        for statement in MIGRATIONS:
-            await conn.execute(text(statement))
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -196,7 +192,11 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 
 @app.get("/healthz")
 def healthz():
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

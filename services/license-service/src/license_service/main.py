@@ -18,10 +18,9 @@ from dms_metrics_client import (
 )
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from license_service import license_state, metrics, usage
+from license_service import license_state, metrics, migrations, usage
 from license_service.clients import (
     AuthServiceClient,
     DocumentClient,
@@ -29,7 +28,7 @@ from license_service.clients import (
     StorageClient,
 )
 from license_service.license_verifier import InvalidLicenseError, decode
-from license_service.models import LICENSE_DISPLAY_CONFIG_ID, Base, LicenseDisplayConfig
+from license_service.models import LICENSE_DISPLAY_CONFIG_ID, LicenseDisplayConfig
 from license_service.poll_loop import UsageClients, poll_loop
 from license_service.schemas import (
     DimensionUsageOut,
@@ -160,9 +159,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
 
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS license"))
-        await conn.run_sync(Base.metadata.create_all)
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -241,7 +240,11 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

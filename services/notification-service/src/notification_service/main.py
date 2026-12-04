@@ -21,13 +21,12 @@ from dms_metrics_client import (
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from notification_service import metrics, repository
+from notification_service import metrics, migrations, repository
 from notification_service.auth_client import AuthServiceClient
 from notification_service.consumer import publish_notification_result, start_consuming
-from notification_service.models import Base, Notification
+from notification_service.models import Notification
 from notification_service.rate_limiter import RecipientRateLimiter
 from notification_service.schemas import (
     EmailTemplateIn,
@@ -84,24 +83,9 @@ async def _notification_retry_poll_loop(session_factory) -> None:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS notification"))
-        await conn.run_sync(Base.metadata.create_all)
-        # Ad-hoc migration for already running installations (post-roadmap
-        # Phase 20 Session 3, ADR 0079) - `create_all` only creates new tables,
-        # but does not alter existing ones (same pattern as archival-service).
-        await conn.execute(
-            text(
-                "ALTER TABLE notification.notification "
-                "ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0"
-            )
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE notification.notification "
-                "ADD COLUMN IF NOT EXISTS next_retry_at TIMESTAMPTZ"
-            )
-        )
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
     app.state.auth_client = AuthServiceClient(settings.auth_service_base_url)
@@ -205,7 +189,11 @@ async def publish_event(
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

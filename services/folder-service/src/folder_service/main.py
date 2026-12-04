@@ -35,15 +35,22 @@ from dms_odata.sql import scan as odata_scan
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from folder_service import aussonderung, crypto, repository, retention_actions, structure_report
+from folder_service import (
+    aussonderung,
+    crypto,
+    migrations,
+    repository,
+    retention_actions,
+    structure_report,
+)
 from folder_service.approval_client import ApprovalClient
 from folder_service.consumer import start_consuming
 from folder_service.document_client import DocumentClient
-from folder_service.models import Base, Folder
+from folder_service.models import Folder
 from folder_service.object_type_client import ObjectTypeClient
 from folder_service.schemas import (
     AuditTraceConfigIn,
@@ -323,87 +330,9 @@ async def _register_resource_at_startup(client, folder_id: str, attempts: int = 
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS folder"))
-        await conn.run_sync(Base.metadata.create_all)
-        # Ad-hoc schema extension (no Alembic in this early phase, see
-        # CONTRIBUTING.md) - retention/legal hold/forced deletion (5.2/5.2a,
-        # since P7-S1b), same pattern as document-service (P7-S1).
-        await conn.execute(
-            text("ALTER TABLE folder.folder ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ")
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE folder.folder "
-                "ADD COLUMN IF NOT EXISTS deleted_via_folder_id VARCHAR(128)"
-            )
-        )
-        await conn.execute(
-            text("ALTER TABLE folder.folder ADD COLUMN IF NOT EXISTS retention_until TIMESTAMPTZ")
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE folder.folder "
-                "ADD COLUMN IF NOT EXISTS full_deletion BOOLEAN DEFAULT FALSE NOT NULL"
-            )
-        )
-        # Automatic retention-expiry pseudonymization (5.2, Phase 58 Session 1).
-        await conn.execute(
-            text(
-                "ALTER TABLE folder.folder "
-                "ADD COLUMN IF NOT EXISTS retention_pseudonymize BOOLEAN DEFAULT FALSE NOT NULL"
-            )
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE folder.folder "
-                "ADD COLUMN IF NOT EXISTS pending_deletion_reason VARCHAR(1024)"
-            )
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE folder.folder "
-                "ADD COLUMN IF NOT EXISTS deletion_reminder_sent_at TIMESTAMPTZ"
-            )
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE folder.folder "
-                "ADD COLUMN IF NOT EXISTS reminder_notify_email VARCHAR(255)"
-            )
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE folder.folder "
-                "ADD COLUMN IF NOT EXISTS force_delete_approval_requested_at TIMESTAMPTZ"
-            )
-        )
-        # Filing structure (P91-S2b, ADR 0255): area roots outside it.
-        await conn.execute(
-            text(
-                "ALTER TABLE folder.folder "
-                "ADD COLUMN IF NOT EXISTS structure_exempt BOOLEAN NOT NULL DEFAULT false"
-            )
-        )
-        # Personal trash (2.5, P15-S1) - same ad-hoc migration pattern.
-        await conn.execute(
-            text("ALTER TABLE folder.folder ADD COLUMN IF NOT EXISTS deleted_by VARCHAR(128)")
-        )
-        # Deletion-reason catalog (post-roadmap phase 31 session 1, ADR
-        # 0112) - same ad-hoc migration pattern.
-        await conn.execute(
-            text(
-                "ALTER TABLE folder.retention_config "
-                "ADD COLUMN IF NOT EXISTS deletion_reason_catalog JSON DEFAULT '[]'::json NOT NULL"
-            )
-        )
-        # Aussonderung (P105-S14, ADR 0285) - same ad-hoc pattern.
-        await conn.execute(
-            text(
-                "ALTER TABLE folder.retention_config "
-                "ADD COLUMN IF NOT EXISTS aussonderung_active BOOLEAN DEFAULT false NOT NULL"
-            )
-        )
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -608,7 +537,11 @@ async def _validate_against_object_type(
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

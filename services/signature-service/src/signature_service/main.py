@@ -23,16 +23,14 @@ from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Response, UploadFile, status
 from pydantic import BaseModel, Field
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from signature_service import incoming_repository, repository
+from signature_service import incoming_repository, migrations, repository
 from signature_service.auth_client import AuthServiceClient
 from signature_service.connectors import build_connectors, resolve_connector_for_level
 from signature_service.document_client import DocumentServiceClient, LockConflictError
 from signature_service.document_client import NotFoundError as DocumentNotFoundError
 from signature_service.incoming import IncomingSignatureService
-from signature_service.models import Base
 from signature_service.object_type_client import NotFoundError as ObjectTypeNotFoundError
 from signature_service.object_type_client import ObjectTypeServiceClient
 from signature_service.schemas import (
@@ -157,27 +155,9 @@ async def _retimestamp_poll_loop(app: FastAPI) -> None:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS signature"))
-        await conn.run_sync(Base.metadata.create_all)
-        # PAdES-B-LTA (3.10, Post-Roadmap Phase 41 Session 1) - ad-hoc
-        # migration like everywhere in this system (no Alembic).
-        await conn.execute(
-            text(
-                "ALTER TABLE signature.signature "
-                "ADD COLUMN IF NOT EXISTS last_timestamped_at TIMESTAMPTZ"
-            )
-        )
-        # P92-S2 additions to the tables from P92-S1.
-        for statement in (
-            "ALTER TABLE signature.incoming_validation_config "
-            "ADD COLUMN IF NOT EXISTS eu_trusted_lists BOOLEAN NOT NULL DEFAULT TRUE",
-            "ALTER TABLE signature.incoming_signature_validation "
-            "ADD COLUMN IF NOT EXISTS qc_type VARCHAR(8)",
-            "ALTER TABLE signature.incoming_signature_validation "
-            "ADD COLUMN IF NOT EXISTS report_key VARCHAR(512)",
-        ):
-            await conn.execute(text(statement))
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -422,7 +402,11 @@ async def verify_timestamp(
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

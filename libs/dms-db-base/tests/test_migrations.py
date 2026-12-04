@@ -243,3 +243,21 @@ def test_the_migrate_command(schema, capsys):
     with pytest.raises(SystemExit) as failed:
         main(broken, [])
     assert failed.value.code == 1
+
+
+async def test_a_reserved_word_as_schema_name(engine):
+    """case-service's schema is "case", import-service's "import" - reserved
+    words; here "order", which nothing else in the database uses."""
+    reserved = "order"
+    async with engine.begin() as conn:
+        await conn.execute(text(f'DROP SCHEMA IF EXISTS "{reserved}" CASCADE'))
+    try:
+        runner = MigrationRunner(
+            engine, schema=reserved, steps=[Step("r-1", f'CREATE TABLE "{reserved}".t (id int)')]
+        )
+        assert (await runner.status())["applied"] == 0
+        assert (await runner.run()).applied == ["r-1"]
+        assert (await runner.status())["applied"] == 1
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(text(f'DROP SCHEMA IF EXISTS "{reserved}" CASCADE'))

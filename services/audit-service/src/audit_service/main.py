@@ -22,10 +22,10 @@ from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from audit_service import archive, metrics, repository, retention
+from audit_service import archive, metrics, migrations, repository, retention
 from audit_service.clients import ArchiveStorageClient, TimestampClient
 from audit_service.consumer import start_consuming
 from audit_service.models import (
@@ -35,7 +35,6 @@ from audit_service.models import (
     AuditRetentionConfig,
     AuditSegment,
     AuditVerifyRun,
-    Base,
 )
 from audit_service.schemas import AuditEventOut, ChainVerificationOut
 from audit_service.settings import Settings
@@ -49,49 +48,9 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS audit"))
-        await conn.run_sync(Base.metadata.create_all)
-        # Ad-hoc-Schema-Erweiterung (kein Alembic, siehe CONTRIBUTING.md) -
-        # first-class Actor-Feld seit P7-S2.
-        await conn.execute(
-            text("ALTER TABLE audit.audit_event ADD COLUMN IF NOT EXISTS actor VARCHAR(255)")
-        )
-        # Stellvertretung bei Abwesenheit (4.4a, seit P14-S11) - beide Spalten
-        # bewusst OHNE NOT NULL/DEFAULT-Klausel: `on_behalf_of_field_cutover_id`
-        # bleibt auf einer bereits bestehenden Zeile NULL, bis
-        # `get_on_behalf_of_field_cutover_id` sie einmalig auf den korrekten
-        # MAX(id)-Wert setzt (siehe repository.py).
-        await conn.execute(
-            text("ALTER TABLE audit.audit_event ADD COLUMN IF NOT EXISTS on_behalf_of VARCHAR(255)")
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE audit.audit_meta "
-                "ADD COLUMN IF NOT EXISTS on_behalf_of_field_cutover_id INTEGER"
-            )
-        )
-        # Readers filter by subject and actor, newest first, and by time
-        # (P101-S3a, ADR 0274): until now every forensic trace scanned the
-        # whole table.
-        # P101-S3b: segment versions and the key index.
-        for column in (
-            "version INTEGER NOT NULL DEFAULT 1",
-            "original_manifest_sha256 VARCHAR(64)",
-            "redacted_count INTEGER NOT NULL DEFAULT 0",
-            "keys_indexed BOOLEAN NOT NULL DEFAULT FALSE",
-        ):
-            await conn.execute(
-                text(f"ALTER TABLE audit.audit_segment ADD COLUMN IF NOT EXISTS {column}")
-            )
-        for name, columns in (
-            ("ix_audit_event_subject_id", "subject, id"),
-            ("ix_audit_event_actor_id", "actor, id"),
-            ("ix_audit_event_occurred_at", "occurred_at"),
-        ):
-            await conn.execute(
-                text(f"CREATE INDEX IF NOT EXISTS {name} ON audit.audit_event ({columns})")
-            )
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -259,7 +218,11 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

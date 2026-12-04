@@ -29,7 +29,6 @@ from dms_metrics_client import (
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, status
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from integration_service import (
@@ -39,6 +38,7 @@ from integration_service import (
     handover_routes,
     matching,
     metrics,
+    migrations,
     odata_routes,
     repository,
 )
@@ -47,7 +47,7 @@ from integration_service.fvdaten_service import Dms, FvProcessor
 from integration_service.handover import Sources
 from integration_service.handover_service import HandoverService
 from integration_service.lookup import Lookup
-from integration_service.models import Base, WebhookSubscription
+from integration_service.models import WebhookSubscription
 from integration_service.odata_service import ODataBackend
 from integration_service.schemas import (
     DeliveryDetail,
@@ -74,9 +74,9 @@ ADMIN_CAPABILITY = "admin.user_management"
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS integration"))
-        await conn.run_sync(Base.metadata.create_all)
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -424,7 +424,11 @@ async def _out(session: AsyncSession, subs: list[WebhookSubscription]) -> list[S
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

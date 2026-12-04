@@ -20,15 +20,13 @@ from dms_metrics_client import (
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from registry_service import consumer, metrics, replicas, repository
+from registry_service import consumer, metrics, migrations, replicas, repository
 from registry_service.license_client import LicenseServiceClient
 from registry_service.licensing import ComponentLicenseCache
 from registry_service.models import (
     AccessibilityConfig,
-    Base,
     BrandingConfig,
     ExpectedReplicas,
     ServiceInstance,
@@ -184,40 +182,9 @@ async def _replica_poll_loop(session_factory) -> None:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        # No Alembic in this early phase - schema/tables are ensured
-        # idempotently at startup. Migrations will follow once the model
-        # has stabilized in production.
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS registry"))
-        await conn.run_sync(Base.metadata.create_all)
-        # `create_all` creates missing TABLES but does not alter existing
-        # ones - `status` (drain mechanism, 10.5/3.8, P10-S2) was only added
-        # afterward, same additive ad-hoc migration pattern as e.g.
-        # document-service. Idempotent thanks to IF NOT EXISTS.
-        await conn.execute(
-            text(
-                "ALTER TABLE registry.service_instance "
-                "ADD COLUMN IF NOT EXISTS status VARCHAR(16) DEFAULT 'active' NOT NULL"
-            )
-        )
-        # Sensor catalog (10.1, P11-S1) - same additive pattern.
-        await conn.execute(
-            text(
-                "ALTER TABLE registry.service_instance "
-                "ADD COLUMN IF NOT EXISTS sensors JSON DEFAULT '[]'::json NOT NULL"
-            )
-        )
-        # Logger catalog (P97-S1, ADR 0267) - same additive pattern.
-        await conn.execute(
-            text(
-                "ALTER TABLE registry.service_instance "
-                "ADD COLUMN IF NOT EXISTS loggers JSON DEFAULT '[]'::json NOT NULL"
-            )
-        )
-        # Applied log levels per instance (P101-S4), from the heartbeat.
-        await conn.execute(
-            text("ALTER TABLE registry.service_instance ADD COLUMN IF NOT EXISTS log_levels JSON")
-        )
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -348,7 +315,11 @@ async def publish_event(
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/installation")

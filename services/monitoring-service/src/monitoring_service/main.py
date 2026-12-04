@@ -22,6 +22,7 @@ from monitoring_service import (
     alerting,
     components_inventory,
     log_levels,
+    migrations,
     repository,
     scraper,
     vulnerabilities,
@@ -29,7 +30,6 @@ from monitoring_service import (
     vulnerability_store,
 )
 from monitoring_service.clients import AuthServiceClient, PermissionServiceClient, RegistryClient
-from monitoring_service.models import Base
 from monitoring_service.schemas import (
     AlertPreviewOut,
     AlertRuleIn,
@@ -116,9 +116,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
 
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS monitoring"))
-        await conn.run_sync(Base.metadata.create_all)
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -373,7 +373,11 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

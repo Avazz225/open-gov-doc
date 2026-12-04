@@ -19,10 +19,16 @@ from dms_metrics_client import (
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from storage_service import identity_guard, metrics, replication, repository, retention_guard
+from storage_service import (
+    identity_guard,
+    metrics,
+    migrations,
+    replication,
+    repository,
+    retention_guard,
+)
 from storage_service.backends import (
     AzureBlobBackend,
     ObjectNotFoundError,
@@ -31,7 +37,7 @@ from storage_service.backends import (
     resolve_archive_targets,
     resolve_targets,
 )
-from storage_service.models import Base, TargetOverride
+from storage_service.models import TargetOverride
 from storage_service.schemas import (
     BulkVerifyResult,
     FixityEntry,
@@ -160,40 +166,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     _validate_settings(settings)
 
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS storage"))
-        await conn.run_sync(Base.metadata.create_all)
-        # Retention/WORM (5.1/5.2a, P7-S1) - ad-hoc migration pattern as
-        # in every other service in this phase (no Alembic).
-        await conn.execute(
-            text(
-                "ALTER TABLE storage.object_copy "
-                "ADD COLUMN IF NOT EXISTS retention_until TIMESTAMPTZ"
-            )
-        )
-        # Full-jitter backoff for the retry queue (Post-Roadmap Phase 20
-        # Session 6, ADR 0082) - same ad-hoc migration pattern.
-        await conn.execute(
-            text(
-                "ALTER TABLE storage.object_copy ADD COLUMN IF NOT EXISTS next_retry_at TIMESTAMPTZ"
-            )
-        )
-        # Decommissioning (Phase 40 Session 1) - same ad-hoc migration
-        # pattern.
-        await conn.execute(
-            text(
-                "ALTER TABLE storage.target_override "
-                "ADD COLUMN IF NOT EXISTS decommissioned BOOLEAN NOT NULL DEFAULT FALSE"
-            )
-        )
-        # Bulk fixity sweep (3.6 "regular fixity check", Phase 40 Session 1,
-        # the shape ADR 0101's Consequences already recommended).
-        await conn.execute(
-            text(
-                "ALTER TABLE storage.object_metadata "
-                "ADD COLUMN IF NOT EXISTS next_verify_at TIMESTAMPTZ"
-            )
-        )
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -330,6 +305,7 @@ def healthz() -> dict:
         "primary_target": targets[0],
         "targets": targets,
         "write_strategy": settings.write_strategy,
+        "schema": getattr(app.state, "schema", None),
     }
 
 

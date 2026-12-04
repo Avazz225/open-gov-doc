@@ -24,13 +24,11 @@ from dms_metrics_client import (
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Response, UploadFile
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from virus_scan_service import metrics, repository
+from virus_scan_service import metrics, migrations, repository
 from virus_scan_service.document_client import DocumentClient, DocumentServiceError
 from virus_scan_service.engines import build_engine as build_scan_engine
-from virus_scan_service.models import Base
 from virus_scan_service.schemas import QuarantineReleaseRequest, ScanResultOut
 from virus_scan_service.settings import Settings
 from virus_scan_service.storage_client import ObjectNotFoundError, StorageClient
@@ -48,25 +46,9 @@ def _compute_checksum(data: bytes) -> str:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS virus_scan"))
-        await conn.run_sync(Base.metadata.create_all)
-        # Quarantine area (2.5, P15-S2): `create_all` does not retroactively
-        # add new columns to an already existing table (no Alembic in this
-        # project, see document-service main.py for the same idiom) -
-        # idempotent ADD COLUMN IF NOT EXISTS migration.
-        await conn.execute(
-            text(
-                "ALTER TABLE virus_scan.scan_result "
-                "ADD COLUMN IF NOT EXISTS resolved_by VARCHAR(128)"
-            )
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE virus_scan.scan_result "
-                "ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ"
-            )
-        )
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -158,7 +140,11 @@ async def publish_event(
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

@@ -201,3 +201,10 @@ See [ADR 0260](0260-database-schema-migrations-scoping.md), „Built in P105-S54
 `migrate` command in `dms-db-base`, and the Helm pre-upgrade Job behind a flag. No service uses it yet;
 that is P105-S55.
 
+## Built in P105-S55 — all services on the runner
+
+See [ADR 0260](0260-database-schema-migrations-scoping.md), „Built in P105-S55": 30 services migrate
+through the runner with one baseline step each, report their schema state in `/healthz`, and have a
+`migrate` command. Live: a restart behind an open read transaction on document-service's busiest
+table took 1.6 s, and other queries weren't held up.
+

@@ -26,12 +26,11 @@ from dms_permission_client import PermissionServiceClient
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from federation_hub_service import metrics, repository
+from federation_hub_service import metrics, migrations, repository
 from federation_hub_service.crypto_utils import sign_body
-from federation_hub_service.models import Base, Handover, Installation
+from federation_hub_service.models import Handover, Installation
 from federation_hub_service.schemas import (
     CaCertificateOut,
     HandoverCreate,
@@ -82,79 +81,9 @@ def _parse_body(model: type[BaseModel], body: bytes):
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS federation"))
-        await conn.run_sync(Base.metadata.create_all)
-        # Ad-hoc schema extension (no Alembic in this early phase, see
-        # CONTRIBUTING.md): `create_all` creates missing tables but does not
-        # alter existing ones - `revoked_at`/`revoked_reason` were only added
-        # in P13-S4 (ADR 0039). `api_key_hash` is removed in the same step
-        # instead of being deliberately deferred (unlike the usual approach)
-        # - the old API-key model is fully replaced here by
-        # signature-based authentication, not phased out gradually across
-        # multiple versions (no rolling-update scenario between old/new to
-        # account for), and a remaining NOT-NULL column without a server
-        # default would break every new insert that (rightly) no longer
-        # populates it.
-        await conn.execute(
-            text(
-                "ALTER TABLE federation.installation "
-                "ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ"
-            )
-        )
-        await conn.execute(
-            text("ALTER TABLE federation.installation ADD COLUMN IF NOT EXISTS revoked_reason TEXT")
-        )
-        await conn.execute(
-            text("ALTER TABLE federation.installation DROP COLUMN IF EXISTS api_key_hash")
-        )
-        # Post-Roadmap Phase 20 Session 5 (ADR 0081): retry/backoff for the
-        # initial handover delivery, analogous to the four other resilience
-        # spots of this phase.
-        await conn.execute(
-            text(
-                "ALTER TABLE federation.handover "
-                "ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0"
-            )
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE federation.handover ADD COLUMN IF NOT EXISTS next_retry_at TIMESTAMPTZ"
-            )
-        )
-        # Post-Roadmap Phase 21 Session 2 (ADR 0085): certificate layer on top
-        # of the existing signature check, see models.py docstrings.
-        await conn.execute(
-            text(
-                "ALTER TABLE federation.hub_identity "
-                "ADD COLUMN IF NOT EXISTS ca_certificate_pem BYTEA"
-            )
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE federation.installation ADD COLUMN IF NOT EXISTS certificate_pem TEXT"
-            )
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE federation.installation "
-                "ADD COLUMN IF NOT EXISTS certificate_not_after TIMESTAMPTZ"
-            )
-        )
-        # Return-path retry (Phase 40 Session 3) - same ad-hoc migration
-        # pattern as the forward-delivery `attempts`/`next_retry_at` above.
-        await conn.execute(
-            text(
-                "ALTER TABLE federation.handover "
-                "ADD COLUMN IF NOT EXISTS result_attempts INTEGER NOT NULL DEFAULT 0"
-            )
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE federation.handover "
-                "ADD COLUMN IF NOT EXISTS result_next_retry_at TIMESTAMPTZ"
-            )
-        )
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -294,7 +223,11 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")

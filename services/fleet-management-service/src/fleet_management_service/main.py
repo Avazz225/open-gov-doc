@@ -19,13 +19,12 @@ from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from keycloak import KeycloakAdmin
 from keycloak.exceptions import KeycloakError
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fleet_management_service import bundle, orchestration, repository
+from fleet_management_service import bundle, migrations, orchestration, repository
 from fleet_management_service.agent_client import AgentError, FleetAgentClient
 from fleet_management_service.models import (
-    Base,
     FleetOperator,
     InstallationRun,
     ManagedInstallation,
@@ -80,12 +79,9 @@ _AGENT_TRANSPORT_STATE_KEY = "agent_transport"
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS fleet"))
-        await conn.run_sync(Base.metadata.create_all)
-        # P105-S50: S45's table, the same ad-hoc way as other services.
-        for column in ("directory_entry JSON", "keycloak_urls JSON"):
-            await conn.execute(text(f"ALTER TABLE fleet.tenant ADD COLUMN IF NOT EXISTS {column}"))
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
     app.state.agent_transport = None
@@ -181,7 +177,11 @@ def _agent_client(installation: ManagedInstallation) -> FleetAgentClient:
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 # --- Operators (P84-S4, ADR 0234) ------------------------------------------

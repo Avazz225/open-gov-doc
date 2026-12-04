@@ -26,10 +26,10 @@ from dms_registry_client import maybe_start_registration
 from dms_retry import compute_backoff_seconds
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import Response
-from ocr_service import metrics, repository
+from ocr_service import metrics, migrations, repository
 from ocr_service.consumer import start_consuming
 from ocr_service.document_client import DocumentServiceClient
-from ocr_service.models import Base, OcrResult
+from ocr_service.models import OcrResult
 from ocr_service.pipeline import process_version
 from ocr_service.schemas import (
     BatchSplitOut,
@@ -41,7 +41,6 @@ from ocr_service.schemas import (
 from ocr_service.settings import Settings
 from ocr_service.storage_client import StorageClient
 from ocr_service.workflow_client import OCR_SERVICE_PRINCIPAL_ID, WorkflowServiceClient
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 settings = Settings()
@@ -180,41 +179,9 @@ async def _ocr_retry_poll_loop(session_factory) -> None:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     startup_start = time.time()
     engine = build_engine(settings.postgres_dsn)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE SCHEMA IF NOT EXISTS ocr"))
-        await conn.run_sync(Base.metadata.create_all)
-        # Ad-hoc schema extension (no Alembic at this early phase, see
-        # CONTRIBUTING.md): `create_all` creates missing TABLES, but doesn't
-        # alter existing ones - `allowed_content_types` was only added in
-        # P5d-S1 (initially built as a denylist `excluded_content_types`,
-        # corrected to an allowlist in the same session - the `DROP`
-        # therefore does not affect any real admin settings).
-        await conn.execute(
-            text("ALTER TABLE ocr.ocr_config DROP COLUMN IF EXISTS excluded_content_types")
-        )
-        await conn.execute(
-            text(
-                "ALTER TABLE ocr.ocr_config "
-                "ADD COLUMN IF NOT EXISTS allowed_content_types JSON DEFAULT '[]'::json NOT NULL"
-            )
-        )
-        # Retry/backoff (Post-Roadmap Phase 20 Session 4, ADR 0080).
-        await conn.execute(
-            text(
-                "ALTER TABLE ocr.ocr_result "
-                "ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0"
-            )
-        )
-        await conn.execute(
-            text("ALTER TABLE ocr.ocr_result ADD COLUMN IF NOT EXISTS next_retry_at TIMESTAMPTZ")
-        )
-        # OCR review workflow integration (Phase 45 Session 3).
-        await conn.execute(
-            text("ALTER TABLE ocr.ocr_result ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ")
-        )
-        await conn.execute(
-            text("ALTER TABLE ocr.ocr_result ADD COLUMN IF NOT EXISTS reviewed_by VARCHAR(255)")
-        )
+    # Schema migrations (P105-S55, ADR 0260): applied once, journaled,
+    # under an advisory lock; `migrations.py` holds the steps.
+    app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
 
@@ -336,7 +303,11 @@ async def publish_event(
 
 @app.get("/healthz")
 def healthz() -> dict:
-    return {"status": "ok", "service": settings.service_name}
+    return {
+        "status": "ok",
+        "service": settings.service_name,
+        "schema": getattr(app.state, "schema", None),
+    }
 
 
 @app.get("/metrics")
