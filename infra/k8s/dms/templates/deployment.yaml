@@ -100,19 +100,40 @@ spec:
             limits:
               memory: {{ $resources.memory.limits | quote }}
               cpu: {{ $resources.cpu.limits | quote }}
+          # P105-S56 (first real install, kind): a first start runs the
+          # schema migrations and waits for its dependencies (folder-service
+          # retries permission-service for a minute); the liveness probe used
+          # to kill such starts after ~75 s. Up to five minutes to come up,
+          # then readiness and liveness as before.
+          startupProbe:
+            httpGet:
+              path: {{ $svc.healthCheckPath | default "/healthz" }}
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          {{- if and $svc.storageTargetsEnv $.Values.storageService.localVolume.existingClaim }}
+          volumeMounts:
+            - name: storage-local
+              mountPath: {{ $.Values.storageService.localVolume.mountPath | quote }}
+          {{- end }}
           readinessProbe:
             httpGet:
               path: {{ $svc.healthCheckPath | default "/healthz" }}
               port: http
-            initialDelaySeconds: 5
             periodSeconds: 10
             failureThreshold: 3
           livenessProbe:
             httpGet:
               path: {{ $svc.healthCheckPath | default "/healthz" }}
               port: http
-            initialDelaySeconds: 15
             periodSeconds: 20
             failureThreshold: 3
+      {{- if and $svc.storageTargetsEnv $.Values.storageService.localVolume.existingClaim }}
+      # P105-S56: the persistent volume of `local` storage targets.
+      volumes:
+        - name: storage-local
+          persistentVolumeClaim:
+            claimName: {{ $.Values.storageService.localVolume.existingClaim | quote }}
+      {{- end }}
 {{- end }}
 {{- end }}

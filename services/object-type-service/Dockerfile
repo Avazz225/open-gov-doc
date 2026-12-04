@@ -22,4 +22,7 @@ LABEL org.opencontainers.image.title="object-type-service" \
 
 WORKDIR /app/services/object-type-service
 EXPOSE 8000
-CMD ["uv", "run", "uvicorn", "object_type_service.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# --frozen --no-sync (P105-S56): start what the image installed, offline. A
+# plain `uv run` re-synced on every start and fetched the build backend from
+# PyPI, which a pod without internet egress (NetworkPolicies) can't reach.
+CMD ["uv", "run", "--frozen", "--no-sync", "uvicorn", "object_type_service.main:app", "--host", "0.0.0.0", "--port", "8000"]

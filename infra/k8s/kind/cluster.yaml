@@ -1,0 +1,19 @@
+# The kind cluster for OG Doc's first real Kubernetes run (P105-S56, ADR 0289
+# Decision 5): a single node (control plane, schedulable), no default CNI -
+# Calico is installed instead, so NetworkPolicies are enforced (kind's own
+# kindnet ignores them). Created by scripts/k8s/kind-up.sh.
+#
+# One node, not three: next to the Compose stack, more kubelets exceed the
+# host's default fs.inotify.max_user_instances (128) and fail to start. With
+# `sudo sysctl fs.inotify.max_user_instances=512` the two workers below can be
+# added back (`DMS_KIND_CONFIG` points kind-up.sh at another file).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: og-doc
+networking:
+  disableDefaultCNI: true
+  podSubnet: 192.168.0.0/16
+nodes:
+  - role: control-plane
+  # - role: worker
+  # - role: worker

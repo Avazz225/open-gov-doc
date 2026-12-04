@@ -55,7 +55,8 @@ new template.
 
 ## Verifying
 
-No real cluster deployment is required in Phase 26 — it is sufficient to run:
+For a chart change without a cluster it is sufficient to run (a real install
+on kind: see the next section):
 
 ```bash
 helm lint infra/k8s/dms
@@ -73,6 +74,39 @@ curl -sSL -o helm.tar.gz https://get.helm.sh/helm-v3.15.4-linux-amd64.tar.gz
 tar xzf helm.tar.gz
 ./linux-amd64/helm lint infra/k8s/dms
 ```
+
+## A real cluster on this machine: kind (P105-S56)
+
+Since P105-S56 the chart is also installed for real, on a local
+[kind](https://kind.sigs.k8s.io/) cluster with Calico (so NetworkPolicies are
+enforced, ADR 0289 Decision 5):
+
+```bash
+scripts/k8s/kind-up.sh                     # cluster, Calico, local images, release "og" in namespace og-doc
+.venv/bin/python scripts/k8s/smoke-check.py  # workloads, API through the gateway, NetworkPolicies
+scripts/k8s/kind-down.sh                   # removes the cluster
+```
+
+- `kind-up.sh` fetches kind, kubectl and helm into `~/.local/bin` (checksums
+  verified) when missing, creates the cluster from `kind/cluster.yaml`, tags
+  the Compose-built images `dms-<svc>:latest` as the chart's
+  `dms/<svc>:<tag>` and loads them, loads third-party images from the local
+  Docker cache when present, and installs with `kind/values.yaml` (the six
+  UIs, federation-hub-service and fleet-management-service off;
+  NetworkPolicies on). Build the images first
+  (`docker compose -f infra/docker-compose.yml build`). Environment:
+  `DMS_K8S_NAMESPACE`, `DMS_K8S_RELEASE`, `DMS_K8S_EXTRA_VALUES` (one more
+  values file), `DMS_KIND_CONFIG`, `DMS_K8S_TOOLS`.
+- One node: on this machine `fs.inotify.max_user_instances=128` let further
+  kind nodes fail to join. With a higher limit (`sudo sysctl
+  fs.inotify.max_user_instances=512`) the workers in `kind/cluster.yaml` can
+  be enabled.
+- `smoke-check.py` signs in as the technical account (`users-admin`),
+  creates, uploads, downloads and finds a probe document (removed again),
+  and starts probe pods inside and outside the release to show what the
+  NetworkPolicies let through. `--skip-network` leaves the probes out.
+- Measurements on kind (start-up times, later RTO and the reorganisation
+  job) aren't production-like in network or storage, and are labelled so.
 
 ## `values.yaml` conventions
 
@@ -151,10 +185,14 @@ tar xzf helm.tar.gz
   `BackendTargetConfig` in `services/storage-service`), serialized at
   runtime via `toJson` into the `DMS_TARGETS` env var read by the service
   (only for services with `storageTargetsEnv: true`, currently
-  `storage-service`). Since P26-S3, the `secondary-s3` target uses the
-  placeholder `__DMS_MINIO_ENDPOINT__` instead of a hardcoded Compose
-  hostname (respects `minio.enabled` bundled/external, see
-  `dms.storageServiceTargetsEnv`).
+  `storage-service`). The MinIO target uses the placeholder
+  `__DMS_MINIO_ENDPOINT__` instead of a hardcoded Compose hostname (respects
+  `minio.enabled` bundled/external, see `dms.storageServiceTargetsEnv`).
+  Since P105-S56 the default is the MinIO target alone (`primary-s3`): the
+  former `local` default had no volume and lost its data with every
+  restart. A `local` target now needs `storageService.localVolume.existingClaim`
+  (ReadWriteMany with more than one replica); the chart refuses to render
+  one without it.
 - **`services.<name>.usesRedis`** (P26-S3, analogous to `usesKeycloak`):
   injects `DMS_REDIS_URL` (bundled-only, `dms.redisUrl` helper) — currently
   only set for `gateway-service` (rate limiting, ADR 0097).

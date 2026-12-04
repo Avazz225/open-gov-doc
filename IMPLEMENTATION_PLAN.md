@@ -6885,6 +6885,14 @@ reward integration, migration, identity and evidence more than single features.
       behind an open read transaction took 1.6 s.
 - **P105-S56 — kind cluster:** scripts, Calico, local images, a full release from the chart, chart
   fixes from the first install, smoke checks, NetworkPolicies enforced.
+  - **Result:** done. One node (inotify limit of this machine); the release runs with all 37
+    Deployments; `scripts/k8s/smoke-check.py` 11/11 (API path, migration state, NetworkPolicies
+    enforced); the pre-upgrade migration Job ran in a real upgrade;
+  - fixed from the first install: `uv run --frozen --no-sync` in all service images; Keycloak heap
+    and probes; service startup probes and memory baseline; 15 services' missing service URLs and
+    monitoring-service for all (chart test against Compose); storage-service's volume-less `local`
+    default replaced by MinIO; ocr-service no longer crashes without a licence; the migration Job's
+    interpreter.
 - **P105-S57 — Linkerd mTLS** and TLS to Postgres, NATS, S3 and Keycloak.
 - **P105-S58 — Encryption at rest I:** envelope encryption in storage-service, both formats readable,
   master-key rotation.

@@ -42,7 +42,7 @@ def test_one_pre_upgrade_job_per_listed_service(tmp_path):
     job = jobs["r-dms-document-service-migrate"]
     assert job["metadata"]["annotations"]["helm.sh/hook"] == "pre-upgrade"
     container = job["spec"]["template"]["spec"]["containers"][0]
-    assert container["command"] == ["python", "-m", "document_service.migrate"]
+    assert container["command"] == ["/app/.venv/bin/python", "-m", "document_service.migrate"]
     assert "document-service" in container["image"]
     env = {e["name"]: e for e in container["env"]}
     assert env["DMS_SCHEMA_CONTRACT_UP_TO"]["value"] == "document-0042"

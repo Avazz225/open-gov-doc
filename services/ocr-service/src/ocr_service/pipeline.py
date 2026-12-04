@@ -32,7 +32,7 @@ async def process_version(
     publish_event: PublishEvent,
     max_attempts: int,
     workflow_client: WorkflowServiceClient,
-    review_process_definition_id: int,
+    review_process_definition_id: int | None,
 ) -> OcrResult | None:
     """Called both by the NATS consumer (`consumer.py`, automatic path after
     `document.created`/`document.version.created`) and directly in tests.
@@ -180,7 +180,12 @@ async def process_version(
     # risk is an at-least-once event redelivery, an already-accepted class
     # of risk elsewhere in this project - a harmless duplicate reviewer-ui
     # task, not a data-integrity issue.
-    if status == "needs_review":
+    if status == "needs_review" and review_process_definition_id is None:
+        # P105-S56: no review definition yet (workflow-service read-only
+        # without a licence, see main._bootstrap_review_workflow) - the
+        # result stays `needs_review` and visible, only the task is missing.
+        logger.warning("ocr_review_task_skipped_no_definition", extra={"result_id": result.id})
+    elif status == "needs_review":
         try:
             await workflow_client.start_instance(
                 review_process_definition_id,

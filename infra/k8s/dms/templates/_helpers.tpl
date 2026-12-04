@@ -413,6 +413,13 @@ credentials, so it comes from a secret. */}}
 {{- end }}
 - name: DMS_REGISTRY_SERVICE_BASE_URL
   value: {{ printf "http://%s-registry-service:8000" (include "dms.fullname" .root) | quote }}
+{{/* P105-S56 (first real install): every service in infra/docker-compose.yml
+reads its sensor configuration from monitoring-service; the chart never set
+the URL, so each pod polled localhost and logged sensor_config_refresh_failed. */}}
+{{- if and (index .root.Values.services "monitoring-service").enabled (ne .name "monitoring-service") }}
+- name: DMS_MONITORING_SERVICE_BASE_URL
+  value: {{ printf "http://%s-monitoring-service:8000" (include "dms.fullname" .root) | quote }}
+{{- end }}
 {{/* P95-S2b: each pod registers under its own IP, not the Service name -
 with several replicas (autoscaling, a rolling update's surge pod) monitoring
 must scrape every pod, and the gateway route to each, instead of whichever
@@ -502,6 +509,16 @@ enthält.
 */}}
 {{/* Since P105-S42 (ADR 0288) from a secret - the targets carry S3/Azure
 credentials (open since P26-S3). The generated secret is in templates/secrets.yaml. */}}
+{{/* P105-S56: a `local` target without a persistent volume loses its data
+with every restart - refused at render time (inline targets only; a target
+list from targetsExistingSecret is the operator's own). */}}
+{{- if not .Values.storageService.targetsExistingSecret }}
+{{- range .Values.storageService.targets }}
+{{- if and (eq .type "local") (not $.Values.storageService.localVolume.existingClaim) }}
+{{- fail (printf "storageService.targets: the local target %q needs storageService.localVolume.existingClaim - without a volume its data is gone after every restart" .id) }}
+{{- end }}
+{{- end }}
+{{- end }}
 - name: DMS_TARGETS
   valueFrom:
     secretKeyRef:

@@ -26,6 +26,9 @@ class Settings(BaseServiceSettings):
     # `needs_review` flag alone (Phase 45 Session 3, deferred since P5-S3/
     # P6-S1 pending this service, which has existed since Phase 6).
     workflow_service_base_url: str = "http://localhost:8014"
+    # How often a start-up without the review definition (workflow-service
+    # read-only without a licence) tries again (P105-S56).
+    review_workflow_retry_seconds: float = 300.0
 
     # Same pattern as rendering-service: one broad document.> subscription
     # instead of two separate ones, dispatch by event_type in the consumer.

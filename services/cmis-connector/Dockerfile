@@ -24,4 +24,7 @@ WORKDIR /app/services/cmis-connector
 EXPOSE 8000
 # P105-S32: repositoryInfo carries the URLs a client calls next, built from
 # the request; behind a reverse proxy, X-Forwarded-Proto/-Host give them.
-CMD ["uv", "run", "uvicorn", "cmis_connector.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+# --frozen --no-sync (P105-S56): start what the image installed, offline. A
+# plain `uv run` re-synced on every start and fetched the build backend from
+# PyPI, which a pod without internet egress (NetworkPolicies) can't reach.
+CMD ["uv", "run", "--frozen", "--no-sync", "uvicorn", "cmis_connector.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

@@ -63,10 +63,14 @@ global:
 # templates/_helpers.tpl, see `dms.mergedResources` there).
 # ---------------------------------------------------------------------------
 resources:
+  # P105-S56 (first real install, kind): a FastAPI service with its clients
+  # takes 170-310 MiB once warm (measured under Compose); at 256Mi the kernel
+  # killed signature-service at start-up, and a request below the real use
+  # made a memory-based HPA scale out for nothing.
   baseline:
     memory:
-      requests: 128Mi
-      limits: 256Mi
+      requests: 192Mi
+      limits: 512Mi
     cpu:
       requests: 100m
       limits: 500m
@@ -136,6 +140,10 @@ services:
     podDisruptionBudget:
       enabled: false
       minAvailable: 1
+    dependsOnServices:
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - license-service
+      - permission-service
     env: {}
 
   # --- Example 2: "public route" character (reachable from outside via the gateway),
@@ -188,6 +196,9 @@ services:
         enabled: false
         secretName: ""
       annotations: {}
+    dependsOnServices:
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - auth-service
     env:
       # DMS_KEYCLOAK_CLIENT_ID/_REALM/_TENANT come from `keycloak` below
       # (P105-S43), for every service with usesKeycloak.
@@ -241,6 +252,12 @@ services:
       # P102-S5 (ADR 0277): form letters from cases and teamspace contacts.
       - case-service
       - teamspace-service
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - audit-service
+      - auth-service
+      - license-service
+      - permission-service
+      - virus-scan-service
 
   # --- Example 4: storage-service — populates storageService.targets (below)
   # via DMS_TARGETS/DMS_WRITE_STRATEGY/DMS_QUORUM_COUNT, see
@@ -268,6 +285,9 @@ services:
       enabled: false
       minAvailable: 1
     storageTargetsEnv: true
+    dependsOnServices:
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - permission-service
     env:
       # Pool budget per replica (P89-S4, ADR 0254), see postgresql.maxConnections.
       DMS_DB_POOL_SIZE: "4"
@@ -319,7 +339,6 @@ services:
     # timestamps of the segment manifests (signature-service).
     dependsOnServices:
       - permission-service
-      - monitoring-service
       - storage-service
       - signature-service
     env: {}
@@ -356,6 +375,9 @@ services:
         envVar: DMS_FEDERATION_HUB_BASE_URL
       - name: gateway-service
         envVar: DMS_INSTALLATION_GATEWAY_BASE_URL
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - license-service
+      - teamspace-service
     env:
       # settings.py default for keycloak_public_base_url is None (SSO
       # browser redirect flow off) - infra/docker-compose.yml enables it
@@ -502,6 +524,8 @@ services:
       - storage-service
       - document-service
       - permission-service
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - workflow-service
     env: {}
 
   # Postgres FTS/trigram search (docs/services/search-service.md) - the
@@ -570,6 +594,11 @@ services:
         envVar: DMS_FEDERATION_HUB_BASE_URL
       - name: gateway-service
         envVar: DMS_INSTALLATION_GATEWAY_BASE_URL
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - archival-service
+      - auth-service
+      - case-service
+      - document-service
     env:
       # Pool budget per replica (P95-S1e, ADR 0263), see postgresql.maxConnections.
       DMS_DB_POOL_SIZE: "8"
@@ -598,6 +627,8 @@ services:
       minAvailable: 1
     dependsOnServices:
       - auth-service
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - permission-service
     env: {}
 
   case-service:
@@ -646,6 +677,8 @@ services:
       - auth-service
       # P92-S2: ETSI validation reports of incoming-signature runs.
       - storage-service
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - permission-service
     env: {}
 
   # Deliberately NOT an internal service of this installation (see
@@ -684,6 +717,9 @@ services:
     # relying on gateway-service's (line ~197 above) - must contain
     # admin-ui's own ingress hostname, unlike gateway-service's list
     # which contains every frontend app's hostname.
+    dependsOnServices:
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - permission-service
     env:
       DMS_CORS_ALLOWED_ORIGINS: '["http://localhost:3000","http://localhost:3001","https://admin-ui.dms.local"]'
 
@@ -825,6 +861,11 @@ services:
       - permission-service
       # P105-S24 (ADR 0286): tagged PDF reports via /render/report-table.
       - rendering-service
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - auth-service
+      - license-service
+      - name: gateway-service
+        envVar: DMS_GATEWAY_BASE_URL
     env: {}
 
   archival-service:
@@ -1050,6 +1091,8 @@ services:
       - document-service
       - case-service
       - object-type-service
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - permission-service
     env:
       # P88-S4a (ADR 0244): mailboxes are created in the admin UI ("Postfächer")
       # and stored in mail-connector's table. The former DMS_POP3_HOST line was
@@ -1107,7 +1150,6 @@ services:
       - object-type-service
       - workflow-service
       - permission-service
-      - monitoring-service
       - auth-service
       # `deletion_reason_catalogs`/`export_config` (P80-S2) and
       # `webhook_subscriptions` (P105-S33).
@@ -1162,6 +1204,8 @@ services:
     dependsOnServices:
       - folder-service
       - permission-service
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - auth-service
     env: {}
 
   object-type-service:
@@ -1179,6 +1223,9 @@ services:
     podDisruptionBudget:
       enabled: false
       minAvailable: 1
+    dependsOnServices:
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - permission-service
     env: {}
 
   folder-service:
@@ -1199,6 +1246,8 @@ services:
     dependsOnServices:
       - object-type-service
       - permission-service
+      # P105-S56: parity with infra/docker-compose.yml (first real install).
+      - document-service
 
   # ---------------------------------------------------------------------
   # From here on: the 6 Next.js frontend apps from infra/docker-compose.yml
@@ -1645,13 +1694,19 @@ keycloak:
     # explanation above.
     username: admin
     password: admin_dev_only
+  # P105-S56 (first real install, kind): Keycloak 25 sizes its heap at 70 %
+  # of the container limit by default; heap plus metaspace and code cache
+  # then outgrew the limit during `start-dev`'s configuration build and the
+  # kernel killed the JVM (exit 137, reason "Error" because kc.sh is PID 1).
+  # The heap is capped below the limit instead (JAVA_OPTS_KC_HEAP).
+  javaHeapOptions: "-XX:MaxRAMPercentage=50 -XX:InitialRAMPercentage=25"
   resources:
     memory:
-      requests: 512Mi
-      limits: 1Gi
+      requests: 1Gi
+      limits: 2Gi
     cpu:
       requests: 250m
-      limits: 1000m
+      limits: 2000m
   # NO own PersistentVolumeClaim (unlike Postgres/MinIO/NATS below,
   # a deliberate P26-S3 decision): KC_DB=postgres (see
   # infra/docker-compose.yml, Keycloak uses the same Postgres instance) - the
@@ -1985,11 +2040,15 @@ redis:
 # not every downstream consumer of MinIO credentials.
 # ---------------------------------------------------------------------------
 storageService:
+  # P105-S56 (first real install, kind): the default used to start with a
+  # `local` target at /data/storage - inside the container, with no volume,
+  # so every restart lost what was written there (storage-service's disk
+  # identity guard then refused to start the next pod). The default is now
+  # the bundled MinIO alone; a `local` target needs `localVolume.existingClaim`
+  # (a ReadWriteMany claim once storage-service runs more than one replica),
+  # and the chart refuses to render one without it.
   targets:
-    - id: primary-local
-      type: local
-      base_path: /data/storage
-    - id: secondary-s3
+    - id: primary-s3
       type: s3
       endpoint_url: "__DMS_MINIO_ENDPOINT__"
       access_key: dms_minio
@@ -2004,6 +2063,11 @@ storageService:
   # secret with key "targets" holding the JSON list (production, and a tenant
   # whose bucket and S3 user come from scripts/platform/tenant-s3.sh).
   targetsExistingSecret: ""
+  # A persistent volume for `local` targets (P105-S56), mounted at mountPath
+  # in storage-service; base_path of a local target must lie below it.
+  localVolume:
+    existingClaim: ""
+    mountPath: /data/storage
 
 # ---------------------------------------------------------------------------
 # storageCronJob (P26-S4) — an external periodic trigger for the

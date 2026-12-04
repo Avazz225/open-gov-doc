@@ -9,6 +9,15 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **First real Kubernetes install, on kind** (P105-S56,
+  [ADR 0289](docs/adr/0289-operations-hardening-scoping.md)):
+  - `scripts/k8s/kind-up.sh`/`kind-down.sh` with `infra/k8s/kind/` (Calico, locally built images, a
+    release of the chart with NetworkPolicies on);
+  - `scripts/k8s/smoke-check.py`: workloads and migration state, sign-in/upload/download/search
+    through the gateway, NetworkPolicies enforced (probe pods inside and outside the release);
+  - chart: `keycloak.javaHeapOptions`, `storageService.localVolume.existingClaim` for `local` storage
+    targets, startup probes; a chart test comparing every service URL of Compose with the chart.
+
 - **AD/LDAP directory through Keycloak's LDAP federation** (P105-S8,
   [ADR 0284](docs/adr/0284-identity-completion-directory-saml-kerberos-scoping.md)) — auth-service 1.1.0:
   - `/directory-config` with a connection test, „sync now" (full or changed users) and a status; the
@@ -437,6 +446,12 @@ versions per [SemVer](https://semver.org/).
 
 ### Changed
 
+- **Chart defaults from the first real install** (P105-S56): storage-service's default target is the
+  bundled MinIO alone (`primary-s3`), since the former `local` target had no volume; a `local` target
+  needs `storageService.localVolume.existingClaim`, and the chart refuses one without it. Service
+  memory baseline 192 Mi request / 512 Mi limit (was 128/256), Keycloak 1 Gi / 2 Gi. An installation
+  that sets its own `storageService.targets` is unaffected.
+
 - **Upgrade step for the new integration-service** (P105-S33): an existing database needs the role
   `svc_integration` and the schema `integration` once (the init script only runs on a fresh cluster):
   `CREATE ROLE svc_integration LOGIN PASSWORD '…'; GRANT CONNECT, CREATE ON DATABASE dms TO
@@ -450,6 +465,16 @@ versions per [SemVer](https://semver.org/).
   product attributes say „OG Doc".
 
 ### Fixed
+
+- **Services and the chart on a real cluster** (P105-S56):
+  - all service images start with `uv run --frozen --no-sync`; plain `uv run` re-synced at every start
+    and fetched its build backend from PyPI;
+  - Keycloak on Kubernetes was killed at its memory limit (heap at 70 % of the limit);
+  - the chart lacked service URLs for 15 services (e.g. ocr-service → workflow-service) and the
+    monitoring-service URL for all of them;
+  - ocr-service 1.0.1 crashed in a loop on an installation without a licence (workflow-service
+    read-only); it now starts without the review workflow and registers it once writes are allowed;
+  - the pre-upgrade migration Job used the image's system Python.
 
 - **A suspended tenant's people could still be guests elsewhere** (P105-S52) — auth-service,
   fleet-management-service: suspending a tenant now also stops its people's guest access at other

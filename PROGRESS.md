@@ -72,6 +72,54 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S56, the first real Kubernetes install, on kind
+([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S56"; candidate 7).
+**Next: P105-S57**, Linkerd mTLS on kind and TLS to PostgreSQL, NATS, S3 and Keycloak.
+
+**What changed:**
+- **New:**
+  - `scripts/k8s/kind-up.sh`, `kind-down.sh`, `smoke-check.py`;
+  - `infra/k8s/kind/cluster.yaml`, `kind/values.yaml`;
+  - `infra/k8s/tests/test_service_url_parity.py`, `services/ocr-service/tests/test_review_bootstrap.py`.
+- **All 34 service Dockerfiles:** `uv run --frozen --no-sync` (plain `uv run` re-synced at start and
+  fetched from PyPI, which the NetworkPolicies block).
+- **Chart:**
+  - Keycloak: heap cap `javaHeapOptions` (it was killed at the limit, exit 137 without „OOMKilled"
+    because kc.sh is PID 1), 1/2 Gi, startup probe;
+  - services: startup probe; memory baseline 192/512 Mi;
+  - 15 services got their missing service URLs; `DMS_MONITORING_SERVICE_BASE_URL` for all in
+    `dms.baseEnv`;
+  - storage-service: default target MinIO only (the `local` default had no volume: data lost at every
+    restart, the disk-identity guard refused the next pod); `storageService.localVolume`, render
+    error for a `local` target without it;
+  - migration Job with `/app/.venv/bin/python`.
+- **ocr-service:** a `403` from workflow-service (read-only without a licence) no longer crashes it.
+  It starts without the review definition, skips review tasks (logged), retries every 5 minutes
+  (`review_workflow_retry_seconds`); the consumer reads the id per event.
+- **Docs:** ADR 0289, `infra/k8s/README.md` (kind section, storage targets), CHANGELOG,
+  IMPLEMENTATION_PLAN.
+
+**Checks:**
+- **Live on kind:**
+  - one node, Calico; all 37 Deployments available;
+  - `scripts/k8s/smoke-check.py` 11/11:
+    - 28 schemas with their migration state;
+    - sign-in, folder, upload, the same bytes back, search;
+    - NetworkPolicies: another namespace and an unlabelled pod reach neither PostgreSQL nor the
+      gateway, the ingress namespace only the gateway, a release pod PostgreSQL but not the internet;
+  - the pre-upgrade migration Job ran in a real `helm upgrade` (document- and folder-service);
+  - ocr-service starts on the licence-less cluster with `ocr_review_workflow_not_writable`.
+- **Tests:**
+  - chart tests 10 (+3);
+  - ocr-service: the 4 new tests green. The live part of its suite needs the Compose stack, which was
+    stopped this session: not run;
+  - ruff, `versions.py check` green.
+- **Found, not changed:**
+  - multi-node kind needs `fs.inotify.max_user_instances` above 128 (sudo);
+  - notification-service's public UI URLs stay installation values;
+  - the cluster is still running (`scripts/k8s/kind-down.sh` removes it).
+- No `graphify update` (end of the plan).
+
 **Last completed:** P105-S55, every service on the migration runner
 ([ADR 0260](docs/adr/0260-database-schema-migrations-scoping.md), „Built in P105-S55"; candidate 7).
 **Next: P105-S56**, the first real Kubernetes run on kind:

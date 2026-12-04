@@ -208,3 +208,37 @@ through the runner with one baseline step each, report their schema state in `/h
 `migrate` command. Live: a restart behind an open read transaction on document-service's busiest
 table took 1.6 s, and other queries weren't held up.
 
+## Built in P105-S56 — the first real install, on kind
+
+- `scripts/k8s/kind-up.sh`/`kind-down.sh`, `infra/k8s/kind/cluster.yaml` and `kind/values.yaml`:
+  kind v0.24, Calico v3.28, the locally built images, a release of the chart with NetworkPolicies on.
+  **One node** instead of the planned several: with `fs.inotify.max_user_instances=128` on this
+  machine further nodes failed to join (documented in `infra/k8s/README.md`).
+- `scripts/k8s/smoke-check.py`: all 37 Deployments available; 28 services report their migration
+  state; sign-in, folder, upload, download of the same bytes and full-text search through the gateway;
+  NetworkPolicies enforced (a pod in another namespace and one without the release's labels reach
+  neither PostgreSQL nor the gateway, the ingress namespace reaches only the gateway, a release pod
+  reaches PostgreSQL but not the internet). 11/11.
+- The pre-upgrade migration Job (P105-S54) ran in a real `helm upgrade` for document- and
+  folder-service.
+- **What the first install found** (fixed in the session):
+  - every service image ran `uv run`, which re-synced at start and fetched its build backend from
+    PyPI - blocked by the NetworkPolicies, and slow without them: the images now start with
+    `uv run --frozen --no-sync`;
+  - Keycloak: killed by the kernel at the memory limit, because the JVM sizes its heap at 70 % of the
+    limit (heap now capped, `keycloak.javaHeapOptions`, limit 2 Gi); a startup probe for its slow
+    first start;
+  - services: a startup probe (up to five minutes for the first start with migrations and waiting
+    dependencies); the baseline memory limit of 256 Mi was below what a warm service uses
+    (170-310 MiB under Compose), now 192 Mi request, 512 Mi limit;
+  - **15 services lacked service URLs** that Compose sets (e.g. ocr-service had no workflow-service
+    URL), and no pod knew monitoring-service. The URLs are added; a chart test now compares every
+    `*_URL` of Compose with the rendered chart;
+  - **storage-service's default target was a directory in the container without a volume**: every
+    restart lost what was written there. The default is now the bundled MinIO alone; a `local` target
+    needs `storageService.localVolume.existingClaim`, and the chart refuses one without it;
+  - **ocr-service crashed in a loop on a fresh installation without a licence**: workflow-service is
+    read-only in demo mode and refused the review definition. ocr-service now starts without it,
+    skips review tasks (logged) and registers the definition once writes are allowed;
+  - the migration Job called the image's system `python` instead of the service's virtualenv.
+

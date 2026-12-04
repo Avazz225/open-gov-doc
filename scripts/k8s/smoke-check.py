@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Smoke check of an OG Doc release on Kubernetes (P105-S56, ADR 0289): the
+first real install on kind (scripts/k8s/kind-up.sh) and any later one.
+
+    .venv/bin/python scripts/k8s/smoke-check.py [--namespace og-doc] [--release og]
+
+Three parts, each line ok/FAIL, exit code 1 on any failure:
+
+1. Workloads: every Deployment of the release is available, and every
+   service with its own schema reports its migration state in /healthz
+   (ADR 0260: last step, nothing pending).
+2. API through the gateway (a `kubectl port-forward`): sign-in as the
+   technical account, a folder, an upload, the download of the same bytes,
+   full-text search finding it; the probe folder and document are removed.
+3. NetworkPolicies, enforced (Calico on kind): probe pods outside the
+   release reach neither PostgreSQL nor the gateway; one in the ingress
+   namespace reaches the gateway but not PostgreSQL; one carrying the
+   release's labels reaches PostgreSQL (control) but not the internet. The
+   probe pods (and the probe namespaces) are removed again.
+
+Needs kubectl on the PATH with the cluster as current context; the probe
+pods use the release's gateway image, which is already on the node.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import secrets
+import socket
+import subprocess
+import sys
+import time
+
+import httpx
+
+results: list[tuple[str, bool]] = []
+
+
+def check(label: str, ok: bool, detail: str = "") -> None:
+    results.append((label, ok))
+    print(("ok   " if ok else "FAIL ") + label + (f": {detail}" if detail else ""), flush=True)
+
+
+def kubectl(*args: str, timeout: float = 120, check_rc: bool = True) -> str:
+    out = subprocess.run(["kubectl", *args], capture_output=True, text=True, timeout=timeout)
+    if check_rc and out.returncode != 0:
+        raise RuntimeError(f"kubectl {' '.join(args)}: {out.stderr.strip()[:300]}")
+    return out.stdout
+
+
+# --- 1. workloads ----------------------------------------------------------------
+
+
+def check_workloads(ns: str, release: str) -> str:
+    deployments = json.loads(
+        kubectl(
+            "-n", ns, "get", "deploy", "-l", f"app.kubernetes.io/instance={release}", "-o", "json"
+        )
+    )["items"]
+    unavailable = [
+        d["metadata"]["name"]
+        for d in deployments
+        if (d["status"].get("availableReplicas") or 0) < (d["spec"].get("replicas") or 0)
+    ]
+    check(f"all {len(deployments)} Deployments available", not unavailable, ", ".join(unavailable))
+    schemas, missing = {}, []
+    for d in deployments:
+        name = d["metadata"]["name"]
+        container = d["spec"]["template"]["spec"]["containers"][0]
+        if not any(p.get("containerPort") == 8000 for p in container.get("ports", [])):
+            continue
+        out = subprocess.run(
+            ["kubectl", "-n", ns, "exec", f"deploy/{name}", "--", "/app/.venv/bin/python", "-c",
+             "import urllib.request,sys;sys.stdout.write(urllib.request.urlopen("
+             "'http://localhost:8000/healthz',timeout=5).read().decode())"],
+            capture_output=True, text=True, timeout=60,
+        )  # fmt: skip
+        if out.returncode != 0:
+            continue  # a UI or a third-party image: no Python service
+        try:
+            schema = json.loads(out.stdout).get("schema")
+        except ValueError:
+            continue
+        if schema is None:
+            missing.append(name)
+        elif schema.get("last_step"):
+            schemas[name] = schema
+    check(
+        "every service with its own schema reports its migration state",
+        len(schemas) >= 25 and all(not s.get("pending_contract") for s in schemas.values()),
+        f"{len(schemas)} schemas, last steps e.g. "
+        + ", ".join(sorted(s["last_step"] for s in schemas.values())[:3]),
+    )
+    return next(
+        d["spec"]["template"]["spec"]["containers"][0]["image"]
+        for d in deployments
+        if d["metadata"]["name"].endswith("-gateway-service")
+    )
+
+
+# --- 2. API ------------------------------------------------------------------------
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def check_api(ns: str, release: str) -> None:
+    port = _free_port()
+    forward = subprocess.Popen(
+        ["kubectl", "-n", ns, "port-forward", f"svc/{release}-dms-gateway-service", f"{port}:8000"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )  # fmt: skip
+    base = f"http://127.0.0.1:{port}/api"
+    http = httpx.Client(timeout=60)
+    try:
+        for _ in range(30):
+            try:
+                http.get(f"http://127.0.0.1:{port}/healthz")
+                break
+            except httpx.TransportError:
+                time.sleep(1)
+        r = http.post(
+            f"{base}/auth-service/login",
+            json={"username": "users-admin", "password": "users-admin"},
+        )
+        check("sign-in through the gateway", r.status_code == 200, f"HTTP {r.status_code}")
+        if r.status_code != 200:
+            return
+        h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+        token = f"kindsmoke{secrets.token_hex(5)}"
+        for _ in range(30):
+            folder = http.post(
+                f"{base}/folder-service/folders", headers=h, json={"name": f"Smoke {token}"}
+            )
+            if folder.status_code == 201:
+                break
+            time.sleep(2)
+        check("create a folder", folder.status_code == 201, f"HTTP {folder.status_code}")
+        if folder.status_code != 201:
+            return
+        folder_id = folder.json()["id"]
+        content = f"Bescheid {token}\n".encode()
+        doc = http.post(
+            f"{base}/document-service/documents",
+            headers=h,
+            data={"title": f"Smoke {token}", "folder_id": folder_id},
+            files={"file": ("smoke.txt", content, "text/plain")},
+            timeout=120,
+        )
+        check("upload a document", doc.status_code == 201, f"HTTP {doc.status_code}")
+        if doc.status_code == 201:
+            doc_id = doc.json()["id"]
+            got = http.get(f"{base}/document-service/documents/{doc_id}/content", headers=h)
+            check(
+                "download returns the same bytes (storage-service, MinIO)",
+                got.status_code == 200 and got.content == content,
+                f"HTTP {got.status_code}, {len(got.content)} bytes",
+            )
+            found = False
+            for _ in range(45):
+                s = http.get(f"{base}/search-service/search", headers=h, params={"q": token})
+                if doc_id in s.text:
+                    found = True
+                    break
+                time.sleep(2)
+            check("full-text search finds it (NATS, search-service)", found)
+            http.delete(f"{base}/document-service/documents/{doc_id}", headers=h)
+        http.delete(f"{base}/folder-service/folders/{folder_id}", headers=h)
+    finally:
+        http.close()
+        forward.terminate()
+
+
+# --- 3. NetworkPolicies --------------------------------------------------------------
+
+PROBE = (
+    "import socket,sys\n"
+    "for host, port in [a.split(':') for a in sys.argv[1:]]:\n"
+    "    s = socket.socket(); s.settimeout(4)\n"
+    "    try:\n"
+    "        s.connect((host, int(port))); print(host, port, 'open')\n"
+    "    except OSError as e:\n"
+    "        print(host, port, 'closed', type(e).__name__)\n"
+    "    finally:\n"
+    "        s.close()\n"
+)
+
+
+def _probe(ns: str, image: str, labels: dict[str, str], targets: list[str]) -> dict[str, bool]:
+    name = f"np-probe-{secrets.token_hex(3)}"
+    overrides = {
+        "apiVersion": "v1",
+        "metadata": {"labels": {**labels, "og-doc-probe": "true"}},
+        "spec": {"containers": [{
+            "name": "probe", "image": image, "imagePullPolicy": "IfNotPresent",
+            "command": ["/app/.venv/bin/python", "-c", PROBE, *targets],
+        }], "restartPolicy": "Never"},
+    }  # fmt: skip
+    kubectl("-n", ns, "run", name, f"--image={image}", "--restart=Never",
+            f"--overrides={json.dumps(overrides)}")  # fmt: skip
+    try:
+        for _ in range(90):
+            phase = kubectl("-n", ns, "get", "pod", name, "-o", "jsonpath={.status.phase}")
+            if phase in ("Succeeded", "Failed"):
+                break
+            time.sleep(1)
+        log = kubectl("-n", ns, "logs", name)
+    finally:
+        kubectl("-n", ns, "delete", "pod", name, "--wait=false", check_rc=False)
+    reached = {}
+    for line in log.splitlines():
+        host, port, state = line.split()[:3]
+        reached[f"{host}:{port}"] = state == "open"
+    return reached
+
+
+def check_network_policies(ns: str, release: str, image: str) -> None:
+    pg = f"{release}-dms-postgresql.{ns}.svc.cluster.local:5432"
+    gw = f"{release}-dms-gateway-service.{ns}.svc.cluster.local:8000"
+    outside = "og-doc-np-probe"
+    ingress = "ingress-nginx"
+    created = []
+    for extra in (outside, ingress):
+        if kubectl("get", "namespace", extra, check_rc=False).strip() == "":
+            kubectl("create", "namespace", extra)
+            created.append(extra)
+    try:
+        r = _probe(outside, image, {}, [pg, gw])
+        check("a pod in another namespace reaches neither PostgreSQL nor the gateway",
+              r == {pg: False, gw: False}, str(r))  # fmt: skip
+        r = _probe(ns, image, {}, [pg, gw])
+        check("a pod in the namespace without the release's labels reaches neither",
+              r == {pg: False, gw: False}, str(r))  # fmt: skip
+        r = _probe(ingress, image, {}, [gw, pg])
+        check("the ingress namespace reaches the gateway, not PostgreSQL",
+              r == {gw: True, pg: False}, str(r))  # fmt: skip
+        member = {"app.kubernetes.io/instance": release, "app.kubernetes.io/name": "dms"}
+        r = _probe(ns, image, member, [pg, "1.1.1.1:443"])
+        check("control: a pod with the release's labels reaches PostgreSQL, not the internet",
+              r == {pg: True, "1.1.1.1:443": False}, str(r))  # fmt: skip
+    finally:
+        for extra in created:
+            kubectl("delete", "namespace", extra, "--wait=false", check_rc=False)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--namespace", default="og-doc")
+    parser.add_argument("--release", default="og")
+    parser.add_argument("--skip-network", action="store_true", help="without the probe pods")
+    args = parser.parse_args()
+    image = check_workloads(args.namespace, args.release)
+    check_api(args.namespace, args.release)
+    if not args.skip_network:
+        check_network_policies(args.namespace, args.release, image)
+    failed = [label for label, ok in results if not ok]
+    print(f"\n{len(results) - len(failed)}/{len(results)} ok")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

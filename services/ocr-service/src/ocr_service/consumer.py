@@ -20,7 +20,7 @@ def make_handler(
     publish_event: PublishEvent,
     max_attempts: int,
     workflow_client: WorkflowServiceClient,
-    review_process_definition_id: int,
+    review_process_definition_id: int | None | Callable[[], int | None],
 ) -> Callable[[bytes], Awaitable[None]]:
     """Reacts to `document.created` (first version, payload contains no
     `version_number`) and `document.version.created` (check-in, `version_
@@ -64,7 +64,13 @@ def make_handler(
             publish_event=publish_event,
             max_attempts=max_attempts,
             workflow_client=workflow_client,
-            review_process_definition_id=review_process_definition_id,
+            # A getter (P105-S56): the definition may be registered after
+            # start-up, once workflow-service accepts writes.
+            review_process_definition_id=(
+                review_process_definition_id()
+                if callable(review_process_definition_id)
+                else review_process_definition_id
+            ),
         )
 
     return handle
@@ -91,7 +97,7 @@ async def start_consuming(
     publish_event: PublishEvent,
     max_attempts: int,
     workflow_client: WorkflowServiceClient,
-    review_process_definition_id: int,
+    review_process_definition_id: int | None | Callable[[], int | None],
 ) -> None:
     handler = make_handler(
         session_factory=session_factory,

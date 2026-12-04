@@ -48,6 +48,9 @@ spec:
                 secretKeyRef:
                   name: {{ include "dms.keycloakSecretName" . }}
                   key: {{ include "dms.keycloakSecretKey" . }}
+            # Heap below the memory limit (P105-S56, see values.yaml).
+            - name: JAVA_OPTS_KC_HEAP
+              value: {{ .Values.keycloak.javaHeapOptions | quote }}
             - name: KC_DB
               value: postgres
             - name: KC_DB_URL
@@ -66,16 +69,23 @@ spec:
           # image/port/env, but pure k8s infrastructure). Generous
           # initialDelaySeconds/failureThreshold: Keycloak's JVM startup takes
           # noticeably longer than the lean FastAPI services.
+          # P105-S56 (first real install, kind): `start-dev` rebuilds its
+          # configuration first, which can outlast a plain liveness probe on a
+          # busy node. The startup probe gives it up to five minutes; liveness
+          # and readiness start after it.
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
           readinessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 20
             periodSeconds: 10
-            failureThreshold: 10
+            failureThreshold: 3
           livenessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 40
             periodSeconds: 15
           resources:
             requests:

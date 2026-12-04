@@ -24,4 +24,7 @@ LABEL org.opencontainers.image.title="gateway-service" \
 
 WORKDIR /app/services/gateway-service
 EXPOSE 8000
-CMD ["uv", "run", "uvicorn", "gateway_service.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# --frozen --no-sync (P105-S56): start what the image installed, offline. A
+# plain `uv run` re-synced on every start and fetched the build backend from
+# PyPI, which a pod without internet egress (NetworkPolicies) can't reach.
+CMD ["uv", "run", "--frozen", "--no-sync", "uvicorn", "gateway_service.main:app", "--host", "0.0.0.0", "--port", "8000"]

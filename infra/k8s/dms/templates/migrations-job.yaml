@@ -38,7 +38,9 @@ spec:
         - name: migrate
           image: {{ printf "%s%s:%s" $.Values.global.image.registry $svc.image.repository $svc.image.tag | quote }}
           imagePullPolicy: {{ $.Values.global.image.pullPolicy }}
-          command: ["python", "-m", {{ printf "%s.migrate" ($name | replace "-" "_") | quote }}]
+          # The service's own virtualenv (P105-S56, first real run on kind):
+          # the image's system `python` doesn't see the service package.
+          command: ["/app/.venv/bin/python", "-m", {{ printf "%s.migrate" ($name | replace "-" "_") | quote }}]
           env:
             {{- include "dms.baseEnv" (dict "root" $ "name" $name) | nindent 12 }}
             - name: DMS_SCHEMA_CONTRACT_UP_TO

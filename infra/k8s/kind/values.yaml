@@ -1,0 +1,29 @@
+# Values for the kind run (P105-S56, ADR 0289 Decision 5), on top of the
+# chart's defaults. Not for production: generated dev passwords, one node
+# pool, no ingress (the smoke check port-forwards to the gateway).
+global:
+  installationId: kind-dev
+  installationDisplayName: "OG Doc (kind)"
+  image:
+    registry: ""
+    # OG Doc's images are loaded into the nodes by kind-up.sh (fixed version
+    # tags, so never pulled); third-party images (Postgres, Keycloak, …) are
+    # pulled once.
+    pullPolicy: IfNotPresent
+
+# The NetworkPolicies of P94-S3/P105-S51, enforced by Calico here.
+networkPolicy:
+  enabled: true
+
+services:
+  # The browser apps compile their gateway address in (ADR 0102); the API
+  # smoke check doesn't need them.
+  user-ui: {enabled: false}
+  admin-ui: {enabled: false}
+  process-designer: {enabled: false}
+  reviewer-ui: {enabled: false}
+  migration-console: {enabled: false}
+  office-addin: {enabled: false}
+  # Run once per platform, not part of an installation's smoke check.
+  federation-hub-service: {enabled: false}
+  fleet-management-service: {enabled: false}

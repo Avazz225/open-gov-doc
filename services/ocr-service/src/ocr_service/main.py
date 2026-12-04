@@ -64,12 +64,19 @@ def _read_resource(name: str) -> str:
         )
 
 
-async def _bootstrap_review_workflow() -> int:
+async def _bootstrap_review_workflow() -> int | None:
     """Grant and review definition at startup, retried with backoff (P95-S1):
     a permission- or workflow-service that is briefly unreachable at this
     moment (a restart, a rolling update, a test run stopping it) crashed the
     whole service before, and with no restart policy it stayed down. Gives
-    up after ~2 minutes, so a real misconfiguration still fails visibly."""
+    up after ~2 minutes, so a real misconfiguration still fails visibly.
+
+    P105-S56 (first real install, kind): a `403` is no outage but
+    workflow-service refusing writes - read-only without a licence (demo
+    mode, concept 9.3). The service then starts without the definition
+    (`None`, OCR runs, no review tasks) and `_review_workflow_retry_loop`
+    registers it once writes are allowed; before, it crashed in a loop on
+    every fresh installation."""
     attempt = 0
     while True:
         attempt += 1
@@ -78,17 +85,47 @@ async def _bootstrap_review_workflow() -> int:
             return await app.state.workflow_client.ensure_process_definition(
                 name="ocr_review", bpmn_xml=_read_resource("ocr_review.bpmn")
             )
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 403:
+                logger.warning(
+                    "ocr_review_workflow_not_writable",
+                    extra={"detail": exc.response.text[:200]},
+                )
+                return None
+            if attempt >= 8:
+                raise
+            await _bootstrap_backoff(attempt)
         except httpx.HTTPError:
             if attempt >= 8:
                 raise
-            # At least a second between tries; full-jitter above that.
-            delay = 1.0 + compute_backoff_seconds(attempt - 1, base=1.0, cap=30.0)
-            logger.warning(
-                "ocr_review_bootstrap_retry",
-                extra={"attempt": attempt, "retry_in_seconds": round(delay, 1)},
-                exc_info=True,
-            )
-            await asyncio.sleep(delay)
+            await _bootstrap_backoff(attempt)
+
+
+async def _bootstrap_backoff(attempt: int) -> None:
+    # At least a second between tries; full-jitter above that.
+    delay = 1.0 + compute_backoff_seconds(attempt - 1, base=1.0, cap=30.0)
+    logger.warning(
+        "ocr_review_bootstrap_retry",
+        extra={"attempt": attempt, "retry_in_seconds": round(delay, 1)},
+        exc_info=True,
+    )
+    await asyncio.sleep(delay)
+
+
+async def _review_workflow_retry_loop(interval_seconds: float) -> None:
+    """Registers the review definition later when start-up couldn't
+    (P105-S56): every `interval_seconds` until it succeeds, e.g. once a
+    licence is installed. The consumer reads the id per event."""
+    while app.state.ocr_review_definition_id is None:
+        await asyncio.sleep(interval_seconds)
+        try:
+            app.state.ocr_review_definition_id = await _bootstrap_review_workflow()
+        except httpx.HTTPError:
+            logger.warning("ocr_review_bootstrap_later_failed", exc_info=True)
+    logger.info(
+        "ocr_review_workflow_registered",
+        extra={"definition_id": app.state.ocr_review_definition_id},
+    )
 
 
 async def _ensure_review_workflow_permission() -> None:
@@ -219,7 +256,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         publish_event=publish_event,
         max_attempts=settings.max_ocr_attempts,
         workflow_client=app.state.workflow_client,
-        review_process_definition_id=app.state.ocr_review_definition_id,
+        review_process_definition_id=lambda: app.state.ocr_review_definition_id,
     )
 
     registration = await maybe_start_registration(
@@ -231,6 +268,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
 
     retry_poll_task = asyncio.create_task(_ocr_retry_poll_loop(app.state.session_factory))
+    review_retry_task = asyncio.create_task(
+        _review_workflow_retry_loop(settings.review_workflow_retry_seconds)
+    )
 
     startup_end = time.time()
     millis = round((startup_end - startup_start) * 1000, 3)
@@ -240,6 +280,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     retry_poll_task.cancel()
     await bounded_shutdown_step("task retry_poll_task", retry_poll_task)
+    review_retry_task.cancel()
+    await bounded_shutdown_step("task review_retry_task", review_retry_task)
     sensor_config_proxy.unbind()
     await bounded_shutdown_step(
         "app.state.sensor_config_client.stop", app.state.sensor_config_client.stop()
