@@ -9,6 +9,14 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Rehearsal of the hardened operation on kind and operator guide** (P105-S64,
+  [ADR 0289](docs/adr/0289-operations-hardening-scoping.md); candidate 7 closed):
+  - `scripts/k8s/rehearsal.py`: smoke check before and after; an upgrade to the component versions with
+    the pre-upgrade migration Jobs while the API is polled, then every Deployment replaced once more;
+    NRW's reorganisation with the database primary killed midway; the encryption status;
+  - operator guide `docs/operations/betrieb-kubernetes.md`; admin skill recipe 25 (reorganisation),
+    fix deadlines in recipe d6, scenarios T23/T24.
+
 - **Fix deadlines for vulnerabilities** (P105-S63, [ADR 0289](docs/adr/0289-operations-hardening-scoping.md))
   — monitoring-service, admin-ui, CLI, `monitoring-defaults` 1.6.0:
   - policy `docs/security/schwachstellen-fristen.md`: critical 48 h, high 7 days, medium 30 days, low
@@ -546,6 +554,13 @@ versions per [SemVer](https://semver.org/).
   product attributes say „OG Doc".
 
 ### Fixed
+
+- **A rolling update could fail single requests** (P105-S64, found in the kind rehearsal; gateway-service
+  1.1.1, chart): 3 of 445 requests failed while the services were replaced, since the gateway's
+  5-second instance cache still named pods that were shutting down. The gateway now forgets the cache
+  and retries once on another instance after a refused connection, or after an error the mesh's proxy
+  produced itself (idempotent methods only). The chart gives every container a 5-second `preStop` pause
+  (`shutdown.preStopSeconds`), and Linkerd's proxy outlives it.
 
 - **`scripts/k8s/kind-up.sh` left an existing release on old images** (P105-S62): rebuilt images keep
   their tag, so pods weren't replaced; the OG Doc deployments are now restarted after loading images.

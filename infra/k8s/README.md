@@ -107,6 +107,9 @@ scripts/k8s/kind-down.sh                   # removes the cluster
   NetworkPolicies let through. `--skip-network` leaves the probes out.
 - Measurements on kind (start-up times, later RTO and the reorganisation
   job) aren't production-like in network or storage, and are labelled so.
+- `scripts/k8s/rehearsal.py` (P105-S64) runs the whole hardened operation once: smoke check, upgrade
+  with migration Jobs and a rolling restart under load, reorganisation through a database failover,
+  encryption status, smoke check. Operator guide: `docs/operations/betrieb-kubernetes.md`.
 
 ## Mesh and TLS (P105-S57)
 
@@ -161,6 +164,21 @@ The operator and the plugin (with cert-manager) are the platform's: on kind
 commits) and a point-in-time restore. Switching an existing release from
 `bundled` to `cloudnativepg` starts with an empty database - move the data
 with a dump and restore (or `bootstrap.import`) first.
+
+## Graceful shutdown (P105-S64)
+
+`shutdown.preStopSeconds` (5) gives every OG Doc container a `preStop` pause, so a pod being replaced
+keeps serving while the Service endpoints, an ingress controller and the mesh drop it.
+`terminationGracePeriodSeconds` is 30. Linkerd's proxy runs as a native sidecar and outlives the app
+on its own. The gateway retries a refused connection once on another instance
+(`docs/services/gateway-service.md`). Measured in `scripts/k8s/rehearsal.py`: every Deployment replaced
+while a meshed client polls the API through the gateway.
+
+A client that keeps **one TCP connection to the gateway's ClusterIP** stays on the pod it first reached,
+also after that pod has left the endpoints. When that pod stops, its next request gets a `502` (seen in
+the rehearsal: 1 of about 90 requests per gateway restart). Ingress controllers and meshed clients
+balance per endpoint and aren't affected. Put the ingress controller in the mesh, or let such clients
+retry idempotent requests.
 
 ## Encryption at rest (P105-S58)
 

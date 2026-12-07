@@ -72,6 +72,84 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S64, rehearsal and close of candidate 7
+([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S64"). **Candidate 7 is
+closed, and with it the operations hardening (P105-S53 to S64).**
+**Next:** no session is scheduled. The open product and organisational work is listed in
+IMPLEMENTATION_PLAN (phase 105, „Product work").
+
+**What changed:**
+- **New:** `scripts/k8s/rehearsal.py`, the hardened operation in one run:
+  - the smoke check `--hardened` before and after;
+  - an upgrade to the component versions with the pre-upgrade migration Jobs, while a meshed client
+    polls the API through the gateway;
+  - every Deployment replaced once more, under the same polling;
+  - NRW's reorganisation with the CloudNativePG primary killed at about a fifth;
+  - the encryption status.
+  - The tags it sets go to `loadtest/results/rehearsal-tags.yaml`. Pass that file as the last `-f` to
+    later upgrades on kind.
+- **Fixed (found in the rehearsal):**
+  - **gateway-service 1.1.1:** after a refused connection, or an error of the mesh proxy on
+    idempotent methods, it forgets the instance cache and retries once on another instance.
+  - **Chart:** every container pauses 5 s in `preStop` (`shutdown.preStopSeconds`), with
+    `terminationGracePeriodSeconds` 30; chart test `test_graceful_shutdown.py`.
+- **Docs:**
+  - new operator guide `docs/operations/betrieb-kubernetes.md`;
+  - results in `docs/operations/rehearsal-kind-2026-12-07.json`;
+  - gateway-service, reorg-service, `infra/k8s/README.md`, ADR 0289 (status built), CHANGELOG,
+    IMPLEMENTATION_PLAN.
+- **Admin skill:**
+  - recipe 25 (reorganisation);
+  - fix deadlines in d6, encryption status in 14;
+  - scenarios T23/T24;
+  - optional roles in `docs/guides/admin-assistent.md`.
+- **Tools:**
+  - `reorg_volume.py` prints the run id and keeps watching through error answers;
+  - the gateway test on audit-service's `/healthz` no longer compares the whole body.
+
+**Rehearsal on kind** (four passes; the first three found what was fixed in between):
+- **Pass 1 (upgrade, 30 of 33 images to new tags):** 3 of 445 requests failed (2× 504, 1× 502). The
+  reorganisation ended with 8 failed items. Its watcher stopped on an error answer, and the second
+  start was done by hand.
+- **Pass 2 (to gateway 1.1.1):** 3 of 467 failed again, because the old gateway pods still served
+  while the services rolled. The reorganisation passed, with 7 items retried.
+- **Pass 3 and isolated restarts:** with gateway 1.1.1 everywhere, a plain client on the gateway's
+  ClusterIP still got a 502 per gateway restart (3 of 3). The cause: its kept-alive connection stays on
+  a pod that is stopping. With a meshed client, 4 of 4 gateway restarts passed without a failure.
+  - A Linkerd `proxy-wait-before-exit` annotation was tried and removed: the proxy runs as a native
+    sidecar and outlives the app anyway.
+  - Documented: put the ingress in the mesh, or let such clients retry.
+- **Final pass: 10/10 in 15 min.**
+  - Smoke 20/20 before and after.
+  - Upgrade with 29 Jobs in 140 s: 311 of 311 requests answered.
+  - Rolling restart of 33 Deployments in 52 s: 133 of 133 answered.
+  - Reorganisation through the failover: 12 items failed in the write pause, the second start retried
+    them, samples correct.
+  - 20,017 copies all on `chart-2`.
+  - Fixity job by hand: 200 of 200 correct. The verification job of 05:59 UTC had failed during the
+    P105-S60 failover measurements (`BackoffLimitExceeded`; its pod logs were gone).
+
+**Checks:**
+- **Full regression (once, at the candidate's end):**
+  - 35 services, 4,029 tests green; ruff green; API contract (50 operations) in order; test debris
+    removed;
+  - libraries: dms-auth-client 17, dms-common 51, dms-connector-sdk 21, dms-constraint-engine 41,
+    dms-db-base 18, dms-einvoice 17, dms-eventbus-client 24 (with the platform's NATS credentials),
+    dms-metrics-client 31, dms-odata 25, dms-permission-client 17, dms-registry-client 13, dms-retry 6,
+    dms-xdomea 46;
+  - CLI 483 (+1 skipped), license-tool 10, chart tests 24 (2 new), user-ui 412, admin-ui 518;
+  - gateway-service separately after the fix: 49 (3 new).
+- `versions.py check` green (gateway-service 1.1.1, `uv.lock` updated).
+- **`graphify update .`** ran once, at the end of the plan.
+
+**State left behind:**
+- kind runs the release with the component versions as tags (`loadtest/results/rehearsal-tags.yaml`)
+  and `shutdown.preStopSeconds` 5. The probe namespace has been removed.
+- The NRW structure stays seeded: it was moved back and forth, and its last direction is in
+  `loadtest/results/reorg-volume-state.json`. Remove it with `loadtest/reorg_volume.py cleanup`.
+- Noted, not changed: while the database paused, reorg-service answered `500` instead of `503` when
+  its rights check timed out.
+
 **Last completed:** P105-S63, fix deadlines
 ([ADR 0289](docs/adr/0289-operations-hardening-scoping.md) Decision 6, „Built in P105-S63"; candidate 7).
 **Next: P105-S64**, rehearsal and close of candidate 7.

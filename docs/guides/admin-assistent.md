@@ -68,6 +68,8 @@ Der Assistent kann nur, was Ihre Rollen erlauben. Für den vollen Aufgabenkatalo
 | `domain-admin-workflow-instances` | laufende Prozesse überspringen, zurücksenden, migrieren, beenden |
 | `domain-admin-license` | Lizenzstatus |
 | `domain-admin-notification-read` | fehlgeschlagene Benachrichtigungen sehen |
+| optional `domain-admin-reorganisation` | Reorganisation: Akten nach einer Umorganisation verschieben, Federführung neu setzen (wirkt mit den eigenen Ordnerrechten) |
+| optional `domain-admin-storage` | Stand der Verschlüsselung der gespeicherten Dokumente |
 | optional `domain-admin-query-console` | „Wer hat was geändert?" (Prüfpfad durchsuchen) |
 
 **Nicht vergeben** für die Arbeit mit dem Assistenten: `domain-admin-emergency`,

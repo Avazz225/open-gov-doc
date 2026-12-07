@@ -98,6 +98,15 @@ the 30 filing-plan folders to another department with a new unit, and back — 2
   (left on from P105-S60), Linkerd mTLS, TLS to the database, encrypted object storage — behaviour,
   not production capacity.
 
+## Through a database failover (P105-S64)
+
+In the kind rehearsal (`scripts/k8s/rehearsal.py`) the CloudNativePG primary was killed at about a fifth
+of the NRW run, three times. The run went on by itself once the new primary took over. 7–12 of the
+22,030 objects failed in the write pause (the owning service answered `500`), and the run ended
+`completed_with_errors`. A second start retried only those, and the run completed with correct samples.
+While its rights check to permission-service timed out in the pause, reorg-service itself answered
+`500` instead of `503`.
+
 ## Clients
 
 - admin-ui: „Reorganisation" (`/reorganisation/`) — runs, mapping editor, dry-run result with problems

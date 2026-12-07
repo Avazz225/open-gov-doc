@@ -1,7 +1,7 @@
 # Known vulnerabilities
 
 **Example:** "Sind wir von CVE-2024-… betroffen?" / "Welche Schwachstellen haben wir?" / "Was bedeutet
-der Alarm ‚Behebbare Schwachstellen'?"
+der Alarm ‚Behebbare Schwachstellen'?" / "Was ist über der Behebungsfrist?"
 **Role:** domain-admin-monitoring
 
 OG Doc ships no vulnerability data. Records come live from OSV.dev, if the installation allows it, or
@@ -42,6 +42,21 @@ runs.
 4. **Fixing** means a new OG Doc release (rebuilt images), not a change in the running system. Name what
    to update; don't promise more.
 
+**Fix deadlines ("Sind wir in der Frist?", "Was ist überfällig?")**
+1. `dms vulnerabilities findings` lists every finding across scans, overdue ones first, with its
+   deadline. Exit code 1 means something is overdue. `--status open|overdue|no_fix|resolved|all`
+   narrows it, and `dms vulnerabilities report --overdue` shows only the latest scan's overdue ones.
+2. Explain the commitment (`docs/security/schwachstellen-fristen.md`):
+   - critical 48 h, high 7 days, medium 30 days, low 90 days; unrated counts as medium;
+   - the clock starts at the first scan that knew a fix. „läuft noch nicht (kein Fix)" means no fix
+     exists yet;
+   - a finding is resolved when a scan no longer finds it, and that happens with the update to a new
+     OG Doc release.
+3. Overdue in the installation often means the release with the fix is out but **not installed yet**.
+   Name the update; don't promise a date for the vendor.
+4. There is no LTS line (no back-ports to older releases). Say so plainly if asked; never claim a
+   certification.
+
 **Air-gapped database**
 1. On a connected machine, download from `https://osv-vulnerabilities.storage.googleapis.com/`:
    `PyPI/all.zip`, `npm/all.zip`, `Debian/all.zip`, `Alpine/all.zip`. Check the ecosystems with
@@ -58,6 +73,8 @@ runs.
 - „Behebbare Schwachstellen" (warning);
 - „Schwachstellenprüfung veraltet" (warning after 72 h without a finished scan; check the online
   switch, or import a fresh database);
+- „Überfällige Schwachstellen" (error as soon as one finding is past its fix deadline, package
+  `monitoring-defaults` 1.6.0);
 - „Schwachstellen-Datenbank veraltet" (an imported database's data date is older than 30 days:
   import fresh dumps).
 

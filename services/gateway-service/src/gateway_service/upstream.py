@@ -109,6 +109,12 @@ class InstanceResolver:
         self._cache[service_type] = (now, instances)
         return instances
 
+    def invalidate(self, service_type: str) -> None:
+        """Forgets the cached instances of `service_type` (P105-S64): after an
+        instance refused a connection - typically one shutting down in a
+        rolling update - the next `resolve()` asks the registry again."""
+        self._cache.pop(service_type, None)
+
     def pick(self, instances: list[dict]) -> dict:
         """Selects the instance with the fewest currently open requests
         (P25-S4) instead of purely at random as before (ADR 0005).

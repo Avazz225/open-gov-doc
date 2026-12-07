@@ -66,6 +66,7 @@ spec:
       {{- end }}
     spec:
       serviceAccountName: {{ include "dms.serviceFullname" (dict "root" $ "name" $name) }}
+      terminationGracePeriodSeconds: {{ $.Values.shutdown.terminationGracePeriodSeconds }}
       {{- if $tls }}
       # P105-S57: the CA of the shared components added to the system bundle.
       initContainers:
@@ -156,6 +157,13 @@ spec:
             {{- if $tls }}
             {{- include "dms.tlsClientVolumeMounts" $ | nindent 12 }}
             {{- end }}
+          {{- end }}
+          {{- if gt (int $.Values.shutdown.preStopSeconds) 0 }}
+          # P105-S64: keep serving while endpoints and the mesh drop the pod.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", {{ $.Values.shutdown.preStopSeconds | quote }}]
           {{- end }}
           readinessProbe:
             httpGet:

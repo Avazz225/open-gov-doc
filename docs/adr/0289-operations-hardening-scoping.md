@@ -1,6 +1,6 @@
 # 0289 — Operations hardening: migrations, encryption, HA database, a real Kubernetes run — scoping
 
-**Status:** accepted (P105-S53, scoping only; the build is P105-S54 to P105-S64)
+**Status:** accepted and built (P105-S53 scoping, P105-S54 to P105-S64 build; candidate 7 closed in P105-S64)
 
 ## Context
 
@@ -397,4 +397,42 @@ P105-S62's.
   default rule „Überfällige Schwachstellen" (`monitoring-defaults` 1.6.0); admin-ui column „Behebungsfrist",
   overdue count and filter; CLI `report --overdue` and `findings` (exit 1 when overdue).
 - Release process note in CONTRIBUTING.md (definition of done, item 7).
+
+## Built in P105-S64 — rehearsal and close of candidate 7
+
+- **`scripts/k8s/rehearsal.py`** on the kind release with mesh, TLS, encrypted storage and CloudNativePG.
+  It runs the smoke check (`--hardened`) before and after. In between:
+  - an upgrade to the component versions with 29 pre-upgrade migration Jobs, while a client polls the
+    API through the gateway every 0.5 s;
+  - every Deployment replaced once more under the same polling;
+  - NRW's reorganisation (22,030 objects) with the primary killed at about a fifth;
+  - the encryption status.
+
+  Final pass 10/10 in 15 minutes (`docs/operations/rehearsal-kind-2026-12-07.json`).
+- **Found and fixed:**
+  - **Rolling updates failed single requests** (3 of 445 in the first pass). The gateway's 5 s
+    instance cache still named pods that were stopping. Gateway 1.1.1 forgets the cache and retries
+    once on another instance: after a refused connection for any method, after an error of the mesh
+    proxy (`l5d-proxy-error`) for idempotent ones. The chart gives every container a 5 s `preStop`
+    pause (`shutdown.preStopSeconds`).
+  - **What is left:** a client holding one connection to the gateway's ClusterIP stays on its pod and
+    gets one 502 when that pod stops. This was isolated with gateway-only restarts: 3 of 3 with a plain
+    client, 0 of 4 with a meshed one. The guide asks for a meshed ingress, or client retries. A Linkerd
+    `proxy-wait-before-exit` annotation was tried and dropped: the proxy runs as a native sidecar and
+    outlives the app anyway.
+  - **A run through a failover** ends `completed_with_errors` with the items that failed in the write
+    pause (7–12). A second start retries only those; the rehearsal does that. While the database
+    paused, reorg-service answered `500` instead of `503` when its rights check timed out (noted, not
+    changed).
+  - Tools: `reorg_volume.py` kept watching through error answers. The gateway test that compared
+    audit-service's whole `/healthz` was relaxed: it carries the schema state since P105-S55.
+- **Operator guide** `docs/operations/betrieb-kubernetes.md`: platform prerequisites, encrypted
+  connections, master keys and rotation, the database modes, upgrades with migrations and contract
+  steps, reorganisation, fix deadlines, checks, the rehearsal's results, limits.
+- **Admin skill:**
+  - recipe 25 (reorganisation);
+  - fix deadlines in recipe d6, the encryption status in recipe 14;
+  - scenarios T23 (a run whose start waits for four eyes) and T24 (fix deadlines, no LTS);
+  - the optional roles in `docs/guides/admin-assistent.md`.
+- Full regression: see PROGRESS (P105-S64). **Candidate 7 is closed.**
 

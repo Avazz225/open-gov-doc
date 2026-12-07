@@ -240,7 +240,9 @@ async def test_valid_token_routes_via_registry_to_real_instance(client, make_tok
             f"/api/{service_type}/healthz", headers={"Authorization": f"Bearer {token}"}
         )
         assert response.status_code == 200
-        assert response.json() == {"status": "ok", "service": "audit-service"}
+        # Since P105-S55 /healthz also carries the schema's migration state.
+        assert response.json()["status"] == "ok"
+        assert response.json()["service"] == "audit-service"
     finally:
         await _deregister_instance(service_type, instance_id)
 
@@ -275,6 +277,59 @@ async def test_client_supplied_x_dms_principal_header_is_overridden_by_gateway(c
         assert response.json()["delegator_principal_id"] == "real-principal-from-jwt"
     finally:
         await _deregister_instance(service_type, instance_id)
+
+
+async def test_refused_connection_is_retried_on_another_instance(client, make_token):
+    """P105-S64 (kind rehearsal of a rolling upgrade): the gateway caches the
+    registry's instances for a few seconds, so it may still pick a pod that
+    is shutting down. A refused connection never reached the service; the
+    gateway forgets its cache and sends the request once more to another
+    registered instance. Here one instance's address refuses every
+    connection (port 9 on localhost), the other is real: every request
+    must succeed."""
+    service_type = f"gw-test-retry-{uuid.uuid4().hex[:8]}"
+    dead = await _register_instance(service_type, address="http://127.0.0.1:9")
+    alive = await _register_instance(service_type, address=REAL_TARGET_URL)
+    try:
+        token = make_token()
+        statuses = [
+            client.post(
+                f"/api/{service_type}/healthz", headers={"Authorization": f"Bearer {token}"}
+            ).status_code
+            for _ in range(12)
+        ]
+        # POST is not idempotent, but a refused connection is safe to retry;
+        # the real target answers POST /healthz with 405, never 502.
+        assert 502 not in statuses and set(statuses) == {405}, statuses
+    finally:
+        await _deregister_instance(service_type, dead)
+        await _deregister_instance(service_type, alive)
+
+
+async def test_refused_connection_without_another_instance_is_502(client, make_token):
+    service_type = f"gw-test-retry-{uuid.uuid4().hex[:8]}"
+    dead = await _register_instance(service_type, address="http://127.0.0.1:9")
+    try:
+        token = make_token()
+        response = client.get(
+            f"/api/{service_type}/healthz", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert response.status_code == 502
+    finally:
+        await _deregister_instance(service_type, dead)
+
+
+def test_retryable_upstream_failures():
+    from gateway_service.main import _retryable
+
+    request = httpx.Request("POST", "http://x/")
+    assert _retryable(httpx.ConnectError("refused", request=request), None, "POST")
+    assert not _retryable(httpx.ReadTimeout("slow", request=request), None, "GET")
+    proxy_504 = httpx.Response(504, headers={"l5d-proxy-error": "service in fail-fast"})
+    assert _retryable(None, proxy_504, "GET")
+    assert not _retryable(None, proxy_504, "POST")  # the proxy may have passed it on
+    assert not _retryable(None, httpx.Response(504), "GET")  # the service's own answer
+    assert not _retryable(None, httpx.Response(200), "GET")
 
 
 async def _drain_instance(instance_id: str) -> None:

@@ -1,0 +1,312 @@
+{
+  "about": "scripts/k8s/rehearsal.py on kind (one node; CloudNativePG 3 instances with synchronous replication, Linkerd, TLS, encrypted storage) - P105-S64. 'final' passed 10/10; 'earlier' are the passes that found what was fixed in between.",
+  "final": {
+    "measured_at": "2026-12-07T10:35:48+00:00",
+    "smoke_before": {
+      "passed": 20,
+      "of": 20,
+      "failed": []
+    },
+    "upgrade": {
+      "images_retagged": 0,
+      "images": 33,
+      "migration_jobs": 29,
+      "helm_seconds": 140.4,
+      "availability": {
+        "requests": 311,
+        "failed": 0,
+        "by_status": {
+          "200": 311
+        },
+        "longest_gap_seconds": 0.5,
+        "slowest_ms": 43,
+        "first_failures": []
+      },
+      "schemas": 29
+    },
+    "rolling_restart": {
+      "deployments": 33,
+      "seconds": 51.5,
+      "availability": {
+        "requests": 133,
+        "failed": 0,
+        "by_status": {
+          "200": 133
+        },
+        "longest_gap_seconds": 0.5,
+        "slowest_ms": 88,
+        "first_failures": []
+      }
+    },
+    "reorganisation": {
+      "direction": "back",
+      "primary_killed": {
+        "pod": "og-dms-pg-2",
+        "at_percent": 21.8
+      },
+      "new_primary": "og-dms-pg-1",
+      "retried": true,
+      "passes": [
+        {
+          "measured_at": "2026-12-07T10:49:53+00:00",
+          "on": "kind (one node, CloudNativePG 3 instances, Linkerd, TLS, encrypted storage)",
+          "run_id": "9bcb4b86-cd08-4ee1-899f-71524d0b6dde",
+          "direction": "back",
+          "settings": {
+            "batch_size": "200 (default)",
+            "concurrency": "8 (default)"
+          },
+          "items": {
+            "folders": 3030,
+            "documents": 10000,
+            "cases": 9000,
+            "total": 22030,
+            "planned": 0,
+            "done": 22018,
+            "failed": 12,
+            "skipped": 0
+          },
+          "dry_run_seconds": 4.1,
+          "run_seconds": 532.6,
+          "items_per_minute": 2480.4,
+          "state": "completed_with_errors",
+          "within_4_hours": true,
+          "samples_ok": {
+            "plans_moved": true,
+            "files": true,
+            "documents": true,
+            "cases": true
+          }
+        },
+        {
+          "measured_at": "2026-12-07T10:49:59+00:00",
+          "on": "kind (one node, CloudNativePG 3 instances, Linkerd, TLS, encrypted storage)",
+          "run_id": "9bcb4b86-cd08-4ee1-899f-71524d0b6dde",
+          "direction": "back",
+          "settings": {
+            "batch_size": "200 (default)",
+            "concurrency": "8 (default)"
+          },
+          "items": {
+            "folders": 3030,
+            "documents": 10000,
+            "cases": 9000,
+            "total": 22030,
+            "planned": 0,
+            "done": 22030,
+            "failed": 0,
+            "skipped": 0
+          },
+          "dry_run_seconds": 3.1,
+          "run_seconds": 545.0,
+          "items_per_minute": 2425.5,
+          "state": "completed",
+          "within_4_hours": true,
+          "samples_ok": {
+            "plans_moved": true,
+            "files": true,
+            "documents": true,
+            "cases": true
+          }
+        }
+      ]
+    },
+    "encryption": {
+      "current_key": "chart-2",
+      "copies_per_key": {
+        "chart-2": 20017
+      },
+      "plaintext": 0,
+      "to_rewrap": 0,
+      "missing_keys": []
+    },
+    "smoke_after": {
+      "passed": 20,
+      "of": 20,
+      "failed": []
+    },
+    "checks": [
+      {
+        "check": "smoke check --hardened before",
+        "ok": true
+      },
+      {
+        "check": "helm upgrade with the pre-upgrade migration Jobs",
+        "ok": true
+      },
+      {
+        "check": "the API stayed available during the upgrade",
+        "ok": true
+      },
+      {
+        "check": "every Deployment runs its new tag",
+        "ok": true
+      },
+      {
+        "check": "every schema is on its last step after the upgrade",
+        "ok": true
+      },
+      {
+        "check": "the API stayed available while every Deployment was replaced",
+        "ok": true
+      },
+      {
+        "check": "the CloudNativePG primary was killed during the run",
+        "ok": true
+      },
+      {
+        "check": "the reorganisation completed with correct samples",
+        "ok": true
+      },
+      {
+        "check": "every stored copy is encrypted with the current master key",
+        "ok": true
+      },
+      {
+        "check": "smoke check --hardened after",
+        "ok": true
+      }
+    ],
+    "minutes": 15.0
+  },
+  "earlier": {
+    "pass1_upgrade_to_component_versions": {
+      "note": "30 of 33 images to new tags, old gateway 1.1.0 (no retry), no preStop pause",
+      "upgrade": {
+        "images_retagged": 30,
+        "images": 33,
+        "migration_jobs": 29,
+        "helm_seconds": 213.1,
+        "availability": {
+          "requests": 445,
+          "failed": 3,
+          "by_status": {
+            "200": 442,
+            "504": 2,
+            "502": 1
+          },
+          "longest_gap_seconds": 4.0,
+          "slowest_ms": 3013,
+          "first_failures": [
+            {
+              "t": 1796635825.84,
+              "op": "folder",
+              "status": 504,
+              "ms": 3013
+            },
+            {
+              "t": 1796635829.36,
+              "op": "search",
+              "status": 504,
+              "ms": 3008
+            },
+            {
+              "t": 1796635832.37,
+              "op": "folder",
+              "status": 502,
+              "ms": 1
+            }
+          ]
+        },
+        "schemas": 29
+      },
+      "reorganisation_first_pass": {
+        "folders": 3030,
+        "documents": 10000,
+        "cases": 9000,
+        "total": 22030,
+        "planned": 0,
+        "done": 22022,
+        "failed": 8,
+        "skipped": 0
+      },
+      "reorganisation_note": "the watcher stopped on an error answer during the failover; the run completed after a second start retried the 8 failed items (by hand)"
+    },
+    "pass2_upgrade_to_gateway_1_1_1": {
+      "note": "the old gateway pods (1.1.0) still served while the services rolled",
+      "availability": {
+        "requests": 467,
+        "failed": 3,
+        "by_status": {
+          "200": 464,
+          "502": 2,
+          "504": 1
+        },
+        "longest_gap_seconds": 3.5,
+        "slowest_ms": 3010,
+        "first_failures": [
+          {
+            "t": 1796637126.32,
+            "op": "folder",
+            "status": 502,
+            "ms": 52
+          },
+          {
+            "t": 1796637127.32,
+            "op": "folder",
+            "status": 504,
+            "ms": 3010
+          },
+          {
+            "t": 1796637133.33,
+            "op": "search",
+            "status": 502,
+            "ms": 1
+          }
+        ]
+      },
+      "reorganisation": [
+        {
+          "folders": 3030,
+          "documents": 10000,
+          "cases": 9000,
+          "total": 22030,
+          "planned": 0,
+          "done": 22023,
+          "failed": 7,
+          "skipped": 0
+        },
+        {
+          "folders": 3030,
+          "documents": 10000,
+          "cases": 9000,
+          "total": 22030,
+          "planned": 0,
+          "done": 22030,
+          "failed": 0,
+          "skipped": 0
+        }
+      ]
+    },
+    "pass3_rolling_restart_plain_client": {
+      "note": "gateway 1.1.1 everywhere; the probe was a plain (unmeshed) client holding one connection to the gateway's ClusterIP",
+      "rolling_restart": {
+        "deployments": 33,
+        "seconds": 56.9,
+        "availability": {
+          "requests": 143,
+          "failed": 1,
+          "by_status": {
+            "200": 142,
+            "502": 1
+          },
+          "longest_gap_seconds": 1.0,
+          "slowest_ms": 1028,
+          "first_failures": [
+            {
+              "t": 1796638152.42,
+              "op": "folder",
+              "status": 502,
+              "detail": " ",
+              "ms": 7
+            }
+          ]
+        }
+      }
+    },
+    "gateway_restarts_isolated": {
+      "plain_client": "3 of 3 gateway-only restarts with 1-2 failed requests (502 from the stopping pod), 1 of 3 restarts of everything but the gateway with one",
+      "meshed_client": "4 of 4 gateway-only restarts without a failed request"
+    }
+  }
+}

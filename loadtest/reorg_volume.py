@@ -361,6 +361,7 @@ def run(back: bool, report_file: str | None) -> int:
                                           "mapping": mapping})  # fmt: skip
         r.raise_for_status()
         run_id = r.json()["id"]
+        print(f"run {run_id}", flush=True)
         t0 = time.monotonic()
         gw.call("POST", f"/runs/{run_id}/plan").raise_for_status()
         while (planned := gw.call("GET", f"/runs/{run_id}").json())["state"] == "planning":
@@ -386,7 +387,13 @@ def follow(url: Forwards, gw: Gateway, run_id: str, back: bool, report_file: str
     state = json.loads(STATE.read_text())
     target, value = (state["old"], "Amt Alt") if back else (state["new"], "Amt Neu")
     while True:
-        current = gw.call("GET", f"/runs/{run_id}").json()
+        r = gw.call("GET", f"/runs/{run_id}")
+        if r.status_code != 200:
+            # e.g. a 502/503 while the database fails over: keep watching.
+            print(f"  (HTTP {r.status_code} while watching, again in 15 s)", flush=True)
+            time.sleep(15)
+            continue
+        current = r.json()
         if current["state"] not in ("queued", "running"):
             break
         print(f"  {current['progress_percent']} % ({current['counts']['done']} done, "

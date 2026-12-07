@@ -1,6 +1,6 @@
 [project]
 name = "gateway-service"
-version = "1.1.0"
+version = "1.1.1"
 description = "API-Gateway/BFF: Auth-Validierung, Rate Limiting, Routing über die Registry (Konzept 3.5)"
 requires-python = ">=3.12"
 dependencies = [

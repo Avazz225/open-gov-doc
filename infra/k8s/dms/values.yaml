@@ -1919,6 +1919,17 @@ networkPolicy:
 # NATS speaks first, so its port bypasses the proxy. Linkerd is tested; Istio
 # gets its injection annotation and istiod's port, untested.
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Graceful shutdown (P105-S64, found in the kind rehearsal of an upgrade):
+# a pod being replaced keeps serving for `preStopSeconds` before it gets
+# SIGTERM, so the Service endpoints, an ingress controller and the mesh stop
+# sending to it first. Linkerd's proxy runs as a native sidecar and outlives
+# the app by itself. 0 switches the hook off.
+# ---------------------------------------------------------------------------
+shutdown:
+  preStopSeconds: 5
+  terminationGracePeriodSeconds: 30
+
 mesh:
   enabled: false
   provider: linkerd # linkerd | istio

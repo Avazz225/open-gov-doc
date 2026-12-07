@@ -109,12 +109,13 @@ only if the admin wants one, then follow the workflow above.
 | Accessibility statement: feedback contact, conciliation body; "Ist OG Doc barrierefrei?" | `recipes/22-accessibility.md` |
 | Connect a Fachverfahren: client, rights, webhooks; "sieht nichts", "Webhooks kommen nicht an", FVDaten, hand-overs | `recipes/23-fachverfahren.md` |
 | Tenants of the platform (create, suspend, delete) and shares across tenants; "Gast sieht nichts", "Geteilt aus …" | `recipes/24-tenants.md` |
+| Reorganisation after an organisational change: move files, new Federführung, dry run, start, „Lauf fehlgeschlagen" | `recipes/25-reorganisation.md` |
 | "Warum sieht X den Ordner Y (nicht)?" | `recipes/d1-permission.md` |
 | "Was ist fehlgeschlagen?" | `recipes/d2-failures.md` |
 | "Welche Alarme sind aktiv?" | `recipes/d3-alerts.md` |
 | "Wer hat was geändert?" | `recipes/d4-audit.md` |
 | „Unzustellbare Ereignisse" / dead letters | `recipes/d5-dead-letters.md` |
-| "Sind wir von CVE-… betroffen?" / "Welche Schwachstellen haben wir?" | `recipes/d6-vulnerabilities.md` |
+| "Sind wir von CVE-… betroffen?" / "Welche Schwachstellen haben wir?" / "Was ist überfällig?" | `recipes/d6-vulnerabilities.md` |
 
 ## References
 

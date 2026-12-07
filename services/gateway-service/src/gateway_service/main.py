@@ -364,6 +364,76 @@ def _extract_bearer_token(authorization: str | None) -> str:
     return authorization.split(" ", 1)[1]
 
 
+_IDEMPOTENT = {"GET", "HEAD", "OPTIONS", "PUT", "DELETE"}
+
+
+def _retryable(exc: httpx.HTTPError | None, response: httpx.Response | None, method: str) -> bool:
+    """Whether a failed upstream call may go to another instance (P105-S64,
+    found in the kind rehearsal of a rolling upgrade): a refused or timed-out
+    connection never reached the service, so any request is safe to send
+    again; an error the mesh's proxy produced itself (`l5d-proxy-error`, e.g.
+    the 504 after its 3 s fail-fast towards a pod that is gone) only for
+    idempotent methods, since the proxy may have passed the request on."""
+    if exc is not None:
+        return isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout)
+    return (
+        response is not None
+        and response.status_code in (502, 503, 504)
+        and "l5d-proxy-error" in response.headers
+        and method in _IDEMPOTENT
+    )
+
+
+async def _forward_with_one_retry(
+    resolver: InstanceResolver,
+    upstream_client: httpx.AsyncClient,
+    service_type: str,
+    instances: list[dict],
+    request: Request,
+    path: str,
+    headers: dict[str, str],
+    body: bytes,
+) -> httpx.Response:
+    """Sends the request to an instance; if that instance is going away
+    (`_retryable`), forgets the cached instances and tries once more on
+    another one the registry still lists - a rolling update then costs no
+    failed request even while the gateway's cache still names the old pod."""
+    tried: set[str] = set()
+    for attempt in (1, 2):
+        candidates = [i for i in instances if i["address"] not in tried]
+        if not candidates:
+            break
+        async with resolver.reserved_instance(candidates) as instance:
+            exc: httpx.HTTPError | None = None
+            response: httpx.Response | None = None
+            try:
+                response = await upstream_client.request(
+                    request.method,
+                    f"{instance['address'].rstrip('/')}/{path}",
+                    params=request.query_params,
+                    headers=headers,
+                    content=body,
+                )
+            except httpx.HTTPError as e:
+                exc = e
+        if attempt == 1 and _retryable(exc, response, request.method):
+            tried.add(instance["address"])
+            resolver.invalidate(service_type)
+            instances = await resolver.resolve(service_type)
+            if any(i["address"] not in tried for i in instances):
+                continue
+        if exc is not None:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Upstream-Fehler: {exc}"
+            ) from exc
+        assert response is not None
+        return response
+    raise HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail=f"Kein aktiver Dienst für service_type={service_type!r} registriert",
+    )
+
+
 @app.api_route("/api/{service_type}/{path:path}", methods=_PROXY_METHODS)
 async def proxy(service_type: str, path: str, request: Request) -> Response:
     route_key = f"{service_type}:{path}"
@@ -490,19 +560,9 @@ async def proxy(service_type: str, path: str, request: Request) -> Response:
     try:
         async with bulkhead.slot(service_type) as upstream_client:
             _upstream_in_use.set(bulkhead.in_use(service_type), upstream=service_type)
-            async with resolver.reserved_instance(instances) as instance:
-                try:
-                    upstream_response = await upstream_client.request(
-                        request.method,
-                        f"{instance['address'].rstrip('/')}/{path}",
-                        params=request.query_params,
-                        headers=headers,
-                        content=body,
-                    )
-                except httpx.HTTPError as exc:
-                    raise HTTPException(
-                        status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Upstream-Fehler: {exc}"
-                    ) from exc
+            upstream_response = await _forward_with_one_retry(
+                resolver, upstream_client, service_type, instances, request, path, headers, body
+            )
     except UpstreamBusyError:
         # P95-S1a: this service's share is full - answer now instead of
         # queueing until the timeout and starving everything else.

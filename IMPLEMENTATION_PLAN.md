@@ -6936,6 +6936,18 @@ reward integration, migration, identity and evidence more than single features.
     release note in CONTRIBUTING.
 - **P105-S64 — Rehearsal and close:** kind with mesh, failover, encrypted storage, reorganisation and an
   upgrade with migrations; operator guide; skill recipe; full regression; candidate 7 closed.
+  - **Result:** done. `scripts/k8s/rehearsal.py`, final pass 10/10:
+    - upgrade with 29 migration Jobs and a rolling restart of all 33 Deployments, with no failed
+      request (polled every 0.5 s);
+    - the NRW reorganisation through a killed primary, where the 7–12 items that failed in the write
+      pause were retried by a second start;
+    - every copy encrypted; smoke check 20/20 before and after.
+
+    Found and fixed: rolling updates failed single requests. Now gateway 1.1.1 retries once on
+    another instance, and the chart pauses 5 s in `preStop`. A plain client on the gateway's ClusterIP
+    can still see one 502 per gateway restart (documented: meshed ingress). Operator guide
+    `docs/operations/betrieb-kubernetes.md`; skill recipe 25, d6 deadlines, scenarios T23/T24; full
+    regression. **Candidate 7 closed.**
 
 **Product work** (sizes: S ≈ one session, M ≈ one phase, L ≈ several phases):
 1. **Migration from third-party systems (L):** importers for file shares, CSV/manifest metadata, bulk
@@ -6961,11 +6973,12 @@ reward integration, migration, identity and evidence more than single features.
    query, versioning, ACLs, change log), a published OpenAPI contract with a stability policy, an OData
    read endpoint, two or three connector templates. *Most frequent municipal requirement; CMIS in 3 of 4
    state tenders.*
-7. **Operations hardening (M–L)** — *scoped in P105-S53 (ADR 0289), build P105-S54 to S64:*
+7. **Operations hardening (M–L)** — *scoped in P105-S53 (ADR 0289), built P105-S54 to S64 (candidate 7
+   closed):*
    - the scoped schema migrations (ADR 0260);
    - TLS between services and at-rest encryption of documents;
    - an HA database with RTO/RPO, a first real Kubernetes run;
-   - an LTS policy;
+   - an LTS policy (decided: fix deadlines, no LTS line);
    - NRW's bulk re-assignment scenario measured.
 8. **Geschäftsgang verbs per E-Akte Bund (M):** Mitzeichnung (parallel/sequential),
    Schlusszeichnung/Billigung, Zeichnungsleiste, Zeichnungsvorbehalt, Votum, Kenntnisnahme, and a

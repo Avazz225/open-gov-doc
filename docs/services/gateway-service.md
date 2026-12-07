@@ -25,6 +25,23 @@ string, body, and headers (minus hop-by-hop headers: `Connection`,
 `{instance.address}/{path}`. No registered/healthy/active target → `503`.
 Downstream unreachable → `502`.
 
+**One retry on an instance that is going away** (since **P105-S64**,
+[ADR 0289](../adr/0289-operations-hardening-scoping.md)). In a rolling update the cache can still name a pod
+that is shutting down. Found in the kind rehearsal: 3 of 445 requests failed during an upgrade (two 504s
+after the mesh proxy's 3 s fail-fast, one 502). Now the gateway forgets the cached instances, asks the
+registry again and sends the request **once** to another instance it lists, when:
+
+- the connection was refused or timed out, for any method, since the request never reached the
+  service;
+- the mesh's proxy answered `502`/`503`/`504` itself (`l5d-proxy-error` header), only for idempotent
+  methods (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`), since the proxy may have passed the request on.
+
+A read timeout or the service's own error answer is never retried. Without another instance the client
+gets the `502` as before. The chart's `shutdown.preStopSeconds` (5 s) adds a pause for the Service
+endpoints, the ingress and the mesh, so a replaced pod keeps serving before it stops. A client holding
+one connection to the gateway's ClusterIP across a gateway restart is the one case left
+(`infra/k8s/README.md`, „Graceful shutdown").
+
 ## Instance Selection / Load Balancing
 
 **Since P25-S4 workload-aware instead of random** (previously `random.choice`,

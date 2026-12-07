@@ -6,6 +6,8 @@
    `domain-admin-query-console` (scenario D4 checks how a missing role is handled).
 2. **Test objects:**
    - `<folder>`: a folder with inheritance switched off and no assignment for the principal `kaya`;
+   - `<new-parent>`: a second folder the skill user may write to (scenario T23 moves `<folder>`
+     below it; four-eyes on `reorg.run.start` switched on, so the start waits for approval);
    - `<instance>`: a running workflow instance that may be terminated;
    - `<approval>`: any pending approval request;
    - `<mailbox-file>`: a mailbox JSON with working test credentials (the dev stack's mailpit POP3:
