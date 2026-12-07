@@ -60,6 +60,11 @@ class InstallationStatusOut(BaseModel):
     # older installation without the endpoint, or no fleet-agent key there)
     # - that alone never makes the installation "unreachable".
     replica_summary: dict | None = None
+    # P106-S4 (ADR 0290 Decision 5): `{converged, not_converged,
+    # pending_contract, services}` from the registry's `/schema/summary`.
+    # None when it couldn't be read (an older installation without the
+    # endpoint) - a rollout's verify step then goes on as before.
+    schema_summary: dict | None = None
     error: str | None = None
 
 

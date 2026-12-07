@@ -7,6 +7,8 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "httpx>=0.27",
+    # GET /metrics: rollout progress (P106-S4).
+    "prometheus-client>=0.20",
     "dms-common",
     "dms-db-base",
     "dms-tenant-identity",

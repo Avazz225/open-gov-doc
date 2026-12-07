@@ -11,6 +11,9 @@ FLEET_KEY = "fleet-secret-xyz"
 # this service ITSELF mints) - this is the operator secret a caller now
 # needs to reach this service's own API at all.
 OPERATOR_KEY = "fleet-operator-secret-for-tests"
+# P106-S4: what the stub's registry reports at `/schema/summary`; a test
+# sets "converged" False to hold a rollout's verify step.
+SCHEMA_STATE = {"converged": True, "not_converged": []}
 
 
 def _make_stub(*, license_installed: bool = True) -> FastAPI:
@@ -38,6 +41,13 @@ def _make_stub(*, license_installed: bool = True) -> FastAPI:
             "counts": {"ok": 27, "under": 1, "vanished": 0, "over": 0, "unmonitored": 2},
             "alarms": [{"service_type": "ocr-service", "state": "under", "reachable": 1}],
         }
+
+    @stub.get("/api/registry-service/schema/summary")
+    def _schema_summary(authorization: str = Header(default="")) -> dict:
+        # P106-S4: gated by the fleet-agent key like the replica summary.
+        if authorization != f"Bearer {FLEET_KEY}":
+            raise HTTPException(status_code=403, detail="Fehlender/ungueltiger Fleet-Agent-Key")
+        return {**SCHEMA_STATE, "pending_contract": [], "services": []}
 
     @stub.post("/api/license-service/license")
     async def _upload_license(request: Request, authorization: str = Header(default="")) -> dict:
@@ -743,3 +753,32 @@ def test_run_actions_on_a_draft_rollout_are_refused(client):
         f"/rollouts/{rollout['id']}/installations/{installation['id']}/mark-done", json={}
     )
     assert response.status_code == 409
+
+
+def test_verify_waits_until_the_schema_has_converged(client):
+    """P106-S4 (ADR 0290): old and new pods on different steps, or a pending
+    step, hold the verify step at retry_later; once converged it moves on."""
+    started, installation = _start_rollout_for_one_installation(client)
+    rollout_id, installation_id = started["id"], installation["id"]
+    client.post(f"/rollouts/{rollout_id}/installations/{installation_id}/mark-done", json={})
+    SCHEMA_STATE.update(converged=False, not_converged=["document-service"])
+    try:
+        held = client.post(f"/rollouts/{rollout_id}/installations/{installation_id}/advance")
+        assert held.status_code == 200
+        body = held.json()
+        assert body["status"] == "retry_later"
+        assert body["current_step_index"] == 1
+        assert "document-service" in body["error_message"]
+    finally:
+        SCHEMA_STATE.update(converged=True, not_converged=[])
+    moved = client.post(f"/rollouts/{rollout_id}/installations/{installation_id}/advance")
+    assert moved.json()["current_step_index"] == 2
+
+
+def test_metrics_show_rollout_progress(client):
+    """P106-S4: `GET /metrics` renders rollout progress from the tables."""
+    started, _installation = _start_rollout_for_one_installation(client)
+    text = client.get("/metrics").text
+    assert "fleet_rollouts{" in text
+    assert f'fleet_rollout_progress_ratio{{rollout_id="{started["id"]}"}} 0.0' in text
+    assert f'fleet_rollout_installations{{rollout_id="{started["id"]}",status=' in text

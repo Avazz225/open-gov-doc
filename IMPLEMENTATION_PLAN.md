@@ -7114,6 +7114,9 @@ last.
   - fleet-management's verify step reads `/healthz` `schema` (`last_step`, `pending`,
     `pending_contract`) and stops a rollout that doesn't converge;
   - a `/metrics` endpoint for rollout progress.
+  - ✅ **Result** (ADR 0290, "Built in P106-S4"): registry `GET /schema/summary` (converged per type);
+    fleet `verify` holds at `retry_later` until converged; fleet `GET /metrics`; registry's missing
+    fleet-agent key added in Compose and Helm; live on kind 33 types converged, also through a restart.
 - **P106-S5 — Multi-node:**
   - **Chart:** optional topology spread or soft anti-affinity (global and per service), and
     CloudNativePG pod anti-affinity;
@@ -7283,7 +7286,8 @@ last.
   - ~~SAML~~ (built in P105-S10, ADR 0284); XAdES/CAdES creation (now in P111-S4/S5 if the scoping
     keeps it);
   - PaddleOCR;
-  - the registry's unpolled `health_endpoint` (partly superseded by Phase 87);
+  - the registry's unpolled `health_endpoint` (partly superseded by Phase 87; since P106-S4 polled for
+    `GET /schema/summary`, still not for health);
   - ~~the CMIS 1.1 scope~~ (the parts Fachverfahren use were built in P105-S30 to S32, ADR 0287);
   - CheckMK (declined);
   - ~~the DMS-to-DMS automatic xdomea handoff (ADR 0147)~~: listed here by mistake. It was built in

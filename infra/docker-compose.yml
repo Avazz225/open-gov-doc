@@ -471,6 +471,8 @@ services:
       dockerfile: services/registry-service/Dockerfile
     restart: "no"
     environment:
+      # Fleet paths /replicas/summary and /schema/summary (P87-S3, P106-S4).
+      DMS_FLEET_AGENT_API_KEY: ${DMS_FLEET_AGENT_API_KEY:-dev-fleet-agent-key}
       DMS_INSTALLATION_ID: ${DMS_INSTALLATION_ID:-local-dev}
       # Distributed tracing (P94-S1, ADR 0250); empty = off.
       DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}

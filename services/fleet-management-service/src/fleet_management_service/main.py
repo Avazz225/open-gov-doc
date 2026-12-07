@@ -15,14 +15,20 @@ from dms_common.version import component_version
 from dms_db_base import build_engine, make_session_factory
 from dms_tenant_identity import broker
 from dms_tenant_identity import tenant as tenant_identity
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from keycloak import KeycloakAdmin
 from keycloak.exceptions import KeycloakError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fleet_management_service import bundle, migrations, orchestration, repository
+from fleet_management_service import (
+    bundle,
+    migrations,
+    orchestration,
+    repository,
+    rollout_metrics,
+)
 from fleet_management_service.agent_client import AgentError, FleetAgentClient
 from fleet_management_service.models import (
     FleetOperator,
@@ -172,6 +178,14 @@ def _agent_client(installation: ManagedInstallation) -> FleetAgentClient:
         fleet_agent_api_key=installation.fleet_agent_api_key,
         timeout=settings.agent_request_timeout_seconds,
         transport=app.state.agent_transport,
+    )
+
+
+@app.get("/metrics", include_in_schema=False)
+async def metrics(session: AsyncSession = Depends(get_session)) -> Response:
+    """Rollout progress (P106-S4, `rollout_metrics`)."""
+    return Response(
+        content=await rollout_metrics.render(session), media_type=rollout_metrics.CONTENT_TYPE
     )
 
 
@@ -345,6 +359,14 @@ async def _fetch_status(installation: ManagedInstallation) -> InstallationStatus
                 extra={"installation_id": installation.id, "error": str(exc)},
             )
             replica_summary = None
+        try:
+            schema_summary = await client.get_schema_summary()
+        except Exception as exc:  # noqa: BLE001 - optional detail (P106-S4)
+            logger.info(
+                "fleet_agent_schema_summary_unavailable",
+                extra={"installation_id": installation.id, "error": str(exc)},
+            )
+            schema_summary = None
         return InstallationStatusOut(
             id=installation.id,
             display_name=installation.display_name,
@@ -353,6 +375,7 @@ async def _fetch_status(installation: ManagedInstallation) -> InstallationStatus
             installation_display_name=identity.get("display_name"),
             license_status=license_status,
             replica_summary=replica_summary,
+            schema_summary=schema_summary,
         )
     except Exception as exc:  # noqa: BLE001 - an unreachable installation
         # must not prevent the overview of the others (see schemas.py).
@@ -751,7 +774,9 @@ async def advance_installation_run(
 ):
     """Only for ``step_type="verify"`` steps - fetches `_fetch_status()` of
     the target installation and converts the result into one of the five
-    error decisions (or success). ``"gate"`` steps are not confirmed here,
+    error decisions (or success). Since P106-S4 a schema that hasn't
+    converged (pending steps, or instances on different steps) is
+    ``retry_later``. ``"gate"`` steps are not confirmed here,
     but via `mark-done` (see there)."""
     rollout, run, plan = await _load_run_context(session, rollout_id, installation_id)
     step = repository.current_step(plan, run)
@@ -787,11 +812,30 @@ async def advance_installation_run(
             last_outcome="recoverable_failed",
             error_message="Installation erreichbar, aber Lizenzstatus nach dem Schritt ungültig",
         )
+    elif (not_converged := _schema_not_converged(status_out.schema_summary)) is not None:
+        # P106-S4 (ADR 0290 Decision 5): old and new pods still disagree, or a
+        # migration step is pending - the upgrade isn't finished there yet.
+        await repository.set_run_status(
+            session,
+            run,
+            status="retry_later",
+            last_outcome="retry_later",
+            error_message=f"Schema noch nicht auf letztem Stand: {', '.join(not_converged)}",
+        )
     else:
         await repository.advance_run(session, run, plan)
         await repository.complete_rollout_if_done(session, rollout)
     await session.commit()
     return await _run_out(session, run, plan)
+
+
+def _schema_not_converged(summary: dict | None) -> list[str] | None:
+    """The service types that haven't converged on their last migration step,
+    or None when all have - or the installation can't tell (an older one
+    without `/schema/summary`: the verify step works as before)."""
+    if not summary or summary.get("converged", True):
+        return None
+    return list(summary.get("not_converged") or ["?"])
 
 
 @app.post(

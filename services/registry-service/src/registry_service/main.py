@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
+import httpx
 from dms_common import configure_logging
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
@@ -22,7 +23,7 @@ from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from registry_service import consumer, metrics, migrations, replicas, repository
+from registry_service import consumer, metrics, migrations, replicas, repository, schema_status
 from registry_service.license_client import LicenseServiceClient
 from registry_service.licensing import ComponentLicenseCache
 from registry_service.models import (
@@ -44,6 +45,7 @@ from registry_service.schemas import (
     RegisterRequest,
     ReplicaSummaryOut,
     ReplicaTypeOut,
+    SchemaSummaryOut,
 )
 from registry_service.settings import Settings
 
@@ -689,6 +691,34 @@ async def list_replicas(
     return await replica_rows(session)
 
 
+def _require_fleet_agent_key(authorization: str) -> None:
+    """The installation-wide `DMS_FLEET_AGENT_API_KEY` (P87-S3): without a
+    configured key the fleet paths are closed."""
+    if not settings.fleet_agent_api_key or authorization != (
+        f"Bearer {settings.fleet_agent_api_key}"
+    ):
+        raise HTTPException(
+            status_code=403, detail="Fehlender oder ungültiger Fleet-Agent-Schlüssel"
+        )
+
+
+@app.get("/schema/summary", response_model=SchemaSummaryOut)
+async def schema_summary(
+    authorization: str = Header(default="", alias="Authorization"),
+    session: AsyncSession = Depends(get_session),
+) -> SchemaSummaryOut:
+    """fleet-management's verify gate on the schema state (P106-S4, ADR 0290
+    Decision 5): asks every active instance's health endpoint and reports
+    per service type whether it has converged on its last migration step.
+    Public at the gateway (GET only) and gated like `/replicas/summary`."""
+    _require_fleet_agent_key(authorization)
+    instances = await repository.list_all(
+        session, heartbeat_timeout_seconds=settings.heartbeat_timeout_seconds
+    )
+    async with httpx.AsyncClient() as client:
+        return SchemaSummaryOut(**await schema_status.collect(instances, client))
+
+
 @app.get("/replicas/summary", response_model=ReplicaSummaryOut)
 async def replica_summary(
     authorization: str = Header(default="", alias="Authorization"),
@@ -699,12 +729,7 @@ async def replica_summary(
     the installation-wide `DMS_FLEET_AGENT_API_KEY`, the same opt-in key
     license-service checks for fleet license uploads: without a configured
     key the path is closed."""
-    if not settings.fleet_agent_api_key or authorization != (
-        f"Bearer {settings.fleet_agent_api_key}"
-    ):
-        raise HTTPException(
-            status_code=403, detail="Fehlender oder ungültiger Fleet-Agent-Schlüssel"
-        )
+    _require_fleet_agent_key(authorization)
     rows = await replica_rows(session)
     counts = {state: 0 for state in ("ok", "under", "vanished", "over", "unmonitored")}
     for row in rows:

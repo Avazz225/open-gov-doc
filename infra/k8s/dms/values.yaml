@@ -144,7 +144,11 @@ services:
       # P105-S56: parity with infra/docker-compose.yml (first real install).
       - license-service
       - permission-service
-    env: {}
+    env:
+      # The fleet paths `/replicas/summary` and `/schema/summary` (P87-S3,
+      # P106-S4): closed without a key. Same value/rationale as
+      # license-service below; found missing here in P106-S4.
+      DMS_FLEET_AGENT_API_KEY: "dev-fleet-agent-key"
 
   # --- Example 2: "public route" character (reachable from outside via the gateway),
   # multiple replicas -> PDB makes sense and is switched on here to

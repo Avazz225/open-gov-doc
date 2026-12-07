@@ -65,6 +65,14 @@ class FleetAgentClient:
         response.raise_for_status()
         return response.json()
 
+    async def get_schema_summary(self) -> dict:
+        """``GET /api/registry-service/schema/summary`` (P106-S4, ADR 0290):
+        whether every service type has converged on its last migration step.
+        Gated like the replica summary; carries types and step ids only."""
+        response = await self._client.get("/api/registry-service/schema/summary")
+        response.raise_for_status()
+        return response.json()
+
     async def upload_license(self, license_token: str) -> dict:
         """``POST /api/license-service/license`` - gated behind the
         installation-side `DMS_FLEET_AGENT_API_KEY` (P13-S2)."""

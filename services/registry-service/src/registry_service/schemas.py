@@ -167,6 +167,30 @@ class ReplicaTypeOut(BaseModel):
     pending_state: ReplicaState | None = None
 
 
+class SchemaTypeOut(BaseModel):
+    """One service type's schema state across its active instances (P106-S4)."""
+
+    service_type: str
+    instances: int
+    unreachable: int
+    has_schema: bool
+    last_steps: list[str]
+    pending: list[str]
+    pending_contract: list[str]
+    converged: bool
+
+
+class SchemaSummaryOut(BaseModel):
+    """`GET /schema/summary` for fleet-management's rollouts (P106-S4, ADR
+    0290): whether every service type has converged on its last migration
+    step - types and step ids only, no instance ids or addresses."""
+
+    converged: bool
+    not_converged: list[str]
+    pending_contract: list[str]
+    services: list[SchemaTypeOut]
+
+
 class ReplicaSummaryOut(BaseModel):
     """`GET /replicas/summary` for fleet-management (P87-S3, ADR 0241
     Decision 5): how many types are in each state, plus the types in an

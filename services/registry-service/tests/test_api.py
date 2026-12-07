@@ -601,3 +601,19 @@ def test_the_topology_through_the_gateway_needs_admin_monitoring(client, monitor
         assert client.get(path, headers=nobody).status_code == 403, path
         admin = {**via_gateway, **monitoring_admin_headers}
         assert client.get(path, headers=admin).status_code == 200, path
+
+
+def test_schema_summary_is_gated_by_the_fleet_agent_key(client):
+    """P106-S4 (ADR 0290): closed without a configured key, then only with it.
+    In the test the registry's instances point at nothing real, so the
+    summary itself is covered in test_schema_status.py."""
+    assert client.get("/schema/summary").status_code == 403
+    registry_settings.fleet_agent_api_key = "fleet-key-for-test"
+    try:
+        wrong = client.get("/schema/summary", headers={"Authorization": "Bearer wrong"})
+        assert wrong.status_code == 403
+        ok = client.get("/schema/summary", headers={"Authorization": "Bearer fleet-key-for-test"})
+        assert ok.status_code == 200
+        assert set(ok.json()) == {"converged", "not_converged", "pending_contract", "services"}
+    finally:
+        registry_settings.fleet_agent_api_key = None

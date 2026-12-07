@@ -141,8 +141,9 @@ without a database schema/storage format change. For schema changes, the
     start fails visibly;
   - each service's statements up to P105-S54 form its baseline step `<schema>-0001`, applied once per
     installation;
-  - `GET /healthz` reports the schema state (`schema.last_step`, `schema.pending_contract`), for a
-    fleet `verify` gate;
+  - `GET /healthz` reports the schema state (`schema.last_step`, `schema.pending_contract`). Since
+    P106-S4 registry-service sums it up (`GET /schema/summary`), and fleet-management's `verify` step
+    holds a rollout at `retry_later` until every service type has converged on its last step;
   - `python -m <service>.migrate [--status]` runs or shows the migrations; on Kubernetes the optional
     pre-upgrade Job (`migrations.preUpgradeJob`) runs them before the rollout.
 - **The contract rule now:** a drop, `NOT NULL` or type change is a `contract` step in a later release

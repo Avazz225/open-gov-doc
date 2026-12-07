@@ -124,6 +124,9 @@ class Settings(BaseServiceSettings):
         # - like `license-service:license`, checked server-side against the
         # installation's `DMS_FLEET_AGENT_API_KEY`; GET only.
         "GET registry-service:replicas/summary",
+        # Schema state for fleet-management's verify gate (P106-S4, ADR 0290):
+        # gated the same way by the fleet-agent key; GET only.
+        "GET registry-service:schema/summary",
         # P105-S44 (ADR 0288): the platform fetches a tenant's directory and
         # SAML settings and reports back what it applied to the shared
         # Keycloak - checked by auth-service against DMS_FLEET_AGENT_API_KEY,

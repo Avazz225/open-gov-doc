@@ -72,6 +72,44 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P106-S4, fleet gate on the schema state
+([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S4").
+**Next: P106-S5**, multi-node: topology spread and anti-affinity in the chart, a kind cluster with two
+workers, and a rehearsal with a drain and a lost node. **The machine first needs `sudo sysctl
+fs.inotify.max_user_instances=512`, which the user sets.**
+
+**What changed:**
+- **registry-service:** `GET /schema/summary` (`schema_status.py`).
+  - It asks every active instance's health endpoint (3 s) and reports per type the last steps, pending
+    and contract steps, unreachable instances, and `converged`.
+  - It is gated by the fleet-agent key and public at the gateway for GET (`gateway-service` settings).
+- **fleet-management:**
+  - the status carries `schema_summary`;
+  - `verify` holds at `retry_later` naming the types that haven't converged;
+  - new `GET /metrics` (`rollout_metrics.py`, `prometheus-client`): rollouts per status, installations
+    per rollout and status, progress per open rollout.
+- **Found and fixed:** registry-service had no `DMS_FLEET_AGENT_API_KEY` in Compose or Helm, so its
+  `/replicas/summary` (P87-S3) was always closed. The dev value is now set like license- and
+  config-service.
+- **Docs:**
+  - registry-service, fleet-management-service (the open point on rollout metrics closed);
+  - rolling-updates, ADR 0290, CHANGELOG (Added, Fixed), IMPLEMENTATION_PLAN (the result, and the
+    deferred `health_endpoint` note).
+- **Versions:** none raised. All three services have been raised since 1.0.1. `uv.lock` updated for
+  `prometheus-client`.
+
+**Checks:**
+- registry-service 91 (+3, `test_schema_status.py` and the gate), fleet-management-service 66 (+2),
+  gateway-service 49.
+- API contract in order; chart tests (parity) green; ruff, `versions.py check`.
+- **Live on kind** (registry and gateway rebuilt, chart with the key):
+  - without the key `403`;
+  - with it, 33 types converged (29 with a schema), no contract steps waiting;
+  - while document-service was restarted it stayed converged throughout (no false alarm).
+  - fleet-management doesn't run on kind; its gate and metrics are tested.
+
+**State left behind:** kind runs the rebuilt registry and gateway with the key. Compose is stopped.
+
 **Last completed:** P106-S3, volumes per service and read protection
 ([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S3").
 **Next: P106-S4**, fleet gate on the schema state, and `/metrics` for rollout progress.

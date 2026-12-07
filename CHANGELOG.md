@@ -9,6 +9,11 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Rollouts wait for the schema** (P106-S4, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md);
+  registry-service, fleet-management-service): `GET /schema/summary` reports whether every service
+  type has converged on its last migration step. A fleet rollout's `verify` step holds at
+  `retry_later` until it has. fleet-management exposes rollout progress at `GET /metrics`.
+
 - **Rehearsal of the hardened operation on kind and operator guide** (P105-S64,
   [ADR 0289](docs/adr/0289-operations-hardening-scoping.md); candidate 7 closed):
   - `scripts/k8s/rehearsal.py`: smoke check before and after; an upgrade to the component versions with
@@ -554,6 +559,9 @@ versions per [SemVer](https://semver.org/).
   product attributes say „OG Doc".
 
 ### Fixed
+
+- **registry-service's fleet paths were always closed** (P106-S4): it never got
+  `DMS_FLEET_AGENT_API_KEY` in Compose or Helm, so the fleet overview couldn't read replica health.
 
 - **audit-service lost its deletion ledger on every pod restart on Kubernetes** (P106-S3, chart):
   services can carry volumes now (`persistence`, `extraVolumes`, `extraVolumeMounts`). audit-service's

@@ -149,3 +149,30 @@ the chart can't keep some services' data.
   - the registry logged no other 403, so no internal reader was cut off;
   - `smoke-check.py --hardened` 20/20.
 
+## Built in P106-S4 — fleet gate on the schema state
+
+- **registry-service `GET /schema/summary`** (`schema_status.py`): it asks every active instance's
+  health endpoint with a 3 s timeout (the stored `health_endpoint`, read at last) and sums up per type:
+  the last steps, pending and waiting contract steps, and unreachable instances.
+  - **Converged** means every instance answered, all on one last step, with nothing pending. Waiting
+    contract steps are reported but don't hold a rollout: they belong to a later upgrade.
+  - Types and step ids only. It is gated by the fleet-agent key like `/replicas/summary`, and public
+    at the gateway for GET.
+- **fleet-management:**
+  - the status carries `schema_summary`;
+  - a `verify` step answers `retry_later` naming the types that haven't converged;
+  - an installation without the endpoint (older version) is checked as before.
+- **`GET /metrics`** on fleet-management: `fleet_rollouts{status}`,
+  `fleet_rollout_installations{rollout_id,status}` and `fleet_rollout_progress_ratio{rollout_id}`,
+  rendered from the tables on every scrape. The service gets `prometheus-client`.
+- **Found and fixed:** registry-service never got `DMS_FLEET_AGENT_API_KEY`, in Compose or in Helm.
+  So `/replicas/summary` (P87-S3) was always closed, and the fleet overview never showed replica
+  health. The same dev value as license- and config-service is now set.
+- **Live on kind:**
+  - without the key `403`;
+  - with it, all 33 service types converged (29 with a schema), no contract steps waiting;
+  - while document-service was restarted it stayed converged throughout. Old pods deregister before
+    stopping, and both images share the last step, so there was no false alarm.
+  - fleet-management doesn't run on kind; its gate and metrics are covered by tests (an installation
+    whose schema hasn't converged held at `retry_later`, then moved on).
+
