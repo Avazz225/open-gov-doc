@@ -1626,6 +1626,13 @@ postgresql:
     storage:
       size: 10Gi
       storageClassName: ""
+    # Instances on different nodes (P106-S5, ADR 0290): the operator's pod
+    # anti-affinity on `topologyKey`; "preferred" still schedules all three
+    # on fewer nodes when it must (kind, small clusters), "required" refuses.
+    affinity:
+      enablePodAntiAffinity: true
+      topologyKey: kubernetes.io/hostname
+      podAntiAffinityType: preferred
     # Synchronous replication: a commit waits for `number` replicas, so a
     # failover loses nothing (RPO 0), at the cost of commit latency.
     # dataDurability "required" stops writes when no replica answers;
@@ -1946,6 +1953,28 @@ networkPolicy:
 # NATS speaks first, so its port bypasses the proxy. Linkerd is tested; Istio
 # gets its injection annotation and istiod's port, untested.
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Spreading replicas over nodes (P106-S5, ADR 0290): with `enabled`, every
+# OG Doc Deployment gets a topologySpreadConstraint on its own pods -
+# `whenUnsatisfiable: ScheduleAnyway` keeps it soft, so a single-node cluster
+# still schedules everything. Soft wasn't enough in the kind rehearsal: after
+# a rolling restart all two-replica services sat on one node. Several nodes
+# should set `DoNotSchedule` (kind/values-multi.yaml). A service can override it under
+# `services.<name>.topologySpread` (same keys, `enabled: false` to opt out).
+# Pair it with `podDisruptionBudget.enabled` on services with two or more
+# replicas, so a node drain never takes the last one.
+# ---------------------------------------------------------------------------
+topologySpread:
+  enabled: false
+  maxSkew: 1
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: ScheduleAnyway
+  # Cordoned and tainted nodes don't count (a drain doesn't block the
+  # evicted replica), and only the current rollout's pods are counted
+  # (a rolling update isn't skewed by the old ReplicaSet) - P106-S5.
+  nodeTaintsPolicy: Honor
+  matchLabelKeys: [pod-template-hash]
+
 # ---------------------------------------------------------------------------
 # Graceful shutdown (P105-S64, found in the kind rehearsal of an upgrade):
 # a pod being replaced keeps serving for `preStopSeconds` before it gets

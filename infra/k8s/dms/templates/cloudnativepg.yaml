@@ -36,6 +36,11 @@ spec:
   {{- with $c.imageName }}
   imageName: {{ . | quote }}
   {{- end }}
+  {{- with $c.affinity }}
+  # P106-S5: instances on different nodes where the cluster has them.
+  affinity:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   inheritedMetadata:
     labels:
       {{- include "dms.serviceSelectorLabels" (dict "root" . "name" "postgresql") | nindent 6 }}

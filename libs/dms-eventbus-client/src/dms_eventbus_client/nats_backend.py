@@ -5,6 +5,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
 import nats
+import nats.errors
 from nats.js import api
 from nats.js.client import JetStreamContext
 from nats.js.errors import NotFoundError
@@ -86,6 +87,54 @@ def _messaging_attributes(subject: str, operation: str) -> dict[str, str]:
     }
 
 
+# NATS at start-up and later (P106-S5, ADR 0290; found in the kind rehearsal
+# with several nodes). A service whose NATS was briefly unreachable at start
+# exited, and Kubernetes' growing restart back-off kept it down for minutes
+# after NATS was back; a running service gave up reconnecting after
+# nats-py's default 60 attempts (about two minutes) and never got its events
+# again. Now the first connection is retried for up to
+# `DMS_NATS_STARTUP_WAIT_SECONDS` (240, inside the chart's startup probe),
+# and an established one reconnects for as long as it takes.
+DEFAULT_STARTUP_WAIT_SECONDS = 240.0
+
+
+async def _connect_waiting(url: str, seconds: float | None = None) -> nats.NATS:
+    if seconds is None:
+        seconds = float(
+            os.environ.get("DMS_NATS_STARTUP_WAIT_SECONDS") or DEFAULT_STARTUP_WAIT_SECONDS
+        )
+    deadline = asyncio.get_running_loop().time() + seconds
+    delay = 1.0
+    while True:
+        try:
+            # The first attempt with a single retry of nats-py's own: it
+            # retries an initial connect while `max_reconnect_attempts` isn't
+            # positive (even with `allow_reconnect=False`) and would never
+            # return; this loop owns the deadline instead.
+            nc = await nats.connect(
+                url,
+                connect_timeout=5,
+                allow_reconnect=False,
+                max_reconnect_attempts=1,
+                reconnect_time_wait=1,
+            )
+            # Established: from now on reconnect for as long as it takes
+            # (nats-py reads its options when a connection breaks).
+            nc.options["allow_reconnect"] = True
+            nc.options["max_reconnect_attempts"] = -1
+            nc.options["reconnect_time_wait"] = 2
+            return nc
+        except (OSError, TimeoutError, nats.errors.Error) as exc:
+            if asyncio.get_running_loop().time() + delay > deadline:
+                raise
+            logger.warning(
+                "nats_unreachable_at_startup",
+                extra={"error": type(exc).__name__, "retry_in_seconds": delay},
+            )
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 10.0)
+
+
 class NatsEventBusClient(EventBusClient):
     """Default from concept 3.4: NATS JetStream as the event bus backend.
 
@@ -117,7 +166,7 @@ class NatsEventBusClient(EventBusClient):
         self._js: JetStreamContext | None = None
 
     async def connect(self) -> None:
-        self._nc = await nats.connect(self._url)
+        self._nc = await _connect_waiting(self._url)
         self._js = self._nc.jetstream()
         if self._ensure_stream:
             assert self._stream is not None

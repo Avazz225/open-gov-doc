@@ -1,0 +1,18 @@
+# The kind cluster with several nodes (P106-S5, ADR 0290): a control plane
+# and two workers, so topology spread, anti-affinity, a node drain and a lost
+# node can be rehearsed. Calico as in cluster.yaml. Used by
+# `DMS_K8S_MULTI_NODE=1 scripts/k8s/kind-up.sh`.
+#
+# Needs `sudo sysctl fs.inotify.max_user_instances=512` on the host: every
+# kubelet holds inotify instances, and the default 128 lets the workers fail
+# to join (P105-S56). kind-up.sh checks it before creating the cluster.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: og-doc
+networking:
+  disableDefaultCNI: true
+  podSubnet: 192.168.0.0/16
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker

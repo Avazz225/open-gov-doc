@@ -161,8 +161,19 @@ def deployed_images(ns: str, release: str) -> dict[str, str]:
     }
 
 
-def start_availability(ns: str, release: str, image: str, seconds: int, meshed: bool = True) -> str:
+def start_availability(
+    ns: str, release: str, image: str, seconds: int, meshed: bool = True, node: str = ""
+) -> str:
     probe_ns = "ingress-nginx"  # allowed to reach the gateway (NetworkPolicy)
+    # The smoke check removes this namespace without waiting; a namespace
+    # still terminating takes no new pods (found in P106-S5).
+    for _ in range(120):
+        phase = kubectl(
+            "get", "namespace", probe_ns, "-o", "jsonpath={.status.phase}", check_rc=False
+        ).strip()
+        if phase != "Terminating":
+            break
+        time.sleep(2)
     if not kubectl("get", "namespace", probe_ns, check_rc=False).strip():
         kubectl("create", "namespace", probe_ns)
         created_namespaces.add(probe_ns)
@@ -181,6 +192,9 @@ def start_availability(ns: str, release: str, image: str, seconds: int, meshed: 
             "command": ["/app/.venv/bin/python", "-c", AVAILABILITY, gw, str(seconds)],
         }], "restartPolicy": "Never"},
     }  # fmt: skip
+    if node:  # P106-S5: off the nodes being drained or lost
+        overrides["spec"]["nodeName"] = node
+        overrides["spec"]["tolerations"] = [{"operator": "Exists"}]
     kubectl("-n", probe_ns, "run", name, f"--image={image}", "--restart=Never",
             f"--overrides={json.dumps(overrides)}")  # fmt: skip
     for _ in range(60):
@@ -451,11 +465,26 @@ def _run_call(run_id: str, what: str) -> str:
 # --- 4. encryption at rest ---------------------------------------------------------------
 
 
+def _retry(call, attempts: int = 6, delay: float = 10.0):
+    """A kubectl call that may meet a pod still moving (P106-S5: right after a
+    node came back)."""
+    for attempt in range(attempts):
+        try:
+            return call()
+        except RuntimeError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(delay)
+
+
 def encryption(ns: str, release: str) -> None:
-    status = json.loads(
-        kubectl("-n", ns, "exec", f"deploy/{release}-dms-storage-service", "-c", "storage-service",
-                "--", "/app/.venv/bin/python", "-m", "storage_service.encryption_cli", "status")
-    )  # fmt: skip
+    def read() -> str:
+        return kubectl(
+            "-n", ns, "exec", f"deploy/{release}-dms-storage-service", "-c", "storage-service",
+            "--", "/app/.venv/bin/python", "-m", "storage_service.encryption_cli", "status",
+        )  # fmt: skip
+
+    status = json.loads(_retry(read))
     check("every stored copy is encrypted with the current master key",
           status["enabled"] and status["plaintext"] == 0 and status["to_rewrap"] == 0
           and not status["missing_keys"],
@@ -464,12 +493,189 @@ def encryption(ns: str, release: str) -> None:
                                                    "to_rewrap", "missing_keys")}  # fmt: skip
 
 
+# --- 6. several nodes (P106-S5) ---------------------------------------------------------
+
+
+def _nodes() -> tuple[str, list[str]]:
+    """(control plane, workers) of the cluster."""
+    items = json.loads(kubectl("get", "nodes", "-o", "json"))["items"]
+    control = [
+        n["metadata"]["name"]
+        for n in items
+        if "node-role.kubernetes.io/control-plane" in n["metadata"]["labels"]
+    ]
+    workers = sorted(n["metadata"]["name"] for n in items if n["metadata"]["name"] not in control)
+    return control[0], workers
+
+
+def _schedulable_nodes() -> list[str]:
+    """Nodes that take ordinary workloads (no NoSchedule taint)."""
+    items = json.loads(kubectl("get", "nodes", "-o", "json"))["items"]
+    return [
+        n["metadata"]["name"]
+        for n in items
+        if not any(t.get("effect") == "NoSchedule" for t in n["spec"].get("taints") or [])
+    ]
+
+
+def _pods_per_node(ns: str, release: str) -> dict[str, list[str]]:
+    """Deployment (or CloudNativePG cluster) -> the nodes of its running pods."""
+    pods = json.loads(kubectl("-n", ns, "get", "pods", "-o", "json"))["items"]
+    out: dict[str, list[str]] = {}
+    for pod in pods:
+        if pod["status"].get("phase") != "Running":
+            continue
+        labels = pod["metadata"].get("labels", {})
+        owner = labels.get("cnpg.io/cluster") or labels.get("app.kubernetes.io/component")
+        if owner and pod["spec"].get("nodeName"):
+            out.setdefault(owner, []).append(pod["spec"]["nodeName"])
+    return out
+
+
+def _unavailable(ns: str, release: str) -> list[str]:
+    deployments = json.loads(kubectl("-n", ns, "get", "deploy", "-o", "json"))["items"]
+    return [
+        d["metadata"]["name"].removeprefix(f"{release}-dms-")
+        for d in deployments
+        if (d["status"].get("availableReplicas") or 0) < (d["spec"].get("replicas") or 0)
+    ]
+
+
+def _wait_available(ns: str, release: str, seconds: int) -> tuple[float, list[str]]:
+    t0 = time.time()
+    while time.time() - t0 < seconds:
+        missing = _unavailable(ns, release)
+        if not missing:
+            return time.time() - t0, []
+        time.sleep(5)
+    return time.time() - t0, _unavailable(ns, release)
+
+
+def spread(ns: str, release: str) -> None:
+    deployments = json.loads(kubectl("-n", ns, "get", "deploy", "-o", "json"))["items"]
+    multi = [
+        d["metadata"]["name"].removeprefix(f"{release}-dms-")
+        for d in deployments
+        if (d["spec"].get("replicas") or 1) >= 2
+    ]
+    nodes = _pods_per_node(ns, release)
+    together = [n for n in multi if len(set(nodes.get(n, []))) < 2]
+    check("replicas of a service run on different nodes", not together,
+          f"{len(multi)} services with 2+ replicas" + (f"; together: {together}" if together
+                                                     else ""))  # fmt: skip
+    pg = nodes.get(f"{release}-dms-pg", [])
+    # As many nodes as there are instances, or as there are nodes to run them
+    # on: on kind the control plane takes no workloads, so three instances
+    # share two workers ("preferred" anti-affinity).
+    want = min(len(pg), len(_schedulable_nodes()))
+    check("the database instances spread over the schedulable nodes",
+          len(pg) >= 2 and len(set(pg)) >= want,
+          f"{len(pg)} instances on {len(set(pg))} of {want} possible nodes")  # fmt: skip
+    report["spread"] = {
+        "services_with_replicas": len(multi),
+        "together": together,
+        "database_nodes": sorted(pg),
+    }
+
+
+def drain(ns: str, release: str, control: str, node: str) -> None:
+    """A node drained while the API is polled: the PodDisruptionBudgets keep
+    one replica of every two-replica service; single-replica services move."""
+    images = deployed_images(ns, release)
+    probe = start_availability(ns, release, images["gateway-service"], 900, node=control)
+    time.sleep(10)
+    t0 = time.time()
+    out = subprocess.run(
+        ["kubectl", "drain", node, "--ignore-daemonsets", "--delete-emptydir-data",
+         "--timeout=600s"],
+        capture_output=True, text=True, timeout=700,
+    )  # fmt: skip
+    t1 = time.time()
+    back, missing = _wait_available(ns, release, 300)
+    time.sleep(10)
+    avail = availability_result(probe, t0, time.time())
+    kubectl("uncordon", node)
+    why = "" if out.returncode == 0 else f": {out.stderr[-300:]}"
+    check("a node drains within the PodDisruptionBudgets", out.returncode == 0,
+          f"{t1 - t0:.0f} s{why}")  # fmt: skip
+    gone = f"; missing: {missing}" if missing else ""
+    check("every Deployment is available again after the drain", not missing,
+          f"{back:.0f} s after the drain{gone}")  # fmt: skip
+    check("the API stayed available during the drain", avail["failed"] == 0,
+          f"{avail['requests']} requests, {avail['failed']} failed, longest gap "
+          f"{avail['longest_gap_seconds']} s")  # fmt: skip
+    report["drain"] = {
+        "node": node,
+        "drain_seconds": round(t1 - t0, 1),
+        "available_after_seconds": round(back, 1),
+        "missing": missing,
+        "availability": avail,
+    }
+
+
+def node_loss(ns: str, release: str, control: str, node: str, wait: int) -> None:
+    """A node's container stopped hard (no drain): what the API notices, and
+    when every Deployment runs elsewhere. Kubernetes evicts the lost node's
+    pods after its default 300 s toleration; pods bound to a local volume on
+    that node can't move (kind's local-path storage) and wait for the node."""
+    images = deployed_images(ns, release)
+    probe = start_availability(ns, release, images["gateway-service"], wait + 120, node=control)
+    time.sleep(10)
+    before = _pods_per_node(ns, release)
+    on_node = sorted(o for o, nodes in before.items() if node in nodes)
+    t0 = time.time()
+    sh("docker", "stop", node)
+    # Kubernetes notices a lost node only after its grace period (about 40 s),
+    # and evicts its pods after the 300 s toleration: watch for the whole
+    # window, noting when Deployments dropped and when all were back.
+    dropped_at = recovered_at = None
+    missing: list[str] = []
+    while time.time() - t0 < wait:
+        missing = _unavailable(ns, release)
+        if missing and dropped_at is None:
+            dropped_at = time.time()
+        if dropped_at is not None and not missing:
+            recovered_at = time.time()
+            break
+        time.sleep(5)
+    avail = availability_result(probe, t0, time.time())
+    sh("docker", "start", node)
+    kubectl("wait", "--for=condition=Ready", f"node/{node}", "--timeout=300s", check_rc=False)
+    healed, still = _wait_available(ns, release, 600)
+    check("the API answered while a node was lost", avail["failed"] == 0,
+          f"{avail['requests']} requests, {avail['failed']} failed, longest gap "
+          f"{avail['longest_gap_seconds']} s")  # fmt: skip
+    gone = f"; missing: {still}" if still else ""
+    check("every Deployment runs again after the node came back", not still,
+          f"{healed:.0f} s after its restart{gone}")  # fmt: skip
+    report["node_loss"] = {
+        "node": node,
+        "had_pods_of": on_node,
+        "deployments_dropped_after_seconds": round(dropped_at - t0, 1) if dropped_at else None,
+        "all_available_without_it_after_seconds": (
+            round(recovered_at - t0, 1) if recovered_at else None
+        ),
+        "missing_at_end_of_window": missing,
+        "availability": avail,
+        "healed_after_restart_seconds": round(healed, 1),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--namespace", default="og-doc")
     parser.add_argument("--release", default="og")
     parser.add_argument("--skip-upgrade", action="store_true")
     parser.add_argument("--skip-reorg", action="store_true")
+    parser.add_argument(
+        "--multi-node", action="store_true", help="spread, a drained and a lost node (P106-S5)"
+    )
+    parser.add_argument(
+        "--node-loss-wait",
+        type=int,
+        default=480,
+        help="seconds to wait for the Deployments while a node is lost",
+    )
     parser.add_argument("--report", default=None, help="write the result as JSON to this file")
     a = parser.parse_args()
     t0 = time.monotonic()
@@ -483,6 +689,12 @@ def main() -> int:
     if not a.skip_reorg:
         print("3. reorganisation through a database failover", flush=True)
         reorg_through_failover(a.namespace, a.release)
+    if a.multi_node:
+        control, workers = _nodes()
+        print(f"6. several nodes: {control} + {workers}", flush=True)
+        spread(a.namespace, a.release)
+        drain(a.namespace, a.release, control, workers[0])
+        node_loss(a.namespace, a.release, control, workers[-1], a.node_loss_wait)
     print("4. encryption at rest", flush=True)
     encryption(a.namespace, a.release)
     print("5. after", flush=True)

@@ -9,6 +9,10 @@
 #                                             # (P105-S57, kind/values-hardened.yaml)
 #   DMS_K8S_HA_DB=1 scripts/k8s/kind-up.sh     # plus CloudNativePG as the database
 #                                             # (P105-S60, kind/values-ha-db.yaml)
+#   DMS_K8S_MULTI_NODE=1 scripts/k8s/kind-up.sh  # a control plane and two workers,
+#                                             # replicas spread (P106-S5,
+#                                             # kind/cluster-multi.yaml, values-multi.yaml;
+#                                             # needs fs.inotify.max_user_instances >= 512)
 #   scripts/k8s/kind-down.sh            # remove the cluster
 #
 # Builds nothing: the images come from `docker compose -f infra/docker-compose.yml
@@ -64,6 +68,19 @@ if ! command -v helm >/dev/null; then
     tar -xzf "$tmp/helm.tgz" -C "$tmp"
     install -m 0755 "$tmp/linux-amd64/helm" "$bin/helm"
     rm -rf "$tmp"
+fi
+
+multi=()
+if [[ "${DMS_K8S_MULTI_NODE:-0}" == "1" ]]; then
+    # P106-S5: every kubelet holds inotify instances; at the default 128 the
+    # workers fail to join, so stop before creating anything.
+    limit="$(cat /proc/sys/fs/inotify/max_user_instances)"
+    if (( limit < 512 )); then
+        echo "fs.inotify.max_user_instances is $limit - run: sudo sysctl fs.inotify.max_user_instances=512" >&2
+        exit 1
+    fi
+    DMS_KIND_CONFIG="${DMS_KIND_CONFIG:-$root/infra/k8s/kind/cluster-multi.yaml}"
+    multi=(-f "$root/infra/k8s/kind/values-multi.yaml")
 fi
 
 if ! kind get clusters 2>/dev/null | grep -qx "$cluster"; then
@@ -126,7 +143,8 @@ kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -
 existed=0
 helm status "$release" -n "$namespace" >/dev/null 2>&1 && existed=1
 helm upgrade --install "$release" "$root/infra/k8s/dms" -n "$namespace" \
-    -f "$root/infra/k8s/kind/values.yaml" "${hardened[@]}" ${DMS_K8S_EXTRA_VALUES:+-f "$DMS_K8S_EXTRA_VALUES"} \
+    -f "$root/infra/k8s/kind/values.yaml" "${hardened[@]}" "${multi[@]}" \
+    ${DMS_K8S_EXTRA_VALUES:+-f "$DMS_K8S_EXTRA_VALUES"} \
     --wait --timeout 20m
 # Rebuilt images keep their tag (the chart's version), so an upgrade leaves
 # running pods on the old image (found in P105-S62): restart every OG Doc

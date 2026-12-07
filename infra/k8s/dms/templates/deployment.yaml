@@ -105,6 +105,24 @@ spec:
       {{- end }}
     spec:
       serviceAccountName: {{ include "dms.serviceFullname" (dict "root" $ "name" $name) }}
+      {{- $spread := mergeOverwrite (deepCopy $.Values.topologySpread) (default dict $svc.topologySpread) }}
+      {{- if $spread.enabled }}
+      # P106-S5 (ADR 0290): this service's replicas spread over the nodes.
+      topologySpreadConstraints:
+        - maxSkew: {{ $spread.maxSkew }}
+          topologyKey: {{ $spread.topologyKey | quote }}
+          whenUnsatisfiable: {{ $spread.whenUnsatisfiable }}
+          {{- with $spread.nodeTaintsPolicy }}
+          nodeTaintsPolicy: {{ . }}
+          {{- end }}
+          {{- with $spread.matchLabelKeys }}
+          matchLabelKeys:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          labelSelector:
+            matchLabels:
+              {{- include "dms.serviceSelectorLabels" (dict "root" $ "name" $name) | nindent 14 }}
+      {{- end }}
       terminationGracePeriodSeconds: {{ $.Values.shutdown.terminationGracePeriodSeconds }}
       {{- if $tls }}
       # P105-S57: the CA of the shared components added to the system bundle.

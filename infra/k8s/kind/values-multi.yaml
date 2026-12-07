@@ -1,0 +1,22 @@
+# Several nodes on kind (P106-S5, ADR 0290), on top of values.yaml (and the
+# hardened and HA-database files): every OG Doc Deployment spreads its
+# replicas over the nodes, and the CloudNativePG instances prefer
+# different nodes (the chart's default `affinity`). The services with two
+# replicas already carry PodDisruptionBudgets, so a drain keeps one of each.
+topologySpread:
+  enabled: true
+  # Hard: soft spreading left every two-replica service on one node after a
+  # rolling restart (first run). Cordoned nodes don't count (chart default
+  # nodeTaintsPolicy: Honor), so a drain still places the evicted replica.
+  whenUnsatisfiable: DoNotSchedule
+
+services:
+  # Every request's rights check goes through permission-service; as a single
+  # instance, moving it off a drained node left a gap of about 30 s in the
+  # first runs. Two replicas (it is built for that since P95, ADR 0265) and a
+  # budget that keeps one.
+  permission-service:
+    replicas: 2
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1

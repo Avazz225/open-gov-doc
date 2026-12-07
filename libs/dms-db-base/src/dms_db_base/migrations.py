@@ -38,6 +38,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import os
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
@@ -123,6 +124,58 @@ def _is_lock_timeout(exc: BaseException) -> bool:
         getattr(orig, "__cause__", None), "sqlstate", None
     )
     return code == LOCK_NOT_AVAILABLE or "lock timeout" in str(exc).lower()
+
+
+# Waiting for the database at start-up (P106-S5, ADR 0290; found in the kind
+# rehearsal with several nodes). Every service migrates first thing in its
+# lifespan; when the database was briefly unreachable - a failover, its node
+# lost or drained - the process exited, Kubernetes restarted it with a
+# growing back-off (up to five minutes) and the service stayed down long
+# after the database was back. Now `run()` waits for a connection, up to
+# `DMS_DB_STARTUP_WAIT_SECONDS` (240, inside the chart's five-minute
+# startup probe), and only then gives up.
+DEFAULT_STARTUP_WAIT_SECONDS = 240.0
+
+
+def _is_unreachable(exc: BaseException) -> bool:
+    if isinstance(exc, OSError | TimeoutError):
+        return True
+    if isinstance(exc, DBAPIError):
+        if exc.connection_invalidated:
+            return True
+        state = getattr(exc.orig, "sqlstate", None) or ""
+        return state.startswith("08") or state in {"57P01", "57P02", "57P03"}
+    try:
+        import asyncpg
+    except ImportError:  # pragma: no cover
+        return False
+    return isinstance(exc, asyncpg.CannotConnectNowError | asyncpg.PostgresConnectionError)
+
+
+async def wait_for_database(engine: AsyncEngine, seconds: float | None = None) -> None:
+    """Returns once a connection works; re-raises the last error when the
+    database stayed unreachable for `seconds`, and any other error at once
+    (a wrong password won't heal by waiting)."""
+    if seconds is None:
+        seconds = float(
+            os.environ.get("DMS_DB_STARTUP_WAIT_SECONDS") or DEFAULT_STARTUP_WAIT_SECONDS
+        )
+    deadline = time.monotonic() + seconds
+    delay = 1.0
+    while True:
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+            return
+        except Exception as exc:  # noqa: BLE001 - sorted below
+            if not _is_unreachable(exc) or time.monotonic() + delay > deadline:
+                raise
+            logger.warning(
+                "database_unreachable_at_startup",
+                extra={"error": type(exc).__name__, "retry_in_seconds": delay},
+            )
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 10.0)
 
 
 class MigrationRunner:
@@ -282,6 +335,7 @@ class MigrationRunner:
         `contract_up_to` stay pending (reported, not an error)."""
         started = time.monotonic()
         report = MigrationReport(schema=self.schema)
+        await wait_for_database(self.engine)
         async with self.engine.connect() as conn:
             # The lock first: even `CREATE SCHEMA/TABLE IF NOT EXISTS` of the
             # journal collides on the system catalog when two replicas start
