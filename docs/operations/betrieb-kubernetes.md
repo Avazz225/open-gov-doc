@@ -80,6 +80,11 @@ P106-S1; before that some were `500`), and are answered again once the new prima
 reorganisation run, continues; what failed in the pause is retried (section 6). Switch synchronous replication on
 (`postgresql.cloudnativepg.synchronous.enabled`) where losing the last commits isn't acceptable.
 
+**After losing a node** (found in P106-S5): an instance that was primary when its node went away may
+not rejoin. Its log says „requested timeline N does not contain minimum recovery point". The cluster
+runs on without it. Rebuild it by deleting its claim and pod (`kubectl -n <ns> delete pvc,pod
+<cluster>-<n>`); the operator clones it again from the primary.
+
 ## 5. Upgrades without downtime
 
 An OG Doc release changes component versions; the chart deploys their images with a rolling update.
@@ -173,6 +178,11 @@ There is no LTS line: the fix is the update to the current release (section 5).
   **Put the ingress controller in the mesh,** or let such clients retry idempotent requests.
 - **A reorganisation run through a failover** ends `completed_with_errors` with the few items that
   failed in the write pause (7–12 per pass). A second start retries only those; plan it in.
+
+**Several nodes** (P106-S5): spread the replicas (`topologySpread` with `DoNotSchedule`), give the
+hot-path services two replicas with budgets (P106-S5b), and run Linkerd in HA mode. Outside HA mode its
+injector webhook lets pods start without a proxy while the injector moves. The event bus (NATS) is
+still a single point of failure until P106-S5c. Its storage must be able to follow it to another node.
 
 ## 9. Limits
 

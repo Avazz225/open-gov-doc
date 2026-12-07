@@ -9,6 +9,10 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Several nodes** (P106-S5, chart, kind): `topologySpread` for every Deployment, CloudNativePG
+  anti-affinity, a kind cluster with two workers (`DMS_K8S_MULTI_NODE=1`, Linkerd in HA mode), and
+  `scripts/k8s/rehearsal.py --multi-node` (spread, drain, lost node).
+
 - **Rollouts wait for the schema** (P106-S4, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md);
   registry-service, fleet-management-service): `GET /schema/summary` reports whether every service
   type has converged on its last migration step. A fleet rollout's `verify` step holds at
@@ -559,6 +563,12 @@ versions per [SemVer](https://semver.org/).
   product attributes say „OG Doc".
 
 ### Fixed
+
+- **Services stayed down after a short database or NATS outage** (P106-S5, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md);
+  dms-db-base, dms-eventbus-client, every service): a service that couldn't reach them at start-up
+  exited, and Kubernetes' restart back-off kept it down for minutes. Now it waits up to 240 s
+  (`DMS_DB_STARTUP_WAIT_SECONDS`, `DMS_NATS_STARTUP_WAIT_SECONDS`), and an established NATS
+  connection reconnects without a limit (it gave up after about two minutes).
 
 - **registry-service's fleet paths were always closed** (P106-S4): it never got
   `DMS_FLEET_AGENT_API_KEY` in Compose or Helm, so the fleet overview couldn't read replica health.

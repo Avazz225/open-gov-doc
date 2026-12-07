@@ -165,6 +165,23 @@ commits) and a point-in-time restore. Switching an existing release from
 `bundled` to `cloudnativepg` starts with an empty database - move the data
 with a dump and restore (or `bootstrap.import`) first.
 
+## Several nodes (P106-S5)
+
+`DMS_K8S_HARDENED=1 DMS_K8S_HA_DB=1 DMS_K8S_MULTI_NODE=1 scripts/k8s/kind-up.sh` builds a control plane
+and two workers (`kind/cluster-multi.yaml`). The host needs `fs.inotify.max_user_instances` of at least
+512; the script checks it.
+- **Spreading:** with `kind/values-multi.yaml`, every Deployment spreads its replicas
+  (`topologySpread`, `DoNotSchedule`; cordoned nodes don't count).
+- **Database:** the CloudNativePG instances prefer different nodes.
+- **Mesh:** Linkerd runs in HA mode.
+- **Rehearsal:** `scripts/k8s/rehearsal.py --multi-node` checks the spread, drains a worker and stops
+  the other.
+
+The findings are in ADR 0290 („Built in P106-S5"). Two matter most:
+- NATS runs once, and the services need it to start (P106-S5c).
+- kind's local-path storage pins every claim to its node, so a drain can't move NATS, MinIO or a
+  database instance.
+
 ## Volumes per service (P106-S3)
 
 Every entry of `services` can carry:

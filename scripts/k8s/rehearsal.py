@@ -206,6 +206,12 @@ def start_availability(
     return name
 
 
+def _answered(avail: dict) -> bool:
+    """Every request answered - and there were requests (a probe that never
+    ran must not pass, found in P106-S5)."""
+    return avail["requests"] > 0 and avail["failed"] == 0
+
+
 def availability_result(name: str, upgrade_start: float, upgrade_end: float) -> dict:
     log = kubectl("-n", "ingress-nginx", "logs", name, "-c", "probe")
     kubectl("-n", "ingress-nginx", "delete", "pod", name, "--wait=false", check_rc=False)
@@ -303,7 +309,7 @@ def upgrade(ns: str, release: str) -> None:
           + ("" if out.returncode == 0 else f": {out.stderr.strip()[-300:]}"))  # fmt: skip
     time.sleep(10)  # and a little after
     avail = availability_result(probe, t0, time.time())
-    check("the API stayed available during the upgrade", avail["failed"] == 0,
+    check("the API stayed available during the upgrade", _answered(avail),
           f"{avail['requests']} requests, {avail['failed']} failed, longest gap "
           f"{avail['longest_gap_seconds']} s")  # fmt: skip
     now = deployed_images(ns, release)
@@ -346,7 +352,7 @@ def rolling_restart(ns: str, release: str) -> None:
     t1 = time.time()
     time.sleep(10)
     avail = availability_result(probe, t0, time.time())
-    check("the API stayed available while every Deployment was replaced", avail["failed"] == 0,
+    check("the API stayed available while every Deployment was replaced", _answered(avail),
           f"{len(ours)} Deployments in {t1 - t0:.0f} s, {avail['requests']} requests, "
           f"{avail['failed']} failed, longest gap {avail['longest_gap_seconds']} s")  # fmt: skip
     report["rolling_restart"] = {"deployments": len(ours), "seconds": round(t1 - t0, 1),
@@ -601,7 +607,7 @@ def drain(ns: str, release: str, control: str, node: str) -> None:
     gone = f"; missing: {missing}" if missing else ""
     check("every Deployment is available again after the drain", not missing,
           f"{back:.0f} s after the drain{gone}")  # fmt: skip
-    check("the API stayed available during the drain", avail["failed"] == 0,
+    check("the API stayed available during the drain", _answered(avail),
           f"{avail['requests']} requests, {avail['failed']} failed, longest gap "
           f"{avail['longest_gap_seconds']} s")  # fmt: skip
     report["drain"] = {
@@ -642,7 +648,7 @@ def node_loss(ns: str, release: str, control: str, node: str, wait: int) -> None
     sh("docker", "start", node)
     kubectl("wait", "--for=condition=Ready", f"node/{node}", "--timeout=300s", check_rc=False)
     healed, still = _wait_available(ns, release, 600)
-    check("the API answered while a node was lost", avail["failed"] == 0,
+    check("the API answered while a node was lost", _answered(avail),
           f"{avail['requests']} requests, {avail['failed']} failed, longest gap "
           f"{avail['longest_gap_seconds']} s")  # fmt: skip
     gone = f"; missing: {still}" if still else ""

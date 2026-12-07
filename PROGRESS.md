@@ -72,6 +72,70 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P106-S5, several nodes
+([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S5").
+**Next: P106-S5b**, hot-path services redundant (user request). After it comes **P106-S5c**, NATS
+without a single point of failure (user decision), then S6.
+
+**What changed:**
+- **Chart:**
+  - `topologySpread` (off by default; `nodeTaintsPolicy: Honor`, `matchLabelKeys`) per Deployment;
+  - CloudNativePG `affinity` (preferred anti-affinity);
+  - tests `test_topology_spread.py`.
+- **kind:**
+  - `cluster-multi.yaml` and `values-multi.yaml` (DoNotSchedule; permission-service 2 replicas and a
+    PDB);
+  - `kind-up.sh` gets `DMS_K8S_MULTI_NODE=1` and checks the inotify limit;
+  - `mesh-up.sh` installs Linkerd in HA mode there (2 controllers, webhook `Fail`) and restarts viz
+    after the upgrade.
+- **Startup fixes (all services, through the libraries):**
+  - dms-db-base `wait_for_database`: `MigrationRunner.run()` waits up to
+    `DMS_DB_STARTUP_WAIT_SECONDS` (240);
+  - dms-eventbus-client waits up to `DMS_NATS_STARTUP_WAIT_SECONDS` (240), then reconnects without a
+    limit. The first attempt uses `max_reconnect_attempts=1`, since nats-py otherwise retries the
+    initial connect forever.
+- **`rehearsal.py --multi-node`:**
+  - spread, drain, lost node;
+  - a probe pinned to the control plane;
+  - waits for a terminating namespace, uses a fixed node-loss window, retries `kubectl exec`;
+  - a probe without requests fails.
+- **Docs:**
+  - ADR 0290, betrieb-kubernetes (rebuilding a database instance after a lost node, several nodes),
+    `infra/k8s/README.md`;
+  - results `docs/operations/multi-node-kind-2026-12-07.json`;
+  - CHANGELOG, IMPLEMENTATION_PLAN (the result, S5b and S5c).
+- **Versions:** none raised. dms-db-base 1.1.0 and dms-eventbus-client 1.1.0 have been raised since
+  release 1.0.1.
+
+**Three runs on kind** (control plane and 2 workers; the old single-node cluster replaced, its NRW
+structure gone; state file kept as `loadtest/results/reorg-volume-state.single-node-2026-12-07.json`):
+- **Run 1 (as built):** drain 35 s, then 18 Deployments missing and 515 of 699 requests failed.
+  Services exited at start-up without the database or NATS.
+- **Run 2 (startup fixes):**
+  - drain 28 s; 32 of 647 failed, longest gap 29.8 s; only the pinned components missing;
+  - but auth→Keycloak and gateway→Redis ran without mTLS. The single injector had moved, and its
+    webhook is `Ignore`.
+  - Soft spreading put every two-replica service on one node.
+- **Run 3 (Linkerd HA, hard spread, permission ×2):**
+  - spread ok, smoke 20/20 before and after;
+  - the drain timed out: NATS, audit-, integration-service and a database instance couldn't leave the
+    node (local-path). Restarted pods gave up waiting for NATS after 240 s, and the API failed.
+  - The node-loss probe didn't run (0 requests); the check now fails on that.
+- **Also:** a CloudNativePG instance that was primary when its node was lost couldn't rejoin (timeline
+  1 vs 3); rebuilt by deleting its claim and pod.
+
+**Checks:**
+- dms-db-base 26 (+3), dms-eventbus-client 26 (+2).
+- permission-service 255, reorg-service 9, audit-service 59; chart tests 31 (+3).
+- ruff, `versions.py check`.
+
+**State left behind:**
+- kind runs 3 nodes: release revision 3, Linkerd HA, CloudNativePG 3/3 healthy, every Deployment
+  available.
+- The NRW structure needs seeding again for the S6 rehearsal (`loadtest/reorg_volume.py seed`, plus
+  the dev licence through `og-license issue --dev`).
+- The host keeps `fs.inotify.max_user_instances=512` until it reboots.
+
 **Last completed:** P106-S4, fleet gate on the schema state
 ([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S4").
 **Next: P106-S5**, multi-node: topology spread and anti-affinity in the chart, a kind cluster with two

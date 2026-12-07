@@ -176,3 +176,52 @@ the chart can't keep some services' data.
   - fleet-management doesn't run on kind; its gate and metrics are covered by tests (an installation
     whose schema hasn't converged held at `retry_later`, then moved on).
 
+## Built in P106-S5 — several nodes
+
+- **Chart:**
+  - `topologySpread` (off by default; `maxSkew`, `topologyKey`, `whenUnsatisfiable`,
+    `nodeTaintsPolicy: Honor`, `matchLabelKeys: [pod-template-hash]`), overridable per service;
+  - CloudNativePG pod anti-affinity (`postgresql.cloudnativepg.affinity`, preferred);
+  - chart test `test_topology_spread.py`.
+- **kind:**
+  - `cluster-multi.yaml` (control plane and two workers) and `values-multi.yaml` (hard spread,
+    permission-service with two replicas and a budget);
+  - `DMS_K8S_MULTI_NODE=1 scripts/k8s/kind-up.sh` checks the inotify limit first;
+  - `mesh-up.sh` installs Linkerd in HA mode there.
+- **`scripts/k8s/rehearsal.py --multi-node`:** spread, a drain while the API is polled, and a node
+  stopped hard for a fixed window. The probe is pinned to the control plane.
+- **Three runs on kind** (`docs/operations/multi-node-kind-2026-12-07.json`) found:
+  1. **Services exited when the database or NATS was unreachable at start-up.** Kubernetes' growing
+     restart back-off (up to 5 minutes) then kept them down long after the database was back.
+     - Fixed: `MigrationRunner.run()` waits for the database (`wait_for_database`,
+       `DMS_DB_STARTUP_WAIT_SECONDS`, 240).
+     - The event-bus client waits for NATS (`DMS_NATS_STARTUP_WAIT_SECONDS`, 240) and then
+       reconnects without a limit; nats-py's default gave up after about two minutes.
+     - nats-py retries an initial connect forever while `max_reconnect_attempts` isn't positive,
+       even without `allow_reconnect`. So the first attempt uses one retry, and the limit is lifted
+       once connected.
+  2. **The mesh was bypassed silently.** The single proxy injector sat on the drained node; Keycloak
+     and Redis, recreated meanwhile, started without a proxy (webhook `failurePolicy: Ignore`) and
+     talked in plaintext. The smoke check caught it.
+     - Fixed: Linkerd HA mode (two controllers, `failurePolicy: Fail`).
+     - linkerd-viz needs a restart after that upgrade, which `mesh-up.sh` now does.
+  3. **Soft spreading didn't hold:** after a rolling restart all two-replica services sat on one
+     node. Fixed: `DoNotSchedule` for several nodes, with cordoned nodes not counted.
+  4. **A single-instance permission-service** on the request path left a gap of about 30 s when it
+     moved. It now runs twice on kind; the general rule is P106-S5b (user request).
+  5. **NATS is a single point of failure, and the services can't start without it.** On kind its
+     local volume can't leave a drained node. Every pod restarting meanwhile gave up after 240 s, the
+     API failed although the hot-path services were redundant, and the drain timed out. This is
+     P106-S5c (user decision): starting without NATS, and NATS as a cluster.
+  6. **A CloudNativePG instance that was primary when its node was lost couldn't rejoin.** It had
+     timeline 1 while the cluster was on 3. It was rebuilt by deleting its claim and pod; the
+     operator guide names the step.
+  7. **kind's local-path storage pins every claim to its node** (NATS, MinIO, audit-service,
+     integration-service, database instances). Draining such a node can't move them. With network
+     storage they would move.
+- **Script fixes found on the way:** waiting for a namespace still terminating; a node-loss window
+  that starts counting only once the node is noticed; retries for `kubectl exec` into a pod that is
+  moving; a probe without requests now fails.
+- **State:** run 3 passed spread and smoke 20/20 before and after. The drain and the node loss fail
+  for finding 5 (and 7 on kind).
+

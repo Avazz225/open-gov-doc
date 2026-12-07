@@ -7123,6 +7123,35 @@ last.
   - **kind:** `kind/cluster-multi.yaml` with two workers. The machine needs
     `fs.inotify.max_user_instances=512`, which the user sets;
   - **rehearsal:** `kubectl drain` against the PodDisruptionBudgets, and a lost node.
+  - ✅ **Result** (ADR 0290, "Built in P106-S5"): chart spread and CNPG anti-affinity, kind with two
+    workers, Linkerd HA, `rehearsal.py --multi-node`; three runs. Fixed: services waiting for the
+    database and NATS at start-up, NATS reconnecting without a limit, the mesh no longer bypassed while
+    the injector moves, hard spread. Open, so new sessions S5b (hot-path services redundant, user
+    request) and S5c (NATS without a single point of failure, user decision). On kind, drain and node
+    loss still fail for NATS.
+- **P106-S5b — Hot-path services redundant** (user request 2026-12-07, after the multi-node runs of
+  S5): services most requests pass through run with two replicas by default, spread over nodes and
+  with a PodDisruptionBudget — in the chart, not only on kind.
+  - **Candidates:** permission-service (built for replicas since P95), folder-service,
+    auth-service, registry-service.
+  - **Per candidate:** review its in-process loops (folder retention; auth's superuser expiry,
+    directory reconcile, group mirror, tracking retention; registry's replica poll). Each must be safe
+    to run twice: an advisory lock or `SKIP LOCKED`, otherwise add one.
+  - **Connection budget** (ADR 0254) recalculated for the extra pods.
+  - **Not:** services with a ReadWriteOnce volume (audit-, integration-service) — they stay single
+    until their storage is shared.
+  - Tests for the loops run twice in parallel; on kind a drain without a gap from these services.
+- **P106-S5c — NATS without a single point of failure** (user decision 2026-12-07, after the multi-node
+  runs of S5): today every service needs NATS to start, and NATS runs once. When NATS was gone for longer
+  than the start-up wait (a drain of its node on kind), every pod restarting in that window stayed down,
+  folder-service among them — the API failed although the hot-path services had two replicas.
+  - **Services start and answer without NATS:** the event-bus client connects in the background;
+    subscriptions apply once it is connected; publishing while it is away answers 503 (P106-S1), not a
+    crashed start.
+  - **NATS as a cluster** in the chart: three servers with JetStream replication (R3), spread over the
+    nodes, with a PodDisruptionBudget; one server stays the default for small installations.
+  - Tests with NATS away at start-up; on kind the multi-node rehearsal again (drain of a NATS node, a
+    lost node) without the API failing.
 - **P106-S6 — Live verification and phase close:** the rehearsal on several nodes, operator guide
   updated, full regression.
 

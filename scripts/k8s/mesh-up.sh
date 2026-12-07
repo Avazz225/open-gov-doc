@@ -60,6 +60,13 @@ elif (( ${#ha[@]} )) && [[ "$(kubectl -n linkerd get deploy linkerd-proxy-inject
         -o jsonpath='{.spec.replicas}')" -lt 2 ]]; then
     echo "upgrading Linkerd to HA mode"
     linkerd upgrade "${ha[@]}" | kubectl apply -f - >/dev/null
+    linkerd check --wait 5m >/dev/null
+    # The viz pods keep proxies of the old control plane; their Prometheus
+    # then refuses the metrics API (403) until they are replaced (P106-S5).
+    if kubectl get namespace linkerd-viz >/dev/null 2>&1; then
+        kubectl -n linkerd-viz rollout restart deploy >/dev/null
+        kubectl -n linkerd-viz rollout status deploy --timeout=5m >/dev/null
+    fi
 fi
 linkerd check --wait 5m >/dev/null && echo "linkerd ready"
 
