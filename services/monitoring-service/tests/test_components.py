@@ -304,6 +304,15 @@ def test_offline_database_check_and_scan(client):
     assert reasons[("npm", "react")] == "keine Datenbank für npm"
     assert reasons[("Debian", "openssl")] == "Image ohne Distribution"
     assert client.get("/vulnerabilities/scans/latest", headers=ADMIN).json()["id"] == scan["id"]
+    # P105-S63: the finding's fix deadline (high: 7 days from the first scan
+    # that saw a fix).
+    latest = client.get("/vulnerabilities/scans/latest", headers=ADMIN).json()
+    deadline = latest["vulnerabilities"][0]["deadline"]
+    assert deadline["status"] == "open" and deadline["deadline_hours"] == 168
+    assert 167 < deadline["remaining_hours"] <= 168 and latest["overdue"] == 0
+    findings = client.get("/vulnerabilities/findings", headers=ADMIN).json()
+    assert [f["finding_id"] for f in findings["findings"]] == ["CVE-2099-0002"]
+    assert findings["counts"]["open"] == 1
 
     # The sensor reads the latest scan.
     app.state.registry_client.list_active_instances.return_value = []
@@ -311,6 +320,7 @@ def test_offline_database_check_and_scan(client):
     assert 'vulnerabilities_known{fixable="true",severity="high"} 1.0' in metrics
     assert "vulnerabilities_scan_age_hours" in metrics
     assert 'vulnerabilities_database_age_days{ecosystem="PyPI"}' in metrics
+    assert 'vulnerabilities_overdue{severity="high"} 0.0' in metrics
 
     assert client.delete("/vulnerabilities/database/PyPI", headers=ADMIN).status_code == 204
     assert client.get("/vulnerabilities/config", headers=ADMIN).json()["databases"] == []

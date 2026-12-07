@@ -2157,7 +2157,16 @@
     "importRunning": "Importing {name} …",
     "importFailed": "{name}: failed – {error}",
     "importDone": "{name} imported: {ecosystems}",
-    "databaseAsOf": "Data as of"
+    "databaseAsOf": "Data as of",
+    "deadline": "Fix deadline",
+    "deadlineOpen": "{span} left (until {date})",
+    "deadlineOverdue": "overdue by {span}",
+    "deadlineNoFix": "not running yet (no fix)",
+    "overdueCount": "Overdue: {count}",
+    "filter_overdue": "Overdue only",
+    "hours": "{count} h",
+    "daysLeft": "{count} days",
+    "daysOver": "{count} days"
   },
   "auditArchive": {
     "pageTitle": "Audit archive",

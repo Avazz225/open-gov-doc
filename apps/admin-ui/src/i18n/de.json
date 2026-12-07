@@ -2157,7 +2157,16 @@
     "importRunning": "{name} wird eingespielt …",
     "importFailed": "{name}: fehlgeschlagen – {error}",
     "importDone": "{name} eingespielt: {ecosystems}",
-    "databaseAsOf": "Datenstand"
+    "databaseAsOf": "Datenstand",
+    "deadline": "Behebungsfrist",
+    "deadlineOpen": "noch {span} (bis {date})",
+    "deadlineOverdue": "überfällig seit {span}",
+    "deadlineNoFix": "läuft noch nicht (kein Fix)",
+    "overdueCount": "Überfällig: {count}",
+    "filter_overdue": "Nur überfällige",
+    "hours": "{count} Std.",
+    "daysLeft": "{count} Tage",
+    "daysOver": "{count} Tagen"
   },
   "auditArchive": {
     "pageTitle": "Audit-Archiv",

@@ -48,6 +48,7 @@ Rules you created yourself under other names are left alone.
 | Unzustellbare Ereignisse | `eventbus.dead_letters` | sum | > 0 | — | 1 / – |
 | Kritische Schwachstellen | `vulnerabilities.known{severity=critical}` | sum | — | > 0 | – / 1 |
 | Behebbare Schwachstellen | `vulnerabilities.known{fixable=true}` | sum | > 0 | — | 1 / – |
+| Überfällige Schwachstellen | `vulnerabilities.overdue` | sum | — | > 0 | – / 1 |
 | Schwachstellenprüfung veraltet | `vulnerabilities.scan_age_hours` | max | > 72 h | — | 1 / – |
 | Schwachstellen-Datenbank veraltet | `vulnerabilities.database_age_days` | max | > 30 days | — | 1 / – |
 | Audit-Kette gebrochen | `audit.chain.ok` | min | — | < 0.5 (broken) | – / 1 |

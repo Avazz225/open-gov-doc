@@ -2329,6 +2329,23 @@ export interface VulnerabilityEntry {
   published: string | null;
   fixable: boolean;
   installations: VulnerabilityInstallation[];
+  // P105-S63 (ADR 0289 Decision 6): the finding's fix deadline; null for a
+  // finding the deadline history doesn't know (an old scan).
+  deadline?: VulnerabilityDeadline | null;
+}
+
+export interface VulnerabilityDeadline {
+  finding_id: string;
+  severity: VulnerabilitySeverity;
+  deadline_hours: number;
+  status: "open" | "overdue" | "no_fix" | "resolved";
+  first_seen_at: string;
+  fix_seen_at: string | null;
+  resolved_at: string | null;
+  due_at: string | null;
+  remaining_hours: number | null;
+  age_hours: number;
+  met?: boolean;
 }
 
 export interface VulnerabilityUncovered {
@@ -2358,6 +2375,9 @@ export interface VulnerabilityScan {
   checked_services: number;
   vulnerabilities?: VulnerabilityEntry[];
   uncovered?: VulnerabilityUncovered[];
+  // P105-S63: the deadlines per severity (hours) and how many are overdue.
+  deadline_hours?: Record<string, number>;
+  overdue?: number;
 }
 
 export async function startVulnerabilityScan(

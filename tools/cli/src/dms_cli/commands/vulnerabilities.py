@@ -104,7 +104,29 @@ def check_cmd(
 _SEVERITY_ORDER = ("critical", "high", "medium", "low", "unknown")
 
 
-def _print_report(scan: dict, *, severities: set[str] | None, fixable_only: bool) -> None:
+def _span(hours: float) -> str:
+    hours = abs(hours)
+    return f"{int(hours // 24)} Tage" if hours >= 48 else f"{max(1, round(hours))} Std."
+
+
+def deadline_text(deadline: dict | None) -> str:
+    """A finding's fix deadline in words (P105-S63, ADR 0289 Decision 6)."""
+    if not deadline:
+        return "–"
+    status = deadline["status"]
+    if status == "no_fix":
+        return "läuft noch nicht (kein Fix)"
+    if status == "resolved":
+        return "behoben" + ("" if deadline.get("met", True) else " (nach Fristablauf)")
+    remaining = deadline.get("remaining_hours") or 0
+    if status == "overdue":
+        return f"ÜBERFÄLLIG seit {_span(remaining)}"
+    return f"noch {_span(remaining)} (bis {(deadline.get('due_at') or '')[:10]})"
+
+
+def _print_report(
+    scan: dict, *, severities: set[str] | None, fixable_only: bool, overdue_only: bool = False
+) -> None:
     summary = scan.get("summary") or {}
     typer.echo(
         f"Prüfung {scan['id']} · {scan['source']} · {scan['trigger']} · "
@@ -117,15 +139,20 @@ def _print_report(scan: dict, *, severities: set[str] | None, fixable_only: bool
     counts = ", ".join(
         f"{level} {sum((by_severity.get(level) or {}).values())}" for level in _SEVERITY_ORDER
     )
+    overdue = scan.get("overdue")
     typer.echo(
         f"{summary.get('vulnerabilities', 0)} bekannte Schwachstellen "
-        f"({summary.get('fixable', 0)} behebbar): {counts}"
+        f"({summary.get('fixable', 0)} behebbar"
+        + (f", {overdue} über der Behebungsfrist" if overdue is not None else "")
+        + f"): {counts}"
     )
     rows = []
     for entry in scan.get("vulnerabilities") or []:
         if severities and entry["severity"] not in severities:
             continue
         if fixable_only and not entry["fixable"]:
+            continue
+        if overdue_only and (entry.get("deadline") or {}).get("status") != "overdue":
             continue
         fixes = sorted({i["fixed_in"] for i in entry["installations"] if i["fixed_in"]})
         services = sorted({i["service"] for i in entry["installations"]})
@@ -139,6 +166,7 @@ def _print_report(scan: dict, *, severities: set[str] | None, fixable_only: bool
                 "fix": ", ".join(fixes) or "–",
                 "packages": ", ".join(packages)[:60],
                 "services": len(services),
+                "deadline": deadline_text(entry.get("deadline")),
                 "summary": summary_text[:70] + ("…" if len(summary_text) > 70 else ""),
             }
         )
@@ -147,7 +175,16 @@ def _print_report(scan: dict, *, severities: set[str] | None, fixable_only: bool
         emit(
             rows,
             output_format="table",
-            columns=["id", "severity", "score", "fix", "packages", "services", "summary"],
+            columns=[
+                "id",
+                "severity",
+                "score",
+                "fix",
+                "deadline",
+                "packages",
+                "services",
+                "summary",
+            ],  # fmt: skip
         )
     uncovered = scan.get("uncovered") or []
     if uncovered:
@@ -202,15 +239,54 @@ def report_cmd(
     scan_id: str | None = typer.Option(None, "--scan", help="Eine bestimmte Prüfung."),
     severity: str | None = typer.Option(None, "--severity", help="z. B. critical,high"),
     fixable: bool = typer.Option(False, "--fixable", help="Nur behebbare."),
+    overdue: bool = typer.Option(False, "--overdue", help="Nur überfällige (Behebungsfrist)."),
 ) -> None:
-    """Das Ergebnis der letzten (oder einer bestimmten) Prüfung."""
+    """Das Ergebnis der letzten (oder einer bestimmten) Prüfung, mit der
+    Behebungsfrist je Schwachstelle."""
     path = f"vulnerabilities/scans/{scan_id}" if scan_id else "vulnerabilities/scans/latest"
     scan = get_client().get("monitoring-service", path)
     if output_format(ctx) == "json":
         emit(scan, output_format="json")
         return
     wanted = {s.strip().lower() for s in severity.split(",")} if severity else None
-    _print_report(scan, severities=wanted, fixable_only=fixable)
+    _print_report(scan, severities=wanted, fixable_only=fixable, overdue_only=overdue)
+
+
+@vulnerabilities_app.command("findings")
+def findings_cmd(
+    ctx: typer.Context,
+    status: str = typer.Option(
+        "open", "--status", help="open (Standard), overdue, no_fix, resolved oder all."
+    ),
+) -> None:
+    """Alle Befunde über die Prüfungen hinweg mit ihrer Behebungsfrist (P105-S63:
+    kritisch 48 h, hoch 7 Tage, mittel 30 Tage, niedrig 90 Tage ab dem ersten
+    Scan, der eine korrigierte Version kennt). Exit-Code 1, wenn welche
+    überfällig sind."""
+    if status not in ("open", "overdue", "no_fix", "resolved", "all"):
+        raise typer.BadParameter("--status: open, overdue, no_fix, resolved oder all")
+    result = get_client().get(
+        "monitoring-service", "vulnerabilities/findings", params={"status": status}
+    )
+    if output_format(ctx) == "json":
+        emit(result, output_format="json")
+    else:
+        counts = result["counts"]
+        typer.echo(
+            f"Überfällig: {counts['overdue']} · Frist läuft: {counts['open']} · "
+            f"ohne Fix: {counts['no_fix']} · behoben: {counts['resolved']}"
+        )
+        rows = [
+            {"id": f["finding_id"], "severity": f["severity"],
+             "first_seen": f["first_seen_at"][:10], "deadline": deadline_text(f),
+             "summary": " ".join((f.get("summary") or "").split())[:60]}
+            for f in result["findings"]
+        ]  # fmt: skip
+        if rows:
+            emit(rows, output_format="table",
+                 columns=["id", "severity", "first_seen", "deadline", "summary"])  # fmt: skip
+    if result["counts"]["overdue"]:
+        raise typer.Exit(1)
 
 
 @vulnerabilities_app.command("scans")

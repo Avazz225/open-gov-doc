@@ -192,3 +192,25 @@ class VulnerabilityScan(Base):
     vulnerabilities: Mapped[list | None] = mapped_column(JSON, nullable=True)
     uncovered: Mapped[list | None] = mapped_column(JSON, nullable=True)
     checked_services: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class VulnerabilityFinding(Base):
+    """One flaw as this installation has seen it across scans (P105-S63, ADR
+    0289 Decision 6): when it was first seen, since when a fix is known, when
+    it was last seen and when it was gone - the clock of the fix deadline."""
+
+    __tablename__ = "vulnerability_finding"
+
+    finding_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    # Every id the flaw was known by (CVE, GHSA, PYSEC, DEBIAN-CVE ...): a
+    # later scan may name it by another one.
+    ids: Mapped[list] = mapped_column(JSON, default=list)
+    severity: Mapped[str] = mapped_column(String(16))
+    summary: Mapped[str] = mapped_column(String(1000), default="")
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # The first scan that saw a fixed version: the deadline counts from here.
+    fix_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )

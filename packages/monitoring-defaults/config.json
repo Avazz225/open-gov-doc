@@ -3,9 +3,9 @@
   "exported_at": "2026-11-21T00:00:00Z",
   "manifest": {
     "name": "Monitoring-Standardpaket",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "compatibility_range": ">=1.0",
-    "description": "Standard-Alarmregeln für die mitgelieferten Sensoren (ADR 0245/0252): Speicher, Speicherkontingente, Replikation, Dienst-Replikate, Lizenz, Virenfunde, OCR, Benachrichtigungen, Aussonderung, Papierkorb, Suche, Anmeldungen, Ressourcen, unzustellbare Ereignisse, bekannte Schwachstellen und die Audit-Kette. Dazu ein deaktiviertes Beispiel-Wartungsfenster. Wird bewusst eingespielt, nicht automatisch.",
+    "description": "Standard-Alarmregeln für die mitgelieferten Sensoren (ADR 0245/0252): Speicher, Speicherkontingente, Replikation, Dienst-Replikate, Lizenz, Virenfunde, OCR, Benachrichtigungen, Aussonderung, Papierkorb, Suche, Anmeldungen, Ressourcen, unzustellbare Ereignisse, bekannte und überfällige Schwachstellen und die Audit-Kette. Dazu ein deaktiviertes Beispiel-Wartungsfenster. Wird bewusst eingespielt, nicht automatisch.",
     "origin": "dms-project",
     "license": "MIT"
   },
@@ -385,6 +385,20 @@
       "name": "Behebbare Schwachstellen",
       "sensor": "vulnerabilities.known",
       "description": "Bekannte Schwachstellen, für die es eine korrigierte Version gibt (letzte Schwachstellenprüfung, ADR 0272): Update einplanen. Ohne Prüfung bleibt die Regel 'unbekannt'."
+    },
+    {
+      "label_filter": {},
+      "aggregation": "sum",
+      "min_error": null,
+      "min_warning": null,
+      "max_warning": null,
+      "max_error": 0,
+      "warning_repeat": 1,
+      "error_repeat": 1,
+      "enabled": true,
+      "name": "Überfällige Schwachstellen",
+      "sensor": "vulnerabilities.overdue",
+      "description": "Schwachstellen über ihrer Behebungsfrist (kritisch 48 h, hoch 7 Tage, mittel 30 Tage, niedrig 90 Tage ab dem ersten Scan, der eine korrigierte Version kennt; ADR 0289, docs/security/schwachstellen-fristen.md). Details unter Sicherheit → Schwachstellen."
     },
     {
       "label_filter": {},

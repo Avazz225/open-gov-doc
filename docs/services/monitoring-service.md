@@ -186,6 +186,24 @@ OG Doc ships no vulnerability data. A check matches one vulnerability against th
   8081.
 - **Tests:** `test_vulnerability_scan.py` and 3 endpoint tests in `test_components.py`.
 
+## Fix deadlines (P105-S63, [ADR 0289](../adr/0289-operations-hardening-scoping.md) Decision 6)
+
+Policy: [`docs/security/schwachstellen-fristen.md`](../security/schwachstellen-fristen.md) — critical
+48 h, high 7 days, medium 30 days, low 90 days (`DMS_VULNERABILITY_FIX_DEADLINE_HOURS`; unrated counts
+as medium).
+
+- **Findings across scans** (`vulnerability_finding`, `vulnerability_deadlines.py`): every finished scan
+  records each flaw's first sighting, the first scan that named a fixed version (`fix_seen_at`, where
+  the deadline starts), the last sighting and when it was gone. Matched by any id, so a flaw renamed
+  from GHSA to CVE keeps its clock; one that comes back keeps its old clock. Without a fix the
+  deadline doesn't run yet (`no_fix`).
+- `GET /vulnerabilities/findings?status=open|overdue|no_fix|resolved|all` → `{deadline_hours, counts,
+  findings}` (overdue first). `GET /vulnerabilities/scans/latest|{id}` add `deadline` per entry,
+  `overdue` and `deadline_hours`.
+- **Sensor** `vulnerabilities_overdue{severity}`; default rule „Überfällige Schwachstellen"
+  (`monitoring-defaults` 1.6.0).
+- **Tests:** `test_vulnerability_deadlines.py` (5) and the endpoint checks in `test_components.py`.
+
 ## Dead letters (P99-S1, [ADR 0270](../adr/0270-eventbus-dead-letters.md))
 
 `eventbus_dead_letters{stream,consumer}`: events a consumer gave up on after all delivery attempts, read

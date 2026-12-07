@@ -9,6 +9,16 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Fix deadlines for vulnerabilities** (P105-S63, [ADR 0289](docs/adr/0289-operations-hardening-scoping.md))
+  — monitoring-service, admin-ui, CLI, `monitoring-defaults` 1.6.0:
+  - policy `docs/security/schwachstellen-fristen.md`: critical 48 h, high 7 days, medium 30 days, low
+    90 days, from when a fix is available upstream or the finding is confirmed;
+  - every finding is tracked across scans; its deadline runs from the first scan that named a fixed
+    version; `GET /vulnerabilities/findings`, deadlines in the scan report, sensor
+    `vulnerabilities_overdue` and the default rule „Überfällige Schwachstellen";
+  - admin-ui: column „Behebungsfrist", overdue count, filter „Nur überfällige"; CLI
+    `dms vulnerabilities report --overdue` and `findings` (exit 1 when one is overdue).
+
 - **NRW's mass re-assignment measured** (P105-S62,
   [ADR 0289](docs/adr/0289-operations-hardening-scoping.md)): `loadtest/reorg_volume.py` seeds 3,000
   files, 10,000 documents and 9,000 cases on kind and runs the reorganisation — 22,030 objects in

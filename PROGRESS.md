@@ -72,6 +72,39 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S63, fix deadlines
+([ADR 0289](docs/adr/0289-operations-hardening-scoping.md) Decision 6, „Built in P105-S63"; candidate 7).
+**Next: P105-S64**, rehearsal and close of candidate 7.
+
+**What changed:**
+- **Policy:** new `docs/security/schwachstellen-fristen.md` (German, for buyers, security officers and
+  operators):
+  - critical 48 h, high 7 d, medium 30 d, low 90 d; unknown counts as medium;
+  - no LTS, stated as a deliberate gap.
+- **monitoring-service:**
+  - new table `vulnerability_finding` keeps each flaw across scans, matched by any alias;
+  - the clock starts at the first scan that named a fixed version. Without a fix it doesn't run yet;
+  - a flaw that's gone is resolved, and if it comes back it keeps its old clock;
+  - `scans/latest` and `scans/{id}` carry a `deadline` per entry plus `overdue`;
+  - new `GET /vulnerabilities/findings?status=…` (overdue first);
+  - new gauge `vulnerabilities_overdue{severity}`;
+  - setting `DMS_VULNERABILITY_FIX_DEADLINE_HOURS`.
+- **monitoring-defaults 1.6.0:** rule „Überfällige Schwachstellen" (error at 1).
+- **admin-ui:** column „Behebungsfrist" (red when overdue), „Überfällig: N" in the summary, filter
+  „Nur überfällige".
+- **CLI:**
+  - `dms vulnerabilities report` has a deadline column, and `--overdue` shows only overdue findings;
+  - new `dms vulnerabilities findings [--status]` exits with 1 when something is overdue.
+- **Release process:** CONTRIBUTING item 7 notes that security fixes have deadlines.
+- **Docs:** monitoring-service, CLI, admin-ui, ADR 0289, CHANGELOG, IMPLEMENTATION_PLAN.
+
+**Checks:**
+- monitoring-service 121 (5 new deadline tests), config-service package test 7, CLI 467 (+1 skipped),
+  admin-ui vitest 518, tsc, Prettier, ruff, `versions.py check`.
+- **Layout:** the vulnerability view with fixture data (an overdue critical, an open high, a low
+  without a fix) at 1400 and 390 px, no horizontal page scroll. At 390 px the table scrolls inside its
+  box as before.
+
 **Last completed:** P105-S62, reorganisation job II (NRW's volume on kind)
 ([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S62"; candidate 7).
 **Next: P105-S63**, fix deadlines:

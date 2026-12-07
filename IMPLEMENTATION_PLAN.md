@@ -6930,6 +6930,10 @@ reward integration, migration, identity and evidence more than single features.
     inside the 4 h), dry run 4–6 s, no failures; concurrency 8 stays the default (16: +13 %, 32: none);
     `kind-up.sh` now restarts pods after reloading images.
 - **P105-S63 — Fix deadlines:** policy document, deadlines and overdue findings in admin-ui and the CLI.
+  - **Result:** done. Policy `docs/security/schwachstellen-fristen.md`; findings history in
+    monitoring-service with the deadline from the first scan that knew a fix; findings endpoint,
+    deadlines in the report, sensor and default rule; admin-ui column/filter, CLI `findings`;
+    release note in CONTRIBUTING.
 - **P105-S64 — Rehearsal and close:** kind with mesh, failover, encrypted storage, reorganisation and an
   upgrade with migrations; operator guide; skill recipe; full regression; candidate 7 closed.
 

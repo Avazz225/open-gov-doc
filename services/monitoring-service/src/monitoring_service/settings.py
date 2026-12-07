@@ -69,6 +69,16 @@ class Settings(BaseServiceSettings):
     vulnerability_scan_check_seconds: float = 900.0
     vulnerability_scan_concurrency: int = 8
     vulnerability_scan_keep: int = 20
+    # Fix deadlines per severity in hours (P105-S63, ADR 0289 Decision 6;
+    # docs/security/schwachstellen-fristen.md): critical 48 h, high 7 days,
+    # medium 30 days, low 90 days. An unrated finding counts as medium.
+    vulnerability_fix_deadline_hours: dict[str, int] = {
+        "critical": 48,
+        "high": 168,
+        "medium": 720,
+        "low": 2160,
+        "unknown": 720,
+    }
     # Largest database upload (a pre-filtered CLI upload is small; OSV's npm
     # dump is over 200 MB - import that one with the CLI).
     vulnerability_import_max_mb: int = 120

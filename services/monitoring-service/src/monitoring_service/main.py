@@ -26,6 +26,7 @@ from monitoring_service import (
     repository,
     scraper,
     vulnerabilities,
+    vulnerability_deadlines,
     vulnerability_scan,
     vulnerability_store,
 )
@@ -264,12 +265,21 @@ async def _vulnerability_families() -> list[GaugeMetricFamily]:
         "Datenstand der eingespielten Schwachstellen-Datenbank je Ökosystem (Tage)",
         labels=["ecosystem"],
     )
-    families = [known, age, database_age]
+    # P105-S63 (ADR 0289 Decision 6): findings past their fix deadline.
+    overdue = GaugeMetricFamily(
+        "vulnerabilities_overdue",
+        "Schwachstellen über ihrer Behebungsfrist (48 h / 7 / 30 / 90 Tage)",
+        labels=["severity"],
+    )
+    families = [known, age, database_age, overdue]
     now = datetime.now(UTC)
     try:
         async with app.state.session_factory() as session:
             latest = await vulnerability_store.latest_scan(session, done_only=True)
             imported = await vulnerability_store.databases(session)
+            deadlines = await vulnerability_deadlines.all_deadlines(
+                session, settings.vulnerability_fix_deadline_hours, now
+            )
     except Exception:  # noqa: BLE001 - a scrape must not fail on this
         logger.warning("vulnerability_family_failed", exc_info=True)
         return families
@@ -285,6 +295,11 @@ async def _vulnerability_families() -> list[GaugeMetricFamily]:
         known.add_metric([level, "false"], counts.get("unfixed", 0))
     finished = latest.finished_at or latest.started_at
     age.add_metric([], round((now - finished).total_seconds() / 3600, 2))
+    for level in vulnerability_scan.SEVERITIES:
+        overdue.add_metric(
+            [level],
+            sum(1 for d in deadlines if d["status"] == "overdue" and d["severity"] == level),
+        )
     return families
 
 
@@ -833,6 +848,8 @@ async def run_vulnerability_scan(scan_id: str, source: str, trigger: str, actor:
                 missing=missing,
                 checked_services=len(services),
             )
+            # The findings' history: the clock of each fix deadline (P105-S63).
+            await vulnerability_deadlines.record(session, entries)
             await vulnerability_store.prune_scans(session, settings.vulnerability_scan_keep)
             await session.commit()
         summary = vulnerability_scan.summarise(entries)
@@ -909,6 +926,20 @@ def _scan_out(row, *, full: bool) -> dict:
     return out
 
 
+async def _with_deadlines(out: dict) -> dict:
+    """A full scan with each entry's fix deadline (P105-S63)."""
+    async with app.state.session_factory() as session:
+        deadlines = await vulnerability_deadlines.all_deadlines(
+            session, settings.vulnerability_fix_deadline_hours
+        )
+    out["vulnerabilities"] = vulnerability_deadlines.annotate(
+        out.get("vulnerabilities") or [], deadlines
+    )
+    out["deadline_hours"] = settings.vulnerability_fix_deadline_hours
+    out["overdue"] = sum(1 for d in deadlines if d["status"] == "overdue")
+    return out
+
+
 @app.post("/vulnerabilities/scan", status_code=202)
 async def start_vulnerability_scan(
     payload: VulnerabilityScanIn, x_dms_principal: str = Header(default="")
@@ -952,7 +983,7 @@ async def latest_vulnerability_scan(x_dms_principal: str = Header(default="")) -
         row = await vulnerability_store.latest_scan(session, done_only=True)
     if row is None:
         raise HTTPException(status_code=404, detail="Noch keine abgeschlossene Prüfung")
-    return _scan_out(row, full=True)
+    return await _with_deadlines(_scan_out(row, full=True))
 
 
 @app.get("/vulnerabilities/scans/{scan_id}")
@@ -962,7 +993,33 @@ async def get_vulnerability_scan(scan_id: str, x_dms_principal: str = Header(def
         row = await vulnerability_store.get_scan(session, scan_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Unbekannte Prüfung")
-    return _scan_out(row, full=True)
+    return await _with_deadlines(_scan_out(row, full=True))
+
+
+@app.get("/vulnerabilities/findings")
+async def vulnerability_findings(
+    status: str = Query("open", pattern="^(open|overdue|no_fix|resolved|all)$"),
+    x_dms_principal: str = Header(default=""),
+) -> dict:
+    """Every flaw seen across scans with its fix deadline (P105-S63, ADR 0289
+    Decision 6): `open` = not yet resolved (running or without a fix),
+    `overdue`, `no_fix`, `resolved`, `all`. Overdue first, then by due date."""
+    await _require_monitoring_permission(x_dms_principal)
+    async with app.state.session_factory() as session:
+        deadlines = await vulnerability_deadlines.all_deadlines(
+            session, settings.vulnerability_fix_deadline_hours
+        )
+    if status == "open":
+        chosen = [d for d in deadlines if d["status"] != "resolved"]
+    elif status == "all":
+        chosen = deadlines
+    else:
+        chosen = [d for d in deadlines if d["status"] == status]
+    order = {"overdue": 0, "open": 1, "no_fix": 2, "resolved": 3}
+    chosen.sort(key=lambda d: (order[d["status"]], d["due_at"] or "9999", d["finding_id"]))
+    counts = {k: sum(1 for d in deadlines if d["status"] == k) for k in order}
+    return {"deadline_hours": settings.vulnerability_fix_deadline_hours, "counts": counts,
+            "findings": chosen}  # fmt: skip
 
 
 # Offline database: OSV's per-ecosystem dumps, kept only for what is installed.

@@ -32,7 +32,9 @@ async def _clean_tables():
             text(
                 "TRUNCATE monitoring.vulnerability_database, monitoring.vulnerability_record, "
                 "monitoring.vulnerability_package, monitoring.vulnerability_alias, "
-                "monitoring.vulnerability_import, monitoring.vulnerability_scan"
+                "monitoring.vulnerability_import, monitoring.vulnerability_scan, "
+                # P105-S63: the findings with their fix deadlines.
+                "monitoring.vulnerability_finding"
             )
         )
     await eng.dispose()

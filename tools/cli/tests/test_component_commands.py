@@ -219,6 +219,36 @@ def test_scan_waits_and_report_filters(cli_home, runner, logged_in, mock_transpo
     assert "CVE-2099-1" in fixable.output and "CVE-2099-2" not in fixable.output
 
 
+def test_fix_deadlines_in_report_and_findings(cli_home, runner, logged_in, mock_transport_factory):
+    """P105-S63 (ADR 0289 Decision 6): the deadline per finding, overdue first."""
+    overdue = {"finding_id": "CVE-2099-1", "severity": "critical", "status": "overdue",
+               "deadline_hours": 48, "remaining_hours": -30, "due_at": "2026-12-03T08:00:00",
+               "first_seen_at": "2026-12-01T08:00:00", "summary": "urllib3 leaks"}  # fmt: skip
+    no_fix = {"finding_id": "CVE-2099-2", "severity": "low", "status": "no_fix",
+              "deadline_hours": 2160, "remaining_hours": None, "due_at": None,
+              "first_seen_at": "2026-12-01T08:00:00", "summary": "glibc"}  # fmt: skip
+    scan = {**SCAN, "overdue": 1, "vulnerabilities": [
+        {**SCAN["vulnerabilities"][0], "deadline": overdue},
+        {**SCAN["vulnerabilities"][1], "deadline": no_fix},
+    ]}  # fmt: skip
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/vulnerabilities/findings"):
+            return httpx.Response(200, json={
+                "deadline_hours": {"critical": 48}, "findings": [overdue, no_fix],
+                "counts": {"overdue": 1, "open": 0, "no_fix": 1, "resolved": 0}})  # fmt: skip
+        return httpx.Response(200, json=scan)
+
+    mock_transport_factory(handler)
+    report = runner.invoke(app, ["vulnerabilities", "report", "--overdue"])
+    assert report.exit_code == 0, report.output
+    assert "1 über der Behebungsfrist" in report.output
+    assert "ÜBERFÄLLIG seit 30 Std." in report.output and "CVE-2099-2" not in report.output
+    findings = runner.invoke(app, ["vulnerabilities", "findings"])
+    assert findings.exit_code == 1  # something is overdue
+    assert "Überfällig: 1" in findings.output and "läuft noch nicht (kein Fix)" in findings.output
+
+
 def test_database_import_filters_the_dump(
     cli_home, runner, logged_in, mock_transport_factory, tmp_path
 ):

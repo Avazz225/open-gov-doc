@@ -16,6 +16,13 @@ This project is built across many individual work sessions (see [`IMPLEMENTATION
      dependency updates, minor for compatible new functions, major for breaking changes);
    - the change is noted under `## [Unreleased]` in `CHANGELOG.md` (security fixes with their CVE ids);
    - a release session runs `scripts/versions.py release <version>` and `check`;
+   - **security fixes have deadlines** (since P105-S63,
+     [`docs/security/schwachstellen-fristen.md`](docs/security/schwachstellen-fristen.md)): a release
+     closing a vulnerability is due within 48 h (critical), 7 days (high), 30 days (medium) or 90 days
+     (low) from when a fix is available upstream or the finding is confirmed. Before each release,
+     `dms vulnerabilities findings --status overdue` (exit 1) or admin-ui's filter „Nur überfällige"
+     shows what is late; such a fix goes out on its own release rather than waiting for the next
+     feature release, and its CVE ids are listed under „Security" in `CHANGELOG.md`;
    - a version is never written by hand anywhere else (services read it with
      `dms_common.version.component_version()`).
 8. Accessibility ([ADR 0286](docs/adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md)), since

@@ -383,3 +383,18 @@ P105-S62's.
   loading images into an existing release. A case whose process ends at once is closed and takes no
   documents (the seed uses a process with one user task).
 
+## Built in P105-S63 — fix deadlines
+
+- Policy `docs/security/schwachstellen-fristen.md` (German, for clients and operators): the deadlines,
+  when they run, where they show, what vendor and operator do, limits (incl. the unmet LTS demand).
+- **When the clock runs:** „from when a fix is available upstream or the finding is confirmed" is
+  read from the scans: a finding is confirmed when a scan first finds it, a fix is known when a scan
+  first names a corrected version; the deadline counts from the first scan that saw both. Without a
+  fix it doesn't run (shown with its age). This needed a history across scans: monitoring-service's
+  `vulnerability_finding` (matched by any alias; resolved when gone; a returning finding keeps its
+  clock). Unrated findings count as medium.
+- `GET /vulnerabilities/findings`, deadlines in the scan report, sensor `vulnerabilities_overdue`,
+  default rule „Überfällige Schwachstellen" (`monitoring-defaults` 1.6.0); admin-ui column „Behebungsfrist",
+  overdue count and filter; CLI `report --overdue` and `findings` (exit 1 when overdue).
+- Release process note in CONTRIBUTING.md (definition of done, item 7).
+
