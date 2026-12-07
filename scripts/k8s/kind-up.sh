@@ -7,6 +7,8 @@
 #   scripts/k8s/kind-up.sh --no-images  # skip tagging and loading the images
 #   DMS_K8S_HARDENED=1 scripts/k8s/kind-up.sh  # plus Linkerd, and mesh and TLS on
 #                                             # (P105-S57, kind/values-hardened.yaml)
+#   DMS_K8S_HA_DB=1 scripts/k8s/kind-up.sh     # plus CloudNativePG as the database
+#                                             # (P105-S60, kind/values-ha-db.yaml)
 #   scripts/k8s/kind-down.sh            # remove the cluster
 #
 # Builds nothing: the images come from `docker compose -f infra/docker-compose.yml
@@ -114,6 +116,10 @@ hardened=()
 if [[ "${DMS_K8S_HARDENED:-0}" == "1" ]]; then
     "$root/scripts/k8s/mesh-up.sh"
     hardened=(-f "$root/infra/k8s/kind/values-hardened.yaml")
+fi
+if [[ "${DMS_K8S_HA_DB:-0}" == "1" ]]; then
+    "$root/scripts/k8s/cnpg-up.sh"
+    hardened+=(-f "$root/infra/k8s/kind/values-ha-db.yaml")
 fi
 
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f - >/dev/null

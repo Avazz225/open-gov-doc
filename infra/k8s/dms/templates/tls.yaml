@@ -33,7 +33,7 @@ data:
   tls.crt: {{ $ca.Cert | b64enc }}
   tls.key: {{ $ca.Key | b64enc }}
   ca.crt: {{ $ca.Cert | b64enc }}
-{{- $bundled := dict "postgres" .Values.postgresql.enabled "nats" .Values.nats.enabled "minio" .Values.minio.enabled "keycloak" .Values.keycloak.enabled }}
+{{- $bundled := dict "postgres" (eq (include "dms.postgresMode" .) "bundled") "nats" .Values.nats.enabled "minio" .Values.minio.enabled "keycloak" .Values.keycloak.enabled }}
 {{- $hosts := dict "postgres" "postgresql" "nats" "nats" "minio" "minio" "keycloak" "keycloak" }}
 {{- range $component := list "postgres" "nats" "minio" "keycloak" }}
 {{- $c := index $.Values.tls $component }}

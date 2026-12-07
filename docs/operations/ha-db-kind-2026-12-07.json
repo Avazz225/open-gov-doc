@@ -1,0 +1,74 @@
+[
+  {
+    "measured_at": "2026-12-07T06:45:55+00:00",
+    "on": "kind",
+    "failover": {
+      "synchronous": false,
+      "old_primary": "og-dms-pg-2",
+      "new_primary": "og-dms-pg-1",
+      "commits_acknowledged": 1708,
+      "failed_attempts": 22,
+      "write_pause_seconds": 24.27,
+      "pause_began_after_kill_seconds": 0.04,
+      "acknowledged_but_lost": 0,
+      "back_to_full_strength_seconds": 35.6
+    }
+  },
+  {
+    "measured_at": "2026-12-07T06:47:06+00:00",
+    "on": "kind",
+    "failover": {
+      "synchronous": false,
+      "old_primary": "og-dms-pg-1",
+      "new_primary": "og-dms-pg-2",
+      "commits_acknowledged": 1708,
+      "failed_attempts": 22,
+      "write_pause_seconds": 24.27,
+      "pause_began_after_kill_seconds": 0.05,
+      "acknowledged_but_lost": 0,
+      "back_to_full_strength_seconds": 34.5
+    }
+  },
+  {
+    "measured_at": "2026-12-07T06:48:39+00:00",
+    "on": "kind",
+    "failover": {
+      "synchronous": true,
+      "old_primary": "og-dms-pg-2",
+      "new_primary": "og-dms-pg-1",
+      "commits_acknowledged": 1627,
+      "failed_attempts": 22,
+      "write_pause_seconds": 24.96,
+      "pause_began_after_kill_seconds": 0.05,
+      "acknowledged_but_lost": 0,
+      "back_to_full_strength_seconds": 34.6
+    }
+  },
+  {
+    "measured_at": "2026-12-07T06:49:43+00:00",
+    "on": "kind",
+    "failover": {
+      "synchronous": true,
+      "old_primary": "og-dms-pg-1",
+      "new_primary": "og-dms-pg-2",
+      "commits_acknowledged": 1604,
+      "failed_attempts": 23,
+      "write_pause_seconds": 25.39,
+      "pause_began_after_kill_seconds": 0.05,
+      "acknowledged_but_lost": 0,
+      "back_to_full_strength_seconds": 34.5
+    }
+  },
+  {
+    "measured_at": "2026-12-07T06:51:08+00:00",
+    "on": "kind",
+    "pitr": {
+      "target_time": "2026-12-07 06:51:12.443566+00",
+      "base_backups_available": 1,
+      "restore_seconds": 54.4,
+      "until_healthy_seconds": 54.2,
+      "row_before_target_present": true,
+      "row_after_target_absent": true
+    }
+  }
+]

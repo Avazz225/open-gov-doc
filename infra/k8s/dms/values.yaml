@@ -1557,7 +1557,44 @@ postgresql:
   # Raise it with replicas/maxReplicas; an external Postgres needs the same
   # budget on its side.
   maxConnections: 500
+  # P105-S60 (ADR 0289 Decision 4): bundled (one instance, below), cloudnativepg
+  # (a CloudNativePG cluster: primary and replicas, automatic failover,
+  # backup and point-in-time recovery - needs the operator, see
+  # scripts/k8s/cnpg-up.sh) or external (a managed database: `external`
+  # below; what it must provide is in docs/operations/backup-restore.md).
+  # Empty = from `enabled` (true: bundled, false: external), as before.
+  mode: ""
   enabled: true
+  cloudnativepg:
+    # Primary plus replicas. Services reach the primary through
+    # "<release>-dms-pg-rw"; after a failover the operator moves it.
+    instances: 3
+    # PostgreSQL image; empty = the operator's default for its version.
+    imageName: ""
+    storage:
+      size: 10Gi
+      storageClassName: ""
+    # Synchronous replication: a commit waits for `number` replicas, so a
+    # failover loses nothing (RPO 0), at the cost of commit latency.
+    # dataDurability "required" stops writes when no replica answers;
+    # "preferred" keeps writing without them (back to asynchronous).
+    synchronous:
+      enabled: false
+      number: 1
+      dataDurability: required
+    # Continuous backup (base backups and WAL) with point-in-time recovery,
+    # through the Barman Cloud plugin, to S3. Empty endpoint/bucket = the
+    # bundled MinIO, bucket "dms-pg-backup". `s3ExistingSecret` (keys
+    # ACCESS_KEY_ID, ACCESS_SECRET_KEY) for another store; the bundled
+    # MinIO's root credentials otherwise (development).
+    backup:
+      enabled: false
+      endpointURL: ""
+      destinationPath: ""
+      s3ExistingSecret: ""
+      retentionPolicy: "14d"
+      # A base backup daily at 02:00 (six fields, seconds first).
+      schedule: "0 0 2 * * *"
   image:
     repository: postgres
     tag: 16-alpine
@@ -1824,6 +1861,10 @@ networkPolicy:
   # (logging.enabled), plugin-orchestration-service's scheduler adapter
   # (ADR 0094). The API server sits on a private address, so it needs its own
   # rule; narrow `cidr` to the API server's address where known.
+  # P105-S60: with postgresql.mode=cloudnativepg the database pods also talk
+  # to the operator (and its Barman Cloud plugin) in this namespace.
+  cloudnativepg:
+    operatorNamespace: cnpg-system
   kubernetesApi:
     components: [alloy, plugin-orchestration-service]
     cidr: 0.0.0.0/0

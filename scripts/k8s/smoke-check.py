@@ -53,6 +53,23 @@ def check(label: str, ok: bool, detail: str = "") -> None:
     print(("ok   " if ok else "FAIL ") + label + (f": {detail}" if detail else ""), flush=True)
 
 
+def postgres_target(ns: str, release: str) -> tuple[str, list[str]]:
+    """(service host, kubectl exec prefix for psql) - the bundled instance
+    or, with postgresql.mode=cloudnativepg (P105-S60), the CloudNativePG
+    cluster's primary."""
+    cluster = f"{release}-dms-pg"
+    primary = kubectl(
+        "-n", ns, "get", "cluster.postgresql.cnpg.io", cluster, "-o",
+        "jsonpath={.status.currentPrimary}", check_rc=False,
+    ).strip()  # fmt: skip
+    if primary:
+        return f"{cluster}-rw", ["-n", ns, "exec", primary, "-c", "postgres", "--", "psql"]
+    return f"{release}-dms-postgresql", [
+        "-n", ns, "exec", f"deploy/{release}-dms-postgresql", "-c", "postgresql", "--", "psql",
+        "-U", "dms",
+    ]  # fmt: skip
+
+
 def kubectl(*args: str, timeout: float = 120, check_rc: bool = True) -> str:
     out = subprocess.run(["kubectl", *args], capture_output=True, text=True, timeout=timeout)
     if check_rc and out.returncode != 0:
@@ -233,7 +250,7 @@ def _probe(ns: str, image: str, labels: dict[str, str], targets: list[str]) -> d
 
 
 def check_network_policies(ns: str, release: str, image: str) -> None:
-    pg = f"{release}-dms-postgresql.{ns}.svc.cluster.local:5432"
+    pg = f"{postgres_target(ns, release)[0]}.{ns}.svc.cluster.local:5432"
     gw = f"{release}-dms-gateway-service.{ns}.svc.cluster.local:8000"
     outside = "og-doc-np-probe"
     ingress = "ingress-nginx"
@@ -264,7 +281,7 @@ def check_network_policies(ns: str, release: str, image: str) -> None:
 # --- 4. mesh and TLS ------------------------------------------------------------------
 
 # Outside the mesh, with TLS of their own (checked below); NATS bypasses the proxy.
-OWN_TLS = ("postgresql", "minio")
+OWN_TLS = ("postgresql", "pg-", "minio")
 
 
 def check_hardened(ns: str, release: str) -> None:
@@ -303,11 +320,11 @@ def check_hardened(ns: str, release: str) -> None:
         any(e["dst"] == f"{prefix}redis" and not e["no_tls_reason"] for e in edges),
     )
 
+    psql = postgres_target(ns, release)[1]
     rows = kubectl(
-        "-n", ns, "exec", f"deploy/{prefix}postgresql", "-c", "postgresql", "--", "psql", "-U",
-        "dms", "-d", "dms", "-Atc",
+        *psql, "-d", "dms", "-Atc",
         "SELECT a.usename, s.ssl FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid) "
-        "WHERE a.client_addr IS NOT NULL",
+        "WHERE a.client_addr IS NOT NULL AND a.backend_type = 'client backend'",
     ).split()  # fmt: skip
     plain_pg = sorted({r.split("|")[0] for r in rows if r.endswith("|f")})
     check(

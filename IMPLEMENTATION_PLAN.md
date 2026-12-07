@@ -6915,6 +6915,10 @@ reward integration, migration, identity and evidence more than single features.
     stopped creating a client per call (43/s before; every S3 call faster).
 - **P105-S60 — HA database:** `postgresql.mode`; CloudNativePG with replicas, synchronous option,
   backup and PITR, TLS; failover and restore measured on kind; external-DB requirements.
+  - **Result:** done. `postgresql.mode`; CloudNativePG cluster with managed roles, sync option, TLS,
+    backup/PITR through the Barman Cloud plugin; `cnpg-up.sh`, `ha-db-check.py`; on kind a killed
+    primary paused writes for ~24-25 s with no acknowledged commit lost, PITR correct in 54 s;
+    external-DB requirements and geo-redundancy documented.
 - **P105-S61 — Reorganisation job I:** mapping, dry run, batched resumable job, rights follow, audit,
   four-eyes option; admin-ui and CLI.
 - **P105-S62 — Reorganisation job II:** NRW's volume on kind within 4 h, tuning, results.

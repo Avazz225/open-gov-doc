@@ -72,6 +72,51 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S60, HA database
+([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S60"; candidate 7).
+**Next: P105-S61**, reorganisation job I:
+- mapping, dry run, batched resumable job, rights follow, audit, four-eyes option;
+- admin-ui and CLI.
+
+**What changed:**
+- **New:**
+  - `scripts/k8s/cnpg-up.sh`: cert-manager 1.21.3, CloudNativePG 1.30.2, Barman Cloud plugin 0.16.0,
+    pinned with checksums;
+  - `scripts/k8s/ha-db-check.py`: failover and PITR measurement;
+  - `infra/k8s/kind/values-ha-db.yaml`, `infra/k8s/dms/templates/cloudnativepg.yaml`;
+  - `infra/k8s/tests/test_ha_database.py`.
+- **Chart:**
+  - `postgresql.mode` (helpers `dms.postgresMode`/`postgresInCluster`/`cnpgClusterName`, all former
+    `enabled` checks);
+  - secrets as basic-auth in CloudNativePG mode (`-pg-app`, `-pg-role-<schema>`);
+  - `PGSSLROOTCERT` and Keycloak's JDBC on the operator's CA;
+  - `networkPolicy.cloudnativepg.operatorNamespace`.
+- **kind-up.sh:** `DMS_K8S_HA_DB=1`.
+- **smoke-check.py:** finds the bundled instance or the CloudNativePG primary.
+- **Docs:**
+  - `docs/operations/backup-restore.md` (modes, measurements, external-DB requirements,
+    geo-redundancy) with the raw data `docs/operations/ha-db-kind-2026-12-07.json`;
+  - `infra/k8s/README.md`, ADR 0289, CHANGELOG, IMPLEMENTATION_PLAN.
+
+**Checks:**
+- **Live on kind** (the release switched from bundled to CloudNativePG, starting empty):
+  - 3/3 instances; the first base backup ran right away;
+  - `smoke-check.py --hardened` 20/20, including TLS verify-full to the cluster;
+  - failover asynchronous ×2: 24.3 s write pause, 0 of 1,708 lost;
+  - synchronous ×2: 25.0 and 25.4 s, 0 lost;
+  - back at full strength after about 35 s;
+  - PITR: the row before T present, the one after absent, 54 s;
+  - after it no leftovers (writer pods, restore cluster with PVCs, probe schema), smoke check again
+    20/20.
+- **Found along the way:**
+  - The first measurement version took „last commit before the kill" as the pause start. It reported
+    0.02 s, because `kubectl delete --force` returns before the container dies. Now the longest gap
+    between acknowledged commits counts.
+  - The ~24 s split in the operator log: ~5 s until the WAL receivers are down, ~18 s until the
+    promoted replica is the labelled primary.
+- **Tests:** chart tests 22 (+4); ruff and `versions.py check` green.
+- The kind cluster runs on with CloudNativePG (synchronous on from the measurement).
+
 **Last completed:** P105-S59, encryption at rest II
 ([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S59"; candidate 7).
 **Next: P105-S60**, HA database:

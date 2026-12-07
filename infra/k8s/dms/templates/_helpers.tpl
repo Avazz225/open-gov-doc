@@ -82,8 +82,34 @@ braucht (Keycloak nutzt dieselbe Postgres-Instanz, siehe
 infra/docker-compose.yml-Kommentar dort) — DRY statt zweimal denselben
 bundled/external-Branch zu duplizieren.
 */}}
+{{/*
+P105-S60 (ADR 0289 Decision 4): where PostgreSQL comes from -
+`postgresql.mode` bundled (one instance, templates/postgresql.yaml),
+cloudnativepg (a CloudNativePG `Cluster`, templates/cloudnativepg.yaml) or
+external. Empty = from `postgresql.enabled` as before (true: bundled).
+*/}}
+{{- define "dms.postgresMode" -}}
+{{- $mode := .Values.postgresql.mode | default (ternary "bundled" "external" .Values.postgresql.enabled) -}}
+{{- if not (has $mode (list "bundled" "cloudnativepg" "external")) -}}
+{{- fail (printf "postgresql.mode must be bundled, cloudnativepg or external, not %q" $mode) -}}
+{{- end -}}
+{{- $mode -}}
+{{- end -}}
+
+{{/* "true" when the chart runs PostgreSQL (bundled or CloudNativePG). */}}
+{{- define "dms.postgresInCluster" -}}
+{{- if ne (include "dms.postgresMode" .) "external" -}}true{{- end -}}
+{{- end -}}
+
+{{/* The CloudNativePG cluster's name; its primary is "<name>-rw". */}}
+{{- define "dms.cnpgClusterName" -}}
+{{ include "dms.fullname" . }}-pg
+{{- end -}}
+
 {{- define "dms.postgresHost" -}}
-{{- if .Values.postgresql.enabled -}}
+{{- if eq (include "dms.postgresMode" .) "cloudnativepg" -}}
+{{ include "dms.cnpgClusterName" . }}-rw
+{{- else if eq (include "dms.postgresMode" .) "bundled" -}}
 {{ include "dms.fullname" . }}-postgresql
 {{- else -}}
 {{ .Values.postgresql.external.host }}
@@ -91,7 +117,7 @@ bundled/external-Branch zu duplizieren.
 {{- end -}}
 
 {{- define "dms.postgresPort" -}}
-{{- if .Values.postgresql.enabled -}}
+{{- if include "dms.postgresInCluster" . -}}
 5432
 {{- else -}}
 {{ .Values.postgresql.external.port }}
@@ -99,7 +125,7 @@ bundled/external-Branch zu duplizieren.
 {{- end -}}
 
 {{- define "dms.postgresDatabase" -}}
-{{- if .Values.postgresql.enabled -}}
+{{- if include "dms.postgresInCluster" . -}}
 {{ .Values.postgresql.auth.database }}
 {{- else -}}
 {{ .Values.postgresql.external.database }}
@@ -107,7 +133,7 @@ bundled/external-Branch zu duplizieren.
 {{- end -}}
 
 {{- define "dms.postgresUsername" -}}
-{{- if .Values.postgresql.enabled -}}
+{{- if include "dms.postgresInCluster" . -}}
 {{ .Values.postgresql.auth.username }}
 {{- else -}}
 {{ .Values.postgresql.external.username }}
@@ -125,7 +151,11 @@ Passwort einer externen Instanz nicht und generiert dafür nichts (siehe
 values.yaml-Kommentar).
 */}}
 {{- define "dms.postgresSecretName" -}}
-{{- if .Values.postgresql.enabled -}}
+{{- if eq (include "dms.postgresMode" .) "cloudnativepg" -}}
+{{- /* P105-S60: a basic-auth secret (CloudNativePG's bootstrap owner) that
+also carries `postgres-password` for the services. */ -}}
+{{- .Values.postgresql.existingSecret | default (printf "%s-pg-app" (include "dms.fullname" .)) -}}
+{{- else if include "dms.postgresInCluster" . -}}
 {{- .Values.postgresql.existingSecret | default (printf "%s-postgresql-secret" (include "dms.fullname" .)) -}}
 {{- else -}}
 {{- .Values.postgresql.external.existingSecret -}}
@@ -140,14 +170,14 @@ UND ein per existingSecret referenziertes Secret müssen diesen Key liefern. */}
 platform Postgres when postgresql.external.keycloakUsername is set, else the
 single user above. */}}
 {{- define "dms.keycloakDbUsername" -}}
-{{- if and (not .Values.postgresql.enabled) .Values.postgresql.external.keycloakUsername -}}
+{{- if and (not (include "dms.postgresInCluster" .)) .Values.postgresql.external.keycloakUsername -}}
 {{ .Values.postgresql.external.keycloakUsername }}
 {{- else -}}
 {{ include "dms.postgresUsername" . }}
 {{- end -}}
 {{- end -}}
 {{- define "dms.keycloakDbSecretName" -}}
-{{- if and (not .Values.postgresql.enabled) .Values.postgresql.external.keycloakUsername -}}
+{{- if and (not (include "dms.postgresInCluster" .)) .Values.postgresql.external.keycloakUsername -}}
 {{ required "postgresql.external.keycloakExistingSecret is required with keycloakUsername" .Values.postgresql.external.keycloakExistingSecret }}
 {{- else -}}
 {{ include "dms.postgresSecretName" . }}
@@ -214,7 +244,7 @@ dict "root" $ "name" $serviceName. */}}
 the bundled Postgres, with an external one when postgresql.external.serviceRoles
 is set (a tenant on a shared platform Postgres). */}}
 {{- define "dms.postgresServiceRoles" -}}
-{{- if or .Values.postgresql.enabled .Values.postgresql.external.serviceRoles -}}true{{- end -}}
+{{- if or (include "dms.postgresInCluster" .) .Values.postgresql.external.serviceRoles -}}true{{- end -}}
 {{- end -}}
 
 {{/*
@@ -230,7 +260,12 @@ dms.postgresServiceSchema).
 */}}
 {{- define "dms.postgresServiceSecretName" -}}
 {{- $existing := index .root.Values.postgresql.serviceExistingSecrets .schema -}}
+{{- if eq (include "dms.postgresMode" .root) "cloudnativepg" -}}
+{{- /* P105-S60: basic-auth (CloudNativePG's managed role) plus `postgres-password`. */ -}}
+{{- $existing | default (printf "%s-pg-role-%s" (include "dms.fullname" .root) (.schema | replace "_" "-")) -}}
+{{- else -}}
 {{- $existing | default (printf "%s-postgresql-%s-secret" (include "dms.fullname" .root) (.schema | replace "_" "-")) -}}
+{{- end -}}
 {{- end -}}
 {{- define "dms.postgresServiceSecretKey" -}}postgres-password{{- end -}}
 
@@ -686,7 +721,7 @@ the pod's image: dict "root" $ "image" <image>.
 - name: AWS_CA_BUNDLE
   value: /og-doc-tls/ca-bundle.crt
 - name: PGSSLROOTCERT
-  value: /og-doc-ca/ca.crt
+  value: {{ include "dms.postgresCaFile" . }}
 {{- end }}
 {{- end -}}
 
@@ -695,6 +730,11 @@ the pod's image: dict "root" $ "image" <image>.
 - name: og-doc-ca
   mountPath: /og-doc-ca
   readOnly: true
+{{- if include "dms.postgresCnpgCa" . }}
+- name: og-doc-pg-ca
+  mountPath: /og-doc-pg-ca
+  readOnly: true
+{{- end }}
 - name: og-doc-tls
   mountPath: /og-doc-tls
   readOnly: true
@@ -711,5 +751,32 @@ the pod's image: dict "root" $ "image" <image>.
         path: ca.crt
 - name: og-doc-tls
   emptyDir: {}
+{{- if include "dms.postgresCnpgCa" . }}
+- name: og-doc-pg-ca
+  secret:
+    secretName: {{ include "dms.cnpgClusterName" . }}-ca
+    items:
+      - key: ca.crt
+        path: ca.crt
 {{- end }}
+{{- end }}
+{{- end -}}
+
+{{/*
+P105-S60: with CloudNativePG the database's server certificate comes from
+the operator's own CA (secret "<cluster>-ca"), not from `tls.*`; clients
+verify against that one. "true" when TLS to PostgreSQL is on there.
+*/}}
+{{- define "dms.postgresCnpgCa" -}}
+{{- if and .Values.tls.postgres.enabled (eq (include "dms.postgresMode" .) "cloudnativepg") -}}true{{- end -}}
+{{- end -}}
+
+{{- define "dms.postgresCaFile" -}}
+{{- if include "dms.postgresCnpgCa" . -}}/og-doc-pg-ca/ca.crt{{- else -}}/og-doc-ca/ca.crt{{- end -}}
+{{- end -}}
+
+{{/* The schema names of every service with its own (the values of
+dms.postgresServiceSchema), for the CloudNativePG bootstrap and roles. */}}
+{{- define "dms.postgresAllSchemas" -}}
+archival audit auth case document favorite federation fleet import integration folder license mail_connector migration monitoring notification object_type ocr permission orchestration query registry rendering reporting search signature storage teamspace virus_scan workflow
 {{- end -}}

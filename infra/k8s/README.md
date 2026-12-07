@@ -134,6 +134,34 @@ scripts/k8s/kind-down.sh                   # removes the cluster
 - On kind: `DMS_K8S_HARDENED=1 scripts/k8s/kind-up.sh` (adds
   `kind/values-hardened.yaml`), then `smoke-check.py --hardened`.
 
+## The database: bundled, CloudNativePG or external (P105-S60)
+
+`postgresql.mode` (empty = from `postgresql.enabled` as before):
+
+- **`bundled`** - one instance (`templates/postgresql.yaml`).
+- **`cloudnativepg`** - a CloudNativePG `Cluster` (`templates/cloudnativepg.yaml`):
+  `postgresql.cloudnativepg.instances` (3), optional synchronous replication,
+  continuous backup and point-in-time recovery to S3 through the Barman Cloud
+  plugin (`backup.enabled`; the bundled MinIO by default). Services use
+  `<release>-dms-pg-rw`. The roles and schemas of the bundled instance are
+  created by the bootstrap, the passwords are managed roles from the
+  per-service secrets (basic-auth in this mode: `<release>-dms-pg-app`,
+  `<release>-dms-pg-role-<schema>`; existing secrets must have `username`,
+  `password` and `postgres-password`). The pods carry the release's labels,
+  so the NetworkPolicies apply; `<release>-dms-pg-operator` lets them reach
+  the operator and the Kubernetes API. With `tls.postgres` the services
+  verify against the operator's CA (`<release>-dms-pg-ca`).
+- **`external`** - `postgresql.external.*`; what such a database must provide
+  is in `docs/operations/backup-restore.md`.
+
+The operator and the plugin (with cert-manager) are the platform's: on kind
+`scripts/k8s/cnpg-up.sh`, or all at once
+`DMS_K8S_HA_DB=1 scripts/k8s/kind-up.sh` (`kind/values-ha-db.yaml`).
+`scripts/k8s/ha-db-check.py` measures a failover (write pause and lost
+commits) and a point-in-time restore. Switching an existing release from
+`bundled` to `cloudnativepg` starts with an empty database - move the data
+with a dump and restore (or `bootstrap.import`) first.
+
 ## Encryption at rest (P105-S58)
 
 `storageService.encryption.enabled` gives storage-service its master keys

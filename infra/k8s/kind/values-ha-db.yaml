@@ -1,0 +1,15 @@
+# PostgreSQL through CloudNativePG on kind (P105-S60, ADR 0289 Decision 4):
+# three instances, backup and point-in-time recovery to the bundled MinIO.
+# Used by
+#   DMS_K8S_HA_DB=1 scripts/k8s/kind-up.sh
+# (scripts/k8s/cnpg-up.sh installs the operator first). Synchronous
+# replication is switched on per run (--set
+# postgresql.cloudnativepg.synchronous.enabled=true) for the RPO measurement.
+postgresql:
+  mode: cloudnativepg
+  cloudnativepg:
+    instances: 3
+    storage:
+      size: 2Gi
+    backup:
+      enabled: true

@@ -314,3 +314,21 @@ table took 1.6 s, and other queries weren't held up.
   until its lifecycle or retention removes it (documented). Compose has no scheduler: its existing
   objects (241,122 copies in the development stack) stay plaintext until a run is started.
 
+## Built in P105-S60 — HA database
+
+- `postgresql.mode` bundled/cloudnativepg/external (empty = from `enabled`). CloudNativePG 1.30.2 with
+  the Barman Cloud plugin 0.16.0 (cert-manager 1.21.3), installed by `scripts/k8s/cnpg-up.sh` (pinned,
+  checksums). The plugin instead of the in-tree `barmanObjectStore`: still in the 1.30 CRD but
+  deprecated, and newer PostgreSQL images ship without the barman tools.
+- `templates/cloudnativepg.yaml`: a `Cluster` (3 instances, release labels via `inheritedMetadata`,
+  bootstrap with the keycloak schema and one owning role per service schema, managed roles from the
+  per-service secrets, optional synchronous replication, `hostnossl … reject` with `tls.postgres`),
+  `ObjectStore` (bundled MinIO, its CA over HTTPS), `ScheduledBackup` (daily, immediate first), a
+  NetworkPolicy for the operator and the API. Clients verify against the operator's CA.
+- **Measured on kind** (`scripts/k8s/ha-db-check.py`, details in `docs/operations/backup-restore.md`):
+  write pause on a killed primary 24.3 s asynchronous, 25.0-25.4 s synchronous; 0 acknowledged commits
+  lost in all four runs; synchronous commits about +0.6 ms; point-in-time restore correct, ready
+  after 54 s; the services carried on (smoke check 20/20).
+- The external database's requirements and the geo-redundant deployment (a replica cluster in the
+  second site) are documented, not built.
+

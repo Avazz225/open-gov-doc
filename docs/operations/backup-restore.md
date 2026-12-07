@@ -160,6 +160,73 @@ that `restore.sh` actually detects the case. Afterward, separately verifies the
 reconcile endpoint against a second, active test document (gate 403/204, real
 deletion, real audit entry).
 
+## High availability of the database (P105-S60, [ADR 0289](../adr/0289-operations-hardening-scoping.md) Decision 4)
+
+On Kubernetes the chart offers three ways to run PostgreSQL (`postgresql.mode`):
+
+| Mode | What it is | Failover | Point-in-time recovery |
+|---|---|---|---|
+| `bundled` | one instance in the release (development, small installations) | none - a restart | the WAL archive above (Compose) |
+| `cloudnativepg` | a CloudNativePG cluster: primary and replicas, operator-managed | automatic | continuous backup to S3 (Barman Cloud plugin) |
+| `external` | a managed database of the operator or a cloud provider | the provider's | the provider's |
+
+**CloudNativePG** (`postgresql.cloudnativepg`; the operator and the Barman Cloud plugin are installed
+by the platform, on kind `scripts/k8s/cnpg-up.sh`):
+
+- Three instances by default; the services connect to `<release>-dms-pg-rw`, which the operator moves
+  to the new primary.
+- The bootstrap creates the same roles and schemas as the bundled instance (one role per service owning
+  its schema). Logins and passwords are managed roles, kept in step with the per-service secrets.
+- Synchronous replication on request (`synchronous.enabled`, `number`, `dataDurability`).
+- TLS with the operator's own CA; with `tls.postgres.enabled` connections without TLS are refused, and
+  the services verify the server (`verify-full`).
+- With `backup.enabled`: WAL archiving and a daily base backup to S3 (the bundled MinIO by default,
+  over HTTPS with the release's CA when `tls.minio` is on), retention `14d`; restore to any point in
+  time into a new cluster (`bootstrap.recovery`, see `scripts/k8s/ha-db-check.py`).
+
+**Measured on kind** (`scripts/k8s/ha-db-check.py`, 7 December 2026, raw data in
+[`ha-db-kind-2026-12-07.json`](ha-db-kind-2026-12-07.json)): one node, local disks, three instances
+on the same machine - **behaviour, not production capacity**. A writer committed a row every 20 ms
+through `-rw`; the primary pod was killed without shutdown.
+
+| Run | Write pause (RTO) | Acknowledged commits lost (RPO) | Cluster complete again |
+|---|---|---|---|
+| asynchronous, 1 | 24.3 s | 0 of 1,708 | 35.6 s |
+| asynchronous, 2 | 24.3 s | 0 of 1,708 | 34.5 s |
+| synchronous (ANY 1), 1 | 25.0 s | 0 of 1,627 | 34.6 s |
+| synchronous (ANY 1), 2 | 25.4 s | 0 of 1,604 | 34.5 s |
+
+- **Where the pause goes** (operator log): the failure is noticed within about a second, then the
+  operator waits about 5 s until every replica's WAL receiver is down, and the promoted replica
+  takes about 18 s until it is the labelled primary that `-rw` points to.
+- **Data loss:** none in either mode here. With asynchronous replication on one machine the replicas
+  hardly lag; across real networks they can, and only the synchronous mode guarantees RPO 0.
+- **Cost of synchronous commits:** about +0.6 ms per commit on kind (commit cycle 20.9 → 21.5 ms with
+  the 20 ms pause of the writer).
+- **Point-in-time recovery:** a row written 3 s before the target time was there after the restore,
+  one written 3 s after it was not; the restored single-instance cluster was ready after 54 s (a
+  small database - the time grows with the base backup and the WAL to replay).
+- After the four failovers the services carried on without a restart (`smoke-check.py --hardened`
+  20/20).
+
+**An external database** (`postgresql.mode: external`) must provide what CloudNativePG provides here,
+and RTO/RPO are then the provider's:
+
+- replication with automatic failover behind one stable address;
+- point-in-time recovery, with a retention the operator chooses;
+- TLS with a certificate the services can verify (`tls.postgres.enabled`, `tls.ca.existingSecret`);
+- the connection budget of ADR 0254 (`max_connections` 500 for the default replica counts);
+- the roles and schemas of `infra/k8s/dms/files/postgres-init/002-service-roles.sh` (or
+  `scripts/platform/tenant-postgres.sh` for a tenant), with `postgresql.external.serviceRoles`.
+
+**Geo-redundancy** (two data centres about 100 km apart) is a deployment of the same pieces, described
+but not built here (there is no second site to test on): a CloudNativePG *replica cluster* in the
+second site, fed from the object store the first one archives to (or by streaming), promoted when the
+first site is lost; MinIO site replication (or the storage provider's) for the documents and the WAL;
+the services of the second site pointed at it. With asynchronous replication between the sites a
+site loss can cost the last seconds of commits; a synchronous standby across 100 km costs about 1 ms
+of round trip per commit.
+
 ## Deliberately not part of P11-S3/S4
 
 - **Search index rebuild (step 7)**: would require fully reconnecting the app stack

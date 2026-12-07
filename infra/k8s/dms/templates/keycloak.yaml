@@ -74,7 +74,7 @@ spec:
             - name: KC_DB
               value: postgres
             - name: KC_DB_URL
-              value: {{ printf "jdbc:postgresql://%s:%s/%s?currentSchema=keycloak%s" (include "dms.postgresHost" .) (include "dms.postgresPort" .) (include "dms.postgresDatabase" .) (ternary "&sslmode=verify-full&sslrootcert=/og-doc-ca/ca.crt" "" .Values.tls.postgres.enabled) | quote }}
+              value: {{ printf "jdbc:postgresql://%s:%s/%s?currentSchema=keycloak%s" (include "dms.postgresHost" .) (include "dms.postgresPort" .) (include "dms.postgresDatabase" .) (ternary (printf "&sslmode=verify-full&sslrootcert=%s" (include "dms.postgresCaFile" .)) "" .Values.tls.postgres.enabled) | quote }}
             {{- if .Values.tls.keycloak.enabled }}
             # P105-S57: the internal address over HTTPS only (the port named
             # "http" is 8443 then, so probes and the Service follow).
@@ -126,7 +126,7 @@ spec:
             {{- end }}
             {{- if .Values.tls.postgres.enabled }}
             - name: og-doc-ca
-              mountPath: /og-doc-ca
+              mountPath: {{ include "dms.postgresCaFile" . | dir }}
               readOnly: true
             {{- end }}
           {{- end }}
@@ -149,7 +149,8 @@ spec:
         {{- if .Values.tls.postgres.enabled }}
         - name: og-doc-ca
           secret:
-            secretName: {{ include "dms.tlsCaSecretName" . }}
+            {{- /* P105-S60: CloudNativePG's own CA for its cluster. */}}
+            secretName: {{ if include "dms.postgresCnpgCa" . }}{{ include "dms.cnpgClusterName" . }}-ca{{ else }}{{ include "dms.tlsCaSecretName" . }}{{ end }}
             items:
               - key: ca.crt
                 path: ca.crt

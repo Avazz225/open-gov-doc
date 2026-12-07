@@ -18,7 +18,7 @@ transferable to OpenShift with a randomly assigned, non-root UID (restricted
 SCC) anyway. An open point for a later session, should a
 real cluster deployment actually become relevant (see the session report).
 */}}
-{{- if .Values.postgresql.enabled }}
+{{- if eq (include "dms.postgresMode" .) "bundled" }}
 ---
 apiVersion: v1
 kind: ConfigMap

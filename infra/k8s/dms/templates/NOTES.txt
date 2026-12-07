@@ -8,7 +8,7 @@ Aktive Services (services.<name>.enabled=true in values.yaml):
 {{- end }}
 
 Zustandsbehaftete Infrastruktur:
-  - postgresql: {{ if .Values.postgresql.enabled }}bundled ({{ include "dms.serviceFullname" (dict "root" $ "name" "postgresql") }}){{ else }}external ({{ .Values.postgresql.external.host }}:{{ .Values.postgresql.external.port }}){{ end }}
+  - postgresql: {{ if eq (include "dms.postgresMode" .) "cloudnativepg" }}CloudNativePG ({{ include "dms.cnpgClusterName" . }}, {{ .Values.postgresql.cloudnativepg.instances }} Instanzen){{ else if eq (include "dms.postgresMode" .) "bundled" }}bundled ({{ include "dms.serviceFullname" (dict "root" $ "name" "postgresql") }}){{ else }}external ({{ .Values.postgresql.external.host }}:{{ .Values.postgresql.external.port }}){{ end }}
   - keycloak:   {{ if .Values.keycloak.enabled }}bundled ({{ include "dms.serviceFullname" (dict "root" $ "name" "keycloak") }}){{ else }}external ({{ .Values.keycloak.external.baseUrl }}){{ end }}
   - minio:      {{ if .Values.minio.enabled }}bundled ({{ include "dms.serviceFullname" (dict "root" $ "name" "minio") }}){{ else }}external ({{ .Values.minio.external.endpoint }}){{ end }}
   - nats:       bundled ({{ include "dms.serviceFullname" (dict "root" $ "name" "nats") }}), kein external-Umschalter (siehe values.yaml)

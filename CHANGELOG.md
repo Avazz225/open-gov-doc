@@ -9,6 +9,17 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Highly available database on Kubernetes** (P105-S60,
+  [ADR 0289](docs/adr/0289-operations-hardening-scoping.md)) — chart `postgresql.mode`
+  bundled/cloudnativepg/external:
+  - a CloudNativePG cluster (primary and replicas, automatic failover, optional synchronous
+    replication, TLS) with the services' roles and schemas, and continuous backup with point-in-time
+    recovery to S3 (Barman Cloud plugin);
+  - `scripts/k8s/cnpg-up.sh`, `DMS_K8S_HA_DB=1 scripts/k8s/kind-up.sh`, `scripts/k8s/ha-db-check.py`
+    (failover and PITR measured on kind: ~24-25 s write pause, no acknowledged commit lost);
+  - requirements for an external managed database and the geo-redundant setup in
+    `docs/operations/backup-restore.md`.
+
 - **Encryption of existing documents and progress** (P105-S59,
   [ADR 0289](docs/adr/0289-operations-hardening-scoping.md)) — storage-service, admin-ui, CLI, chart:
   - `POST /encryption/process-pending`: encrypts objects stored before encryption was on and rotates

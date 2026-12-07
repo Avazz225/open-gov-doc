@@ -1,0 +1,201 @@
+{{/*
+PostgreSQL through CloudNativePG (P105-S60, ADR 0289 Decision 4) - only with
+`postgresql.mode: cloudnativepg`; needs the operator (and, for backups, the
+Barman Cloud plugin) in the cluster, see scripts/k8s/cnpg-up.sh.
+
+- A `Cluster` with a primary and replicas; the services reach the primary
+  through "<release>-dms-pg-rw" (dms.postgresHost), which the operator moves
+  on a failover. Optional synchronous replication (RPO 0).
+- The bootstrap creates what files/postgres-init/ does for the bundled
+  instance: the `keycloak` schema, and per service a role owning its schema
+  with CONNECT and CREATE on the database (no CONNECT for PUBLIC). The roles'
+  logins and passwords are the operator's managed roles, from the same
+  per-service secrets the services read (basic-auth in this mode).
+- The pods carry the release's labels (`inheritedMetadata`), so the release's
+  NetworkPolicies treat them like the bundled database.
+- TLS: the operator's own certificates (secret "<cluster>-ca" for the
+  clients); with `tls.postgres.enabled` connections without TLS are refused.
+- Backup: base backups and WAL to S3 through the Barman Cloud plugin, with
+  point-in-time recovery (`postgresql.cloudnativepg.backup`).
+*/}}
+{{- if eq (include "dms.postgresMode" .) "cloudnativepg" }}
+{{- $c := .Values.postgresql.cloudnativepg }}
+{{- $name := include "dms.cnpgClusterName" . }}
+{{- $prefix := .Values.postgresql.rolePrefix }}
+{{- $db := .Values.postgresql.auth.database }}
+{{- $owner := .Values.postgresql.auth.username }}
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "dms.serviceLabels" (dict "root" . "name" "postgresql") | nindent 4 }}
+spec:
+  instances: {{ $c.instances }}
+  {{- with $c.imageName }}
+  imageName: {{ . | quote }}
+  {{- end }}
+  inheritedMetadata:
+    labels:
+      {{- include "dms.serviceSelectorLabels" (dict "root" . "name" "postgresql") | nindent 6 }}
+  storage:
+    size: {{ $c.storage.size | quote }}
+    {{- with $c.storage.storageClassName }}
+    storageClass: {{ . | quote }}
+    {{- end }}
+  resources:
+    requests:
+      memory: {{ .Values.postgresql.resources.memory.requests | quote }}
+      cpu: {{ .Values.postgresql.resources.cpu.requests | quote }}
+    limits:
+      memory: {{ .Values.postgresql.resources.memory.limits | quote }}
+      cpu: {{ .Values.postgresql.resources.cpu.limits | quote }}
+  postgresql:
+    parameters:
+      # Connection budget (P89-S4, ADR 0254), as for the bundled instance.
+      max_connections: {{ .Values.postgresql.maxConnections | default 500 | quote }}
+    {{- if $c.synchronous.enabled }}
+    synchronous:
+      method: any
+      number: {{ $c.synchronous.number }}
+      dataDurability: {{ $c.synchronous.dataDurability }}
+    {{- end }}
+    {{- if .Values.tls.postgres.enabled }}
+    # Before the operator's own rules: nothing without TLS.
+    pg_hba:
+      - hostnossl all all all reject
+    {{- end }}
+  bootstrap:
+    initdb:
+      database: {{ $db | quote }}
+      owner: {{ $owner | quote }}
+      secret:
+        name: {{ include "dms.postgresSecretName" . }}
+      postInitApplicationSQL:
+        - {{ printf "REVOKE CONNECT ON DATABASE %q FROM PUBLIC" $db | quote }}
+        - {{ printf "CREATE SCHEMA IF NOT EXISTS keycloak AUTHORIZATION %q" $owner | quote }}
+        {{- range $schema := splitList " " (include "dms.postgresAllSchemas" .) }}
+        {{- $role := printf "%ssvc_%s" $prefix $schema }}
+        - {{ printf "CREATE ROLE %q NOLOGIN" $role | quote }}
+        - {{ printf "GRANT CONNECT, CREATE ON DATABASE %q TO %q" $db $role | quote }}
+        - {{ printf "CREATE SCHEMA IF NOT EXISTS %q AUTHORIZATION %q" $schema $role | quote }}
+        {{- end }}
+  # Login and password of every service role, kept in step with its secret.
+  managed:
+    roles:
+      {{- range $schema := splitList " " (include "dms.postgresAllSchemas" .) }}
+      - name: {{ printf "%ssvc_%s" $prefix $schema | quote }}
+        ensure: present
+        login: true
+        passwordSecret:
+          name: {{ include "dms.postgresServiceSecretName" (dict "root" $ "schema" $schema) }}
+      {{- end }}
+  {{- if $c.backup.enabled }}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: {{ $name }}-backup
+  {{- end }}
+{{- if $c.backup.enabled }}
+{{- $s3Secret := $c.backup.s3ExistingSecret | default (printf "%s-backup-s3" $name) }}
+{{- if not $c.backup.s3ExistingSecret }}
+{{- if or (not .Values.minio.enabled) .Values.minio.existingSecret }}
+{{- fail "postgresql.cloudnativepg.backup.s3ExistingSecret is required unless the bundled MinIO with values credentials is used" }}
+{{- end }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $s3Secret }}
+  labels:
+    {{- include "dms.serviceLabels" (dict "root" . "name" "postgresql-backup") | nindent 4 }}
+type: Opaque
+stringData:
+  ACCESS_KEY_ID: {{ .Values.minio.auth.rootUser | quote }}
+  ACCESS_SECRET_KEY: {{ .Values.minio.auth.rootPassword | quote }}
+{{- end }}
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: {{ $name }}-backup
+  labels:
+    {{- include "dms.serviceLabels" (dict "root" . "name" "postgresql-backup") | nindent 4 }}
+spec:
+  retentionPolicy: {{ $c.backup.retentionPolicy | quote }}
+  configuration:
+    destinationPath: {{ $c.backup.destinationPath | default "s3://dms-pg-backup/" | quote }}
+    endpointURL: {{ $c.backup.endpointURL | default (include "dms.minioEndpoint" .) | quote }}
+    s3AddressingStyle: path
+    s3Credentials:
+      accessKeyId:
+        name: {{ $s3Secret }}
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: {{ $s3Secret }}
+        key: ACCESS_SECRET_KEY
+    {{- if and .Values.minio.enabled .Values.tls.minio.enabled (not $c.backup.endpointURL) }}
+    # The bundled MinIO over HTTPS (P105-S57): the release's CA.
+    endpointCA:
+      name: {{ include "dms.tlsCaSecretName" . }}
+      key: ca.crt
+    {{- end }}
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ $name }}-daily
+  labels:
+    {{- include "dms.serviceLabels" (dict "root" . "name" "postgresql-backup") | nindent 4 }}
+spec:
+  schedule: {{ $c.backup.schedule | quote }}
+  # A first base backup right away, so recovery works from the start.
+  immediate: true
+  backupOwnerReference: self
+  cluster:
+    name: {{ $name }}
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+---
+# The database pods also talk to the operator and the Kubernetes API (their
+# instance manager), beyond the release's own traffic.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-operator
+  labels:
+    {{- include "dms.serviceLabels" (dict "root" . "name" "postgresql") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: {{ $name }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.cloudnativepg.operatorNamespace }}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.cloudnativepg.operatorNamespace }}
+    - to:
+        - ipBlock:
+            cidr: {{ .Values.networkPolicy.kubernetesApi.cidr }}
+      ports:
+        {{- range .Values.networkPolicy.kubernetesApi.ports }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+{{- end }}
+{{- end }}
