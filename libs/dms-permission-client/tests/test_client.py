@@ -239,3 +239,15 @@ async def test_group_ids_reads_the_principals_memberships():
         )
 
     assert await _client(handler).group_ids("user-1") == {"g1", "g2"}
+
+
+def test_default_timeout_is_short_and_overridable():
+    """P106-S1 (ADR 0290): a permission check guards a request, so it fails
+    within seconds instead of 30 s; a caller may still pass its own."""
+    import httpx
+    from dms_permission_client import PermissionServiceClient as PermissionClient
+    from dms_permission_client.client import DEFAULT_TIMEOUT
+
+    assert PermissionClient("http://p")._client.timeout == DEFAULT_TIMEOUT
+    assert DEFAULT_TIMEOUT.connect == 3.0 and DEFAULT_TIMEOUT.read == 10.0
+    assert PermissionClient("http://p", timeout=2.0)._client.timeout == httpx.Timeout(2.0)

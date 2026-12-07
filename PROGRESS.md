@@ -72,11 +72,65 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P106-S1, faults become 503, not 500
+([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S1").
+**Next: P106-S2**, the storage jobs survive a failover (curl retries, per-object commits).
+
+**What changed:**
+- **New `dms_common.faults`,** registered by `setup_observability` in all 35 services. These answer
+  `503` with `Retry-After: 5` and log a `transient_fault` warning:
+  - httpx transport errors and an upstream's own 502/503/504;
+  - from the database: `ConnectionError`, `TimeoutError`, invalidated connections, and SQLSTATE 08xxx,
+    25006 and 57P01–57P03.
+  - Everything else stays 500.
+- **dms-db-base 1.1.0:** asyncpg connect timeout 10 s and statement timeout 60 s
+  (`DMS_DB_CONNECT_TIMEOUT_SECONDS`, `DMS_DB_COMMAND_TIMEOUT_SECONDS`, 0 = off); `migrate_cli` lifts
+  the statement limit.
+- **dms-permission-client 1.0.1:** default timeout 10 s, connect 3 s (was 30 s).
+- **Versions:** dms-common stays 1.2.0 (already raised since release 1.0.1), and so do the services:
+  every one has been raised since 1.0.1. `uv.lock` updated.
+- **Docs:**
+  - new ADR 0290 (phase 106);
+  - rolling-updates („Transient faults and timeouts"), betrieb-kubernetes, service template,
+    reorg-service, CHANGELOG, IMPLEMENTATION_PLAN.
+
+**Measured before building:** what asyncpg and SQLAlchemy really raise.
+- A refused connect is a bare `ConnectionRefusedError`.
+- A connect or statement timeout is a bare `TimeoutError`.
+- A terminated backend is `DBAPIError` with `connection_invalidated`.
+- Read-only is `ProgrammingError` with SQLSTATE 25006.
+
+**Checks:**
+- Libraries: dms-common 68 (+17), dms-db-base 23 (+5), dms-permission-client 18 (+1).
+- Services:
+  - reorg-service 9 (+1), folder-service 226 (+2), document-service 533 (+1), cmis-connector 45,
+    gateway-service 49;
+  - all through `scripts/run-tests.sh`;
+  - no full regression (that comes at the phase close).
+- ruff, `versions.py check`.
+- **Live on kind:**
+  - reorg, folder, document, case and permission-service were rebuilt, loaded and restarted;
+  - a meshed client polled folder-service and reorg-service through the gateway every 0.5 s;
+  - the primary was killed: **no 500**, 20 × 503, 2 × 504, 3 requests over the client's 5 s, all
+    answered again after 27 s;
+  - new primary `og-dms-pg-2`.
+
+**State left behind:** these five services run the new images on kind; the others keep the P105-S64
+state. The probe pod and its namespace are removed. The Compose stack is stopped.
+
 **Last completed:** P105-S64, rehearsal and close of candidate 7
 ([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S64"). **Candidate 7 is
 closed, and with it the operations hardening (P105-S53 to S64).**
-**Next:** no session is scheduled. The open product and organisational work is listed in
-IMPLEMENTATION_PLAN (phase 105, „Product work").
+**Next: P106-S1**, faults become 503, not 500. The planning round of 2026-12-07 (IMPLEMENTATION_PLAN
+„Phase 106+") put everything offered into Phases 106–111:
+- 106: fault tolerance and Kubernetes hardening;
+- 107: leftover gaps;
+- 108: master data (value lists, contacts, paper items, Office properties);
+- 109: Geschäftsgang verbs and Aktenplan;
+- 110: capture and invoices;
+- 111: OZG intake, qualified signatures, mail and openDesk, process analytics.
+
+ADRs from 0290. `graphify update .` comes at the end of P111.
 
 **What changed:**
 - **New:** `scripts/k8s/rehearsal.py`, the hardened operation in one run:

@@ -105,7 +105,8 @@ of the NRW run, three times. The run went on by itself once the new primary took
 22,030 objects failed in the write pause (the owning service answered `500`), and the run ended
 `completed_with_errors`. A second start retried only those, and the run completed with correct samples.
 While its rights check to permission-service timed out in the pause, reorg-service itself answered
-`500` instead of `503`.
+`500` instead of `503`. Since P106-S1 ([ADR 0290](../adr/0290-fault-tolerance-and-kubernetes-hardening.md))
+it answers `503`.
 
 ## Clients
 

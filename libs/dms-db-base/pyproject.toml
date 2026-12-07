@@ -1,6 +1,6 @@
 [project]
 name = "dms-db-base"
-version = "1.0.0"
+version = "1.1.0"
 description = "Async-SQLAlchemy-Basis mit Schema-pro-Service-Konvention (Konzept 3.1)"
 requires-python = ">=3.12"
 dependencies = [

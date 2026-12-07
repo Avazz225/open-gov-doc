@@ -555,6 +555,15 @@ versions per [SemVer](https://semver.org/).
 
 ### Fixed
 
+- **Transient faults answered 500** (P106-S1, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md);
+  dms-common, dms-db-base 1.1.0, dms-permission-client 1.0.1, every service):
+  - a timed-out or refused upstream, an upstream's own 502/503/504, and a lost or unreachable database
+    now answer `503` with `Retry-After`;
+  - the database connect gives up after 10 s and a statement after 60 s
+    (`DMS_DB_CONNECT_TIMEOUT_SECONDS`, `DMS_DB_COMMAND_TIMEOUT_SECONDS`), where before a killed
+    primary left statements hanging for minutes;
+  - permission checks wait 10 s, not 30 s.
+
 - **A rolling update could fail single requests** (P105-S64, found in the kind rehearsal; gateway-service
   1.1.1, chart): 3 of 445 requests failed while the services were replaced, since the gateway's
   5-second instance cache still named pods that were shutting down. The gateway now forgets the cache

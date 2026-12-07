@@ -6980,19 +6980,19 @@ reward integration, migration, identity and evidence more than single features.
    - an HA database with RTO/RPO, a first real Kubernetes run;
    - an LTS policy (decided: fix deadlines, no LTS line);
    - NRW's bulk re-assignment scenario measured.
-8. **Geschäftsgang verbs per E-Akte Bund (M):** Mitzeichnung (parallel/sequential),
+8. **Geschäftsgang verbs per E-Akte Bund (M)** — *scheduled: Phase 109:* Mitzeichnung (parallel/sequential),
    Schlusszeichnung/Billigung, Zeichnungsleiste, Zeichnungsvorbehalt, Votum, Kenntnisnahme, and a
    Zeichnungsbefugnis matrix.
-9. **Aktenplan import and Bewertungsvermerke (S):** municipal/Einheitsaktenplan files and xdomea
+9. **Aktenplan import and Bewertungsvermerke (S)** — *scheduled: Phase 109:* municipal/Einheitsaktenplan files and xdomea
    Aktenplan 0301/0302; A/V/B evaluation and retention per Aktenplan unit.
-10. **Mail-client and open-source office integration (M):** a mail-client add-in for filing,
+10. **Mail-client and open-source office integration (M)** — *scheduled: Phase 111:* a mail-client add-in for filing,
     spreadsheets in the LibreOffice extension, an openDesk connection.
-11. **Qualified signatures and seals via a QTSP connector (M).**
-12. **OZG intake (M):** a FIT-Connect subscriber and an XTA 2 client that turn FIM/XÖV applications into
+11. **Qualified signatures and seals via a QTSP connector (M)** — *scheduled: Phase 111.*
+12. **OZG intake (M)** — *scheduled: Phase 111 (FIT-Connect; XTA 2 later):* a FIT-Connect subscriber and an XTA 2 client that turn FIM/XÖV applications into
     a Vorgang, with status feedback.
-13. **TR-RESISCAN support and capture intake (S):** scan protocol/Transfervermerk metadata, a quality-check
+13. **TR-RESISCAN support and capture intake (S)** — *scheduled: Phase 110:* scan protocol/Transfervermerk metadata, a quality-check
     step, a hot-folder importer.
-14. **Invoice/Anordnung workflow template (S):** sachlich/rechnerisch review, approval limits, KoSIT
+14. **Invoice/Anordnung workflow template (S)** — *scheduled: Phase 110 (ArchiveLink stays open):* sachlich/rechnerisch review, approval limits, KoSIT
     validator, an ERP hand-over hook; the ERP archive-link connector (M) once a tender needs it.
 15. **Later:** an offline/mobile client, AI-assisted classification, Swiss eCH adapters and FR/IT UI.
 
@@ -7005,6 +7005,237 @@ reward integration, migration, identity and evidence more than single features.
 - liability insurance;
 - security-cleared staff;
 - support SLAs.
+
+# Phase 106+: Planning round after Phase 105 (user selection 2026-12-07)
+
+## Context
+
+After candidate 7 closed (P105-S64), the user asked for the next planning round. The method was the same
+as in the Phase 84+ round: five research agents, working in parallel and read-only.
+1. **ADRs 0270–0289** and PROGRESS's "Not done"/"Noted" bullets since P99.
+2. **Open points** of `docs/services/*.md` and `docs/operations/*.md`.
+3. **Deferred items and tender candidates:**
+   - the premises of „Deliberately Not Included" checked against the code;
+   - phase 105's product-work items 8–15, with the building blocks already there.
+4. **External reference:** the comparison with a knowledge graph of a mature document-management
+   product.
+5. **Phase 105 carry-overs:** the findings of the kind rehearsal, diagnosed.
+
+**Findings:**
+- **Faults become 500:**
+  - 96 permission-client calls in 28 services let httpx transport errors through as `500`.
+  - No service maps a lost database connection to `503`.
+  - A shared exception handler in `dms_common.otel.setup_observability`, which 35 services call, fixes
+    both at once.
+- **Data loss on Kubernetes:**
+  - The chart can't mount volumes per service, so audit-service's deletion ledger
+    (`/deletion-ledger`) is lost on every pod restart.
+  - import-service's and integration-service's exchange folders have no mount either.
+- **Unprotected read:** `GET /deletion-register` has no permission check.
+- **Not resilient:** the storage CronJobs retry for about 6 s, which a 25 s failover outlasts.
+- **No gate:** fleet's verify step doesn't read the schema state that `/healthz` reports.
+- **Chart:** no topology spread or anti-affinity, so a multi-node run has nothing to test.
+- **Small gaps, each about one session:**
+  - plain-text documents aren't searchable, and there is no full reindex job;
+  - a folder move ignores storage quotas;
+  - the configuration export lacks audit retention and hand-over targets, and there is no hand-over
+    CLI;
+  - the Aussonderung configuration has no four-eyes option;
+  - archival and integration-service keys can't be rotated;
+  - storage and configuration changes are missing from the audit trail.
+- **Tender candidates 8–14:** all confirmed by the external reference.
+- **New gaps, beyond those:**
+  - value lists (selection lists) as an attribute type;
+  - contacts as master data;
+  - paper items in hybrid files;
+  - DMS fields written back into Office files;
+  - rule-based classification;
+  - process analytics.
+- **Stale plan entries:**
+  - SAML, the CMIS scope and „no real k8s cluster" in „Deliberately Not Included": cleaned up below;
+  - the stale open points in the service docs: cleaned up in P107.
+
+**User decisions** (2026-12-07): everything offered was chosen.
+- **Robustness:** central fault tolerance, Helm volumes and hardening, a multi-node kind run, the
+  small-gaps bundle.
+- **E-Akte:** Geschäftsgang verbs (8), Aktenplan import and evaluation (9), scan and capture with
+  rule-based classification (13), invoice workflow (14).
+- **Master data:** value lists, contacts, paper items, Office metadata write-back.
+- **Integrations:** OZG intake via FIT-Connect (12), QTSP signatures (11), mail add-in and openDesk
+  (10), process analytics.
+
+**Numbering:** Phase 106 / ADR 0290 onwards.
+
+**Order:** robustness first, as in every round. Then the small gaps, master data (the E-Akte processes
+build on value lists and contacts), the E-Akte processes, capture and invoices, and the integrations
+last.
+- Feature work starts with a scoping session wherever the shape isn't settled.
+- The full regression runs at each phase close.
+- `graphify update .` runs once, at the end of P111.
+
+## Phase 106 — Fault tolerance and Kubernetes hardening
+
+- **P106-S1 — Faults become 503, not 500:**
+  - **Handler:** a shared exception handler in `dms-common` (`setup_observability`): httpx
+    transport errors and lost database connections (`OperationalError`/`InterfaceError`, invalidated
+    connections, asyncpg's connection errors) answer `503` with `Retry-After`, and log the upstream.
+  - **Fail fast:** the permission client's timeout is shorter (30 s today), and asyncpg gets a connect
+    and command timeout.
+  - **Tests:** per library, plus a smoke test in two or three services.
+  - **Live:** a CloudNativePG failover on kind shows `503` instead of `500`.
+  - ✅ **Result** (ADR 0290, "Built in P106-S1"):
+    - the handler in `dms_common.faults`; asyncpg timeouts (connect 10 s, statement 60 s, lifted by
+      `migrate`); permission client 10 s, connect 3 s;
+    - tests: dms-common +17, dms-db-base +5, dms-permission-client +1, smoke tests in reorg-, folder-
+      and document-service;
+    - live on kind with the primary killed: no 500 (20 × 503, 2 × 504), back after 27 s.
+- **P106-S2 — Storage jobs survive a failover:**
+  - curl retries in the replication, verification and encryption CronJobs:
+    `--retry-connrefused`, about 30–40 s, inside the deadline;
+  - `verify_pending` and replication commit per object;
+  - checked on kind with a failover during a job.
+- **P106-S3 — Volumes per service and read protection:**
+  - `extraVolumes`/`extraVolumeMounts` per service in the chart;
+  - a PVC for audit-service's deletion ledger (data loss today), and for import-service's and
+    integration-service's folders (`/srv/uebergabe`, `/srv/fvdaten`, import work);
+  - a permission check on `GET /deletion-register`, and a review of the other unprotected reads such
+    as registry `GET /instances` against tenants on a shared platform;
+  - import-service's baseline `MIGRATIONS` tuple frozen.
+- **P106-S4 — Fleet gate on the schema state:**
+  - fleet-management's verify step reads `/healthz` `schema` (`last_step`, `pending`,
+    `pending_contract`) and stops a rollout that doesn't converge;
+  - a `/metrics` endpoint for rollout progress.
+- **P106-S5 — Multi-node:**
+  - **Chart:** optional topology spread or soft anti-affinity (global and per service), and
+    CloudNativePG pod anti-affinity;
+  - **kind:** `kind/cluster-multi.yaml` with two workers. The machine needs
+    `fs.inotify.max_user_instances=512`, which the user sets;
+  - **rehearsal:** `kubectl drain` against the PodDisruptionBudgets, and a lost node.
+- **P106-S6 — Live verification and phase close:** the rehearsal on several nodes, operator guide
+  updated, full regression.
+
+## Phase 107 — Leftover gaps
+
+- **P107-S1 — Search:**
+  - text from `text/plain` uploads gets indexed;
+  - a resumable full reindex job (after a restore, and for old hand-folder references and stale
+    folder names);
+  - a CLI and an admin view.
+- **P107-S2 — Configuration and placement:**
+  - audit retention and hand-over targets in the configuration export and import;
+  - a hand-over CLI;
+  - a quota check when a folder moves between filing areas;
+  - a four-eyes option for the Aussonderung configuration.
+- **P107-S3 — Audit trail:**
+  - storage changes (targets, quotas, encryption, guard) and configuration changes (object types,
+    configuration import) as events in the audit trail;
+  - the escalation e-mail resolves lane and role members instead of one opaque address.
+- **P107-S4 — Key rotation:**
+  - archival-service's encryption and integration-service's secret key get the keyring and rewrap
+    pattern of storage-service (P105-S58): several key ids and resumable rotation;
+  - key rotation through the HTTP endpoint run live once.
+- **P107-S5 — Small items and phase close:**
+  - Debian matching by the source package's version;
+  - the release bump check detects components changed since the last release;
+  - the dev-only npm audit findings;
+  - case-service deletes probe cases (admin, audited);
+  - stale service-doc open points cleaned up;
+  - full regression.
+
+## Phase 108 — Master data: value lists, contacts, paper items, Office properties
+
+- **P108-S1 — Scoping (ADR):**
+  - value lists: a new attribute type with an admin-maintained, importable catalogue, multi-valued;
+  - contacts: an installation-wide address book (a new service, or an extension of teamspace-service)
+    with vCard import, linked to cases and documents as sender, recipient or Beteiligte;
+  - paper items: a physical item in an e-file, with location and lending;
+  - Office write-back: which fields, on checkout or download, Word and Excel.
+
+  The user decides the open points.
+- **P108-S2/S3 — Value lists:**
+  - the type in object-type-service, with validation;
+  - catalogue maintenance and import in admin-ui and the CLI;
+  - upload and search forms in user-ui;
+  - import-service mapping;
+  - configuration packages.
+- **P108-S4/S5 — Contacts:**
+  - the address book with vCard import and export;
+  - links on cases and documents;
+  - search;
+  - user-ui;
+  - permissions and audit.
+- **P108-S6 — Paper items:** location, lending and return, in the file's list and its xdomea export.
+- **P108-S7 — Office write-back:** DMS fields as custom document properties (`docProps/custom.xml`),
+  written on download or checkout, and readable as Word fields.
+- **P108-S8 — Live verification and phase close:** skill recipe, operator docs, full regression.
+
+## Phase 109 — E-Akte processes: Geschäftsgang verbs, Aktenplan
+
+- **P109-S1 — Scoping (ADR):**
+  - Geschäftsgang per E-Akte Bund: parallel and sequential Mitzeichnung, Schlusszeichnung or Billigung,
+    Zeichnungsvorbehalt, Votum, Kenntnisnahme;
+  - a Zeichnungsleiste shown on the document;
+  - a Zeichnungsbefugnis matrix (i.A./i.V.), on the circulation routes of ADR 0249;
+  - Aktenplan import: municipal and Einheitsaktenplan CSV/XML, and xdomea 0301/0302;
+  - evaluation (A/V/B) and retention per Aktenplan unit.
+- **P109-S2–S4 — Geschäftsgang verbs:**
+  - routes with parallel steps;
+  - structured outcomes;
+  - the authority check;
+  - the Zeichnungsleiste as a rendition and in user-ui;
+  - the eGov package templates.
+- **P109-S5/S6 — Aktenplan:**
+  - the import with a preview;
+  - xdomea 0301/0302;
+  - evaluation and retention per unit;
+  - Aussonderung using them.
+- **P109-S7 — Live verification and phase close.**
+
+## Phase 110 — Capture and invoices
+
+- **P110-S1 — Scan per TR-RESISCAN:**
+  - scan protocol and Transfervermerk attributes;
+  - a quality-check workflow template;
+  - a process-documentation template;
+  - a hot-folder intake (batch scan, OCR).
+- **P110-S2 — Rule-based classification:**
+  - patterns on OCR text choose the document type and fill fields;
+  - admin-maintained rules with a preview;
+  - review when a match is unsure.
+- **P110-S3 — Invoice workflow:**
+  - a BPMN template for the sachlich and rechnerisch review, with approval limits from DMN;
+  - XRechnung and ZUGFeRD fields from dms-einvoice;
+  - an ERP hand-over through webhooks and integration-service;
+  - the KoSIT validator as an optional sidecar.
+- **P110-S4 — Live verification and phase close.**
+
+## Phase 111 — Integrations: OZG, qualified signatures, mail and openDesk, process analytics
+
+- **P111-S1 — Scoping (ADR), for all four:**
+  - FIT-Connect (OAuth, JWE, callbacks, status; XTA 2 later);
+  - a QTSP connector after the CSC API (the user authorises remotely; seals; a sandbox account is
+    organisational);
+  - a mail-client add-in (Outlook and Thunderbird), Calc in the LibreOffice extension, and openDesk;
+  - process analytics.
+
+  This includes what can be verified without real hosts or contracts.
+- **P111-S2/S3 — OZG intake:**
+  - a FIT-Connect subscriber;
+  - FIM/XÖV data to a Vorgang;
+  - status feedback;
+  - a test against the FIT-Connect test environment, if access is available.
+- **P111-S4/S5 — Qualified signatures:**
+  - the CSC-API connector with the authorisation flow;
+  - a seal profile for outgoing documents;
+  - CAdES/XAdES creation if the scoping keeps it.
+- **P111-S6/S7 — Mail and office:**
+  - a filing add-in for Outlook and Thunderbird;
+  - Calc support in the LibreOffice extension;
+  - openDesk as decided in the scoping.
+- **P111-S8/S9 — Process analytics:**
+  - cycle times, overdue tasks per step, throughput;
+  - admin-defined reports in reporting-service and admin-ui.
+- **P111-S10 — Live verification and close of the round:** full regression, `graphify update .`.
 
 ## Deliberately Not Included in This Plan
 
@@ -7032,23 +7263,26 @@ reward integration, migration, identity and evidence more than single features.
 - **The remaining comparison findings:** mobile-specific form layouts. Annotations, computed attributes,
   form letters, storage quotas, audit-log retention and the SAP/TR-ESOR archive connectors were taken
   into Phases 101–103 on 2026-11-27.
-- **Archival key rotation/KMS.** `EnvKeyStore` stays single and static. This is an open design choice
+- **Archival key rotation/KMS.** storage-service rotates its keys since P105-S58; archival-service's
+  key rotation is P107-S4. A KMS stays open. `EnvKeyStore` stays single and static until then. This is an open design choice
   without a trigger yet. Revisit with a real deployment.
 - **"everyone" grants** (`ocr.read`/`ocr.write`, `users.lookup`). They stay open by policy, which is a
   documented decision.
 - **Re-confirmed deferrals** (premises verified against code this round):
   - Azure WORM;
   - HSM/QES/OCSP;
-  - SAML, XAdES/CAdES creation;
+  - ~~SAML~~ (built in P105-S10, ADR 0284); XAdES/CAdES creation (now in P111-S4/S5 if the scoping
+    keeps it);
   - PaddleOCR;
   - the registry's unpolled `health_endpoint` (partly superseded by Phase 87);
-  - the CMIS 1.1 scope;
+  - ~~the CMIS 1.1 scope~~ (the parts Fachverfahren use were built in P105-S30 to S32, ADR 0287);
   - CheckMK (declined);
   - ~~the DMS-to-DMS automatic xdomea handoff (ADR 0147)~~: listed here by mistake. It was built in
     P43-S1 ([ADR 0159](docs/adr/0159-dms-to-dms-xdomea-handoff-implementation.md)); P103-S5's inventory
     found the contradiction.
-- **Environment-blocked:** real Office/LibreOffice hosts, real GUI WebDAV/CMIS clients, a real k8s
-  cluster, a second installation for migration/federation, and ClamAV signature access.
+- **Environment-blocked:** real Office/LibreOffice hosts, real GUI WebDAV/CMIS clients, a second
+  installation for migration/federation (tenant installations, ADR 0288, may now allow it), and
+  ClamAV signature access. ~~A real k8s cluster~~: kind since P105-S56.
 
 ## Definition of Done for Phases 84–94 (unchanged, `CONTRIBUTING.md`)
 

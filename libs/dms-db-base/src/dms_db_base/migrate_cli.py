@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from collections.abc import Callable
 
@@ -43,6 +44,9 @@ async def _run(build: Callable[[], MigrationRunner], status_only: bool) -> tuple
 
 
 def main(build: Callable[[], MigrationRunner], argv: list[str] | None = None) -> None:
+    # P106-S1: a migration step may run longer than a request's statement
+    # limit; the engine is built inside `build`, after this.
+    os.environ["DMS_DB_COMMAND_TIMEOUT_SECONDS"] = "0"
     parser = argparse.ArgumentParser(description="Schema migrations of this service (ADR 0260)")
     parser.add_argument("--status", action="store_true", help="only show what is applied")
     parser.add_argument(

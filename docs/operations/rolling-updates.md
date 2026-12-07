@@ -168,6 +168,28 @@ described for version compatibility between federated installations (7.4),
 here applied at the service level within a single
 installation.
 
+## Transient faults and timeouts (P106-S1, [ADR 0290](../adr/0290-fault-tolerance-and-kubernetes-hardening.md))
+
+When a dependency is briefly unavailable, every service answers **`503` with `Retry-After: 5`**
+instead of `500`. That covers a database failover, an upstream service restarting, or a permission
+check that times out. It comes from the shared handler in `dms_common.faults`.
+- **Logging:** each such fault logs one `transient_fault` warning (kind, error, target).
+- **Real errors stay `500`:** a bug, bad data, or an upstream's 4xx or 500.
+
+**Timeouts:**
+
+| Setting | Default | Effect |
+|---|---|---|
+| `DMS_DB_CONNECT_TIMEOUT_SECONDS` | 10 | Gives up on a database connect. |
+| `DMS_DB_COMMAND_TIMEOUT_SECONDS` | 60 | Gives up on a single statement. 0 switches it off. The `migrate` command switches it off itself. |
+| permission client | 3 s connect, 10 s answer | A rights check no longer holds a request for 30 s. |
+
+Without a statement limit, a statement sent to a primary that was just killed waits for the operating
+system's TCP timeout, which takes minutes.
+
+**Measured on kind:** with the primary killed, folder-service and reorg-service answered `503`, never
+`500`, and were back after 27 s.
+
 ## Database connection budget (P89-S4, [ADR 0254](../adr/0254-permission-cache-on-registration-and-db-connection-budget.md))
 
 Every service process keeps a connection pool that never shrinks by itself. Each process can therefore

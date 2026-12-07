@@ -2,6 +2,13 @@ from typing import Literal
 
 import httpx
 
+# A permission check guards a request, so it must not hold it for long
+# (P106-S1, ADR 0290): 30 s used to let a request hang for half a minute while
+# the database failed over, then end as a 500. A refused or slow check now
+# fails within seconds as `httpx.TransportError`, which `dms_common.faults`
+# answers with 503.
+DEFAULT_TIMEOUT = httpx.Timeout(10.0, connect=3.0)
+
 
 class RoleNotFoundError(Exception):
     pass
@@ -29,10 +36,12 @@ class PermissionServiceClient:
         self,
         base_url: str,
         *,
-        timeout: float = 30.0,
+        timeout: float | httpx.Timeout | None = None,
         client: httpx.AsyncClient | None = None,
     ) -> None:
-        self._client = client or httpx.AsyncClient(base_url=base_url, timeout=timeout)
+        self._client = client or httpx.AsyncClient(
+            base_url=base_url, timeout=timeout if timeout is not None else DEFAULT_TIMEOUT
+        )
 
     async def check(
         self,

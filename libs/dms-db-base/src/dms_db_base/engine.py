@@ -44,13 +44,45 @@ def pool_settings() -> dict[str, int]:
     }
 
 
+# Fail fast instead of hanging (P106-S1, ADR 0290; found in the kind rehearsal
+# P105-S64). A primary killed in a failover leaves its connections without a
+# peer: nothing answers and nothing resets them, so a statement waited for
+# the operating system's TCP timeout (minutes) and the request with it. asyncpg
+# gives up on a connect after `DMS_DB_CONNECT_TIMEOUT_SECONDS` and on a single
+# statement after `DMS_DB_COMMAND_TIMEOUT_SECONDS`; both raise `TimeoutError`,
+# which `dms_common.faults` answers with 503. 0 switches the statement limit
+# off - the one-off `migrate` command does that, since a migration step may
+# legitimately run longer (`migrate_cli`).
+DEFAULT_CONNECT_TIMEOUT_SECONDS = 10
+DEFAULT_COMMAND_TIMEOUT_SECONDS = 60
+
+
+def timeout_settings() -> dict[str, float]:
+    """asyncpg's `connect_args` from the environment (see above)."""
+    args: dict[str, float] = {
+        "timeout": _env_int("DMS_DB_CONNECT_TIMEOUT_SECONDS", DEFAULT_CONNECT_TIMEOUT_SECONDS)
+        or DEFAULT_CONNECT_TIMEOUT_SECONDS
+    }
+    command = _env_int("DMS_DB_COMMAND_TIMEOUT_SECONDS", DEFAULT_COMMAND_TIMEOUT_SECONDS)
+    if command:
+        args["command_timeout"] = command
+    return args
+
+
 def build_engine(dsn: str, *, echo: bool = False) -> AsyncEngine:
     """Creates the async engine for a service.
 
     ``dsn`` must use the ``postgresql+asyncpg://`` driver (1a). The pool is
-    sized by `pool_settings()` (P89-S4) - see the budget note above.
+    sized by `pool_settings()` (P89-S4) - see the budget note above - and the
+    connect and statement timeouts come from `timeout_settings()` (P106-S1).
     """
-    engine = create_async_engine(dsn, echo=echo, pool_pre_ping=True, **pool_settings())
+    engine = create_async_engine(
+        dsn,
+        echo=echo,
+        pool_pre_ping=True,
+        connect_args=timeout_settings(),
+        **pool_settings(),
+    )
     _live_engines.add(engine)
     return engine
 

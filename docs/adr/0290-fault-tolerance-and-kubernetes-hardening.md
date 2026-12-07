@@ -1,0 +1,97 @@
+# 0290 — Fault tolerance and Kubernetes hardening
+
+**Status:** accepted (planning round 2026-12-07; built from P106-S1)
+**Context:** Phase 106. The kind rehearsal of candidate 7 (P105-S64, [ADR 0289](0289-operations-hardening-scoping.md))
+and the planning round after it found that transient faults reach clients as server errors, and that
+the chart can't keep some services' data.
+
+## Context
+
+- **Faults became 500:**
+  - While the CloudNativePG primary failed over, reorg-service's rights check timed out after 30 s
+    and the client got `500 Internal Server Error`.
+  - document-service's writes on lost connections ended the same way.
+  - 96 permission-client calls in 28 services let httpx's transport errors through, and no service
+    mapped a lost database connection.
+  - A killed primary's connections have no peer any more, so a statement waited for the operating
+    system's TCP timeout (minutes).
+- **Not resilient:** the storage CronJobs retry for about 6 s, which a 25 s write pause outlasts.
+  Verification commits only at the end of its 200-object sweep.
+- **Data loss on Kubernetes:**
+  - The chart can't mount volumes per service, so audit-service's deletion ledger is lost on every
+    pod restart.
+  - import-service's and integration-service's exchange folders have no mount either.
+- **Unprotected read:** `GET /deletion-register` has no permission check.
+- **No gate:** fleet's verify step doesn't read the schema state services report since ADR 0260.
+- **Chart:** no topology spread or anti-affinity, so a multi-node run would test nothing.
+
+## Decision
+
+1. **Transient faults answer 503 with `Retry-After`** (P106-S1).
+   - **Where:** one shared exception handler in `dms_common.faults`, registered by
+     `setup_observability`, which all 35 services call.
+   - **What counts as transient:** httpx transport errors and an upstream's own 502/503/504. From
+     the database: a refused connection or a timeout (asyncpg raises them bare), an invalidated
+     connection, and SQLSTATE class 08, 25006 (read-only: a demoted primary) and 57P01–57P03.
+   - **What stays 500:** everything else.
+   - **No retries in this handler:** writes aren't idempotent in general, so the caller decides.
+2. **Fail fast:**
+   - **Database:** asyncpg gives up on a connect after 10 s and on a statement after 60 s
+     (`DMS_DB_CONNECT_TIMEOUT_SECONDS`, `DMS_DB_COMMAND_TIMEOUT_SECONDS`). The one-off `migrate`
+     command lifts the statement limit, since a migration step may run longer. A step run at service
+     start-up stays bounded: long steps belong in the pre-upgrade Job.
+   - **Permission checks:** the permission client waits 3 s for a connection and 10 s for an answer
+     (it was 30 s).
+3. **The storage jobs ride out a failover** (P106-S2).
+   - curl retries long enough (connection refused included) inside the jobs' deadline.
+   - Verification and replication commit per object.
+4. **Volumes per service** (P106-S3):
+   - `extraVolumes`/`extraVolumeMounts` per service;
+   - PVCs for audit-service's ledger and the exchange folders;
+   - `GET /deletion-register` behind a permission. The other unprotected reads are reviewed against
+     tenants on a shared platform.
+5. **Fleet gate on the schema state** (P106-S4): a rollout's verify step reads `/healthz` `schema` and
+   stops when a tenant doesn't converge. Rollout progress gets a `/metrics` endpoint.
+6. **Several nodes** (P106-S5): optional topology spread or soft anti-affinity in the chart,
+   CloudNativePG anti-affinity, a kind cluster with two workers, and a rehearsal with a drain and a lost
+   node.
+
+## Consequences
+
+- **What callers see:** a failover is now a `503` for its duration. reorg-service retries failed
+  items, curl in the CronJobs retries `5xx`, and the gateway's own retry (ADR 0289) covers refused
+  connections to its upstreams.
+- **Errors stay distinct:** a real bug is still a 500 with a traceback in the log. A transient fault
+  logs one `transient_fault` warning with its kind and target.
+- **Possible regressions:**
+  - A statement over 60 s fails where it used to finish. Today no request path is known to need that.
+    The setting can be raised per service through the environment.
+  - A permission check slower than 10 s now fails; under the measured load checks take milliseconds.
+
+## Built in P106-S1 — faults become 503
+
+- **The handler:** `dms_common.faults` (`register_fault_handlers`, `is_transient_db_error`), called by
+  `setup_observability`. A handler a service registers itself takes precedence (cmis-connector's for
+  `HTTPStatusError`).
+  - **Measured first,** against PostgreSQL and asyncpg. A refused connect arrives as a bare
+    `ConnectionRefusedError`. A connect or statement timeout arrives as a bare `TimeoutError`, not
+    wrapped by SQLAlchemy. A terminated backend arrives as `DBAPIError` with `connection_invalidated`.
+    The handler therefore catches `ConnectionError` and `TimeoutError` as well as `DBAPIError`.
+- **Fail fast:**
+  - `dms_db_base.timeout_settings()`: connect 10 s, statement 60 s, both from the environment;
+    `migrate_cli` sets the statement limit to 0.
+  - `dms_permission_client.client.DEFAULT_TIMEOUT`: 10 s, connect 3 s.
+  - Versions: dms-db-base 1.1.0, dms-permission-client 1.0.1. dms-common was already at 1.2.0 since
+    release 1.0.1, and every service has been raised since then.
+- **Tests:**
+  - dms-common: 17 new; transient faults give 503, real errors stay 500, a later service handler wins,
+    `setup_observability` registers the handlers.
+  - dms-db-base: 5 new; a real statement over the limit, an unreachable server, the `migrate` command
+    lifting the limit.
+  - dms-permission-client: 1 new.
+  - Smoke tests in reorg-service (a timed-out rights check), folder-service (lost and refused database
+    connection, a refused permission check) and document-service (a database timeout).
+- **Live on kind:** a meshed client polled folder-service and reorg-service through the gateway every
+  0.5 s, and the primary was killed after 12 s. There was **no 500**: 20 × 503 with `Retry-After`,
+  2 × 504, and 3 requests that outlasted the client's own 5 s while waiting for a connection. All
+  requests were answered again after 27 s.

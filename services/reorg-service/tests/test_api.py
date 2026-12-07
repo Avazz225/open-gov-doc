@@ -117,3 +117,18 @@ def test_without_four_eyes_the_run_is_queued_and_can_pause(client):
     assert set(report["by_kind"]) == {"folder", "document", "case"}
     assert client.delete(f"/runs/{run_id}", headers=ADMIN).status_code == 204
     assert client.get(f"/runs/{run_id}", headers=ADMIN).status_code == 404
+
+
+def test_a_rights_check_that_times_out_is_503(client):
+    """P106-S1 (ADR 0290), found in the kind rehearsal: while the database
+    failed over, the rights check timed out and the client got a 500."""
+    import httpx
+
+    class Slow(Permissions):
+        async def has_permission(self, principal, permission):
+            raise httpx.ReadTimeout("slow", request=httpx.Request("GET", "http://p/check"))
+
+    app.state.permission_client = Slow()
+    response = client.get("/runs", headers=ADMIN)
+    assert response.status_code == 503
+    assert response.headers["Retry-After"] == "5"

@@ -180,13 +180,17 @@ def setup_tracing(app, settings: BaseServiceSettings) -> bool:
 
 def setup_observability(app, settings: BaseServiceSettings) -> bool:
     """The one call every service makes right after `app = FastAPI(...)`
-    (P94-S1/S2): the structured access log (always) and tracing (when an
+    (P94-S1/S2): the structured access log (always), the 503 answer for
+    transient faults (P106-S1, `dms_common.faults`) and tracing (when an
     exporter endpoint is set). Returns whether tracing is on. The access-log
     middleware is added first, so the tracing middleware wraps it and every
     access line carries its request's trace id."""
     from dms_common.access_log import AccessLogMiddleware
+    from dms_common.faults import register_fault_handlers
 
     app.add_middleware(AccessLogMiddleware)
+    # P106-S1: a timed-out upstream or a lost database connection is a 503.
+    register_fault_handlers(app)
     _register_components_endpoint(app, settings)
     return setup_tracing(app, settings)
 

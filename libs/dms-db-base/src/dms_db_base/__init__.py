@@ -1,4 +1,4 @@
-from dms_db_base.engine import build_engine, live_engines, pool_settings
+from dms_db_base.engine import build_engine, live_engines, pool_settings, timeout_settings
 from dms_db_base.migrations import (
     MigrationError,
     MigrationLockTimeout,
@@ -20,5 +20,6 @@ __all__ = [
     "make_declarative_base",
     "make_session_factory",
     "pool_settings",
+    "timeout_settings",
     "session_scope",
 ]

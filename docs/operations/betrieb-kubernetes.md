@@ -75,8 +75,8 @@ On kind all of it comes with `DMS_K8S_HARDENED=1 DMS_K8S_HA_DB=1 scripts/k8s/kin
 
 **What a failover means for the users:** writes pause while the operator promotes a replica. On kind
 that took about 25 s, and no acknowledged commit was lost, with or without synchronous replication.
-The services reconnect on their own. Requests in the pause may fail (in the rehearsal, reorg-service
-answered `500` instead of `503` when its rights check timed out). Work that runs during the pause, such as a
+The services reconnect on their own. Requests in the pause answer `503` with `Retry-After` (since
+P106-S1; before that some were `500`), and are answered again once the new primary is reachable. Work that runs during the pause, such as a
 reorganisation run, continues; what failed in the pause is retried (section 6). Switch synchronous replication on
 (`postgresql.cloudnativepg.synchronous.enabled`) where losing the last commits isn't acceptable.
 

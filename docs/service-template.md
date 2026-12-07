@@ -102,6 +102,10 @@ def healthz():
     }
 ```
 
+`setup_observability(app, settings)` also registers the shared fault handlers (P106-S1,
+`dms_common.faults`): a timed-out upstream or a lost database connection answers `503` with
+`Retry-After`. Don't catch `httpx.TransportError` or connection errors just to turn them into a 500.
+
 ## Dockerfile (self-contained: libs are copied from the monorepo and installed
 locally, with no dependency on an internal package index)
 
