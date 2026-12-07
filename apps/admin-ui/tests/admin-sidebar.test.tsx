@@ -39,7 +39,13 @@ describe("AdminSidebar", () => {
     // "Objekttypen" now too (previously ungated). Phase 45 Session 5:
     // `breakglass.approve` now gates "Superuser Break-Glass" too
     // (previously ungated).
-    mockPermissions = ["admin.user_management", "admin.object_config", "breakglass.approve"];
+    mockPermissions = [
+      "admin.user_management",
+      "admin.object_config",
+      "breakglass.approve",
+      // P106-S3: "Registry" needs admin.monitoring.
+      "admin.monitoring",
+    ];
   });
 
   it("shows both groups expanded by default with their nav items", () => {
@@ -71,9 +77,10 @@ describe("AdminSidebar", () => {
     renderSidebar();
 
     expect(screen.queryByText("Nutzende & Rollen")).not.toBeInTheDocument();
-    // "Registry" carries no `requiresCapability` at all - stays visible
-    // regardless of which capabilities are missing.
-    expect(screen.getByText("Registry")).toBeInTheDocument();
+    // Since P106-S3 "Registry" needs admin.monitoring too.
+    expect(screen.queryByText("Registry")).not.toBeInTheDocument();
+    // "Installationsverwaltung" carries no `requiresCapability` - stays visible.
+    expect(screen.getByText("Installationsverwaltung")).toBeInTheDocument();
   });
 
   it("hides the object types entry without the admin.object_config capability (Post-Roadmap Phase 38 Session 3)", () => {
@@ -102,9 +109,15 @@ describe("AdminSidebar", () => {
     expect(screen.queryByText("Aussonderung & Archivierung")).not.toBeInTheDocument();
     expect(screen.queryByText("Forensik-Trace")).not.toBeInTheDocument();
     expect(screen.queryByText("Standardberichte")).not.toBeInTheDocument();
-    // "Löschregister" carries no `requiresCapability` at all (the backend
-    // itself has no permission check on this endpoint) - stays visible
-    // regardless of which capabilities are missing.
+    // Since P106-S3 "Löschregister" needs deletion or retention administration.
+    expect(screen.queryByText("Löschregister")).not.toBeInTheDocument();
+  });
+
+  it("shows the deletion register with retention administration alone (P106-S3)", () => {
+    mockPermissions = ["admin.retention"];
+
+    renderSidebar();
+
     expect(screen.getByText("Löschregister")).toBeInTheDocument();
   });
 

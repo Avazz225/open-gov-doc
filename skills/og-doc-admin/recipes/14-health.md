@@ -1,7 +1,7 @@
 # Is everything running?
 
 **Example:** "Läuft alles?"
-**Role:** domain-admin-monitoring (alerts), domain-admin-notification-read (failed notifications)
+**Role:** domain-admin-monitoring (alerts, and since P106-S3 `registry status`), domain-admin-notification-read (failed notifications)
 
 1. `dms registry status`: services and instances.
 2. `dms monitoring alerts`: active alarms.

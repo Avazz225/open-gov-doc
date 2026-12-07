@@ -29,7 +29,7 @@
 | `POST` | `/folders/{id}/document-references` | Add a hand-folder reference (`document_id`, `added_by`, 14.2, Post-Roadmap Phase 31 Session 7, ADR 0118) — `401`/`404`/`403`/`400` (unknown document), gated by `folder.write` on `{id}`, see "Hand Folders" below |
 | `DELETE` | `/folders/{id}/document-references/{document_id}` | Remove a reference (soft, `removed_by`) — same gating |
 | `GET` | `/folders/{id}/document-references` | List a folder's references, including removed ones (soft-removed, for traceability) — gated by `folder.read` on `{id}` |
-| `GET` | `/deletion-register?folder_id=` | Deletion register (5.2a, since P7-S1b) |
+| `GET` | `/deletion-register?folder_id=` | Deletion register (5.2a, since P7-S1b). **Since P106-S3** ([ADR 0290](../adr/0290-fault-tolerance-and-kubernetes-hardening.md)): `admin.deletion` or `admin.retention` |
 | `POST` | `/folders/{id}/reconcile-restore-deletion` | Deletion reconciliation after restore (10.4, since P11-S4) — `X-DMS-Roles: dms-admin`, 1:1 the same pattern as `document-service` |
 | `GET`/`PUT` | `/retention-config` | Installation-wide default retention settings for folders (standalone, not the same config as `document-service`), incl. its own `deletion_reason_catalog` since Post-Roadmap Phase 31 Session 1 ([ADR 0112](../adr/0112-deletion-reason-catalog-ux-not-enum.md)) |
 | `GET`/`PUT` | `/trash-config` | Trash restoration period for folders (standalone) |

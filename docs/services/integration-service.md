@@ -137,7 +137,8 @@ user-ui (`HandoverModal`, `HandoverHistory`) and admin-ui (`HandoverTargets`).
 - **Exchange-folder transport:** `<handover_exchange_root>/<exchange_path>/<transfer id>/` with
   `<document id>/<file>` and `manifest.json`, written as `.<id>.partial` and renamed when complete. The
   path is relative and without `..`. Compose mounts the volume `handover-exchange` at `/srv/uebergabe`;
-  the Helm chart mounts none (mount the share yourself, or use HTTP targets).
+  the Helm chart, since P106-S3, a claim at `/srv/uebergabe` and one at `/srv/fvdaten` (`persistence`).
+  To share them with a Fachverfahren, point `existingClaim` at the shared claim, or use HTTP targets.
 - **Manifest:** transfer id, time, sender (product, installation, requester), target, context, the note,
   per document its files (`ref`, name, kind `original|pdf`, content type, size, SHA-256) and — with
   metadata chosen — title, folder, object type, version, attributes, creator, times and a user-ui link;

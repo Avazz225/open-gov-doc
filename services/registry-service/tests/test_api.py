@@ -588,3 +588,16 @@ def test_accessibility_config_is_readable_without_login_and_admin_gated(
         headers=config_admin_headers,
     )
     assert cleared.json()["publisher"] is None
+
+
+def test_the_topology_through_the_gateway_needs_admin_monitoring(client, monitoring_admin_headers):
+    """P106-S3 (ADR 0290): through the gateway (`X-DMS-Client-IP`) instance
+    addresses and replicas need `admin.monitoring`; the services' own
+    lookups from inside the installation stay ungated."""
+    via_gateway = {"X-DMS-Client-IP": "10.0.0.7"}
+    nobody = {**via_gateway, "X-DMS-Principal": "registry-test-nobody"}
+    for path in ("/instances", "/instances/gateway-service", "/replicas"):
+        assert client.get(path).status_code == 200, path
+        assert client.get(path, headers=nobody).status_code == 403, path
+        admin = {**via_gateway, **monitoring_admin_headers}
+        assert client.get(path, headers=admin).status_code == 200, path

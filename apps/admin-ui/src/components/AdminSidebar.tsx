@@ -79,7 +79,12 @@ export const GROUPS: NavGroup[] = [
         labelKey: "nav.configCompare",
         requiresCapability: "admin.object_config",
       },
-      { href: "/registry/", labelKey: "nav.registry" },
+      {
+        href: "/registry/",
+        labelKey: "nav.registry",
+        // P106-S3 (ADR 0290): instance addresses and replicas are operations data.
+        requiresCapability: "admin.monitoring",
+      },
       // P88-S2: readable for every admin, editable with admin.monitoring.
       { href: "/sensors/", labelKey: "nav.sensors" },
       {
@@ -171,7 +176,12 @@ export const GROUPS: NavGroup[] = [
         labelKey: "nav.accessibilitySettings",
         requiresCapability: "admin.object_config",
       },
-      { href: "/deletion-register/", labelKey: "nav.deletionRegister" },
+      {
+        href: "/deletion-register/",
+        labelKey: "nav.deletionRegister",
+        // P106-S3 (ADR 0290): the registers need deletion or retention admin.
+        requiresCapability: ["admin.deletion", "admin.retention"],
+      },
       {
         href: "/archival-transfers/",
         labelKey: "nav.archivalTransfers",

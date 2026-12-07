@@ -533,8 +533,9 @@ ledger makes a run resumable. Several items at once would be the next step if a 
 
 ## Open points
 
-- **Helm:** the chart has no volumes. ZIP and CLI uploads land in the container (`/tmp/import-work`),
-  and mounted shares need a volume added by the operator.
+- ~~**Helm:** the chart has no volumes.~~ Since P106-S3 ([ADR 0290](../adr/0290-fault-tolerance-and-kubernetes-hardening.md)) ZIP and CLI uploads live on a claim
+  (`persistence: workspace`, `/var/lib/import-service/work`, 10 Gi). Legacy shares are still the
+  operator's, added with `extraVolumes`/`extraVolumeMounts` and listed in `DMS_IMPORT_ALLOWED_ROOTS`.
 - **Folder types:** created folders are untyped. Under a typed parent with structure rules, folder
   creation can fail; the item then shows why.
 - **Empty folders:** a folder whose documents are all invalid is still created.

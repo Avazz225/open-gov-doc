@@ -165,6 +165,23 @@ commits) and a point-in-time restore. Switching an existing release from
 `bundled` to `cloudnativepg` starts with an empty database - move the data
 with a dump and restore (or `bootstrap.import`) first.
 
+## Volumes per service (P106-S3)
+
+Every entry of `services` can carry:
+- **`persistence`:** claims the chart creates, or existing ones (`existingClaim`), mounted at
+  `mountPath`. Chart-made claims are kept on uninstall (`helm.sh/resource-policy: keep`).
+- **`extraVolumes`/`extraVolumeMounts`:** pod volumes as Kubernetes writes them, such as an NFS share
+  of legacy files.
+
+A ReadWriteOnce claim makes the Deployment `Recreate`, since a rolling update could otherwise wait
+for the old pod's volume on another node. `strategy` overrides that.
+
+| Service | Claim | Path | Why |
+|---|---|---|---|
+| audit-service | `deletion-ledger` (1 Gi) | `/deletion-ledger` | The deletion ledger. It was lost on every pod restart until P106-S3. |
+| import-service | `workspace` (10 Gi) | `/var/lib/import-service/work` | ZIP/CLI uploads of a run |
+| integration-service | `uebergabe`, `fvdaten` (1 Gi each) | `/srv/uebergabe`, `/srv/fvdaten` | Hand-over and FVDaten exchange folders. Share them with `existingClaim`. |
+
 ## Graceful shutdown (P105-S64)
 
 `shutdown.preStopSeconds` (5) gives every OG Doc container a `preStop` pause, so a pod being replaced

@@ -72,6 +72,55 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P106-S3, volumes per service and read protection
+([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S3").
+**Next: P106-S4**, fleet gate on the schema state, and `/metrics` for rollout progress.
+
+**What changed:**
+- **Chart:**
+  - `persistence` (chart-made claims kept on uninstall, or `existingClaim`), `extraVolumes`,
+    `extraVolumeMounts` and `strategy` per service;
+  - a ReadWriteOnce claim makes the Deployment `Recreate`;
+  - claims: audit-service `deletion-ledger` (the ledger was lost on every pod restart until now),
+    import-service `workspace` (`DMS_WORKSPACE_DIR` was `/tmp`), integration-service `uebergabe` and
+    `fvdaten`.
+- **Deletion registers** (document, folder, case): `admin.deletion` or `admin.retention`, through
+  dms-permission-client's `DELETION_REGISTER_READERS` and `has_any_permission`.
+  - admin-ui shows „Löschregister" only with one of them.
+  - `scripts/test-restore.sh` sends a reader principal (`REGISTER_READER`).
+- **registry-service:** `GET /instances`, `/instances/{type}` and `/replicas` need `admin.monitoring`
+  when they come through the gateway (`X-DMS-Client-IP`). The services' own lookups stay ungated.
+  admin-ui's „Registry" page needs `admin.monitoring`.
+- **import-service:** baseline statements frozen in `migrations.py` (`_BASELINE_STATEMENTS`, from
+  `models.MIGRATIONS`); the tests run the runner.
+- **Docs:**
+  - ADR 0290;
+  - document-, folder-, case-, registry-, import-, integration- and audit-service;
+  - `infra/k8s/README.md` („Volumes per service"), CLI, skill recipe 14, CHANGELOG (Fixed, and a new
+    Security section under Unreleased), IMPLEMENTATION_PLAN.
+- **Versions:** none raised. Every component touched has been raised since release 1.0.1, and
+  import-service is unreleased.
+
+**Checks:**
+- Services: case-service 112 (+1), folder-service 227 (+1), document-service 534 (+1),
+  registry-service 88 (+1), import-service 100.
+- Libraries and UI: dms-permission-client 19 (+1), admin-ui vitest 519 (+1), tsc, Prettier.
+- Chart tests 28 (+2, `test_service_volumes.py`), ruff, `versions.py check`.
+- **Live on kind:**
+  - the five services were rebuilt and the chart upgraded; four claims are bound;
+  - audit-, import- and integration-service run `Recreate`;
+  - a marker in the ledger volume survived an audit-service restart (removed again);
+  - through the gateway, users-admin got 403 from the three registers and the three registry reads;
+  - the registry logged no other 403;
+  - smoke `--hardened` 20/20.
+
+**Noted, not changed:** the service images run as root, and the chart sets no `securityContext`. The
+volumes work without `fsGroup` therefore; running as non-root is a hardening step of its own.
+
+**State left behind:** kind runs the new chart (with the claims) and the rebuilt images. Compose is
+stopped. The ledger from before this session was in the pod and isn't recoverable (the gap this
+closes).
+
 **Last completed:** P106-S2, the storage jobs survive a failover
 ([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S2").
 **Next: P106-S3**, volumes per service (audit ledger PVC, exchange folders) and read protection

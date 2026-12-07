@@ -2170,7 +2170,7 @@ def test_purge_document_with_admin_role_hard_deletes(client):
         headers=DELETION_ADMIN_HEADERS,
     ).json()
     assert document_id not in [d["id"] for d in still_there]
-    register = client.get("/deletion-register").json()
+    register = client.get("/deletion-register", headers=RETENTION_ADMIN_HEADERS).json()
     entry = next(e for e in register if e["document_id"] == document_id)
     assert entry["trigger"] == "manual_purge"
     assert entry["triggered_by"] == DELETION_ADMIN_PRINCIPAL_ID
@@ -2682,7 +2682,7 @@ def test_has_active_quarantine_reflects_quarantine_state(client):
 
 
 def test_deletion_register_empty_by_default(client):
-    response = client.get("/deletion-register")
+    response = client.get("/deletion-register", headers=RETENTION_ADMIN_HEADERS)
     assert response.status_code == 200
 
 
@@ -2711,7 +2711,9 @@ def test_reconcile_restore_deletion_performs_real_forced_deletion(client):
     assert response.status_code == 204
     assert client.get(f"/documents/{document_id}").status_code == 404
 
-    register = client.get("/deletion-register", params={"document_id": document_id}).json()
+    register = client.get(
+        "/deletion-register", params={"document_id": document_id}, headers=RETENTION_ADMIN_HEADERS
+    ).json()
     assert len(register) == 1
     assert register[0]["trigger"] == "forced_deletion"
     assert register[0]["triggered_by"] == "system:restore-reconciliation"
@@ -2732,7 +2734,9 @@ def test_archival_service_notes_the_tr_esor_deletion_on_the_register_entry(clien
     assert client.put(path, json=note, headers={"X-DMS-Principal": "someone"}).status_code == 403
     saved = client.put(path, json=note, headers=ARCHIVAL_SERVICE_HEADERS)
     assert saved.status_code == 200, saved.text
-    register = client.get("/deletion-register", params={"document_id": document_id}).json()
+    register = client.get(
+        "/deletion-register", params={"document_id": document_id}, headers=RETENTION_ADMIN_HEADERS
+    ).json()
     assert register[0]["preservation_note"] == note["note"]
     missing = client.put(
         "/deletion-register/never-deleted/preservation-note",
@@ -2749,7 +2753,7 @@ def test_reconcile_restore_deletion_unknown_document_returns_404(client):
         headers={"X-DMS-Roles": "dms-admin"},
     )
     assert response.status_code == 404
-    assert client.get("/deletion-register").json() == []
+    assert client.get("/deletion-register", headers=RETENTION_ADMIN_HEADERS).json() == []
 
 
 def test_retention_config_get_and_put(client):
@@ -3695,3 +3699,11 @@ def test_folders_in_use_counts_deleted_and_held_documents_and_only_for_folder_se
         headers={"X-DMS-Principal": "someone"},
     )
     assert denied.status_code == 403
+
+
+def test_the_deletion_register_needs_deletion_or_retention_administration(client):
+    """P106-S3 (ADR 0290): readable by anyone who reached the service until
+    then; now deletion or retention administration."""
+    assert client.get("/deletion-register", headers={"X-DMS-Principal": ""}).status_code == 401
+    other = {"X-DMS-Principal": "document-service-test-nobody"}
+    assert client.get("/deletion-register", headers=other).status_code == 403

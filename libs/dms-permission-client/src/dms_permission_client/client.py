@@ -10,6 +10,13 @@ import httpx
 DEFAULT_TIMEOUT = httpx.Timeout(10.0, connect=3.0)
 
 
+# Who may read the deletion registers of document-, folder- and case-service
+# (P106-S3, ADR 0290; they were readable by anyone until then): deletion
+# administration and retention administration - the two roles that decide
+# about deletions.
+DELETION_REGISTER_READERS = ("admin.deletion", "admin.retention")
+
+
 class RoleNotFoundError(Exception):
     pass
 
@@ -94,6 +101,15 @@ class PermissionServiceClient:
         )
         response.raise_for_status()
         return permission in response.json()["permissions"]
+
+    async def has_any_permission(self, principal_id: str, permissions: tuple[str, ...]) -> bool:
+        """Whether the principal holds at least one of `permissions` at the
+        root (P106-S3) - one lookup instead of one per permission."""
+        response = await self._client.get(
+            f"/effective-permissions/{principal_id}/{self.ROOT_RESOURCE_ID}"
+        )
+        response.raise_for_status()
+        return bool(set(permissions) & set(response.json()["permissions"]))
 
     async def group_ids(self, principal_id: str) -> set[str]:
         """The groups a principal belongs to (P102-S2: annotations visible to

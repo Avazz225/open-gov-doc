@@ -13,6 +13,9 @@ DOCUMENT_SERVICE_URL = os.environ.get("TEST_DOCUMENT_SERVICE_URL", "http://local
 PERMISSION_SERVICE_URL = os.environ.get("TEST_PERMISSION_SERVICE_URL", "http://localhost:8004")
 OBJECT_TYPE_SERVICE_URL = os.environ.get("TEST_OBJECT_TYPE_SERVICE_URL", "http://localhost:8007")
 
+# P106-S3: must match conftest.py::RETENTION_ADMIN_PRINCIPAL_ID.
+DELETION_REGISTER_HEADERS = {"X-DMS-Principal": "case-service-test-retention-admin"}
+
 
 @pytest.fixture
 def client():
@@ -1143,7 +1146,9 @@ async def test_destruction_writes_a_register_entry_and_ledger_event(
     case = await _archived_case(session, documents=[document_id])
     client.post(f"/cases/{case.id}/destroy", headers=DISPOSAL_HEADERS).raise_for_status()
 
-    register = client.get("/deletion-register", params={"case_id": case.id}).json()
+    register = client.get(
+        "/deletion-register", params={"case_id": case.id}, headers=DELETION_REGISTER_HEADERS
+    ).json()
     assert len(register) == 1
     entry = register[0]
     assert (entry["vorgangsnummer"], entry["trigger"], entry["mode"]) == (
@@ -1166,7 +1171,9 @@ async def test_full_deletion_also_removes_the_permission_resource(client, sessio
     case = await _archived_case(session, full_deletion=True)
     client.post(f"/cases/{case.id}/destroy", headers=DISPOSAL_HEADERS).raise_for_status()
 
-    (entry,) = client.get("/deletion-register", params={"case_id": case.id}).json()
+    (entry,) = client.get(
+        "/deletion-register", params={"case_id": case.id}, headers=DELETION_REGISTER_HEADERS
+    ).json()
     assert entry["mode"] == "deleted"
     resource_events = [e for e in published if e.event_type == "case.resource.deleted"]
     assert [e.payload for e in resource_events] == [{"resource_id": case.id}]
@@ -1187,7 +1194,9 @@ async def test_reconcile_after_restore_destroys_a_resurrected_case_again(
 
     tombstone = client.get(f"/cases/{case.id}", headers=case_headers).json()
     assert tombstone["destroyed_at"] is not None and tombstone["name"] == ""
-    (entry,) = client.get("/deletion-register", params={"case_id": case.id}).json()
+    (entry,) = client.get(
+        "/deletion-register", params={"case_id": case.id}, headers=DELETION_REGISTER_HEADERS
+    ).json()
     assert (entry["trigger"], entry["reason"], entry["triggered_by"]) == (
         "restore_reconciliation",
         "Restore-Abgleich",
@@ -1198,7 +1207,14 @@ async def test_reconcile_after_restore_destroys_a_resurrected_case_again(
 
     # A tombstone that came back as a tombstone needs nothing; no second entry.
     assert client.post(url, json=body, headers={"X-DMS-Roles": "dms-admin"}).status_code == 204
-    assert len(client.get("/deletion-register", params={"case_id": case.id}).json()) == 1
+    assert (
+        len(
+            client.get(
+                "/deletion-register", params={"case_id": case.id}, headers=DELETION_REGISTER_HEADERS
+            ).json()
+        )
+        == 1
+    )
     missing = "/cases/does-not-exist/reconcile-restore-deletion"
     assert client.post(missing, json=body, headers={"X-DMS-Roles": "dms-admin"}).status_code == 404
 
@@ -1225,3 +1241,11 @@ def test_case_list_is_paged_newest_first(client, case_headers, process_definitio
     assert ids == list(reversed(created))
     assert client.get("/cases", params={"limit": 501}, headers=case_headers).status_code == 422
     assert client.get("/cases", params={"offset": -1}, headers=case_headers).status_code == 422
+
+
+def test_the_deletion_register_needs_deletion_or_retention_administration(client):
+    """P106-S3 (ADR 0290): readable by anyone who reached the service until
+    then; now deletion or retention administration."""
+    assert client.get("/deletion-register", headers={"X-DMS-Principal": ""}).status_code == 401
+    other = {"X-DMS-Principal": "case-service-test-nobody"}
+    assert client.get("/deletion-register", headers=other).status_code == 403

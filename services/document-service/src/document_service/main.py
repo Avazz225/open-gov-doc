@@ -36,7 +36,7 @@ from dms_metrics_client import (
 from dms_odata import FilterError
 from dms_odata.scan_api import ScanRequest, ScanResponse
 from dms_odata.sql import scan as odata_scan
-from dms_permission_client import PermissionServiceClient
+from dms_permission_client import DELETION_REGISTER_READERS, PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import (
     Depends,
@@ -4221,12 +4221,32 @@ async def list_records_quarantine(
     )
 
 
+async def _require_deletion_register_reader(x_dms_principal: str) -> None:
+    """The deletion register (P106-S3, ADR 0290) was readable by anyone who
+    reached the service; deletion and retention administration may read it
+    now (`DELETION_REGISTER_READERS`)."""
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    if not await app.state.permission_client.has_any_permission(
+        x_dms_principal, DELETION_REGISTER_READERS
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Fehlende Domain-Admin-Rolle 'Löschadministration' oder 'Aufbewahrungsverwaltung'"
+            ),
+        )
+
+
 @app.get("/deletion-register", response_model=list[DeletionRegisterEntryOut])
 async def get_deletion_register(
-    document_id: str | None = None, session: AsyncSession = Depends(get_session)
+    document_id: str | None = None,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
 ) -> list[DeletionRegisterEntryOut]:
     """Deletion register (5.2a, since P7-S1) - see docs/services/document-service.md
     regarding the deliberately still-missing separate backup policy (Phase 11)."""
+    await _require_deletion_register_reader(x_dms_principal)
     return await repository.list_deletion_register(session, document_id=document_id)
 
 

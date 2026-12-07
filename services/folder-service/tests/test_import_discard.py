@@ -81,7 +81,11 @@ def test_the_test_folder_goes_deepest_first(client):
     for folder_id in (root, *folders):
         assert client.get(f"/folders/{folder_id}").status_code == 404
     # Not in the deletion register.
-    register = client.get("/deletion-register", params={"folder_id": root})
+    register = client.get(
+        "/deletion-register",
+        params={"folder_id": root},
+        headers={"X-DMS-Principal": "folder-service-test-retention-admin"},
+    )
     if register.status_code == 200:
         assert register.json() == []
     kinds = [kind for kind, _ in client.events]

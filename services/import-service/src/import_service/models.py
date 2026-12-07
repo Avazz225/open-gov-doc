@@ -182,19 +182,3 @@ class ImportConnection(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_by: Mapped[str] = mapped_column(String(128))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-# Columns added after the first release (create_all adds tables, not
-# columns).
-MIGRATIONS = (
-    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS mapping_id VARCHAR(36)',
-    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS mapping JSON',
-    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS test_folder_id VARCHAR(128)',
-    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS delta_of VARCHAR(36)',
-    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS approval_request_id VARCHAR(64)',
-    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS notes JSON',
-    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS discarded_at TIMESTAMPTZ',
-    'ALTER TABLE "import".import_item ADD COLUMN IF NOT EXISTS rights_result JSON',
-    'ALTER TABLE "import".import_item ADD COLUMN IF NOT EXISTS details JSON',
-    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS connection_id VARCHAR(36)',
-)

@@ -7105,6 +7105,11 @@ last.
   - a permission check on `GET /deletion-register`, and a review of the other unprotected reads such
     as registry `GET /instances` against tenants on a shared platform;
   - import-service's baseline `MIGRATIONS` tuple frozen.
+  - ✅ **Result** (ADR 0290, "Built in P106-S3"): chart `persistence`/`extraVolumes`/`strategy` with
+    claims for the audit ledger, import workspace and exchange folders; deletion registers need deletion
+    or retention admin; registry topology through the gateway needs `admin.monitoring`; import baseline
+    frozen in `migrations.py`; on kind the ledger survived a restart, 403s through the gateway, smoke
+    20/20.
 - **P106-S4 — Fleet gate on the schema state:**
   - fleet-management's verify step reads `/healthz` `schema` (`last_step`, `pending`,
     `pending_contract`) and stops a rollout that doesn't converge;

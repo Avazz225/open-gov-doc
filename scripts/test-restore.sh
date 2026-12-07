@@ -20,6 +20,9 @@ set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DOCUMENT_SERVICE_URL="${DOCUMENT_SERVICE_URL:-http://localhost:${DOCUMENT_SERVICE_PORT:-8006}}"
+# Reading the deletion register needs deletion or retention administration
+# since P106-S3 (ADR 0290): a principal holding one of them.
+REGISTER_READER="${REGISTER_READER:-document-service-test-retention-admin}"
 COMPOSE_FILE="$REPO_ROOT/infra/docker-compose.yml"
 
 FAILURES=0
@@ -132,7 +135,8 @@ assert "Reconcile-Endpunkt mit Rolle liefert 204" "$([ "$STATUS_WITH_ROLE" = "20
 STATUS_AFTER="$(curl -s -o /dev/null -w '%{http_code}' "$DOCUMENT_SERVICE_URL/documents/$DOC_E")"
 assert "Dokument E ist danach real weg (404)" "$([ "$STATUS_AFTER" = "404" ] && echo true || echo false)"
 
-REGISTER_ENTRY="$(curl -sf "$DOCUMENT_SERVICE_URL/deletion-register?document_id=$DOC_E" | python3 -c "
+REGISTER_ENTRY="$(curl -sf -H "X-DMS-Principal: $REGISTER_READER" \
+  "$DOCUMENT_SERVICE_URL/deletion-register?document_id=$DOC_E" | python3 -c "
 import json, sys
 entries = json.load(sys.stdin)
 print(entries[0]['triggered_by'] if entries else '')

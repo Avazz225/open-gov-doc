@@ -14,13 +14,31 @@ from dms_db_base import MigrationRunner, Step
 from sqlalchemy import text  # noqa: F401 - used by the steps
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from import_service.models import MIGRATIONS, Base
+from import_service.models import Base
 
 SCHEMA = "import"
 
 
+# The columns added before the runner existed (P105-S2 to S54), frozen here
+# with the released baseline step (P106-S3, ADR 0290): they used to sit in
+# models.py as `MIGRATIONS`, where adding a statement would have silently
+# changed `import-0001`. A new column is a new step below.
+_BASELINE_STATEMENTS = (
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS mapping_id VARCHAR(36)',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS mapping JSON',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS test_folder_id VARCHAR(128)',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS delta_of VARCHAR(36)',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS approval_request_id VARCHAR(64)',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS notes JSON',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS discarded_at TIMESTAMPTZ',
+    'ALTER TABLE "import".import_item ADD COLUMN IF NOT EXISTS rights_result JSON',
+    'ALTER TABLE "import".import_item ADD COLUMN IF NOT EXISTS details JSON',
+    'ALTER TABLE "import".import_run ADD COLUMN IF NOT EXISTS connection_id VARCHAR(36)',
+)
+
+
 async def _baseline(conn: AsyncConnection) -> None:
-    for statement in MIGRATIONS:
+    for statement in _BASELINE_STATEMENTS:
         await conn.execute(text(statement))
 
 

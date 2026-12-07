@@ -555,6 +555,11 @@ versions per [SemVer](https://semver.org/).
 
 ### Fixed
 
+- **audit-service lost its deletion ledger on every pod restart on Kubernetes** (P106-S3, chart):
+  services can carry volumes now (`persistence`, `extraVolumes`, `extraVolumeMounts`). audit-service's
+  ledger, import-service's workspace and integration-service's exchange folders get claims, kept on
+  uninstall.
+
 - **The storage CronJobs failed in a database failover** (P106-S2, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md);
   storage-service, chart): the trigger calls retry refused connections, timeouts and 5xx during their
   first 90 s (`storageCronJob.retry`), and the fixity sweep and replication queue commit per object,
@@ -657,6 +662,14 @@ versions per [SemVer](https://semver.org/).
   the realm's name instead of its id.
 - **`POST /resources` answered 500** when a structure event registered the same node at the same
   moment; it now answers with the existing node — permission-service.
+
+### Security
+
+- **Deletion registers and the installation's topology were readable by every signed-in user**
+  (P106-S3, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md)): `GET
+  /deletion-register` of document-, folder- and case-service now needs deletion or retention
+  administration. registry-service's `/instances` and `/replicas`, read through the gateway, need
+  `admin.monitoring`. admin-ui hides both pages without the capability.
 
 ## [1.0.1] — 2026-11-30
 

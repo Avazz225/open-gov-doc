@@ -600,8 +600,27 @@ async def _with_license_status(instances: list[InstanceOut]) -> list[InstanceOut
     return instances
 
 
+async def _require_topology_reader(x_dms_client_ip: str, x_dms_principal: str) -> None:
+    """The installation's topology - instance addresses, versions, replicas -
+    for people only with `admin.monitoring` (P106-S3, ADR 0290); until then
+    every signed-in user could read it through the gateway. The gateway marks
+    every request it forwards with `X-DMS-Client-IP` (and replaces a
+    client's own); the services' own lookups (the gateway's resolver, the
+    registry clients, monitoring's scraper) come from inside the
+    installation without it and stay ungated - the NetworkPolicies keep
+    everyone else out."""
+    if not x_dms_client_ip:
+        return
+    await _require_monitoring_admin(x_dms_principal)
+
+
 @app.get("/instances", response_model=list[InstanceOut])
-async def list_instances(session: AsyncSession = Depends(get_session)) -> list[InstanceOut]:
+async def list_instances(
+    session: AsyncSession = Depends(get_session),
+    x_dms_client_ip: str = Header(default=""),
+    x_dms_principal: str = Header(default=""),
+) -> list[InstanceOut]:
+    await _require_topology_reader(x_dms_client_ip, x_dms_principal)
     instances = await repository.list_all(
         session, heartbeat_timeout_seconds=settings.heartbeat_timeout_seconds
     )
@@ -610,8 +629,12 @@ async def list_instances(session: AsyncSession = Depends(get_session)) -> list[I
 
 @app.get("/instances/{service_type}", response_model=list[InstanceOut])
 async def list_active_instances(
-    service_type: str, session: AsyncSession = Depends(get_session)
+    service_type: str,
+    session: AsyncSession = Depends(get_session),
+    x_dms_client_ip: str = Header(default=""),
+    x_dms_principal: str = Header(default=""),
 ) -> list[InstanceOut]:
+    await _require_topology_reader(x_dms_client_ip, x_dms_principal)
     instances = await repository.list_active_by_type(
         session, service_type, heartbeat_timeout_seconds=settings.heartbeat_timeout_seconds
     )
@@ -655,9 +678,14 @@ async def _require_monitoring_admin(x_dms_principal: str) -> None:
 
 
 @app.get("/replicas", response_model=list[ReplicaTypeOut])
-async def list_replicas(session: AsyncSession = Depends(get_session)) -> list[ReplicaTypeOut]:
-    """Expected vs. actual per service type (P87-S2, ADR 0241). Readable
-    like `GET /instances`: it describes the installation's topology."""
+async def list_replicas(
+    session: AsyncSession = Depends(get_session),
+    x_dms_client_ip: str = Header(default=""),
+    x_dms_principal: str = Header(default=""),
+) -> list[ReplicaTypeOut]:
+    """Expected vs. actual per service type (P87-S2, ADR 0241). Gated like
+    `GET /instances` (P106-S3): it describes the installation's topology."""
+    await _require_topology_reader(x_dms_client_ip, x_dms_principal)
     return await replica_rows(session)
 
 

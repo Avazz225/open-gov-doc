@@ -124,7 +124,14 @@ def test_a_test_run_is_discarded_without_trace(client, events):
     for document_id in documents:
         assert client.get(f"/documents/{document_id}", headers=ALICE).status_code == 404
         # Not in the trash, not in the deletion register.
-        assert client.get("/deletion-register", params={"document_id": document_id}).json() == []
+        assert (
+            client.get(
+                "/deletion-register",
+                params={"document_id": document_id},
+                headers={"X-DMS-Principal": "document-service-test-retention-admin"},
+            ).json()
+            == []
+        )
     kinds = {kind for kind, _ in events}
     assert {"document.import_discarded", "document.resource.deleted"} <= kinds
 

@@ -113,3 +113,39 @@ the chart can't keep some services' data.
   - Verification's call waited out the switch and checked 200 objects, all correct.
   - Not exercised live: the encryption job. Its call has the same retries (chart test).
 
+## Built in P106-S3 — volumes per service and read protection
+
+- **Chart:**
+  - `persistence` (chart-made claims kept on uninstall, or `existingClaim`), `extraVolumes`,
+    `extraVolumeMounts` and `strategy` per service;
+  - a ReadWriteOnce claim makes the Deployment `Recreate`;
+  - default claims: audit-service `deletion-ledger`, import-service `workspace` (and
+    `DMS_WORKSPACE_DIR` there, it was `/tmp`), integration-service `uebergabe` and `fvdaten`;
+  - chart test `test_service_volumes.py`.
+- **The deletion registers** of document-, folder- and case-service need `admin.deletion` or
+  `admin.retention` (`DELETION_REGISTER_READERS`, `has_any_permission` in dms-permission-client).
+  admin-ui shows the page only with one of them; `scripts/test-restore.sh` sends a reader principal.
+- **The other unprotected reads, reviewed:**
+  - registry-service's `GET /instances`, `/instances/{type}` and `/replicas` describe the topology
+    (addresses, versions). Every signed-in user could read them through the gateway.
+  - Now a request the gateway forwarded needs `admin.monitoring`. The gateway marks every forwarded
+    request with `X-DMS-Client-IP` and replaces a client's own.
+  - The services' own lookups come without that marker and stay ungated: the gateway's resolver, the
+    registry clients, monitoring.
+  - admin-ui's „Registry" page needs `admin.monitoring` too.
+  - Left as they are, by documented decision: the „everyone" grants (`ocr.*`, `users.lookup`),
+    `/license-components` (no topology), and `GET /cases/due-for-archival` (ids for archival-service,
+    ADR 0070).
+- **import-service:** the baseline's column statements moved from `models.py` (`MIGRATIONS`) into
+  `migrations.py` (`_BASELINE_STATEMENTS`), next to the released step `import-0001`, so appending to
+  them can't silently change it. The tests run the runner itself.
+- **Found, not changed:** the service images run as root, and the chart sets no `securityContext`.
+  The new volumes need no `fsGroup` therefore; running as non-root is a hardening step of its own.
+- **Live on kind:**
+  - the claims are bound and the three Deployments are `Recreate`;
+  - a marker in `/deletion-ledger` survived an audit-service restart (removed again);
+  - through the gateway, users-admin got 403 from all three deletion registers and the three registry
+    reads;
+  - the registry logged no other 403, so no internal reader was cut off;
+  - `smoke-check.py --hardened` 20/20.
+

@@ -27,7 +27,7 @@
 
 ## Deletion Register Ledger (10.4, P11-S4)
 
-In addition to the hash chain, on `document.force_deleted`/`folder.force_deleted` events, the consumer appends a row to an append-only file (`/deletion-ledger/deletion-register.jsonl`, `deletion_ledger.py`) on a **dedicated Docker volume** (`deletion-ledger-data`) — deliberately kept outside the shared Postgres instance, so that a DB restore (`scripts/restore.sh`) does not roll this register back with it (Concept 10.4: "remains at the current state"). See `docs/operations/backup-restore.md` for the complete deletion reconciliation mechanism.
+In addition to the hash chain, on `document.force_deleted`/`folder.force_deleted` events, the consumer appends a row to an append-only file (`/deletion-ledger/deletion-register.jsonl`, `deletion_ledger.py`) on a **dedicated Docker volume** (`deletion-ledger-data`; on Kubernetes a claim of its own since P106-S3, `persistence: deletion-ledger`, kept on uninstall — before, the ledger was lost on every pod restart) — deliberately kept outside the shared Postgres instance, so that a DB restore (`scripts/restore.sh`) does not roll this register back with it (Concept 10.4: "remains at the current state"). See `docs/operations/backup-restore.md` for the complete deletion reconciliation mechanism.
 
 ## Architecture Decision
 

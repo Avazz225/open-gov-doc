@@ -41,6 +41,31 @@ metadata:
   labels:
     {{- include "dms.serviceLabels" (dict "root" $ "name" $name) | nindent 4 }}
 automountServiceAccountToken: {{ $apiAccess }}
+{{- /* P106-S3 (ADR 0290): data a service keeps on disk survives a pod
+restart - a claim per `persistence` entry, unless it names an existing one.
+Kept on uninstall (helm.sh/resource-policy: keep), like the encryption keys:
+audit-service's deletion ledger is evidence. */}}
+{{- range $vol := $svc.persistence | default list }}
+{{- if not $vol.existingClaim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "dms.serviceFullname" (dict "root" $ "name" $name) }}-{{ $vol.name }}
+  labels:
+    {{- include "dms.serviceLabels" (dict "root" $ "name" $name) | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [{{ $vol.accessMode | default "ReadWriteOnce" | quote }}]
+  {{- if $vol.storageClassName }}
+  storageClassName: {{ $vol.storageClassName | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $vol.size | default "1Gi" | quote }}
+{{- end }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -50,6 +75,20 @@ metadata:
     {{- include "dms.serviceLabels" (dict "root" $ "name" $name) | nindent 4 }}
 spec:
   replicas: {{ $svc.replicas | default 1 }}
+  {{- /* P106-S3: a ReadWriteOnce claim can be attached to one node only, so
+  a rolling update could leave the new pod waiting for the old one's volume;
+  such services are replaced instead (`strategy` overrides it). */}}
+  {{- $rwo := false }}
+  {{- range $vol := $svc.persistence | default list }}
+  {{- if eq ($vol.accessMode | default "ReadWriteOnce") "ReadWriteOnce" }}{{- $rwo = true }}{{- end }}
+  {{- end }}
+  {{- if $svc.strategy }}
+  strategy:
+    {{- toYaml $svc.strategy | nindent 4 }}
+  {{- else if $rwo }}
+  strategy:
+    type: Recreate
+  {{- end }}
   selector:
     matchLabels:
       {{- include "dms.serviceSelectorLabels" (dict "root" $ "name" $name) | nindent 6 }}
@@ -143,8 +182,16 @@ spec:
             failureThreshold: 60
           {{- $localVolume := and $svc.storageTargetsEnv $.Values.storageService.localVolume.existingClaim }}
           {{- $encryptionKeys := and $svc.storageTargetsEnv $.Values.storageService.encryption.enabled }}
-          {{- if or $localVolume $tls $encryptionKeys }}
+          {{- $persistence := $svc.persistence | default list }}
+          {{- if or $localVolume $tls $encryptionKeys $persistence $svc.extraVolumeMounts }}
           volumeMounts:
+            {{- range $vol := $persistence }}
+            - name: data-{{ $vol.name }}
+              mountPath: {{ $vol.mountPath | quote }}
+            {{- end }}
+            {{- with $svc.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
             {{- if $localVolume }}
             - name: storage-local
               mountPath: {{ $.Values.storageService.localVolume.mountPath | quote }}
@@ -177,8 +224,16 @@ spec:
               port: http
             periodSeconds: 20
             failureThreshold: 3
-      {{- if or $localVolume $tls $encryptionKeys }}
+      {{- if or $localVolume $tls $encryptionKeys $persistence $svc.extraVolumes }}
       volumes:
+        {{- range $vol := $persistence }}
+        - name: data-{{ $vol.name }}
+          persistentVolumeClaim:
+            claimName: {{ $vol.existingClaim | default (printf "%s-%s" (include "dms.serviceFullname" (dict "root" $ "name" $name)) $vol.name) | quote }}
+        {{- end }}
+        {{- with $svc.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         {{- if $encryptionKeys }}
         # P105-S58: the master keys of the envelope encryption.
         - name: encryption-keys

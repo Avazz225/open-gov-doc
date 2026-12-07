@@ -312,13 +312,19 @@ services:
   # Audit log/deletion register ledger (concept 5.2a/10.4) - pure consumer +
   # own Postgres schema, no cross-service BASE_URL dependencies
   # beyond dms.baseEnv (registry/self-address/Postgres/NATS).
-  # OPEN POINT: infra/docker-compose.yml mounts a dedicated
-  # deletion-ledger-data volume for this service (deletion register ledger) - the
-  # generic deployment.yaml template currently doesn't support
-  # volumeMounts/PVCs (deliberately not retrofitted in this session, see
-  # the session report) - without a PVC, audit-service loses this ledger on
-  # every pod restart. To be caught up on in P26-S3 together with the other
-  # PVC-backed components.
+  #
+  # Volumes per service (P106-S3, ADR 0290), for every entry of `services`:
+  #   persistence:        claims the chart creates (kept on uninstall) or
+  #     - name: data      existing ones (`existingClaim`), mounted at
+  #       mountPath: /x   `mountPath`; accessMode (ReadWriteOnce),
+  #       size: 1Gi       storageClassName ("" = the cluster's default)
+  #   extraVolumes:       pod volumes as Kubernetes writes them (an NFS
+  #   extraVolumeMounts:  share, a hostPath ...), mounted by the container
+  #   strategy:           the Deployment strategy; a ReadWriteOnce claim
+  #                       makes it Recreate unless set here
+  # audit-service keeps its deletion ledger on a claim: until P106-S3 the
+  # ledger (infra/docker-compose.yml: deletion-ledger-data) was lost on every
+  # pod restart.
   audit-service:
     enabled: true
     image:
@@ -326,6 +332,10 @@ services:
       tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~287 (host mapping 8002)
     replicas: 1
+    persistence:
+      - name: deletion-ledger
+        mountPath: /deletion-ledger
+        size: 1Gi
     autoscaling:
       enabled: false
       minReplicas: 1
@@ -744,10 +754,12 @@ services:
       - permission-service
     env: {}
 
-  # Migration from legacy systems (P105-S2, ADR 0283). The chart has no
-  # volumes yet: ZIP and CLI uploads land in the container's own file
-  # system, and mounted shares (DMS_IMPORT_ALLOWED_ROOTS) need a volume added
-  # by the operator - an open point in docs/services/import-service.md.
+  # Migration from legacy systems (P105-S2, ADR 0283). Since P106-S3 ZIP and
+  # CLI uploads and the unpacked packages live on a claim (`workspace`), so a
+  # pod restart doesn't lose a run's files. Legacy shares the import reads
+  # (DMS_IMPORT_ALLOWED_ROOTS) are the operator's: add them with
+  # `extraVolumes`/`extraVolumeMounts` (read-only), e.g. an NFS share at
+  # /srv/import, and list that path in DMS_IMPORT_ALLOWED_ROOTS.
   import-service:
     enabled: true
     image:
@@ -755,6 +767,10 @@ services:
       tag: "1.0.0"
     port: 8000 # host mapping 8035 in infra/docker-compose.yml
     replicas: 1
+    persistence:
+      - name: workspace
+        mountPath: /var/lib/import-service/work
+        size: 10Gi
     autoscaling:
       enabled: false
       minReplicas: 1
@@ -770,7 +786,7 @@ services:
       - object-type-service
       - auth-service
     env:
-      DMS_WORKSPACE_DIR: /tmp/import-work
+      DMS_WORKSPACE_DIR: /var/lib/import-service/work
       # P105-S5: encrypts the CMIS connections' passwords (base64 of 32 bytes);
       # a demo value like DMS_ARCHIVE_ENCRYPTION_KEY - set your own.
       # P105-S6: internal networks (CIDRs/host names) CMIS connections may
@@ -814,6 +830,13 @@ services:
       tag: "1.0.0"
     port: 8000 # host mapping 8036 in infra/docker-compose.yml
     replicas: 1
+    persistence:
+      - name: uebergabe
+        mountPath: /srv/uebergabe
+        size: 1Gi
+      - name: fvdaten
+        mountPath: /srv/fvdaten
+        size: 1Gi
     autoscaling:
       enabled: false
       minReplicas: 1
@@ -846,12 +869,12 @@ services:
       # Placeholders like the ingress hosts - override per installation.
       DMS_ODATA_PUBLIC_URL: "https://gateway.dms.local/api/integration-service/odata"
       DMS_ODATA_LINK_BASE_URL: "https://user-ui.dms.local"
-      # Exchange-folder hand-over targets write below this path (P105-S35).
-      # The chart mounts no volume here: mount the Fachverfahren's exchange
-      # share at this path (or use HTTP targets only).
+      # Exchange-folder hand-over targets write below this path (P105-S35),
+      # xdomea FVDaten exchange folders below the other (P105-S36). Both
+      # are claims since P106-S3 (`persistence` above); to share them with a
+      # Fachverfahren, set `existingClaim` to the shared (ReadWriteMany)
+      # claim, or use HTTP targets and intake only.
       DMS_HANDOVER_EXCHANGE_ROOT: "/srv/uebergabe"
-      # xdomea FVDaten exchange folders (P105-S36): like the hand-over root,
-      # mount the share at this path yourself (or use HTTP intake only).
       DMS_FVDATEN_EXCHANGE_ROOT: "/srv/fvdaten"
 
   # DMS_GATEWAY_BASE_URL (settings.py default already "http://localhost:8009",

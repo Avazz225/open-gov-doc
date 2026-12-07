@@ -251,3 +251,24 @@ def test_default_timeout_is_short_and_overridable():
     assert PermissionClient("http://p")._client.timeout == DEFAULT_TIMEOUT
     assert DEFAULT_TIMEOUT.connect == 3.0 and DEFAULT_TIMEOUT.read == 10.0
     assert PermissionClient("http://p", timeout=2.0)._client.timeout == httpx.Timeout(2.0)
+
+
+async def test_has_any_permission_is_one_lookup():
+    """P106-S3: true when the principal holds at least one of them."""
+    import httpx
+    from dms_permission_client import DELETION_REGISTER_READERS
+    from dms_permission_client import PermissionServiceClient as PermissionClient
+
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        return httpx.Response(200, json={"permissions": ["admin.retention", "folder.read"]})
+
+    client = PermissionClient(
+        "http://p",
+        client=httpx.AsyncClient(base_url="http://p", transport=httpx.MockTransport(handler)),
+    )
+    assert await client.has_any_permission("u", DELETION_REGISTER_READERS)
+    assert not await client.has_any_permission("u", ("admin.deletion",))
+    assert calls == ["/effective-permissions/u/root"] * 2
