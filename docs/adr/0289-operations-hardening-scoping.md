@@ -370,3 +370,16 @@ a completed run doesn't restart, users without `admin.reorganisation` get 403.
 don't change); documents only *referenced* in a mapped folder aren't covered. NRW's volume is
 P105-S62's.
 
+## Built in P105-S62 — reorganisation job II (NRW's volume)
+
+- `loadtest/reorg_volume.py` seeds NRW's volume on kind (3,000 files, 10,000 documents, 9,000 cases,
+  all with „Federführung") and measures runs through the gateway.
+- **Result:** 22,030 objects per run in 452–511 s (2,600–2,900 objects/min), dry run 4–6 s, no
+  failures, samples correct — the 4 hours are met about 28 times over, so no tuning was needed;
+  concurrency beyond 16 gains nothing (the shared path, not one service, limits). Details in
+  `docs/services/reorg-service.md`.
+- **Found on the way:** `kind-up.sh` reloaded rebuilt images under the same tag without restarting the
+  pods, so an existing release kept the old code — it now restarts the OG Doc deployments after
+  loading images into an existing release. A case whose process ends at once is closed and takes no
+  documents (the seed uses a process with one user task).
+

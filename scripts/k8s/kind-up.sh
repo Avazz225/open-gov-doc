@@ -123,7 +123,20 @@ if [[ "${DMS_K8S_HA_DB:-0}" == "1" ]]; then
 fi
 
 kubectl create namespace "$namespace" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+existed=0
+helm status "$release" -n "$namespace" >/dev/null 2>&1 && existed=1
 helm upgrade --install "$release" "$root/infra/k8s/dms" -n "$namespace" \
     -f "$root/infra/k8s/kind/values.yaml" "${hardened[@]}" ${DMS_K8S_EXTRA_VALUES:+-f "$DMS_K8S_EXTRA_VALUES"} \
     --wait --timeout 20m
+# Rebuilt images keep their tag (the chart's version), so an upgrade leaves
+# running pods on the old image (found in P105-S62): restart every OG Doc
+# deployment of an existing release after loading images.
+if [[ "$load_images" == "1" && "$existed" == "1" ]]; then
+    for deploy in $(kubectl -n "$namespace" get deploy -l "app.kubernetes.io/instance=$release" \
+        -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.template.spec.containers[0].image}{"\n"}{end}' \
+        | awk '$2 ~ /(^|\/)dms\// {print $1}'); do
+        kubectl -n "$namespace" rollout restart "deploy/$deploy" >/dev/null
+    done
+    kubectl -n "$namespace" rollout status deploy -l "app.kubernetes.io/instance=$release" --timeout=20m >/dev/null
+fi
 kubectl -n "$namespace" get pods -o wide

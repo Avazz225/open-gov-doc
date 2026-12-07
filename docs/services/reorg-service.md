@@ -73,6 +73,31 @@ The owning services' endpoints it uses (services only): folder-service `/reorg/f
 - The **audit record per object** comes from the owning services: `folder.reassigned`,
   `document.reassigned`, `case.reassigned`, each with the run id and the starter as actor.
 
+## Measured: NRW's volume on kind (P105-S62)
+
+NRW's tender asks for 3,000 files, 9,000 cases and 10,000 documents re-assigned within 4 hours.
+`loadtest/reorg_volume.py` built that volume on the kind cluster (30 filing-plan folders with 100
+files each, 3–4 documents per file, one case per document, all typed with „Federführung") and moved
+the 30 filing-plan folders to another department with a new unit, and back — 22,030 objects per run
+(3,030 folders, 10,000 documents, 9,000 cases). Raw data:
+[`docs/operations/reorg-kind-2026-12-07.json`](../operations/reorg-kind-2026-12-07.json).
+
+| Run | Concurrency | Dry run | Run | Objects/min | Failed |
+|---|---|---|---|---|---|
+| forward | 8 (default) | 4 s | 511 s | 2,588 | 0 |
+| back | 16 | 6 s | 452 s | 2,923 | 0 |
+| forward | 32 | 4 s | 485 s | 2,726 | 0 |
+
+- **About 8 minutes for the whole volume** — the 4 hours are met about 28 times over. Samples (moved
+  filing-plan folders, files, documents, cases) all carried the new place and unit.
+- **Concurrency:** 8 → 16 gained 13 %, 32 nothing. The throughput is about the same for folders,
+  documents and cases (2,000–3,200/min each), so no single owning service limits it; the limit is the
+  shared path (the starter's permission checks, the database, one kind node — CPU about 6 of 24
+  cores busy). The default stays 8, which leaves room for ordinary work during a run.
+- **Conditions:** kind on one machine, CloudNativePG with three instances and synchronous replication
+  (left on from P105-S60), Linkerd mTLS, TLS to the database, encrypted object storage — behaviour,
+  not production capacity.
+
 ## Clients
 
 - admin-ui: „Reorganisation" (`/reorganisation/`) — runs, mapping editor, dry-run result with problems
@@ -90,5 +115,5 @@ The standard HTTP sensors (request count and duration).
   new responsible unit, their own role assignments don't change.
 - A document that lies in a folder of a mapped subtree is covered; a document only *referenced* there
   (folder-document references) is not.
-- The volume of NRW's tender (3,000 files, 9,000 cases, 10,000 documents within 4 h) is measured and
-  tuned in P105-S62.
+- Rows are planned one after another; a mapping with thousands of rows plans proportionally longer
+  (30 rows with 22,030 objects: 4-6 s).

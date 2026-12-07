@@ -9,6 +9,11 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **NRW's mass re-assignment measured** (P105-S62,
+  [ADR 0289](docs/adr/0289-operations-hardening-scoping.md)): `loadtest/reorg_volume.py` seeds 3,000
+  files, 10,000 documents and 9,000 cases on kind and runs the reorganisation — 22,030 objects in
+  about 8 minutes (the tender asks for 4 hours); results in `docs/services/reorg-service.md`.
+
 - **Reorganisation: re-assigning files after an organisational change** (P105-S61,
   [ADR 0289](docs/adr/0289-operations-hardening-scoping.md)) — new reorg-service 1.0.0, folder-,
   document- and case-service, admin-ui, CLI:
@@ -531,6 +536,9 @@ versions per [SemVer](https://semver.org/).
   product attributes say „OG Doc".
 
 ### Fixed
+
+- **`scripts/k8s/kind-up.sh` left an existing release on old images** (P105-S62): rebuilt images keep
+  their tag, so pods weren't replaced; the OG Doc deployments are now restarted after loading images.
 
 - **Every S3 call of storage-service was slow** (P105-S59) — `S3Backend` created a new client per
   call (~7 ms CPU each); it now keeps one: a small write 9.4 → 2.5 ms, a read 6.9 → 0.9 ms, and

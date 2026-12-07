@@ -174,3 +174,13 @@ setup will show an empty resource section.
   outright - cadvisor silently falls back to raw cgroup stats with no
   container name/label enrichment (metrics exist but every series is
   unlabeled). v0.52.1 speaks a compatible API version.
+
+## Mass re-assignment on kind (P105-S62)
+
+`reorg_volume.py` measures NRW's tender volume against reorg-service on the kind cluster (ADR 0289
+Decision 7): `seed` builds 30 filing-plan folders with 3,000 files, 10,000 documents and 9,000
+cases (`resume` continues a seed that stopped while creating cases), `run [--back]` plans and runs one
+reorganisation through the gateway and checks samples, `report RUN_ID` follows a run already going,
+`cleanup` trashes the structure. Results: `docs/operations/reorg-kind-2026-12-07.json`, summarised in
+`docs/services/reorg-service.md`.
+

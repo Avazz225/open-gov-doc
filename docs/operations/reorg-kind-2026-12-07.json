@@ -1,0 +1,95 @@
+[
+  {
+    "measured_at": "2026-12-07T08:46:01+00:00",
+    "on": "kind (one node, CloudNativePG 3 instances, Linkerd, TLS, encrypted storage)",
+    "run_id": "8722172f-b308-4107-94fb-638269211683",
+    "direction": "forward",
+    "settings": {
+      "batch_size": "200 (default)",
+      "concurrency": "8 (default)"
+    },
+    "items": {
+      "folders": 3030,
+      "documents": 10000,
+      "cases": 9000,
+      "total": 22030,
+      "planned": 0,
+      "done": 22030,
+      "failed": 0,
+      "skipped": 0
+    },
+    "dry_run_seconds": 3.8,
+    "run_seconds": 510.7,
+    "items_per_minute": 2588.0,
+    "state": "completed",
+    "within_4_hours": true,
+    "samples_ok": {
+      "plans_moved": true,
+      "files": true,
+      "documents": true,
+      "cases": true
+    }
+  },
+  {
+    "measured_at": "2026-12-07T08:54:33+00:00",
+    "on": "kind (one node, CloudNativePG 3 instances, Linkerd, TLS, encrypted storage)",
+    "run_id": "e7ecec26-ca12-413c-8b20-cb3ef00874ae",
+    "direction": "back",
+    "settings": {
+      "batch_size": "200 (default)",
+      "concurrency": "16"
+    },
+    "items": {
+      "folders": 3030,
+      "documents": 10000,
+      "cases": 9000,
+      "total": 22030,
+      "planned": 0,
+      "done": 22030,
+      "failed": 0,
+      "skipped": 0
+    },
+    "dry_run_seconds": 6.2,
+    "run_seconds": 452.2,
+    "items_per_minute": 2923.3,
+    "state": "completed",
+    "within_4_hours": true,
+    "samples_ok": {
+      "plans_moved": true,
+      "files": true,
+      "documents": true,
+      "cases": true
+    }
+  },
+  {
+    "measured_at": "2026-12-07T09:03:15+00:00",
+    "on": "kind (one node, CloudNativePG 3 instances, Linkerd, TLS, encrypted storage)",
+    "run_id": "06c5daa3-a838-44a2-a1bc-7d1f49521e79",
+    "direction": "forward",
+    "settings": {
+      "batch_size": "200 (default)",
+      "concurrency": "32"
+    },
+    "items": {
+      "folders": 3030,
+      "documents": 10000,
+      "cases": 9000,
+      "total": 22030,
+      "planned": 0,
+      "done": 22030,
+      "failed": 0,
+      "skipped": 0
+    },
+    "dry_run_seconds": 4.1,
+    "run_seconds": 484.9,
+    "items_per_minute": 2726.0,
+    "state": "completed",
+    "within_4_hours": true,
+    "samples_ok": {
+      "plans_moved": true,
+      "files": true,
+      "documents": true,
+      "cases": true
+    }
+  }
+]

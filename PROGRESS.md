@@ -72,6 +72,47 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S62, reorganisation job II (NRW's volume on kind)
+([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S62"; candidate 7).
+**Next: P105-S63**, fix deadlines:
+- `docs/security/schwachstellen-fristen.md`;
+- deadlines and overdue findings in admin-ui's vulnerability view and `dms vulnerabilities`;
+- release process note.
+
+**What changed:**
+- **New:** `loadtest/reorg_volume.py` with `seed`, `resume`, `run [--back]`, `report RUN_ID`, `cleanup`:
+  - port-forwards are restarted when they die;
+  - re-login when the token runs out;
+  - durations from the run's own timestamps.
+- **New:** results `docs/operations/reorg-kind-2026-12-07.json`.
+- **Fixed:** `scripts/k8s/kind-up.sh` restarts the OG Doc deployments after loading images into an
+  existing release (the same tags left the old code running).
+- **Docs:**
+  - `docs/services/reorg-service.md` (measurement section);
+  - `loadtest/README.md`, ADR 0289, CHANGELOG, IMPLEMENTATION_PLAN.
+
+**Checks (kind):**
+- **kind brought to S61:**
+  - images loaded and the six changed deployments restarted;
+  - reorg-service released;
+  - `svc_reorg` came from the managed roles; schema and grants were created by hand in the
+    CloudNativePG primary.
+- **Dev licence installed:** `og-license issue --dev`, through the fleet-agent key; workflow-service is
+  „licensed" now, so cases can be created.
+- **Seed:** 3,032 folders in 74 s, 10,000 documents in 453 s, 9,000 cases in 513 s.
+  - The first case attempt broke with a dying port-forward, the second on cases closed by an
+    instantly-ending process. Now: a process with one user task, and `resume`.
+- **Runs (22,030 objects each):** 511 s at concurrency 8, 452 s at 16, 485 s at 32; dry run 4–6 s;
+  0 failed; samples correct.
+  - Per kind 2,000–3,200 objects/min; node CPU about 6 of 24 cores.
+  - Default 8 stays.
+- **Not done:**
+  - Probe cases from the first attempt: some closed cases without documents remain (no case delete
+    endpoint).
+  - The seeded structure stays on kind for the rehearsal in S64 (state in
+    `loadtest/results/reorg-volume-state.json`, gitignored).
+- ruff and `versions.py check` green.
+
 **Last completed:** P105-S61, reorganisation job I
 ([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S61"; candidate 7).
 **Next: P105-S62**, reorganisation job II:

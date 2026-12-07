@@ -6926,6 +6926,9 @@ reward integration, migration, identity and evidence more than single features.
     following, Federführung, reference number only on conflict); admin-ui „Reorganisation", CLI
     `dms reorg`; live run on Compose 10/10.
 - **P105-S62 — Reorganisation job II:** NRW's volume on kind within 4 h, tuning, results.
+  - **Result:** done. NRW's volume seeded on kind; 22,030 objects re-assigned in 452–511 s (about 28×
+    inside the 4 h), dry run 4–6 s, no failures; concurrency 8 stays the default (16: +13 %, 32: none);
+    `kind-up.sh` now restarts pods after reloading images.
 - **P105-S63 — Fix deadlines:** policy document, deadlines and overdue findings in admin-ui and the CLI.
 - **P105-S64 — Rehearsal and close:** kind with mesh, failover, encrypted storage, reorganisation and an
   upgrade with migrations; operator guide; skill recipe; full regression; candidate 7 closed.
