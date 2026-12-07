@@ -72,6 +72,34 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P106-S2, the storage jobs survive a failover
+([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S2").
+**Next: P106-S3**, volumes per service (audit ledger PVC, exchange folders) and read protection
+(`GET /deletion-register`).
+
+**What changed:**
+- **storage-service:** `verify_pending` and `process_pending` commit per object or copy. An
+  interrupted batch keeps its progress.
+- **Chart:**
+  - `storageCronJob.retry` (8 attempts, 5 s apart, within the first 90 s, `--retry-connrefused`) in the
+    replication, verification and encryption CronJobs;
+  - verification and encryption `activeDeadlineSeconds` 420 (was 300).
+- **Docs:** storage-service („Through a database failover"), ADR 0290, CHANGELOG, IMPLEMENTATION_PLAN.
+- **Versions:** none raised. storage-service has been at 1.0.2 since release 1.0.1; the chart is
+  versioned by releases.
+
+**Checks:**
+- storage-service 187 (+1), through `scripts/run-tests.sh`. The new test failed with the commit
+  removed (counter-check).
+- Chart tests 26 (+2), ruff, `versions.py check`.
+- **Live on kind** (storage-service rebuilt, chart upgraded): the primary was killed, then
+  verification and replication jobs were started at once. Both completed after 37 s in their first
+  pod. Replication retried through four 503s; verification checked 200 of 200 correct.
+- Not live: the encryption job. It has the same flags (chart test).
+
+**State left behind:** storage-service runs the new image on kind; the chart is at revision 29; the
+new primary is `og-dms-pg-1`. The test jobs are removed. The Compose stack is stopped.
+
 **Last completed:** P106-S1, faults become 503, not 500
 ([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S1").
 **Next: P106-S2**, the storage jobs survive a failover (curl retries, per-object commits).

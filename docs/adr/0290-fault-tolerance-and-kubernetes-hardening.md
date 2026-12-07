@@ -95,3 +95,21 @@ the chart can't keep some services' data.
   0.5 s, and the primary was killed after 12 s. There was **no 500**: 20 × 503 with `Retry-After`,
   2 × 504, and 3 requests that outlasted the client's own 5 s while waiting for a connection. All
   requests were answered again after 27 s.
+
+## Built in P106-S2 — the storage jobs survive a failover
+
+- **storage-service:** `replication.verify_pending` and `process_pending` commit per object or copy.
+  - A new test interrupts the sweep at the second object; the first stays verified.
+  - The counter-check passed: without the commit, the test fails.
+- **Chart:**
+  - `storageCronJob.retry` (8 attempts, 5 s apart, within the first 90 s, `--retry-connrefused`) for
+    the replication, verification and encryption calls;
+  - verification's and encryption's `activeDeadlineSeconds` from 300 to 420 s, for one retried call;
+  - chart test `test_storage_cronjob_retry.py`.
+- **Live on kind:** the CloudNativePG primary was killed, and one second later a verification and a
+  replication job were started from their CronJobs.
+  - Both completed after 37 s, in their first pod, with no restart.
+  - Replication's call got four `503`s and succeeded on the fifth attempt.
+  - Verification's call waited out the switch and checked 200 objects, all correct.
+  - Not exercised live: the encryption job. Its call has the same retries (chart test).
+

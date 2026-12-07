@@ -685,3 +685,50 @@ async def test_delete_from_targets_only_removes_specified_targets(session, backe
     assert await backend_b.exists(key) is True
     remaining = {c.backend_id for c in await repository.list_copies(session, key)}
     assert remaining == {"b"}
+
+
+class _FailsOnSecondChecksum(LocalFilesystemBackend):
+    """Real filesystem backend whose second checksum call fails like a lost
+    database connection does (a bare `TimeoutError`, P106-S1)."""
+
+    calls = 0
+
+    async def checksum(self, key: str) -> str:
+        type(self).calls += 1
+        if type(self).calls == 2:
+            raise TimeoutError()
+        return await super().checksum(key)
+
+
+async def test_verify_pending_keeps_the_progress_of_an_interrupted_sweep(session, tmp_path):
+    """P106-S2 (ADR 0290): the sweep commits per object, so a failure halfway
+    (a database failover in the kind rehearsal) keeps what was verified."""
+    backend = _FailsOnSecondChecksum(str(tmp_path / "f"))
+    _FailsOnSecondChecksum.calls = 0
+    keys = [_key(), _key()]
+    for key in keys:
+        data = key.encode()
+        checksum = hashlib.sha256(data).hexdigest()
+        await _make_metadata(session, key, checksum)
+        await replication.write_with_redundancy(
+            session,
+            backends={"f": backend},
+            targets=["f"],
+            strategy="quorum",
+            quorum_count=1,
+            key=key,
+            data=data,
+            checksum=checksum,
+        )
+    await session.commit()
+
+    with pytest.raises(TimeoutError):
+        await replication.verify_pending(
+            session, backends={"f": backend}, limit=100, interval_seconds=3600
+        )
+    await session.rollback()
+
+    verified = [
+        k for k in keys if (await repository.get_metadata(session, k)).next_verify_at is not None
+    ]
+    assert len(verified) == 1

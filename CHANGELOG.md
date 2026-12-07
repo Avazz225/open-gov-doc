@@ -555,6 +555,11 @@ versions per [SemVer](https://semver.org/).
 
 ### Fixed
 
+- **The storage CronJobs failed in a database failover** (P106-S2, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md);
+  storage-service, chart): the trigger calls retry refused connections, timeouts and 5xx during their
+  first 90 s (`storageCronJob.retry`), and the fixity sweep and replication queue commit per object,
+  so an interrupted batch keeps its progress.
+
 - **Transient faults answered 500** (P106-S1, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md);
   dms-common, dms-db-base 1.1.0, dms-permission-client 1.0.1, every service):
   - a timed-out or refused upstream, an upstream's own 502/503/504, and a lost or unreachable database

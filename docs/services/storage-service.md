@@ -129,6 +129,15 @@ number of targets, `422` on infeasibility. Admin UI: `/storage-operational-confi
 - **Read fallback**: `GET /objects/{key}` reads from the first copy with status `ok` in target priority order (primary target first).
 - **Fixity check per copy**: `GET /object-verify/{key}/all` re-reads the checksum from every backend and compares it against the reference value stored in `object_metadata` — detects bit rot/tampering independently per target, updates `object_copy.status`.
 - **Bulk fixity sweep** (concept 3.6 "regular fixity check across all copies", **Phase 40 Session 1** — the shape [ADR 0101](../adr/0101-storage-cronjob-single-job-no-bulk-verify.md)'s Consequences section already recommended): `POST /object-verify/process-pending?limit=N` picks the `N` objects verified longest ago (`ObjectMetadata.next_verify_at`, `NULL` counts as most overdue, same convention as `ObjectCopy.next_retry_at`), runs `GET .../all`'s same `verify_all_copies` per object, and reschedules `next_verify_at` at a fixed interval (`Settings.fixity_verify_interval_seconds`, default 24h, env-only like the CronJob's own `schedule` — a scheduling knob, not an application parameter). No retry/backoff semantics (unlike the replication retry queue) — a mismatch is recorded on `object_copy` exactly as `GET .../all` already does, and simply re-checked at the next scheduled sweep, not retried sooner. External carrier: `infra/k8s/dms/templates/storage-cronjob.yaml`'s second `CronJob` (`storageCronJob.verification.enabled`, now wired — previously a deliberately unwired placeholder, see ADR 0101). **Since P71-S1**: a detected mismatch also publishes `storage.object_verify.mismatch` (see "Events" below) — previously only recorded on `object_copy`, now also alerted.
+- **Through a database failover** (since **P106-S2**, [ADR 0290](../adr/0290-fault-tolerance-and-kubernetes-hardening.md)):
+  - **Per-object commits:** the fixity sweep and the replication queue commit per object, so a lost
+    connection mid-batch keeps what was done so far. Before, nothing of the batch was saved.
+  - **Retries in the chart's CronJobs:** each trigger call retries refused connections, timeouts and
+    `5xx` every 5 s, up to 8 times, during its first 90 s (`storageCronJob.retry`). Meanwhile
+    storage-service answers `503` (P106-S1).
+  - **Measured on kind:** with the primary killed right at the start, both jobs finished after 37 s in
+    their first pod. Replication retried through four `503`s; the fixity call waited out the switch.
+    Before this, a verification job ended `BackoffLimitExceeded` in such a failover.
 - The orchestrating logic (`replication.py`) is backend-agnostic (works with `dict[str, StorageBackend]` + a `list[str]` target priority) and testable independently of the FastAPI app singleton configuration.
 
 ## Storage Device Swap Guard (3.6, since P5b-S6, [ADR 0017](../adr/0017-storage-device-identity-guard.md))

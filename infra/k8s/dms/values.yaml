@@ -2273,6 +2273,16 @@ storageCronJob:
   # project-wide pattern, future-proof in case storage-service gates this
   # endpoint later, see ADR 0101).
   principalHeader: "system:storage-replication-cronjob"
+  # Retries of the trigger call (P106-S2, ADR 0290): a database failover
+  # pauses writes for about 25 s, and storage-service answers 503 meanwhile
+  # (P106-S1). curl retries refused connections, timeouts and 408/429/5xx
+  # every `delaySeconds`, up to `attempts` times, while the run is younger
+  # than `maxSeconds`; a failure later in a run waits for the next one. The
+  # jobs commit per object, so a retry goes on where the failed call stopped.
+  retry:
+    attempts: 8
+    delaySeconds: 5
+    maxSeconds: 90
   replication:
     # Every 15 minutes — the retry queue itself has had
     # full-jitter backoff since ADR 0082 (next_retry_at), so a CronJob interval doesn't
@@ -2309,8 +2319,9 @@ storageCronJob:
     # A fixity sweep re-reads/re-hashes content on every configured
     # target for each selected object - more expensive per unit of work
     # than a replication retry, hence more headroom than the
-    # replication job's 180s above.
-    activeDeadlineSeconds: 300
+    # replication job's 180s above. 420 since P106-S2: a call that fails in
+    # the first 90 s is retried and may again take up to 300 s.
+    activeDeadlineSeconds: 420
     successfulJobsHistoryLimit: 3
     failedJobsHistoryLimit: 3
   # Encryption of existing objects and master-key rotation (P105-S59, ADR
@@ -2324,6 +2335,7 @@ storageCronJob:
     schedule: "*/10 * * * *"
     limit: 200
     maxSeconds: 240
-    activeDeadlineSeconds: 300
+    # 420 since P106-S2 (room for one retried run, see `retry`).
+    activeDeadlineSeconds: 420
     successfulJobsHistoryLimit: 3
     failedJobsHistoryLimit: 3

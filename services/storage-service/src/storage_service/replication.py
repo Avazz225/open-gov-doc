@@ -325,6 +325,9 @@ async def verify_pending(
         await repository.set_next_verify_at(
             session, metadata.object_key, now + timedelta(seconds=interval_seconds)
         )
+        # Per object (P106-S2, ADR 0290): a database failover mid-sweep keeps
+        # what was verified so far instead of losing the whole batch.
+        await session.commit()
     return {"checked": checked, "ok": ok, "mismatches": mismatches}
 
 
@@ -382,6 +385,7 @@ async def process_pending(
                 increment_attempt=True,
                 next_retry_at=_next_retry_at(new_attempts),
             )
+            await session.commit()
             continue
 
         try:
@@ -429,6 +433,7 @@ async def process_pending(
                 increment_attempt=True,
                 next_retry_at=next_retry_at,
             )
+            await session.commit()
             continue
 
         succeeded += 1
@@ -442,6 +447,8 @@ async def process_pending(
             retention_until=source.retention_until,
             encryption_key_id=_key_id(backends[copy.backend_id]),
         )
+        # Per copy (P106-S2, ADR 0290), as in `verify_pending`.
+        await session.commit()
 
     return {
         "processed": processed,

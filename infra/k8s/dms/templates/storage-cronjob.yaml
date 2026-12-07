@@ -19,8 +19,12 @@ CronJob below now exists for exactly that endpoint, gated by its own
 
 Lightweight curl image instead of the full storage-service image (see
 the values.yaml storageCronJob.image comment) — the container does nothing
-more than a single authenticated HTTP POST.
+more than a single authenticated HTTP POST. Since P106-S2 (ADR 0290) each
+call retries through a database failover (`storageCronJob.retry`).
 */}}
+{{- define "dms.storageCronJobRetry" -}}
+--retry {{ .Values.storageCronJob.retry.attempts }} --retry-delay {{ .Values.storageCronJob.retry.delaySeconds }} --retry-max-time {{ .Values.storageCronJob.retry.maxSeconds }} --retry-connrefused
+{{- end }}
 {{- if .Values.storageCronJob.enabled }}
 apiVersion: batch/v1
 kind: CronJob
@@ -59,7 +63,7 @@ spec:
                 - -c
                 - |
                   set -eu
-                  curl -sS -f --connect-timeout 5 --max-time 60 --retry 2 --retry-delay 3 \
+                  curl -sS -f --connect-timeout 5 --max-time 60 {{ include "dms.storageCronJobRetry" . }} \
                     -X POST \
                     -H "X-DMS-Principal: ${PRINCIPAL}" \
                     "${STORAGE_BASE_URL}/replication/process-pending?limit=${LIMIT}"
@@ -119,7 +123,7 @@ spec:
                 - -c
                 - |
                   set -eu
-                  curl -sS -f --connect-timeout 5 --max-time 300 --retry 2 --retry-delay 3 \
+                  curl -sS -f --connect-timeout 5 --max-time 300 {{ include "dms.storageCronJobRetry" . }} \
                     -X POST \
                     -H "X-DMS-Principal: ${PRINCIPAL}" \
                     "${STORAGE_BASE_URL}/object-verify/process-pending?limit=${LIMIT}"
@@ -174,7 +178,7 @@ spec:
                 - -c
                 - |
                   set -eu
-                  curl -sS -f --connect-timeout 5 --max-time $((MAX_SECONDS + 60)) \
+                  curl -sS -f --connect-timeout 5 --max-time $((MAX_SECONDS + 60)) {{ include "dms.storageCronJobRetry" . }} \
                     -X POST \
                     -H "X-DMS-Principal: ${PRINCIPAL}" \
                     "${STORAGE_BASE_URL}/encryption/process-pending?limit=${LIMIT}&max_seconds=${MAX_SECONDS}"

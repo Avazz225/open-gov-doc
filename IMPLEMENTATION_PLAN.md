@@ -7094,6 +7094,10 @@ last.
     `--retry-connrefused`, about 30–40 s, inside the deadline;
   - `verify_pending` and replication commit per object;
   - checked on kind with a failover during a job.
+  - ✅ **Result** (ADR 0290, "Built in P106-S2"): per-object commits in fixity and replication (test
+    with counter-check); `storageCronJob.retry` for all three calls, deadlines 420 s, chart test; on
+    kind with the primary killed both jobs completed in their first pod after 37 s (replication
+    through four 503s).
 - **P106-S3 — Volumes per service and read protection:**
   - `extraVolumes`/`extraVolumeMounts` per service in the chart;
   - a PVC for audit-service's deletion ledger (data loss today), and for import-service's and
