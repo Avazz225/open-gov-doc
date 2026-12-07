@@ -39,6 +39,9 @@
 | `GET` | `/folder-templates/{id}` | Single template including the full structure tree — `404` for unknown `id` |
 | `DELETE` | `/folder-templates/{id}` | Delete template (only the definition, not any already-applied folders) |
 | `POST` | `/folder-templates/{id}/apply` | Apply template below `target_parent_id` — creates real folders, `404` for unknown template/unknown target |
+| `POST` | `/reorg/folders/details` | Since P105-S61 (ADR 0289 Decision 7), services only (`403` otherwise): `{folder_ids, attribute}` → `{folders: [{id, name, parent_id, object_type_id, value, attribute_defined}]}`, trashed/unknown ids left out; `attribute_defined` = the folder's object type has that attribute |
+| `POST` | `/reorg/folders/{id}/check-move` | Since P105-S61, services only: `{new_parent_id}` → `{ok, reason}` by the `PATCH` move rules plus the acting user's (`X-DMS-On-Behalf-Of`) `folder.write` on the folder and the new parent; changes nothing, `404` only for an unknown folder |
+| `POST` | `/reorg/folders/{id}/reassign` | Since P105-S61, services only: `{new_parent_id?, attribute, value?, run_id}` — moves via the `PATCH` path (`folder.resource.moved`) and sets the attribute when the type defines it (else `skipped: "attribute_not_defined"`); idempotent; publishes `folder.reassigned`. `403` rights, `404` unknown, `409` move refused, `400` type validation |
 | `GET` | `/healthz` | Health check |
 
 A root folder (`id: "root"`) is created idempotently at startup — analogous to the Permission Service's `ROOT_RESOURCE_ID`. Since P15-S3, additionally two fixed special folders **`inbox`**/**`outbox`** (mail inbox/outbox, 2.5/3.3) directly under `root`, using the same idempotency pattern (`repository.ensure_special_folders`). All three are protected against renaming/moving (`PATCH`, 409 for a set `name`/`parent_id`) and deletion (`DELETE`/`POST .../trash`, 409) — a special area "exists exactly once per installation" (2.5). `root` only received this protection retroactively in Post-Roadmap Phase 19 Session 11 ([ADR 0076](../adr/0076-root-folder-mail-regex-dehydration-409.md)).
@@ -166,6 +169,7 @@ Publishes (stream `folder`, `ensure_stream=True`) exactly the contract the Permi
 | `folder.resource.created` | `{resource_id, parent_id, resource_type: "folder"}` |
 | `folder.resource.moved` | `{resource_id, new_parent_id}` (only if `parent_id` actually changes) |
 | `folder.updated` | `{name, changed_fields}` on a rename or attribute change (**since P90-S4**, [ADR 0256](../adr/0256-watch-subscriptions-in-favorite-service.md)). Before, such a change published nothing; watchers and the audit trail use it. A pure move publishes only `folder.resource.moved` |
+| `folder.reassigned` | `{run_id, attribute, old_value, new_value, old_parent_id, new_parent_id, moved, changed}` (since P105-S61, ADR 0289 Decision 7), actor = the acting user; only when something changed |
 | `folder.resource.deleted` | `{resource_id}` — since **Phase 44 Session 2** ([ADR 0163](../adr/0163-teamspace-folder-delete-permission-and-orphan-resource-cleanup.md)), published from every real hard-delete path (the direct `DELETE /folders/{id}` fallback, manual purge, retention-poll-driven forced deletion/trash-expiry purge, restore-reconciliation) — previously only the first of these five |
 | `folder.trashed` | `{deleted_by}` (5.2, since P7-S1b) |
 | `folder.restored` | `{}` (5.2, since P7-S1b) |

@@ -244,6 +244,21 @@ async def list_documents_by_kennzeichen(session: AsyncSession, kennzeichen: str)
     return list(result.scalars().all())
 
 
+async def list_active_documents_in_folders(
+    session: AsyncSession, folder_ids: list[str]
+) -> list[Document]:
+    """The non-deleted documents directly in any of `folder_ids` (P105-S61,
+    ADR 0289 Decision 7: the reorganisation plans per folder)."""
+    if not folder_ids:
+        return []
+    result = await session.execute(
+        select(Document)
+        .where(Document.folder_id.in_(set(folder_ids)), Document.deleted_at.is_(None))
+        .order_by(Document.folder_id, Document.id)
+    )
+    return list(result.scalars().all())
+
+
 async def list_derived_documents(session: AsyncSession, document_id: str) -> list[Document]:
     """First actual reader of `derived_from_document_id` (post-roadmap phase
     31 session 4, ADR 0115) - the P6-S3 provenance fields were write-only

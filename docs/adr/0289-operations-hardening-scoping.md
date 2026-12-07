@@ -332,3 +332,41 @@ table took 1.6 s, and other queries weren't held up.
 - The external database's requirements and the geo-redundant deployment (a replica cluster in the
   second site) are documented, not built.
 
+## Built in P105-S61 — reorganisation job I
+
+**Decisions (user, P105-S61):**
+- **What a run does:** files move to their new place in the filing structure, and the moved folders,
+  their documents and the case-service cases linked to those documents get the new responsible unit
+  (the attribute „Federführung", configurable). A document's reference number is re-issued **only on a
+  conflict** (another document already carries the identical one); the old one stays in
+  `Kennzeichen_vorher`.
+- **Where it lives:** a new `reorg-service` (schema `reorg`), working through the owning services'
+  APIs.
+
+**Built:**
+- reorg-service: runs with mapping, a dry run (subtrees, move check by folder-service, ledger of every
+  folder/document/case that would change, blocking problems), a batched resumable run on the starter's
+  behalf (ADR 0240) with progress, pause and retry of failed items, four-eyes on start
+  (`reorg.run.start`), a report, run events (`reorg.>`, consumed by audit-service); role
+  `domain-admin-reorganisation` (`admin.reorganisation`), dev account `reorg-admin`.
+- Owning services (services-only endpoints, the acting user's rights checked): folder-service
+  `/reorg/folders/details|{id}/check-move|{id}/reassign` (the move through PATCH's own path, so the
+  permission tree is re-parented: rights follow), document-service `/reorg/documents/by-folders|{id}/reassign`
+  (renumbering on conflict through the object-type generator), case-service
+  `/reorg/cases/by-documents|{id}/reassign` (the first way to change a case's attributes). Each emits
+  `*.reassigned` with the run id: the audit record per object.
+- admin-ui „Reorganisation" (checked at 1400 and 390 px; on a phone the mapping rows stack with visible
+  labels), CLI `dms reorg`.
+- Compose, chart (`reorg-service`, schema and role in both init scripts, the CloudNativePG bootstrap and
+  the tenant bundle).
+
+**Live** (Compose, through the gateway as `reorg-admin`): a run moved a file with its subfolder to a new
+department, set the new unit on both folders and its three documents, kept their reference numbers
+(no conflict), the probe principal's role on the new department became effective on the moved
+folder, audit-service recorded `folder.reassigned` ×2, `document.reassigned` ×3 and the run events;
+a completed run doesn't restart, users without `admin.reorganisation` get 403.
+
+**Limits:** cases stay below the permission root (they get the new unit, their own role assignments
+don't change); documents only *referenced* in a mapped folder aren't covered. NRW's volume is
+P105-S62's.
+

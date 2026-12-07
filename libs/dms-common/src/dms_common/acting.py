@@ -57,6 +57,9 @@ SERVICE_PRINCIPALS: frozenset[str] = frozenset(
         "permission-service",
         "plugin-orchestration-service",
         "query-service",
+        # P105-S61 (ADR 0289 Decision 7): mass re-assignment, on its
+        # starter's behalf.
+        "reorg-service",
         "registry-service",
         "rendering-service",
         "reporting-service",

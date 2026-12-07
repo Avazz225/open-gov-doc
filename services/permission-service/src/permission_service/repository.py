@@ -648,6 +648,10 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
     # records at once on its starter's behalf and reads server paths, so it
     # is its own domain - not migration-service's pairing role.
     ("domain-admin-import", "Import aus Fremdsystemen", ["admin.import_management"]),
+    # P105-S61 (ADR 0289 Decision 7): mass re-assignment after an
+    # organisational change - a run moves whole parts of the filing structure
+    # on its starter's behalf, so it is its own domain.
+    ("domain-admin-reorganisation", "Reorganisation (Akten umhängen)", ["admin.reorganisation"]),
     # Phase 59 Session 1: `GET /notifications`/`GET /notifications/{id}` on
     # notification-service previously had NO permission check at all -
     # complete unauthenticated PII/content disclosure (any authenticated

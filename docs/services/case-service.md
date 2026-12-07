@@ -32,6 +32,8 @@
 | `POST` | `/cases/{id}/attributes/{name}/pseudonymize` | Pseudonymize one `personal_data: true` attribute (5.2, Phase 58 Session 1) — gated by `admin.attribute_pseudonymization`, see "Attribute-Level Pseudonymization" below |
 | `POST` | `/cases/{id}/attributes/{name}/reveal` | Decrypt and transiently return the original value (5.2, Phase 58 Session 1) — gated by `admin.attribute_reveal` |
 | `GET` | `/cases/{id}/attributes/pseudonymized` | Which attributes are currently pseudonymized (5.2, Phase 58 Session 1) — gated by `case.read`, no plaintext exposed |
+| `POST` | `/reorg/cases/by-documents` | Since P105-S61 (ADR 0289 Decision 7), services only (`403` otherwise): `{document_ids, attribute}` → `{cases: [{id, name, object_type_id, value, document_ids}]}`, active references only, destroyed cases left out |
+| `POST` | `/reorg/cases/{id}/reassign` | Since P105-S61, services only: `{attribute, value, run_id}` — needs the acting user's `case.write` on the case; sets the attribute when the type defines it (else `skipped: "attribute_not_defined"`), validated like a new case; idempotent; publishes `case.reassigned` |
 | `GET` | `/healthz` | Health check |
 
 ## Data Model
@@ -63,7 +65,7 @@ Like document-service/folder-service: `object_type_id` is optional; if set, `POS
 
 **Status-transition gating (4.5/7.1, Phase 45 Session 4, split out of the former P45-S3, see [ADR 0165](../adr/0165-ocr-review-manual-task-workflow-integration.md) and [ADR 0166](../adr/0166-status-transition-constraint-engine.md))**: `Case.status`'s `"open"`→`"closed"` transition is the first (and, for now, only) real status-transition trigger anywhere in this codebase. `status_transitions.close_with_validation()` gates BOTH existing closure call sites (`main.py`'s synchronous branch for a fully-automated process, and `consumer.py`'s `workflow.instance.completed` handler) through the SAME `POST /object-types/{id}/validate` call already made at creation, now additionally passing `status_transition={"from": "open", "to": "closed"}`. A no-op (always allowed) when `object_type_id` is unset — the same "absence = no restriction" default every other optional per-object-type integration already follows.
 
-**On rejection**, the case stays `"open"` (the BPMN instance itself still completes normally either way — only the case's own status is gated, not the workflow) and a new `case.close_blocked` event is published with the constraint engine's error messages, visible in the audit trail. **There is deliberately no automatic retry mechanism**: `Case.attributes` is immutable after creation (no `PATCH` endpoint exists), so an object type declaring a `requiredAttributes` rule for this transition effectively requires the caller to supply that attribute already at `POST /cases` time if auto-closure should ever succeed — a known, accepted limitation (see ADR 0166), not a bug.
+**On rejection**, the case stays `"open"` (the BPMN instance itself still completes normally either way — only the case's own status is gated, not the workflow) and a new `case.close_blocked` event is published with the constraint engine's error messages, visible in the audit trail. **There is deliberately no automatic retry mechanism**: `Case.attributes` is immutable after creation (no `PATCH` endpoint exists) — the one exception since P105-S61 is the services-only `POST /reorg/cases/{id}/reassign`, which sets a single attribute, so an object type declaring a `requiredAttributes` rule for this transition effectively requires the caller to supply that attribute already at `POST /cases` time if auto-closure should ever succeed — a known, accepted limitation (see ADR 0166), not a bug.
 
 ## Records Disposal (5.6, since P7-S3b)
 
@@ -157,6 +159,7 @@ existing rows were backfilled the same way, once, the moment the column was adde
 | `case.document.removed` | `{document_id, removed_by}` |
 | `case.closed` | `{process_instance_id}` |
 | `case.close_blocked` | `{errors}` (**since Phase 45 Session 4**) — the object type rejected the `"open"`→`"closed"` transition, see "Object Type Integration" above |
+| `case.reassigned` | `{run_id, attribute, old_value, new_value}` (since P105-S61, ADR 0289 Decision 7), actor = the acting user; only when the value changed |
 | `case.archived` | `{}` (5.6, since P7-S3b) — callback from `archival-service`, once the XDOMEA package is verified |
 | `case.destroyed` | `{mode, vorgangsnummer, document_reference_count, trigger, reason, triggered_by, register_entry_id}` (+ `reconciliation_of_entry_id` on a restore reconciliation), **since P89-S1/S2** — also lands in audit-service's deletion ledger |
 | `case.resource.deleted` | `{resource_id}` (**since P89-S2**) — only for a full deletion, consumed by permission-service's `structure_consumer.py` |

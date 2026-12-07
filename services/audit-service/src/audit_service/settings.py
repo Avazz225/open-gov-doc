@@ -73,6 +73,10 @@ class Settings(BaseServiceSettings):
         # 10.1: disabling security-relevant sensors is itself a
         # security-relevant action).
         "monitoring.>",
+        # "reorg.>" since P105-S61: reorg-service's run events (created,
+        # planned, approval, completed); the per-object records come from the
+        # owning services (folder/document/case.reassigned).
+        "reorg.>",
         # "teamspace.>" was added in P14-S6 - the new teamspace-service (2.5)
         # audits creation/deletion of a team workspace as well as
         # inviting/removing members (security-relevant, since this is the

@@ -779,6 +779,31 @@ services:
       DMS_CMIS_ALLOWED_NETWORKS: "[]"
       DMS_IMPORT_CREDENTIALS_KEY: "jPFToZ/YpZswze8Ab/mzAruJHYCjyHVxWmsJyxI6HfY="
 
+  # Mass re-assignment after an organisational change (P105-S61, ADR 0289
+  # Decision 7): runs work through folder-, document- and case-service on
+  # their starter's behalf.
+  reorg-service:
+    enabled: true
+    image:
+      repository: dms/reorg-service
+      tag: "1.0.0"
+    port: 8000 # host mapping 8038 in infra/docker-compose.yml
+    replicas: 1
+    autoscaling:
+      enabled: false
+      minReplicas: 1
+      maxReplicas: 3
+      targetCPUUtilizationPercentage: 75
+    podDisruptionBudget:
+      enabled: false
+      minAvailable: 1
+    dependsOnServices:
+      - permission-service
+      - folder-service
+      - document-service
+      - case-service
+    env: {}
+
   # Interfaces to Fachverfahren (P105-S33, ADR 0287 Decision 4): webhook
   # subscriptions with signed, rights-checked delivery; OData, the hand-over
   # and the FVDaten exchange follow.
@@ -1675,6 +1700,7 @@ postgresql:
     permission: permission_dev_only
     query: query_dev_only
     registry: registry_dev_only
+    reorg: reorg_dev_only
     rendering: rendering_dev_only
     reporting: reporting_dev_only
     search: search_dev_only

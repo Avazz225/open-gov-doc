@@ -6921,6 +6921,10 @@ reward integration, migration, identity and evidence more than single features.
     external-DB requirements and geo-redundancy documented.
 - **P105-S61 — Reorganisation job I:** mapping, dry run, batched resumable job, rights follow, audit,
   four-eyes option; admin-ui and CLI.
+  - **Result:** done. New `reorg-service` (user decision) with dry run, batched resumable run, pause,
+    retry, four-eyes, report; reorg endpoints in folder-, document- and case-service (move with rights
+    following, Federführung, reference number only on conflict); admin-ui „Reorganisation", CLI
+    `dms reorg`; live run on Compose 10/10.
 - **P105-S62 — Reorganisation job II:** NRW's volume on kind within 4 h, tuning, results.
 - **P105-S63 — Fix deadlines:** policy document, deadlines and overdue findings in admin-ui and the CLI.
 - **P105-S64 — Rehearsal and close:** kind with mesh, failover, encrypted storage, reorganisation and an

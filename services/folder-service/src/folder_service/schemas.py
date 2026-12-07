@@ -298,3 +298,50 @@ class ImportDiscardRequest(BaseModel):
 class ImportDiscardResult(BaseModel):
     blockers: list[dict]
     discarded: list[str]
+
+
+# --- Reorganisation (P105-S61, ADR 0289 Decision 7): services only ---
+
+
+class ReorgFolderDetailsRequest(BaseModel):
+    folder_ids: list[str] = Field(default_factory=list, max_length=10_000)
+    attribute: str = Field(min_length=1, max_length=256)
+
+
+class ReorgFolderDetail(BaseModel):
+    id: str
+    name: str
+    parent_id: str | None
+    object_type_id: int | None
+    value: Any = None
+    attribute_defined: bool
+
+
+class ReorgFolderDetailsResult(BaseModel):
+    folders: list[ReorgFolderDetail]
+
+
+class ReorgCheckMoveRequest(BaseModel):
+    new_parent_id: str = Field(min_length=1, max_length=128)
+
+
+class ReorgCheckMoveResult(BaseModel):
+    ok: bool
+    reason: str | None = None
+
+
+class ReorgFolderReassignRequest(BaseModel):
+    new_parent_id: str | None = Field(default=None, max_length=128)
+    attribute: str = Field(min_length=1, max_length=256)
+    value: str | None = None
+    run_id: str = Field(min_length=1, max_length=64)
+
+
+class ReorgFolderReassignResult(BaseModel):
+    id: str
+    moved: bool
+    old_parent_id: str | None
+    changed: bool
+    old_value: Any = None
+    new_value: Any = None
+    skipped: str | None = None

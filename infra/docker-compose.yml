@@ -148,6 +148,7 @@ services:
       POSTGRES_PASSWORD_FEDERATION: ${POSTGRES_PASSWORD_FEDERATION:-federation_dev_only}
       POSTGRES_PASSWORD_FLEET: ${POSTGRES_PASSWORD_FLEET:-fleet_dev_only}
       POSTGRES_PASSWORD_IMPORT: ${POSTGRES_PASSWORD_IMPORT:-import_dev_only}
+      POSTGRES_PASSWORD_REORG: ${POSTGRES_PASSWORD_REORG:-reorg_dev_only}
       POSTGRES_PASSWORD_FOLDER: ${POSTGRES_PASSWORD_FOLDER:-folder_dev_only}
       POSTGRES_PASSWORD_LICENSE: ${POSTGRES_PASSWORD_LICENSE:-license_dev_only}
       POSTGRES_PASSWORD_MAIL_CONNECTOR: ${POSTGRES_PASSWORD_MAIL_CONNECTOR:-mail_connector_dev_only}
@@ -1430,6 +1431,38 @@ services:
       nats:
         condition: service_healthy
         # P105-S42 (ADR 0288): false for a tenant on the platform's NATS.
+        required: ${NATS_BUNDLED:-true}
+    networks:
+      - dms-net
+
+  # Mass re-assignment after an organisational change (P105-S61, ADR 0289
+  # Decision 7): mapping, dry run, resumable batched run, four-eyes.
+  reorg-service:
+    build:
+      context: ..
+      dockerfile: services/reorg-service/Dockerfile
+    restart: "no"
+    environment:
+      DMS_INSTALLATION_ID: ${DMS_INSTALLATION_ID:-local-dev}
+      DMS_OTEL_EXPORTER_ENDPOINT: ${DMS_OTEL_EXPORTER_ENDPOINT-http://otel-collector:4318}
+      DMS_INSTALLATION_DISPLAY_NAME: ${DMS_INSTALLATION_DISPLAY_NAME:-DMS-Installation (Entwicklung)}
+      DMS_MONITORING_SERVICE_BASE_URL: http://monitoring-service:8000
+      DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_reorg:${POSTGRES_PASSWORD_REORG:-reorg_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
+      DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
+      DMS_SELF_ADDRESS: http://reorg-service:8000
+      DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000
+      DMS_FOLDER_SERVICE_BASE_URL: http://folder-service:8000
+      DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
+      DMS_CASE_SERVICE_BASE_URL: http://case-service:8000
+    ports:
+      - "127.0.0.1:${REORG_SERVICE_PORT:-8038}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: ${POSTGRES_BUNDLED:-true}
+      nats:
+        condition: service_healthy
         required: ${NATS_BUNDLED:-true}
     networks:
       - dms-net

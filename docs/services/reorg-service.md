@@ -1,0 +1,94 @@
+# reorg-service
+
+**Responsibility:** mass re-assignment after an organisational change (P105-S61,
+[ADR 0289](../adr/0289-operations-hardening-scoping.md) Decision 7). A **run** is planned from a
+**mapping** — per row a folder (a file with everything below it), its new place in the filing
+structure and the new responsible unit — and then:
+
+- **moves** the mapped folders to their new parent. Rights follow the new place: folder-service
+  re-parents the folders' permission nodes, so inherited rights come from the new branch;
+- sets the **responsible unit** (an attribute, default „Federführung") on the moved folders and the
+  folders below them, on their documents and on the case-service cases those documents belong to —
+  only where the object's type defines the attribute;
+- issues a new **reference number** (Kennzeichen) only when a document's number **conflicts**: another
+  document already carries the identical one. The old number stays in `Kennzeichen_vorher`. Otherwise
+  reference numbers don't change.
+
+**Concept reference:** 2.5 (filing structure), 4.1 (rights inheritance), ADR 0153 (four-eyes)
+**Own Postgres schema:** `reorg` (tables `reorg_run`, `reorg_item`)
+**Capability:** `admin.reorganisation` (role `domain-admin-reorganisation`; dev account `reorg-admin`)
+
+## How a run works
+
+1. **Draft:** name, attribute, „renumber only on conflict" (default on), mapping rows
+   `{source_folder_id, target_parent_id?, value?}`.
+2. **Dry run** (`POST /runs/{id}/plan`, in the background): reads each source folder's subtree,
+   asks folder-service whether the move is allowed (filing-structure rules of ADR 0255, protected
+   folders, no move into its own subtree, the starter's `folder.write` on folder and new parent), and
+   writes every folder, document and case that would change to the **ledger** (`reorg_item`).
+   Nothing changes yet. Blocking problems (a refused move, rows that overlap, an unreadable source, a
+   row with nothing to do) make it `plan_failed`; a case linked to documents of two rows with
+   different values is a warning (the first row wins).
+3. **Start** (`POST /runs/{id}/start`): needs a four-eyes approval when `reorg.run.start` is
+   configured so (permission-service `/approval-config`); the run loop queues the run once approved.
+   Only whoever made the dry run starts it — their rights apply.
+4. **Run:** the ledger is worked through in batches (`DMS_BATCH_SIZE`, 200), `DMS_CONCURRENCY` (8)
+   objects at a time, the moves first. Each object is one call to its owning service **on the
+   starter's behalf** (ADR 0240: `X-DMS-Principal: reorg-service`, `X-DMS-On-Behalf-Of: <starter>`), so
+   the owning service checks the starter's rights and records them as the actor. Each batch's outcome
+   is committed: a **paused** or stopped run (another replica takes over after
+   `DMS_RUN_STALE_AFTER_SECONDS`) goes on where it stopped; starting a run that ended
+   `completed_with_errors` retries only the failed items.
+5. **Report:** per kind done/failed/skipped, renumbered reference numbers (before → after), errors.
+
+States: `draft`, `planning`, `planned`, `plan_failed`, `awaiting_approval`, `queued`, `running`,
+`paused`, `completed`, `completed_with_errors`, `failed`.
+
+## API (through the gateway: `/api/reorg-service/…`, all need `admin.reorganisation`)
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/runs` | All runs, newest first |
+| `POST` | `/runs` | New run (draft): `{name, attribute?, renumber_on_conflict?, mapping}` |
+| `GET` | `/runs/{id}` | A run with counts, problems, `progress_percent`, `copies_per_minute` |
+| `PUT` | `/runs/{id}` | Change a run that hasn't started (draft again) |
+| `POST` | `/runs/{id}/plan` | The dry run (202) |
+| `POST` | `/runs/{id}/start` | Queue, or wait for the approval; also continues paused/failed runs |
+| `POST` | `/runs/{id}/pause` | Stop after the current batch |
+| `DELETE` | `/runs/{id}` | Not while planning, queued, running or awaiting approval |
+| `GET` | `/runs/{id}/items` | The ledger, filterable by `kind` and `state`, paged |
+| `GET` | `/runs/{id}/report` | What the run did |
+
+The owning services' endpoints it uses (services only): folder-service `/reorg/folders/details`,
+`/reorg/folders/{id}/check-move`, `/reorg/folders/{id}/reassign`; document-service
+`/reorg/documents/by-folders`, `/reorg/documents/{id}/reassign`; case-service
+`/reorg/cases/by-documents`, `/reorg/cases/{id}/reassign`; plus folder-service's
+`/folders/{id}/subtree-ids`.
+
+## Events
+
+- Published (stream `reorg`): `reorg.run.created`, `reorg.run.planned`,
+  `reorg.run.approval_requested`, `reorg.run.approval_decided`, `reorg.run.queued`,
+  `reorg.run.paused`, `reorg.run.completed`. audit-service consumes `reorg.>`.
+- The **audit record per object** comes from the owning services: `folder.reassigned`,
+  `document.reassigned`, `case.reassigned`, each with the run id and the starter as actor.
+
+## Clients
+
+- admin-ui: „Reorganisation" (`/reorganisation/`) — runs, mapping editor, dry-run result with problems
+  and the planned items, start, progress, pause, report.
+- CLI: `dms reorg list|show|create|plan|start|pause|items|report|delete` (`create --mapping` takes CSV
+  or JSON).
+
+## Sensors (Concept 10.1)
+
+The standard HTTP sensors (request count and duration).
+
+## Limits
+
+- Cases stay below the permission root as before (they aren't part of the folder tree): they get the
+  new responsible unit, their own role assignments don't change.
+- A document that lies in a folder of a mapped subtree is covered; a document only *referenced* there
+  (folder-document references) is not.
+- The volume of NRW's tender (3,000 files, 9,000 cases, 10,000 documents within 4 h) is measured and
+  tuned in P105-S62.

@@ -78,6 +78,13 @@ from folder_service.schemas import (
     PseudonymizeAttributeRequest,
     PseudonymizedAttributeOut,
     ReconcileRestoreDeletionRequest,
+    ReorgCheckMoveRequest,
+    ReorgCheckMoveResult,
+    ReorgFolderDetail,
+    ReorgFolderDetailsRequest,
+    ReorgFolderDetailsResult,
+    ReorgFolderReassignRequest,
+    ReorgFolderReassignResult,
     RetentionConfigIn,
     RetentionConfigOut,
     RetentionUpdate,
@@ -1077,6 +1084,27 @@ async def get_breadcrumb(
     ]
 
 
+async def _check_move_placement(
+    session: AsyncSession, current: Folder, new_parent_id: str
+) -> Folder:
+    """The new parent of a moved folder: `404` when it doesn't exist, the
+    filing-structure check (P91-S2a) of the moved folder against it. Its
+    descendants keep their relation to it, so they aren't re-checked. Shared
+    by `PATCH /folders/{id}` and the reorganisation endpoints (P105-S61, ADR
+    0289 Decision 7), so both move by the same rules."""
+    try:
+        target_parent = await repository.get_folder(session, new_parent_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await _check_structure(
+        parent_object_type_id=target_parent.object_type_id,
+        parent_is_root=new_parent_id == ROOT_FOLDER_ID,
+        child_object_type_id=current.object_type_id,
+        context=f"move {current.id}",
+    )
+    return target_parent
+
+
 @app.patch("/folders/{folder_id}", openapi_extra=PUBLIC, response_model=FolderOut)
 async def update_folder(
     folder_id: str,
@@ -1110,27 +1138,12 @@ async def update_folder(
     # parameters are only populated on a move, otherwise empty). Now
     # symmetric with documents: validates on every change, not just on move.
     is_move = payload.parent_id is not None and payload.parent_id != current.parent_id
+    new_parent = None
     if is_move:
-        # Filing structure (P91-S2a): the moved folder against its new
-        # parent. Its descendants keep their relation to it, so they aren't
-        # re-checked.
-        try:
-            target_parent = await repository.get_folder(session, payload.parent_id)
-        except repository.NotFoundError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        await _check_structure(
-            parent_object_type_id=target_parent.object_type_id,
-            parent_is_root=payload.parent_id == ROOT_FOLDER_ID,
-            child_object_type_id=current.object_type_id,
-            context=f"move {folder_id}",
-        )
+        new_parent = await _check_move_placement(session, current, payload.parent_id)
     if current.object_type_id is not None:
         placement_kwargs: dict = {}
-        if is_move:
-            try:
-                new_parent = await repository.get_folder(session, payload.parent_id)
-            except repository.NotFoundError as exc:
-                raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if new_parent is not None:
             placement_kwargs = {
                 "parent_object_type_id": new_parent.object_type_id,
                 "parent_is_root": payload.parent_id == ROOT_FOLDER_ID,
@@ -2552,3 +2565,240 @@ async def apply_folder_template(
             actor=actor_created_by,
         )
     return FolderTemplateApplyResult(root_folder=created[0], created_count=len(created))
+
+
+# --- Reorganisation (P105-S61, ADR 0289 Decision 7) ---
+# reorg-service re-assigns whole files after an organisational change: it
+# moves folders to their new place and sets the new responsible unit. It
+# calls these endpoints on its run's starter's behalf (ADR 0240), so every
+# check below is made against THAT user, never against the service itself.
+
+
+def _require_reorg_caller(identity: ActingIdentity) -> str:
+    """Services only (`403` for a user principal). Returns the acting user -
+    the run's starter from `X-DMS-On-Behalf-Of`; without that header the
+    service itself, which normally holds no folder rights."""
+    if not identity.is_service:
+        raise HTTPException(status_code=403, detail="Nur für Dienste")
+    return identity.actor
+
+
+async def _attribute_defined(
+    object_type_id: int | None, attribute: str, cache: dict[int, set[str]] | None = None
+) -> bool:
+    """Whether the folder's object type has an attribute named `attribute`.
+    An untyped folder defines none: a reorganisation only sets attributes
+    the filing scheme actually knows."""
+    if object_type_id is None:
+        return False
+    if cache is not None and object_type_id in cache:
+        return attribute in cache[object_type_id]
+    object_type = await app.state.object_type_client.get(object_type_id)
+    names = {a.get("name") for a in (object_type or {}).get("attributes") or []}
+    if cache is not None:
+        cache[object_type_id] = names
+    return attribute in names
+
+
+def _refusal_reason(detail) -> str:
+    """An `HTTPException` detail as one readable sentence for the run's
+    report (validation errors come as `{"errors": [...]}`)."""
+    if isinstance(detail, dict) and isinstance(detail.get("errors"), list):
+        return "; ".join(str(e) for e in detail["errors"])
+    return str(detail)
+
+
+async def _move_refusal(
+    session: AsyncSession, current: Folder, new_parent_id: str, actor: str
+) -> str | None:
+    """Why moving `current` under `new_parent_id` would be refused, or `None`.
+    The rules of `PATCH /folders/{id}` (protected folders, existence, not
+    into its own subtree, filing structure ADR 0255, the object type's
+    placement rules) - checked, not performed. Rights are checked by the
+    callers."""
+    if current.id in PROTECTED_FOLDER_IDS:
+        return f"Sonderordner {current.id!r} kann nicht umbenannt/verschoben werden"
+    try:
+        await repository.check_move_target(session, current.id, new_parent_id)
+    except (ValueError, repository.NotFoundError) as exc:
+        return str(exc)
+    try:
+        target = await _check_move_placement(session, current, new_parent_id)
+        if current.object_type_id is not None:
+            await _validate_against_object_type(
+                current.object_type_id,
+                session=session,
+                name=current.name,
+                attributes=current.attributes,
+                parent_object_type_id=target.object_type_id,
+                parent_is_root=new_parent_id == ROOT_FOLDER_ID,
+                x_dms_principal=actor,
+            )
+    except HTTPException as exc:
+        return _refusal_reason(exc.detail)
+    return None
+
+
+async def _get_folder_or_404(session: AsyncSession, folder_id: str) -> Folder:
+    try:
+        return await repository.get_folder(session, folder_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.post("/reorg/folders/details", response_model=ReorgFolderDetailsResult)
+async def reorg_folder_details(
+    payload: ReorgFolderDetailsRequest,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> ReorgFolderDetailsResult:
+    """The planning view of many folders (P105-S61, ADR 0289 Decision 7):
+    place, type, the attribute's current value and whether the type defines
+    the attribute. Trashed and unknown ids are left out. Services only."""
+    _require_reorg_caller(identity)
+    folders = await repository.list_active_folders_by_ids(session, payload.folder_ids)
+    cache: dict[int, set[str]] = {}
+    details = []
+    for folder in folders:
+        details.append(
+            ReorgFolderDetail(
+                id=folder.id,
+                name=folder.name,
+                parent_id=folder.parent_id,
+                object_type_id=folder.object_type_id,
+                value=(folder.attributes or {}).get(payload.attribute),
+                attribute_defined=await _attribute_defined(
+                    folder.object_type_id, payload.attribute, cache
+                ),
+            )
+        )
+    return ReorgFolderDetailsResult(folders=details)
+
+
+@app.post("/reorg/folders/{folder_id}/check-move", response_model=ReorgCheckMoveResult)
+async def reorg_check_move(
+    folder_id: str,
+    payload: ReorgCheckMoveRequest,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> ReorgCheckMoveResult:
+    """The dry run of one move (P105-S61, ADR 0289 Decision 7): whether
+    `POST .../reassign` would move the folder, and why not. Changes nothing.
+    `404` only for an unknown folder itself - an unknown target is a reason.
+    Services only."""
+    actor = _require_reorg_caller(identity)
+    current = await _get_folder_or_404(session, folder_id)
+    if payload.new_parent_id == current.parent_id:
+        return ReorgCheckMoveResult(ok=True)
+    reason = await _move_refusal(session, current, payload.new_parent_id, actor)
+    if reason is None:
+        try:
+            await _require_folder_permission(actor, folder_id, access_type="write")
+            await _require_folder_permission(actor, payload.new_parent_id, access_type="write")
+        except HTTPException as exc:
+            reason = _refusal_reason(exc.detail)
+    return ReorgCheckMoveResult(ok=reason is None, reason=reason)
+
+
+@app.post("/reorg/folders/{folder_id}/reassign", response_model=ReorgFolderReassignResult)
+async def reorg_reassign_folder(
+    folder_id: str,
+    payload: ReorgFolderReassignRequest,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> ReorgFolderReassignResult:
+    """Moves one folder and/or sets its responsible unit (P105-S61, ADR 0289
+    Decision 7). The move takes the `PATCH /folders/{id}` path, including
+    `folder.resource.moved`, which re-parents the permission tree - rights
+    follow the new place. The attribute is only set when the folder's type
+    defines it (else `skipped="attribute_not_defined"`, the move still
+    happens). Idempotent: a second call finds nothing to do and publishes
+    nothing. `403` without `folder.write` on the folder (and the new parent),
+    `409` when the move is refused, `400` when the type rejects the values."""
+    actor = _require_reorg_caller(identity)
+    current = await _get_folder_or_404(session, folder_id)
+    await _require_folder_permission(actor, folder_id, access_type="write")
+
+    old_parent_id = current.parent_id
+    is_move = payload.new_parent_id is not None and payload.new_parent_id != old_parent_id
+    if is_move:
+        reason = await _move_refusal(session, current, payload.new_parent_id, actor)
+        if reason is not None:
+            raise HTTPException(status_code=409, detail=reason)
+        await _require_folder_permission(actor, payload.new_parent_id, access_type="write")
+
+    attributes = dict(current.attributes or {})
+    old_value = attributes.get(payload.attribute)
+    skipped = None
+    new_attributes = None
+    if payload.value is not None:
+        if not await _attribute_defined(current.object_type_id, payload.attribute):
+            skipped = "attribute_not_defined"
+        elif old_value != payload.value:
+            attributes[payload.attribute] = payload.value
+            # Placement rules only on a move, exactly like the PATCH path.
+            placement_kwargs: dict = {}
+            if is_move:
+                target = await _get_folder_or_404(session, payload.new_parent_id)
+                placement_kwargs = {
+                    "parent_object_type_id": target.object_type_id,
+                    "parent_is_root": payload.new_parent_id == ROOT_FOLDER_ID,
+                }
+            new_attributes = await _validate_against_object_type(
+                current.object_type_id,
+                session=session,
+                name=current.name,
+                attributes=attributes,
+                x_dms_principal=actor,
+                **placement_kwargs,
+            )
+
+    moved = False
+    if is_move or new_attributes is not None:
+        try:
+            folder, moved = await repository.update_folder(
+                session,
+                folder_id,
+                name=None,
+                new_parent_id=payload.new_parent_id if is_move else None,
+                attributes=new_attributes,
+            )
+        except repository.NotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        await session.commit()
+        if moved:
+            await publish_event(
+                "folder.resource.moved",
+                subject=folder.id,
+                payload={"resource_id": folder.id, "new_parent_id": folder.parent_id},
+                actor=actor,
+            )
+    changed = new_attributes is not None
+    new_value = new_attributes.get(payload.attribute) if changed else old_value
+    if moved or changed:
+        await publish_event(
+            "folder.reassigned",
+            subject=folder_id,
+            payload={
+                "run_id": payload.run_id,
+                "attribute": payload.attribute,
+                "old_value": old_value,
+                "new_value": new_value,
+                "old_parent_id": old_parent_id,
+                "new_parent_id": payload.new_parent_id if moved else old_parent_id,
+                "moved": moved,
+                "changed": changed,
+            },
+            actor=actor,
+        )
+    return ReorgFolderReassignResult(
+        id=folder_id,
+        moved=moved,
+        old_parent_id=old_parent_id,
+        changed=changed,
+        old_value=old_value,
+        new_value=new_value,
+        skipped=skipped,
+    )

@@ -58,6 +58,11 @@ from case_service.schemas import (
     PseudonymizeAttributeRequest,
     PseudonymizedAttributeOut,
     ReconcileRestoreDeletionRequest,
+    ReorgCaseEntry,
+    ReorgCaseReassignRequest,
+    ReorgCaseReassignResult,
+    ReorgCasesByDocumentsRequest,
+    ReorgCasesByDocumentsResult,
     RevealAttributeRequest,
     RevealedAttributeOut,
 )
@@ -1304,3 +1309,104 @@ async def list_pseudonymized_case_attributes(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     await _require_case_permission(x_dms_principal, access_type="read", resource_id=case_id)
     return await repository.list_pseudonymized_attributes(session, case_id)
+
+
+# --- Reorganisation (P105-S61, ADR 0289 Decision 7) ---
+# reorg-service gives the cases linked to re-assigned documents their new
+# responsible unit, on its run's starter's behalf (ADR 0240): the starter's
+# own `case.write` on the case decides, never the service's.
+
+
+def _require_reorg_caller(identity: ActingIdentity) -> str:
+    """Services only (`403` for a user principal). Returns the acting user
+    (`X-DMS-On-Behalf-Of`); without that header the service itself, which
+    holds no case rights of its own."""
+    if not identity.is_service:
+        raise HTTPException(status_code=403, detail="Nur für Dienste")
+    return identity.actor
+
+
+@app.post("/reorg/cases/by-documents", response_model=ReorgCasesByDocumentsResult)
+async def reorg_cases_by_documents(
+    payload: ReorgCasesByDocumentsRequest,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> ReorgCasesByDocumentsResult:
+    """The cases actively referencing any of the documents, with the
+    attribute's current value and which of the documents they reference -
+    the reorganisation's planning view (P105-S61, ADR 0289 Decision 7).
+    Removed references and destroyed cases don't count. Services only."""
+    _require_reorg_caller(identity)
+    found = await repository.list_cases_by_documents(session, payload.document_ids)
+    return ReorgCasesByDocumentsResult(
+        cases=[
+            ReorgCaseEntry(
+                id=case.id,
+                name=case.name,
+                object_type_id=case.object_type_id,
+                value=(case.attributes or {}).get(payload.attribute),
+                document_ids=document_ids,
+            )
+            for case, document_ids in found
+        ]
+    )
+
+
+@app.post("/reorg/cases/{case_id}/reassign", response_model=ReorgCaseReassignResult)
+async def reorg_reassign_case(
+    case_id: str,
+    payload: ReorgCaseReassignRequest,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> ReorgCaseReassignResult:
+    """Sets a case's responsible unit (P105-S61, ADR 0289 Decision 7) - only
+    when its object type defines the attribute (else
+    `skipped="attribute_not_defined"`). Validated against the type like a
+    new case. Idempotent: a second call finds nothing to do and publishes
+    nothing. `404` unknown or destroyed, `403` without the starter's
+    `case.write` on the case, `400` when the object type rejects the value."""
+    actor = _require_reorg_caller(identity)
+    case = await _get_case_or_404(session, case_id)
+    if case.destroyed_at is not None:
+        raise HTTPException(status_code=404, detail=f"case_id {case_id!r} vernichtet")
+    await _require_case_permission(actor, access_type="write", resource_id=case_id)
+
+    attributes = dict(case.attributes or {})
+    old_value = attributes.get(payload.attribute)
+    result = ReorgCaseReassignResult(
+        id=case_id, changed=False, old_value=old_value, new_value=old_value
+    )
+    object_type = (
+        await app.state.object_type_client.get(case.object_type_id)
+        if case.object_type_id is not None
+        else None
+    )
+    defined = {a.get("name") for a in (object_type or {}).get("attributes") or []}
+    if payload.attribute not in defined:
+        result.skipped = "attribute_not_defined"
+        return result
+    if old_value == payload.value:
+        return result
+
+    attributes[payload.attribute] = payload.value
+    errors = await app.state.object_type_client.validate(
+        case.object_type_id, name=case.name, attributes=attributes
+    )
+    if errors:
+        raise HTTPException(status_code=400, detail={"errors": errors})
+    await repository.set_attributes(session, case, attributes)
+    await session.commit()
+    result.changed = True
+    result.new_value = payload.value
+    await publish_event(
+        "case.reassigned",
+        subject=case_id,
+        payload={
+            "run_id": payload.run_id,
+            "attribute": payload.attribute,
+            "old_value": old_value,
+            "new_value": payload.value,
+        },
+        actor=actor,
+    )
+    return result

@@ -190,3 +190,37 @@ class ReconcileRestoreDeletionRequest(BaseModel):
 
     original_entry_id: str
     reason: str | None = None
+
+
+# --- Reorganisation (P105-S61, ADR 0289 Decision 7): services only ---
+
+
+class ReorgCasesByDocumentsRequest(BaseModel):
+    document_ids: list[str] = Field(default_factory=list, max_length=100_000)
+    attribute: str = Field(min_length=1, max_length=256)
+
+
+class ReorgCaseEntry(BaseModel):
+    id: str
+    name: str
+    object_type_id: int | None
+    value: Any = None
+    document_ids: list[str]
+
+
+class ReorgCasesByDocumentsResult(BaseModel):
+    cases: list[ReorgCaseEntry]
+
+
+class ReorgCaseReassignRequest(BaseModel):
+    attribute: str = Field(min_length=1, max_length=256)
+    value: str
+    run_id: str = Field(min_length=1, max_length=64)
+
+
+class ReorgCaseReassignResult(BaseModel):
+    id: str
+    changed: bool
+    old_value: Any = None
+    new_value: Any = None
+    skipped: str | None = None

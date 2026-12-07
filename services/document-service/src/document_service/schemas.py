@@ -879,3 +879,44 @@ class StorageAreaOut(BaseModel):
     folder_id: str
     name: str
     quota: StorageQuotaOut | None = None
+
+
+# --- Reorganisation (P105-S61, ADR 0289 Decision 7): services only -----------------------
+
+
+class ReorgDocumentsByFoldersRequest(BaseModel):
+    folder_ids: list[str] = Field(default_factory=list, max_length=10_000)
+    attribute: str = Field(min_length=1, max_length=256)
+
+
+class ReorgDocumentEntry(BaseModel):
+    id: str
+    folder_id: str | None
+    object_type_id: int | None
+    value: Any = None
+    kennzeichen: str | None = None
+
+
+class ReorgDocumentsByFoldersResult(BaseModel):
+    documents: list[ReorgDocumentEntry]
+
+
+class ReorgDocumentReassignRequest(BaseModel):
+    attribute: str = Field(min_length=1, max_length=256)
+    value: str
+    renumber_on_conflict: bool = True
+    run_id: str = Field(min_length=1, max_length=64)
+
+
+class ReorgDocumentReassignResult(BaseModel):
+    id: str
+    changed: bool
+    old_value: Any = None
+    new_value: Any = None
+    kennzeichen_before: str | None = None
+    kennzeichen_after: str | None = None
+    renumbered: bool
+    skipped: str | None = None
+    # Why a conflicting Kennzeichen stayed: "no_generator" (the type has no
+    # format) or "missing_attribute" (the format needs a value that's empty).
+    renumber_skipped: str | None = None

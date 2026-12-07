@@ -76,6 +76,8 @@
 | `PUT` | `/documents/{id}/dehydrated` | Internal callback from `archival-service` after the live storage copy has been removed (since P7-S3) — publishes `document.dehydrated` |
 | `PUT` | `/documents/{id}/rehydrated` | Internal callback from `archival-service` after a successful retrieval (since P7-S3) — publishes `document.rehydrated` |
 | `GET` | `/metrics` | Own sensors in Prometheus format (10.1, P11-S1) — scraped by `monitoring-service`, not directly by Prometheus. |
+| `POST` | `/reorg/documents/by-folders` | Since P105-S61 (ADR 0289 Decision 7), services only (`403` otherwise): `{folder_ids, attribute}` → `{documents: [{id, folder_id, object_type_id, value, kennzeichen}]}`, non-deleted documents directly in those folders |
+| `POST` | `/reorg/documents/{id}/reassign` | Since P105-S61, services only: `{attribute, value, renumber_on_conflict, run_id}` — needs the acting user's `document.write`; sets the attribute when the type defines it (else `skipped: "attribute_not_defined"`); a Kennzeichen another non-deleted document also carries is re-issued from the generator (only with `renumber_on_conflict`), the old one kept in `Kennzeichen_vorher`; idempotent; publishes `document.reassigned` |
 | `GET` | `/healthz` | Health check |
 | `GET`/`PUT` | `/share-link-config` | Installation-wide switch for share links (`enabled`, `max_validity_days`, 4.2a, since P14-S10) |
 | `POST` | `/documents/{id}/share-links` | Create a share link (`expires_at`, 4.2a, since P14-S10) — `401` without `X-DMS-Principal`, `404` if the feature is disabled or the document is unknown, `400` for `expires_at` in the past or beyond `max_validity_days`, `403` without `document.share_link.read` on the target folder (dedicated permission since ADR 0149, real `permission-service` check, see below). Publishes `document.share_link.created` |
@@ -793,6 +795,7 @@ This service remains the sole authority for the document lifecycle fields (alrea
 | `document.lock.force_released` | `{original_locked_by, released_by, reason}` |
 | `document.force_unlock.failed` | `{approval_request_id, released_by, reason}` (since **P66-S3**, [ADR 0196](../adr/0196-document-service-force-unlock-failure-event-and-checkin-lock-precheck.md)) — an approved force-unlock's queued execution failed (e.g. the lock was already resolved another way by the time approval arrived); makes the failure visible system-wide instead of only in a local log line |
 | `document.metadata.updated` | `{title}` (since P4-S4) |
+| `document.reassigned` | `{run_id, attribute, old_value, new_value, kennzeichen_before, kennzeichen_after, renumbered}` (since P105-S61, ADR 0289 Decision 7), `actor` reorg-service, `on_behalf_of` the starter; only when something changed |
 | `document.deleted` | `{deleted_by}` |
 | `document.deletion.reminder` | `{retention_until, full_deletion}` (5.2a, since P7-S1, consumed by `notification-service`) |
 | `document.lock.reminder` | `{title, locked_by}` (4.2, since Post-Roadmap Phase 30 Session 4, consumed by `notification-service`, [ADR 0111](../adr/0111-configurable-email-templates.md)) |

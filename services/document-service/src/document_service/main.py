@@ -165,6 +165,11 @@ from document_service.schemas import (
     RecordsQuarantineOut,
     RecordsQuarantineReleaseRequest,
     RedactionRequest,
+    ReorgDocumentEntry,
+    ReorgDocumentReassignRequest,
+    ReorgDocumentReassignResult,
+    ReorgDocumentsByFoldersRequest,
+    ReorgDocumentsByFoldersResult,
     RestoreAttributeRequest,
     RestoredAttributeOut,
     RetentionConfigIn,
@@ -6983,3 +6988,147 @@ async def _storage_quota_poll_loop(session_factory) -> None:
                 await session.commit()
         except Exception:
             logger.exception("Kontingent-Neuberechnung fehlgeschlagen - nächster Versuch später.")
+
+
+# --- Reorganisation (P105-S61, ADR 0289 Decision 7) ---
+# reorg-service gives the documents of re-assigned files their new
+# responsible unit, on its run's starter's behalf (ADR 0240): the starter's
+# own `document.write` decides, never the service's.
+
+# Where a re-issued Kennzeichen keeps the number it replaced.
+KENNZEICHEN_BEFORE_ATTRIBUTE = "Kennzeichen_vorher"
+
+
+def _require_reorg_caller(identity: ActingIdentity) -> str:
+    """Services only (`403` for a user principal). Returns the acting user
+    (`X-DMS-On-Behalf-Of`); without that header the service itself, which
+    holds no document rights of its own."""
+    if not identity.is_service:
+        raise HTTPException(status_code=403, detail="Nur für Dienste")
+    return identity.actor
+
+
+@app.post("/reorg/documents/by-folders", response_model=ReorgDocumentsByFoldersResult)
+async def reorg_documents_by_folders(
+    payload: ReorgDocumentsByFoldersRequest,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> ReorgDocumentsByFoldersResult:
+    """The non-deleted documents directly in the given folders, with the
+    attribute's current value and their Kennzeichen - the reorganisation's
+    planning view (P105-S61, ADR 0289 Decision 7). Services only."""
+    _require_reorg_caller(identity)
+    documents = await repository.list_active_documents_in_folders(session, payload.folder_ids)
+    return ReorgDocumentsByFoldersResult(
+        documents=[
+            ReorgDocumentEntry(
+                id=d.id,
+                folder_id=d.folder_id,
+                object_type_id=d.object_type_id,
+                value=(d.attributes or {}).get(payload.attribute),
+                kennzeichen=(d.attributes or {}).get(KENNZEICHEN_ATTRIBUTE),
+            )
+            for d in documents
+        ]
+    )
+
+
+@app.post("/reorg/documents/{document_id}/reassign", response_model=ReorgDocumentReassignResult)
+async def reorg_reassign_document(
+    document_id: str,
+    payload: ReorgDocumentReassignRequest,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> ReorgDocumentReassignResult:
+    """Sets a document's responsible unit (P105-S61, ADR 0289 Decision 7) -
+    only when its object type defines the attribute (else
+    `skipped="attribute_not_defined"`, no renumbering either). The
+    Kennzeichen is re-issued only on a conflict: another non-deleted
+    document carries the identical one. The new number comes from
+    object-type-service's generator with the new attribute values, the old
+    one is kept in `Kennzeichen_vorher`. This is a system renumbering like
+    registration, so the manual-change role gate of `PATCH` doesn't apply.
+    Idempotent: a second call finds nothing to do and publishes nothing.
+    `403` without the starter's `document.write`, `404` unknown or deleted,
+    `400` when the object type rejects the new values."""
+    actor = _require_reorg_caller(identity)
+    try:
+        document = await repository.get_document(session, document_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if document.deleted_at is not None:
+        raise HTTPException(status_code=404, detail=f"document_id {document_id!r} unbekannt")
+    await _require_document_permission(actor, document.id, access_type="write")
+
+    attributes = dict(document.attributes or {})
+    old_value = attributes.get(payload.attribute)
+    kennzeichen_before = attributes.get(KENNZEICHEN_ATTRIBUTE)
+    result = ReorgDocumentReassignResult(
+        id=document.id,
+        changed=False,
+        old_value=old_value,
+        new_value=old_value,
+        kennzeichen_before=kennzeichen_before,
+        kennzeichen_after=kennzeichen_before,
+        renumbered=False,
+    )
+    object_type = (
+        await app.state.object_type_client.get(document.object_type_id)
+        if document.object_type_id is not None
+        else None
+    )
+    defined = {a.get("name") for a in (object_type or {}).get("attributes") or []}
+    if payload.attribute not in defined:
+        result.skipped = "attribute_not_defined"
+        return result
+
+    attributes[payload.attribute] = payload.value
+    if payload.renumber_on_conflict and kennzeichen_before:
+        others = await repository.list_documents_by_kennzeichen(session, kennzeichen_before)
+        if any(other.id != document.id for other in others):
+            try:
+                renumbered = await app.state.object_type_client.next_kennzeichen(
+                    document.object_type_id, attributes
+                )
+            except MissingKennzeichenAttributeError:
+                renumbered = None
+                result.renumber_skipped = "missing_attribute"
+            else:
+                if renumbered is None:
+                    result.renumber_skipped = "no_generator"
+            if renumbered is not None:
+                attributes[KENNZEICHEN_ATTRIBUTE] = renumbered
+                attributes[KENNZEICHEN_BEFORE_ATTRIBUTE] = kennzeichen_before
+                result.renumbered = True
+                result.kennzeichen_after = renumbered
+
+    if attributes == (document.attributes or {}):
+        return result
+    checked = await app.state.object_type_client.validate_full(
+        document.object_type_id, name=document.title, attributes=attributes
+    )
+    if checked["errors"]:
+        raise HTTPException(status_code=400, detail={"errors": checked["errors"]})
+    attributes = checked["attributes"]
+    await repository.update_document_metadata(
+        session, document_id, title=None, attributes=attributes
+    )
+    await session.commit()
+    result.changed = attributes.get(payload.attribute) != old_value
+    result.new_value = attributes.get(payload.attribute)
+    await publish_event(
+        "document.reassigned",
+        subject=document_id,
+        payload={
+            "run_id": payload.run_id,
+            "attribute": payload.attribute,
+            "old_value": old_value,
+            "new_value": result.new_value,
+            "kennzeichen_before": kennzeichen_before,
+            "kennzeichen_after": result.kennzeichen_after,
+            "renumbered": result.renumbered,
+        },
+        actor=identity.principal,
+        on_behalf_of=identity.on_behalf_of,
+    )
+    return result

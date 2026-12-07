@@ -80,6 +80,7 @@ def _ensure_dms_admin_role(admin: KeycloakAdmin) -> None:
 DOMAIN_ADMIN_USERS_USERNAME = "users-admin"
 DOMAIN_ADMIN_CONFIG_USERNAME = "config-admin"
 DOMAIN_ADMIN_NOTIFICATION_USERNAME = "notification-admin"
+DOMAIN_ADMIN_REORGANISATION_USERNAME = "reorg-admin"
 
 # Technical accounts per domain for which a real interactive admin-ui flow
 # already exists (`(username, native permission-service role)`) -
@@ -101,6 +102,8 @@ DOMAIN_ADMIN_ACCOUNTS: list[tuple[str, str]] = [
     (DOMAIN_ADMIN_USERS_USERNAME, "domain-admin-users"),
     (DOMAIN_ADMIN_CONFIG_USERNAME, "domain-admin-config"),
     (DOMAIN_ADMIN_NOTIFICATION_USERNAME, "domain-admin-notification"),
+    # P105-S61 (ADR 0289 Decision 7): the reorganisation page in admin-ui.
+    (DOMAIN_ADMIN_REORGANISATION_USERNAME, "domain-admin-reorganisation"),
 ]
 
 

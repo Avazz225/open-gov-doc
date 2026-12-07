@@ -626,3 +626,43 @@ input[type="checkbox"] {
   padding: 0 0.3rem;
   white-space: nowrap;
 }
+
+/* P105-S61: the reorganisation mapping - on a phone each row stacks its
+   three inputs and the remove button (every input has its own aria-label,
+   so the hidden column headers lose nothing). */
+@media (max-width: 640px) {
+  .reorg-mapping thead {
+    display: none;
+  }
+
+  .reorg-mapping tr,
+  .reorg-mapping td {
+    display: block;
+    width: 100%;
+  }
+
+  .reorg-mapping tr {
+    border-bottom: 1px solid var(--dms-border);
+    padding: var(--dms-space-2) 0;
+  }
+
+  .reorg-mapping td {
+    border-bottom: none;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .reorg-mapping input {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* The column header as a visible label above each input. */
+  .reorg-mapping td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+}

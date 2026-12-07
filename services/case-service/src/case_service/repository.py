@@ -318,6 +318,41 @@ async def get_active_references(session: AsyncSession, case_id: str) -> list[Cas
     return list(result.scalars().all())
 
 
+async def list_cases_by_documents(
+    session: AsyncSession, document_ids: list[str]
+) -> list[tuple[Case, list[str]]]:
+    """The cases with an ACTIVE reference to any of `document_ids`, each with
+    those referenced documents (P105-S61, ADR 0289 Decision 7). Destroyed
+    cases are left out - nothing about them can change any more."""
+    if not document_ids:
+        return []
+    result = await session.execute(
+        select(Case, CaseDocumentReference.document_id)
+        .join(CaseDocumentReference, CaseDocumentReference.case_id == Case.id)
+        .where(
+            CaseDocumentReference.document_id.in_(set(document_ids)),
+            CaseDocumentReference.removed_at.is_(None),
+            Case.destroyed_at.is_(None),
+        )
+        .order_by(Case.id, CaseDocumentReference.document_id)
+    )
+    grouped: dict[str, tuple[Case, list[str]]] = {}
+    for case, document_id in result.all():
+        entry = grouped.setdefault(case.id, (case, []))
+        if document_id not in entry[1]:
+            entry[1].append(document_id)
+    return list(grouped.values())
+
+
+async def set_attributes(session: AsyncSession, case: Case, attributes: dict) -> Case:
+    """Replaces a case's attributes. The only writer is the reorganisation
+    (P105-S61, ADR 0289 Decision 7) - cases otherwise keep the attributes
+    they were created with."""
+    case.attributes = attributes
+    await session.flush()
+    return case
+
+
 async def close_case(session: AsyncSession, case: Case, *, snapshots: dict[str, int]) -> Case:
     """Closure snapshot (2.3): fixes, for every active reference, the
     version current at the time of closure - later changes to the

@@ -169,6 +169,18 @@ async def folder_types(session: AsyncSession, folder_ids: list[str]) -> dict[str
     return {folder_id: type_id for folder_id, type_id in result.all()}
 
 
+async def list_active_folders_by_ids(session: AsyncSession, folder_ids: list[str]) -> list[Folder]:
+    """The active folders among `folder_ids`, in the given order (P105-S61,
+    ADR 0289 Decision 7: the reorganisation's planning reads many at once)."""
+    if not folder_ids:
+        return []
+    result = await session.execute(
+        select(Folder).where(Folder.id.in_(set(folder_ids)), Folder.deleted_at.is_(None))
+    )
+    by_id = {folder.id: folder for folder in result.scalars().all()}
+    return [by_id[folder_id] for folder_id in dict.fromkeys(folder_ids) if folder_id in by_id]
+
+
 async def get_breadcrumb(session: AsyncSession, folder_id: str) -> list[Folder]:
     """Ancestor chain from `root` down to (and including) `folder_id`,
     root-first (Phase 79 Session 1, ADR 0015's own long-standing "Open
@@ -233,24 +245,7 @@ async def update_folder(
     moved = False
 
     if new_parent_id is not None and new_parent_id != folder.parent_id:
-        # Bugfix (Post-Roadmap Phase 38 Session 1): the old check only caught the
-        # direct self-parent case (`new_parent_id == folder_id`) - moving a folder
-        # under one of its own DEEPER descendants (e.g. A -> B -> A) was not
-        # rejected at all, silently creating a cycle that makes every folder in it
-        # permanently undeletable (`delete_folder`'s emptiness check walks
-        # `parent_id` links that now loop forever) and unreachable via any
-        # root-anchored tree walk. `list_active_subtree_ids` already computes
-        # `folder_id` plus every active descendant - reused here instead of a new,
-        # separate ancestor-walk, since checking "is the target already inside my
-        # own subtree" is equivalent and the helper already exists for the trash
-        # cascade. Includes `folder_id` itself as the first element, so this one
-        # check also subsumes the old self-parent case.
-        if new_parent_id in await list_active_subtree_ids(session, folder_id):
-            raise ValueError(
-                f"Ordner {folder_id!r} kann nicht nach {new_parent_id!r} verschoben werden - "
-                "das Ziel ist der Ordner selbst oder einer seiner eigenen Unterordner (Zyklus)"
-            )
-        await get_folder(session, new_parent_id)
+        await check_move_target(session, folder_id, new_parent_id)
         folder.parent_id = new_parent_id
         moved = True
 
@@ -262,6 +257,32 @@ async def update_folder(
     folder.updated_at = datetime.now(UTC)
     await session.flush()
     return folder, moved
+
+
+async def check_move_target(session: AsyncSession, folder_id: str, new_parent_id: str) -> None:
+    """Raises ``ValueError`` when ``new_parent_id`` is the folder itself or one
+    of its descendants, ``NotFoundError`` when the target doesn't exist.
+    Factored out of `update_folder` (P105-S61, ADR 0289 Decision 7) so the
+    reorganisation's dry run checks a move by exactly the same rule without
+    performing it."""
+    # Bugfix (Post-Roadmap Phase 38 Session 1): the old check only caught the
+    # direct self-parent case (`new_parent_id == folder_id`) - moving a folder
+    # under one of its own DEEPER descendants (e.g. A -> B -> A) was not
+    # rejected at all, silently creating a cycle that makes every folder in it
+    # permanently undeletable (`delete_folder`'s emptiness check walks
+    # `parent_id` links that now loop forever) and unreachable via any
+    # root-anchored tree walk. `list_active_subtree_ids` already computes
+    # `folder_id` plus every active descendant - reused here instead of a new,
+    # separate ancestor-walk, since checking "is the target already inside my
+    # own subtree" is equivalent and the helper already exists for the trash
+    # cascade. Includes `folder_id` itself as the first element, so this one
+    # check also subsumes the old self-parent case.
+    if new_parent_id in await list_active_subtree_ids(session, folder_id):
+        raise ValueError(
+            f"Ordner {folder_id!r} kann nicht nach {new_parent_id!r} verschoben werden - "
+            "das Ziel ist der Ordner selbst oder einer seiner eigenen Unterordner (Zyklus)"
+        )
+    await get_folder(session, new_parent_id)
 
 
 async def delete_folder(session: AsyncSession, folder_id: str) -> None:

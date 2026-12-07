@@ -23,7 +23,7 @@ import secrets
 SCHEMAS = (
     "archival audit auth case document favorite federation fleet import integration folder "
     "license mail_connector migration monitoring notification object_type ocr permission "
-    "orchestration query registry rendering reporting search signature storage teamspace "
+    "orchestration query registry reorg rendering reporting search signature storage teamspace "
     "virus_scan workflow"
 ).split()
 
@@ -48,7 +48,8 @@ DEV_PORTS = {
     "OTEL_COLLECTOR_HTTP_PORT": 4318, "PERMISSION_SERVICE_PORT": 8004,
     "PLUGIN_ORCHESTRATION_SERVICE_PORT": 8024, "POSTGRES_PORT": 5432,
     "PROCESS_DESIGNER_PORT": 3002, "PROMETHEUS_PORT": 9090, "QUERY_SERVICE_PORT": 8022,
-    "REDIS_PORT": 6379, "REGISTRY_SERVICE_PORT": 8001, "RENDERING_SERVICE_PORT": 8011,
+    "REDIS_PORT": 6379, "REGISTRY_SERVICE_PORT": 8001, "REORG_SERVICE_PORT": 8038,
+    "RENDERING_SERVICE_PORT": 8011,
     "REPORTING_SERVICE_PORT": 8020, "REVIEWER_UI_PORT": 3005, "SEARCH_SERVICE_PORT": 8013,
     "SIGNATURE_SERVICE_PORT": 8017, "STORAGE_SERVICE_PORT": 8005, "TEAMSPACE_SERVICE_PORT": 8032,
     "TEMPO_PORT": 3200, "USER_UI_PORT": 3000, "VIRUS_SCAN_SERVICE_PORT": 8010,

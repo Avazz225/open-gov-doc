@@ -59,7 +59,7 @@ fi
 SCHEMAS=(
     archival audit auth case document favorite federation fleet import
     integration folder license mail_connector migration monitoring
-    notification object_type ocr permission orchestration query registry
+    notification object_type ocr permission orchestration query registry reorg
     rendering reporting search signature storage teamspace virus_scan workflow
 )
 

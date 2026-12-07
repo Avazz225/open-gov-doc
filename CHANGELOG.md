@@ -9,6 +9,18 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Reorganisation: re-assigning files after an organisational change** (P105-S61,
+  [ADR 0289](docs/adr/0289-operations-hardening-scoping.md)) — new reorg-service 1.0.0, folder-,
+  document- and case-service, admin-ui, CLI:
+  - a run from a mapping (folder → new parent, new responsible unit) with a dry run listing every
+    folder, document and case that would change; then batched, resumable, pausable, with progress,
+    four-eyes on start (`reorg.run.start`) and a report;
+  - the files move (rights follow the new place), folders, documents and linked cases get the new
+    „Federführung"; a reference number is re-issued only on a conflict (old one in
+    `Kennzeichen_vorher`); an audit event per object (`folder|document|case.reassigned`);
+  - role `domain-admin-reorganisation` (`admin.reorganisation`), admin-ui „Reorganisation",
+    `dms reorg`.
+
 - **Highly available database on Kubernetes** (P105-S60,
   [ADR 0289](docs/adr/0289-operations-hardening-scoping.md)) — chart `postgresql.mode`
   bundled/cloudnativepg/external:
@@ -483,6 +495,11 @@ versions per [SemVer](https://semver.org/).
   - **Skill:** recipe 18 (TR-ESOR).
 
 ### Changed
+
+- **Upgrade step for the new reorg-service** (P105-S61): an existing database needs the role
+  `svc_reorg` and the schema `reorg` once (the init script only runs on a fresh cluster):
+  `CREATE ROLE svc_reorg LOGIN PASSWORD '…'; GRANT CONNECT, CREATE ON DATABASE dms TO svc_reorg;
+  CREATE SCHEMA IF NOT EXISTS reorg AUTHORIZATION svc_reorg;` (`POSTGRES_PASSWORD_REORG`).
 
 - **Upgrade note for the storage encryption** (P105-S58): Compose now encrypts new objects with a
   fixed development key; a real installation sets `STORAGE_ENCRYPTION_KEYS` and

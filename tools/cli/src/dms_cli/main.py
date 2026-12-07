@@ -37,6 +37,7 @@ from dms_cli.commands import (
     preservation,
     query,
     registry,
+    reorg,
     retention,
     role,
     saml,
@@ -117,6 +118,8 @@ integration_client.register(app)
 webhook.register(app)
 # P105-S45 (ADR 0288): the platform's tenants in fleet-management.
 platform.register(app)
+# P105-S61 (ADR 0289 Decision 7): reorganisation runs.
+reorg.register(app)
 
 
 def run() -> None:

@@ -72,6 +72,69 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P105-S61, reorganisation job I
+([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S61"; candidate 7).
+**Next: P105-S62**, reorganisation job II:
+- NRW's volume on kind (3,000 files, 9,000 cases, 10,000 documents within 4 h);
+- tuning (`DMS_BATCH_SIZE`, `DMS_CONCURRENCY`, the owning services' endpoints);
+- results documented.
+
+**Decisions (user):**
+- Move and Federführung; a new reference number only on a conflict.
+- A new reorg-service.
+
+**What changed:**
+- **New service `reorg-service` 1.0.0** (schema `reorg`, port 8038):
+  - `models`, `migrations`/`migrate`, `clients`, `jobs`, `main`, `schemas`, `settings`, Dockerfile,
+    pyproject;
+  - tests `test_jobs.py` (5), `test_api.py` (3);
+  - `docs/services/reorg-service.md`.
+- **folder-, document-, case-service:** services-only reorg endpoints with tests (8/8/6) and docs rows
+  (built by a parallel worker against a written contract, reviewed and live-tested here).
+- **admin-ui and CLI** (parallel worker, then layout fixes here):
+  - admin-ui `Reorganisation` page, sidebar, api.ts, i18n, test (6);
+  - `dms reorg` with test (9), `docs/tools/cli.md`;
+  - at 390 px the mapping table overflowed: rows now stack with visible labels; intro wording on
+    four-eyes corrected (only when configured); label grammar.
+- **dms-common:** `reorg-service` in `SERVICE_PRINCIPALS`.
+- **permission-service:** role `domain-admin-reorganisation`.
+- **auth-service:** dev account `reorg-admin`.
+- **audit-service:** `reorg.>`.
+- **Infra:**
+  - schema/role `reorg` in both `002-service-roles.sh`, chart helpers (schema map, CloudNativePG
+    list), `servicePasswords`;
+  - chart service entry, Compose service and `POSTGRES_PASSWORD_REORG`;
+  - fleet bundle SCHEMAS and `REORG_SERVICE_PORT`;
+  - chart test count (31 roles).
+- **Live Compose DB:** `svc_reorg` and schema created by hand (upgrade step in CHANGELOG).
+- **Docs:**
+  - ADR 0289, `docs/services/reorg-service.md` (new), `docs/services/admin-ui.md`;
+  - CHANGELOG (Added, upgrade step), IMPLEMENTATION_PLAN.
+
+**Checks:**
+- **Tests:**
+  - reorg-service 8;
+  - folder 224, document 532, case 111;
+  - permission 255, auth 261, fleet 64, audit 59;
+  - dms-common 51;
+  - admin-ui 86 files / 517 tests, tsc clean;
+  - CLI 466 (+9);
+  - chart 22.
+- **Live** (Compose, gateway, `reorg-admin`) 10/10:
+  - dry run (2 folders, 3 documents, nothing changed); run completed;
+  - file moved with the new unit on folders and documents, reference numbers kept;
+  - a role on the new department became effective on the moved folder;
+  - audit `folder.reassigned` ×2, `document.reassigned` ×3 plus run events;
+  - no restart of a completed run; 403 without the capability.
+  - Probe data removed (folders and documents in the trash).
+- **UI** at 1400/390 against the stack with the real `reorg-admin`, no overflow after the fix.
+- **Not live-tested:**
+  - Cases (no process-backed probe case set up) and the reference-number conflict. Both are covered
+    by the case- and document-service tests.
+- **Interruption:** the safety classifier was out for a while mid-session. Both workers stopped and
+    were resumed; nothing was lost.
+- ruff and `versions.py check` green.
+
 **Last completed:** P105-S60, HA database
 ([ADR 0289](docs/adr/0289-operations-hardening-scoping.md), „Built in P105-S60"; candidate 7).
 **Next: P105-S61**, reorganisation job I:

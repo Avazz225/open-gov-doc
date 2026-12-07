@@ -6176,3 +6176,179 @@ export async function joinUser(
   const response = await request("auth-service", "users/join", jsonInit(params), token);
   return (await response.json()) as KeycloakUser;
 }
+
+// --- Reorganisation (P105-S61, ADR 0289 Decision 7) -------------------------
+// reorg-service re-assigns files after an organisational change: a mapping
+// old folder -> new parent folder + new responsible unit, a dry run ("plan"),
+// a batched, resumable run (four-eyes `reorg.run.start`) and a report.
+// Needs `admin.reorganisation`.
+
+export type ReorgRunState =
+  | "draft"
+  | "planning"
+  | "planned"
+  | "plan_failed"
+  | "awaiting_approval"
+  | "queued"
+  | "running"
+  | "paused"
+  | "completed"
+  | "completed_with_errors"
+  | "failed";
+
+export type ReorgItemKind = "folder" | "document" | "case";
+export type ReorgItemState = "planned" | "done" | "failed" | "skipped";
+
+export interface ReorgMappingRow {
+  source_folder_id: string;
+  target_parent_id: string | null;
+  value: string | null;
+}
+
+export interface ReorgCounts {
+  folders: number;
+  documents: number;
+  cases: number;
+  total: number;
+  done: number;
+  failed: number;
+  skipped: number;
+  planned: number;
+}
+
+export interface ReorgRun {
+  id: string;
+  name: string;
+  state: ReorgRunState;
+  attribute: string;
+  renumber_on_conflict: boolean;
+  mapping: ReorgMappingRow[];
+  problems: { source_folder_id: string; reason: string }[];
+  counts: ReorgCounts;
+  progress_percent: number;
+  // Items per minute while running, null otherwise.
+  copies_per_minute: number | null;
+  created_by: string | null;
+  created_at: string;
+  planned_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  approval_request_id: string | null;
+  error: string | null;
+}
+
+export interface ReorgRunInput {
+  name: string;
+  attribute?: string;
+  renumber_on_conflict?: boolean;
+  mapping: ReorgMappingRow[];
+}
+
+export interface ReorgItem {
+  id: string;
+  kind: ReorgItemKind;
+  object_id: string;
+  label: string | null;
+  source_folder_id: string | null;
+  new_parent_id: string | null;
+  value: string | null;
+  state: ReorgItemState;
+  result: Record<string, unknown> | null;
+  error: string | null;
+  updated_at: string | null;
+}
+
+export interface ReorgItemPage {
+  total: number;
+  items: ReorgItem[];
+}
+
+export interface ReorgKindCounts {
+  done: number;
+  failed: number;
+  skipped: number;
+  planned: number;
+}
+
+export interface ReorgReport {
+  run: ReorgRun;
+  by_kind: Record<ReorgItemKind, ReorgKindCounts>;
+  renumbered: { document_id: string; before: string | null; after: string | null }[];
+  errors: { kind: ReorgItemKind; object_id: string; error: string }[];
+}
+
+export async function listReorgRuns(token: string): Promise<ReorgRun[]> {
+  const response = await request("reorg-service", "runs", {}, token);
+  return response.json();
+}
+
+export async function getReorgRun(token: string, id: string): Promise<ReorgRun> {
+  const response = await request("reorg-service", `runs/${encodeURIComponent(id)}`, {}, token);
+  return response.json();
+}
+
+export async function createReorgRun(token: string, body: ReorgRunInput): Promise<ReorgRun> {
+  const response = await request("reorg-service", "runs", jsonInit(body), token);
+  return response.json();
+}
+
+export async function updateReorgRun(
+  token: string,
+  id: string,
+  body: ReorgRunInput
+): Promise<ReorgRun> {
+  const response = await request(
+    "reorg-service",
+    `runs/${encodeURIComponent(id)}`,
+    { ...jsonInit(body), method: "PUT" },
+    token
+  );
+  return response.json();
+}
+
+async function reorgRunAction(token: string, id: string, action: string): Promise<ReorgRun> {
+  const response = await request(
+    "reorg-service",
+    `runs/${encodeURIComponent(id)}/${action}`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}
+
+export const planReorgRun = (token: string, id: string) => reorgRunAction(token, id, "plan");
+export const startReorgRun = (token: string, id: string) => reorgRunAction(token, id, "start");
+export const pauseReorgRun = (token: string, id: string) => reorgRunAction(token, id, "pause");
+
+export async function deleteReorgRun(token: string, id: string): Promise<void> {
+  await request("reorg-service", `runs/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+}
+
+export async function listReorgItems(
+  token: string,
+  id: string,
+  params: { kind?: ReorgItemKind; state?: ReorgItemState; limit?: number; offset?: number } = {}
+): Promise<ReorgItemPage> {
+  const query = new URLSearchParams();
+  if (params.kind) query.set("kind", params.kind);
+  if (params.state) query.set("state", params.state);
+  query.set("limit", String(params.limit ?? 100));
+  query.set("offset", String(params.offset ?? 0));
+  const response = await request(
+    "reorg-service",
+    `runs/${encodeURIComponent(id)}/items?${query.toString()}`,
+    {},
+    token
+  );
+  return response.json();
+}
+
+export async function getReorgReport(token: string, id: string): Promise<ReorgReport> {
+  const response = await request(
+    "reorg-service",
+    `runs/${encodeURIComponent(id)}/report`,
+    {},
+    token
+  );
+  return response.json();
+}

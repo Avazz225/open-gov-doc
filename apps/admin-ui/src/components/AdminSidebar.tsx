@@ -52,6 +52,12 @@ export const GROUPS: NavGroup[] = [
         labelKey: "nav.structure",
         requiresCapability: "admin.object_config",
       },
+      // P105-S61 (ADR 0289 Decision 7): mass re-assignment after an organisational change.
+      {
+        href: "/reorganisation/",
+        labelKey: "nav.reorganisation",
+        requiresCapability: "admin.reorganisation",
+      },
       // P102-S6 (ADR 0277): form-letter templates.
       {
         href: "/form-letters/",
