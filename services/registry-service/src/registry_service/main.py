@@ -10,7 +10,7 @@ from dms_common import configure_logging
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
-from dms_db_base import build_engine, make_session_factory
+from dms_db_base import build_engine, exclusive, make_session_factory
 from dms_eventbus_client import Event, NatsEventBusClient
 from dms_metrics_client import (
     SensorConfigClient,
@@ -167,12 +167,27 @@ async def run_replica_tick(session_factory) -> dict[str, list]:
     return {"forgotten": forgotten, "transitions": transitions}
 
 
+async def refresh_replica_gauges(session_factory) -> None:
+    """The per-type replica gauges from the shared tables (step 3 of
+    `run_replica_tick`), for a replica that isn't evaluating this tick."""
+    async with session_factory() as session:
+        rows = await replica_rows(session)
+    metrics.observe_replicas(replica_gauges, rows)
+
+
 async def _replica_poll_loop(session_factory) -> None:
     """Same poll-loop idiom as before (Phase 58): an error in one tick
     doesn't abort the loop."""
     while True:
         try:
-            await run_replica_tick(session_factory)
+            # P106-S5b (ADR 0290): with two replicas, one evaluates and
+            # forgets per tick; the other only refreshes its gauges, which
+            # every instance exposes for the scrape.
+            async with exclusive(app.state.engine, "registry-replica-tick") as leader:
+                if leader:
+                    await run_replica_tick(session_factory)
+                else:
+                    await refresh_replica_gauges(session_factory)
         except Exception:
             logger.exception(
                 "Replica-Poll-Tick fehlgeschlagen - wird beim nächsten Tick erneut versucht."

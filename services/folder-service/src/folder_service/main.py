@@ -20,7 +20,7 @@ from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
 from dms_constraint_engine import ROOT_PARENT_TYPE, validate_parent
 from dms_constraint_engine import compute as compute_attributes
-from dms_db_base import build_engine, make_session_factory
+from dms_db_base import build_engine, exclusive, make_session_factory
 from dms_eventbus_client import Event, NatsEventBusClient
 from dms_metrics_client import (
     SensorConfigClient,
@@ -208,103 +208,108 @@ async def _retention_poll_loop(session_factory) -> None:
             if await app.state.permission_client.is_maintenance_active():
                 await asyncio.sleep(settings.retention_poll_interval_seconds)
                 continue
-            async with session_factory() as session:
-                config = await repository.get_retention_config(session)
-                if config.reminder_lead_days is not None:
-                    for folder in await repository.list_due_for_reminder(
-                        session, lead_days=config.reminder_lead_days
-                    ):
-                        folder.deletion_reminder_sent_at = datetime.now(UTC)
-                        await session.flush()
+            # P106-S5b (ADR 0290): with two replicas, one sweeps per tick.
+            async with exclusive(app.state.engine, "folder-retention") as leader:
+                if not leader:
+                    await asyncio.sleep(settings.retention_poll_interval_seconds)
+                    continue
+                async with session_factory() as session:
+                    config = await repository.get_retention_config(session)
+                    if config.reminder_lead_days is not None:
+                        for folder in await repository.list_due_for_reminder(
+                            session, lead_days=config.reminder_lead_days
+                        ):
+                            folder.deletion_reminder_sent_at = datetime.now(UTC)
+                            await session.flush()
+                            await session.commit()
+                            await publish_event(
+                                "folder.deletion.reminder",
+                                folder.id,
+                                {
+                                    "name": folder.name,
+                                    "retention_until": folder.retention_until.isoformat()
+                                    if folder.retention_until
+                                    else None,
+                                    "full_deletion": folder.full_deletion,
+                                    "notify_email": folder.reminder_notify_email,
+                                },
+                                actor="system:retention-poll",
+                            )
+
+                async with session_factory() as session:
+                    # Aussonderung (P105-S14, ADR 0285): with an archive
+                    # configured, an offerable due folder waits for archival-
+                    # service instead of being deleted here.
+                    handing_over = bool(
+                        (await repository.get_retention_config(session)).aussonderung_active
+                    )
+                    exempt_cache: dict[int, bool] = {}
+                    for folder in await repository.list_due_for_retention_action(session):
+                        if handing_over and await aussonderung.offerable(
+                            folder, app.state.object_type_client, exempt_cache
+                        ):
+                            continue
+                        if folder.retention_pseudonymize:
+                            pseudonymized_names = await _pseudonymize_eligible_attributes(
+                                session,
+                                folder,
+                                app.state.object_type_client,
+                                triggered_by="system:retention-poll",
+                                reason="Automatische Pseudonymisierung bei Fristablauf (5.2)",
+                            )
+                            await repository.mark_retention_pseudonymized(session, folder.id)
+                            await session.commit()
+                            if pseudonymized_names:
+                                await publish_event(
+                                    "folder.retention.pseudonymized",
+                                    folder.id,
+                                    {"attribute_names": pseudonymized_names},
+                                    actor="system:retention-poll",
+                                )
+                            continue
+                        if folder.full_deletion:
+                            await _execute_or_defer_forced_deletion(session, folder)
+                            continue
+                        folder_id = folder.id
+                        await repository.soft_delete_folder(
+                            session,
+                            folder_id,
+                            deleted_by="system:retention-poll",
+                            document_client=app.state.document_client,
+                        )
                         await session.commit()
                         await publish_event(
-                            "folder.deletion.reminder",
-                            folder.id,
-                            {
-                                "name": folder.name,
-                                "retention_until": folder.retention_until.isoformat()
-                                if folder.retention_until
-                                else None,
-                                "full_deletion": folder.full_deletion,
-                                "notify_email": folder.reminder_notify_email,
-                            },
+                            "folder.trashed",
+                            folder_id,
+                            {"deleted_by": "system:retention-poll"},
                             actor="system:retention-poll",
                         )
 
-            async with session_factory() as session:
-                # Aussonderung (P105-S14, ADR 0285): with an archive
-                # configured, an offerable due folder waits for archival-
-                # service instead of being deleted here.
-                handing_over = bool(
-                    (await repository.get_retention_config(session)).aussonderung_active
-                )
-                exempt_cache: dict[int, bool] = {}
-                for folder in await repository.list_due_for_retention_action(session):
-                    if handing_over and await aussonderung.offerable(
-                        folder, app.state.object_type_client, exempt_cache
-                    ):
-                        continue
-                    if folder.retention_pseudonymize:
-                        pseudonymized_names = await _pseudonymize_eligible_attributes(
-                            session,
-                            folder,
-                            app.state.object_type_client,
-                            triggered_by="system:retention-poll",
-                            reason="Automatische Pseudonymisierung bei Fristablauf (5.2)",
-                        )
-                        await repository.mark_retention_pseudonymized(session, folder.id)
-                        await session.commit()
-                        if pseudonymized_names:
-                            await publish_event(
-                                "folder.retention.pseudonymized",
-                                folder.id,
-                                {"attribute_names": pseudonymized_names},
-                                actor="system:retention-poll",
-                            )
-                        continue
-                    if folder.full_deletion:
-                        await _execute_or_defer_forced_deletion(session, folder)
-                        continue
-                    folder_id = folder.id
-                    await repository.soft_delete_folder(
+                async with session_factory() as session:
+                    trash_config = await repository.get_trash_config(session)
+                    # P98-S1 (ADR 0268): bottom-up, a parent only once its
+                    # subfolders are gone; each entry commits on its own.
+                    purge = await retention_actions.purge_expired_trash(
                         session,
-                        folder_id,
-                        deleted_by="system:retention-poll",
+                        restore_period_days=trash_config.restore_period_days,
                         document_client=app.state.document_client,
                     )
-                    await session.commit()
-                    await publish_event(
-                        "folder.trashed",
-                        folder_id,
-                        {"deleted_by": "system:retention-poll"},
-                        actor="system:retention-poll",
-                    )
-
-            async with session_factory() as session:
-                trash_config = await repository.get_trash_config(session)
-                # P98-S1 (ADR 0268): bottom-up, a parent only once its
-                # subfolders are gone; each entry commits on its own.
-                purge = await retention_actions.purge_expired_trash(
-                    session,
-                    restore_period_days=trash_config.restore_period_days,
-                    document_client=app.state.document_client,
-                )
-                for folder_id in purge.purged:
-                    await publish_event(
-                        "folder.trash_purged",
-                        folder_id,
-                        {"trigger": "trash_expiry"},
-                        actor="system:retention-poll",
-                    )
-                    # Phase 44 Session 2/ADR 0163: see the forced-deletion
-                    # path above - same missing structure-tree event, same
-                    # fix.
-                    await publish_event(
-                        "folder.resource.deleted",
-                        subject=folder_id,
-                        payload={"resource_id": folder_id},
-                        actor="system:retention-poll",
-                    )
+                    for folder_id in purge.purged:
+                        await publish_event(
+                            "folder.trash_purged",
+                            folder_id,
+                            {"trigger": "trash_expiry"},
+                            actor="system:retention-poll",
+                        )
+                        # Phase 44 Session 2/ADR 0163: see the forced-deletion
+                        # path above - same missing structure-tree event, same
+                        # fix.
+                        await publish_event(
+                            "folder.resource.deleted",
+                            subject=folder_id,
+                            payload={"resource_id": folder_id},
+                            actor="system:retention-poll",
+                        )
         except Exception:
             logger.exception(
                 "Retention-Poll-Tick fehlgeschlagen - wird beim nächsten Tick erneut versucht."

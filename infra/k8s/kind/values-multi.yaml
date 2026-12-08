@@ -10,13 +10,5 @@ topologySpread:
   # nodeTaintsPolicy: Honor), so a drain still places the evicted replica.
   whenUnsatisfiable: DoNotSchedule
 
-services:
-  # Every request's rights check goes through permission-service; as a single
-  # instance, moving it off a drained node left a gap of about 30 s in the
-  # first runs. Two replicas (it is built for that since P95, ADR 0265) and a
-  # budget that keeps one.
-  permission-service:
-    replicas: 2
-    podDisruptionBudget:
-      enabled: true
-      minAvailable: 1
+# permission-, folder-, auth- and registry-service run twice by the chart's default
+# since P106-S5b.

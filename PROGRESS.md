@@ -72,6 +72,42 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P106-S5b, hot-path services redundant
+([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S5b"; user request).
+**Next: P106-S5c**, NATS without a single point of failure (services start and answer without NATS;
+NATS as a cluster). Then S6.
+
+**What changed:**
+- **dms-db-base `exclusive(engine, name, *, wait=False)`** (`singleton.py`): one replica per tick.
+  It holds an advisory lock on a connection of its own; `wait` waits for the holder (start-up work).
+- **Loops:**
+  - folder-service: retention loop;
+  - auth-service: superuser expiry, tracking retention, directory reconcile (`_directory_reconcile_tick`
+    split out), group mirror; the first-start work runs under `exclusive(..., wait=True)`;
+  - registry-service: replica tick on one replica, `refresh_replica_gauges` on the other.
+- **Chart:**
+  - permission-, folder-, auth- and registry-service `replicas: 2` with a PDB (`minAvailable: 1`);
+  - kind `values-multi.yaml` loses its permission override.
+  - Connection budget about +60, under 400 of 500.
+- **Docs:**
+  - ADR 0290; folder-, auth- and registry-service („Two replicas");
+  - rolling-updates (budget), CHANGELOG, IMPLEMENTATION_PLAN.
+- **Versions:** none raised. The three services and dms-db-base have been raised since release 1.0.1.
+
+**Checks:**
+- dms-db-base 30 (+4, `test_exclusive.py`: two engines as two replicas).
+- folder-service 227, auth-service 261, registry-service 91, permission-service 255.
+- Chart tests 32 (+1); ruff, `versions.py check`.
+- **Live on kind** (three nodes; four images rebuilt and loaded; `helm upgrade` directly, since the
+  rebooted host is back at `fs.inotify.max_user_instances=128` and kind-up refuses multi-node mode):
+  - every one of the four services runs twice, one pod per worker;
+  - one pod of each was deleted in turn while a meshed client polled the API: **250 of 250 answered**,
+    longest gap 1.0 s;
+  - sampling the advisory locks didn't catch a holder (ticks take milliseconds).
+
+**State left behind:** kind with three nodes, release revision 4. Before the next run on several nodes
+(S5c, S6) the host needs `sudo sysctl fs.inotify.max_user_instances=512` again. Compose is stopped.
+
 **Last completed:** P106-S5, several nodes
 ([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S5").
 **Next: P106-S5b**, hot-path services redundant (user request). After it comes **P106-S5c**, NATS

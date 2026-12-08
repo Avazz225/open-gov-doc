@@ -208,6 +208,13 @@ A folder subtree as a named, reusable template (e.g. a file-plan skeleton) — t
 
 Registers itself with the registry at startup (`libs/dms-registry-client`: register, periodic heartbeat, deregister on shutdown) — the basis for API gateway routing (`docs/services/gateway-service.md`). Opt-in via `DMS_REGISTRY_SERVICE_BASE_URL`/`DMS_SELF_ADDRESS`; without both values the service runs unchanged, without discovery.
 
+## Two replicas (P106-S5b, [ADR 0290](../adr/0290-fault-tolerance-and-kubernetes-hardening.md))
+
+On Kubernetes the chart runs this service twice by default, spread over the nodes, with a
+PodDisruptionBudget: most requests pass through it. Its retention loop (reminders, deletions, Aussonderung hand-over) mustn't run twice. Each runs one replica per tick, inside
+`dms_db_base.exclusive` (a PostgreSQL advisory lock on a connection of its own, released when the tick
+ends or the replica dies); the other replica skips that tick. Compose keeps one instance.
+
 ## Sensors (Concept 10.1)
 
 None yet — to follow in Phase 11.

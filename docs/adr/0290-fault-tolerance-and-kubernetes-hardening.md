@@ -225,3 +225,39 @@ the chart can't keep some services' data.
 - **State:** run 3 passed spread and smoke 20/20 before and after. The drain and the node loss fail
   for finding 5 (and 7 on kind).
 
+## Built in P106-S5b — hot-path services redundant
+
+User request (2026-12-07): services most requests pass through should run with two pods anyway.
+- **`dms_db_base.exclusive(engine, name, *, wait=False)`:** a tick of a background loop runs on one
+  replica at a time. It holds a PostgreSQL session-level advisory lock on a connection of its own;
+  the lock is released when the tick ends, and PostgreSQL drops it with a dead replica's connection.
+  `wait=True` waits for the holder instead, for start-up work.
+- **Loops reviewed and locked:**
+  - folder-service: retention.
+  - auth-service: superuser expiry, tracking retention, directory reconcile (now
+    `_directory_reconcile_tick`) and directory group mirror. Its first-start work (federation
+    identity, signing key, technical accounts) runs under a waiting lock, since two replicas on a
+    first start would both insert and one would crash once.
+  - registry-service: the replica tick. The other replica refreshes only its gauges
+    (`refresh_replica_gauges`).
+  - permission-service has no such loop; it has been built for replicas since P95.
+- **Chart default:** permission-, folder-, auth- and registry-service with `replicas: 2` and a
+  PodDisruptionBudget (`minAvailable: 1`). The connection budget grows by about 60, to under 400 of
+  500. kind's `values-multi.yaml` no longer needs its own permission override. Compose keeps one
+  instance each.
+- **Not:** audit- and integration-service keep one replica; their ReadWriteOnce volumes aren't shared.
+- **Tests:**
+  - dms-db-base: 4 new tests with two engines as two replicas — only one runs a tick, overlapping
+    ticks do the work once, an error releases the lock, `wait` serialises;
+  - chart test for replicas and budgets;
+  - the four service suites green.
+- **Live on kind** (three nodes):
+  - after the upgrade each of the four services ran twice, on both workers;
+  - one pod of each was deleted in turn while a meshed client polled the API: **250 of 250
+    requests answered**, the longest gap 1.0 s (about 30 s with a single permission-service in S5);
+  - sampling the advisory locks didn't catch a holder (the ticks take milliseconds); exclusivity is
+    shown by the library tests against PostgreSQL.
+- The machine had been rebooted, so `fs.inotify.max_user_instances` was back at 128 and kind-up
+  refused the multi-node mode. The upgrade ran through `helm upgrade` directly; the running cluster
+  stayed healthy.
+

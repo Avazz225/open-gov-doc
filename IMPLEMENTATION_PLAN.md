@@ -7141,6 +7141,10 @@ last.
   - **Not:** services with a ReadWriteOnce volume (audit-, integration-service) — they stay single
     until their storage is shared.
   - Tests for the loops run twice in parallel; on kind a drain without a gap from these services.
+  - ✅ **Result** (ADR 0290, "Built in P106-S5b"): `dms_db_base.exclusive` (advisory lock per tick,
+    `wait` for start-up work); folder retention, auth's four loops and first-start work, registry's
+    replica tick locked; chart default two replicas and a PDB for the four; on kind one pod of each
+    deleted with 250/250 requests answered.
 - **P106-S5c — NATS without a single point of failure** (user decision 2026-12-07, after the multi-node
   runs of S5): today every service needs NATS to start, and NATS runs once. When NATS was gone for longer
   than the start-up wait (a drain of its node on kind), every pod restarting in that window stayed down,

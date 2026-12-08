@@ -492,6 +492,13 @@ assignment, only the API gap is closed.
 
 Registers itself with the registry at startup (`libs/dms-registry-client`: register, periodic heartbeat, deregister on shutdown) - basis for the API gateway's routing (`docs/services/gateway-service.md`). Opt-in via `DMS_REGISTRY_SERVICE_BASE_URL`/`DMS_SELF_ADDRESS`; without both values the service runs unchanged without discovery.
 
+## Two replicas (P106-S5b, [ADR 0290](../adr/0290-fault-tolerance-and-kubernetes-hardening.md))
+
+On Kubernetes the chart runs this service twice by default, spread over the nodes, with a
+PodDisruptionBudget: most requests pass through it. Its four loops — superuser expiry, tracking retention, directory reconcile, directory group mirror — mustn't run twice. Each runs one replica per tick, inside
+`dms_db_base.exclusive` (a PostgreSQL advisory lock on a connection of its own, released when the tick
+ends or the replica dies); the other replica skips that tick. The first-start work (federation identity, signing key, technical accounts) runs under a waiting lock (`exclusive(..., wait=True)`), so the second replica finds it done instead of creating it again. Compose keeps one instance.
+
 ## Sensors (Concept 10.1)
 
 ~~None yet — follows in Phase 11.~~ Stale — this service registers `bootstrap_http_sensors`/`sensor_registry` like every other service, same standard HTTP request/duration sensor rollout, found and corrected as a drive-by fix while writing this session's own docs (P55-S2).

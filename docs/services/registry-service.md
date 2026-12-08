@@ -130,6 +130,13 @@ statically configuring backend addresses.
 
 **Since P4-S3 also registers itself with itself** (`DMS_REGISTRY_SERVICE_BASE_URL`/`DMS_SELF_ADDRESS` both point to its own address): without this, there would be no resolvable instance for `service_type=registry-service`, and the gateway could never resolve `/api/registry-service/...` (e.g. for the Admin UI's registry overview). The very first registration inevitably fails (its own Uvicorn server only accepts connections after lifespan startup completes) — the self-healing fix from `dms-registry-client` (re-registration on `404` at the next heartbeat, see P4-S1) kicks in here for what is arguably the most common use case of this mechanism.
 
+## Two replicas (P106-S5b, [ADR 0290](../adr/0290-fault-tolerance-and-kubernetes-hardening.md))
+
+On Kubernetes the chart runs this service twice by default, spread over the nodes, with a
+PodDisruptionBudget: most requests pass through it. Its replica loop (forgetting replaced instances, alarm transitions) mustn't run twice; the other replica refreshes only its replica gauges from the shared tables, so both expose them. Each runs one replica per tick, inside
+`dms_db_base.exclusive` (a PostgreSQL advisory lock on a connection of its own, released when the tick
+ends or the replica dies); the other replica skips that tick. Compose keeps one instance.
+
 ## Sensors (Concept 10.1, P11-S1)
 
 `registry-service` is itself one of the two sensor pilots (no full retrofit of all services, see the P11-S0 finding): declares two sensors at its own self-registration (`registry.instances.active_total`, `registry.service.heartbeat.miss` — both names taken literally from Concept 10.1's example list) and exposes them via its own `GET /metrics` (Prometheus format, `libs/dms-metrics-client`). **The actual sensor registry (catalog aggregation + activation configuration) deliberately does NOT live here**, but in the new `monitoring-service` (a P11-S1 architecture decision made after a clarifying question at the start of the session — Prometheus scrapes exclusively `monitoring-service`, which in turn queries `GET /instances` here to read each instance's declared `sensors` and scrapes their `/metrics` endpoints itself). `registry-service`'s footprint accordingly stays minimal: a passed-through `sensors` field, no new business logic, no new gate. See `docs/services/monitoring-service.md` and `docs/operations/monitoring.md` for details.

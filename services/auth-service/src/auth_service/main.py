@@ -25,7 +25,7 @@ from dms_common.api_contract import BETA, PUBLIC
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
-from dms_db_base import build_engine, make_session_factory
+from dms_db_base import build_engine, exclusive, make_session_factory
 from dms_eventbus_client import Event, NatsEventBusClient
 from dms_metrics_client import (
     SensorConfigClient,
@@ -172,12 +172,14 @@ async def _superuser_poll_loop() -> None:
     a Keycloak attribute since Phase 18 (ADR 0063)."""
     while True:
         try:
-            if await superuser.deactivate_if_expired(app.state.session_factory):
-                await publish_event(
-                    "auth.superuser.deactivated",
-                    {"reason": "expired"},
-                    actor="system:superuser-poll",
-                )
+            # P106-S5b (ADR 0290): with two replicas, one checks per tick.
+            async with exclusive(app.state.engine, "auth-superuser-expiry") as leader:
+                if leader and await superuser.deactivate_if_expired(app.state.session_factory):
+                    await publish_event(
+                        "auth.superuser.deactivated",
+                        {"reason": "expired"},
+                        actor="system:superuser-poll",
+                    )
         except Exception:
             logger.exception(
                 "Superuser-Poll-Tick fehlgeschlagen - wird beim nächsten Tick erneut versucht."
@@ -195,14 +197,18 @@ async def _tracking_retention_poll_loop() -> None:
     auto-deactivation (or vice versa)."""
     while True:
         try:
-            async with app.state.session_factory() as session:
-                config = await tracking.get_or_create_retention_config(session)
-                purged = await tracking.purge_expired_sessions(
-                    session, retention_days=config.retention_days
-                )
-                await session.commit()
-                if purged:
-                    logger.info("Tracking-Aufbewahrung: %s abgelaufene Einträge gelöscht.", purged)
+            async with exclusive(app.state.engine, "auth-tracking-retention") as leader:
+                if leader:
+                    async with app.state.session_factory() as session:
+                        config = await tracking.get_or_create_retention_config(session)
+                        purged = await tracking.purge_expired_sessions(
+                            session, retention_days=config.retention_days
+                        )
+                        await session.commit()
+                    if purged:
+                        logger.info(
+                            "Tracking-Aufbewahrung: %s abgelaufene Einträge gelöscht.", purged
+                        )
         except Exception:
             logger.exception(
                 "Tracking-Aufbewahrungs-Poll-Tick fehlgeschlagen - wird beim nächsten Tick "
@@ -238,22 +244,29 @@ async def _directory_reconcile_loop() -> None:
     while True:
         await asyncio.sleep(settings.directory_reconcile_seconds)
         try:
-            async with app.state.session_factory() as session:
-                config = await directory.get_config(session)
-                if not (config.enabled and config.component_id):
-                    await session.commit()
-                    continue
-                try:
-                    result = await directory.reconcile_now(
-                        session, app.state.keycloak_admin, config, _end_directory_sessions
-                    )
-                except KeycloakError as exc:
-                    config.last_error = f"Sperrabgleich fehlgeschlagen: {exc}"[:500]
-                    result = None
-                await session.commit()
-            await _publish_directory_reconcile(result, "system:directory-sync")
+            async with exclusive(app.state.engine, "auth-directory-reconcile") as leader:
+                if leader:
+                    await _directory_reconcile_tick()
         except Exception:
             logger.exception("Verzeichnis-Abgleich fehlgeschlagen - nächster Versuch folgt.")
+
+
+async def _directory_reconcile_tick() -> None:
+    """One reconcile (the loop above holds the replica lock)."""
+    async with app.state.session_factory() as session:
+        config = await directory.get_config(session)
+        if not (config.enabled and config.component_id):
+            await session.commit()
+            return
+        try:
+            result = await directory.reconcile_now(
+                session, app.state.keycloak_admin, config, _end_directory_sessions
+            )
+        except KeycloakError as exc:
+            config.last_error = f"Sperrabgleich fehlgeschlagen: {exc}"[:500]
+            result = None
+        await session.commit()
+    await _publish_directory_reconcile(result, "system:directory-sync")
 
 
 async def _mirror_directory_groups(*, only_if_active: bool) -> dict | None:
@@ -282,7 +295,9 @@ async def _directory_group_mirror_loop() -> None:
     while True:
         await asyncio.sleep(settings.directory_group_sync_seconds)
         try:
-            await _mirror_directory_groups(only_if_active=True)
+            async with exclusive(app.state.engine, "auth-directory-group-mirror") as leader:
+                if leader:
+                    await _mirror_directory_groups(only_if_active=True)
         except Exception:
             logger.exception("Gruppenspiegel-Tick fehlgeschlagen - nächster Versuch folgt.")
 
@@ -405,6 +420,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.schema = (await migrations.build_runner(engine).run()).as_dict()
     app.state.engine = engine
     app.state.session_factory = make_session_factory(engine)
+    # P106-S5b (ADR 0290): with two replicas, one does the first-start work
+    # below (federation identity, signing key, technical accounts) at a time;
+    # the other waits and then finds it done. Released after the accounts.
+    bootstrap_lock = contextlib.AsyncExitStack()
+    await bootstrap_lock.enter_async_context(exclusive(engine, "auth-bootstrap", wait=True))
     app.state.federation_hub_client = await _ensure_federation_identity(app.state.session_factory)
 
     # Auth decoupling from Keycloak (post-roadmap feature, Phase 18, ADR 0063):
@@ -449,6 +469,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await domain_admins.ensure_domain_admin_account(
             app.state.session_factory, username=username, role_name=role_name
         )
+    await bootstrap_lock.aclose()
 
     # Bounded startup retry (previously a single best-effort attempt with
     # "no retry loop, self-heals on the next restart" - found to actually

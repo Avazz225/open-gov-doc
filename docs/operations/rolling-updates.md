@@ -197,6 +197,8 @@ Every service process keeps a connection pool that never shrinks by itself. Each
 hold `DMS_DB_POOL_SIZE + DMS_DB_MAX_OVERFLOW` connections:
 - **Default:** 2 + 3.
 - **permission-service:** 20 + 10.
+- **Two replicas since P106-S5b:** permission-, folder-, auth- and registry-service on Kubernetes (about +60
+  connections; the chart's budget stays below `max_connections` 500).
 - **document-service and folder-service:** 12 + 8.
 - **storage-service:** 4 + 6.
 - **workflow-service:** 8 + 4, since P95-S1e.

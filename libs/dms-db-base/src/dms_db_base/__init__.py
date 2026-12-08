@@ -9,8 +9,10 @@ from dms_db_base.migrations import (
 )
 from dms_db_base.schema import make_declarative_base
 from dms_db_base.session import make_session_factory, session_scope
+from dms_db_base.singleton import exclusive
 
 __all__ = [
+    "exclusive",
     "MigrationError",
     "MigrationLockTimeout",
     "MigrationReport",

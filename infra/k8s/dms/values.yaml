@@ -129,7 +129,9 @@ services:
       repository: dms/registry-service
       tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~276 (container port, host mapping is 8001)
-    replicas: 1
+    # Two since P106-S5b (ADR 0290): most requests pass through it; its
+    # loops run one replica per tick (dms_db_base.exclusive).
+    replicas: 2
     # no own resources block -> entirely resources.baseline (verification case
     # "a service uses a pure baseline fallback", see PROGRESS/report)
     autoscaling:
@@ -138,7 +140,7 @@ services:
       maxReplicas: 3
       targetCPUUtilizationPercentage: 75
     podDisruptionBudget:
-      enabled: false
+      enabled: true
       minAvailable: 1
     dependsOnServices:
       # P105-S56: parity with infra/docker-compose.yml (first real install).
@@ -373,14 +375,16 @@ services:
       repository: dms/auth-service
       tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~317 (host mapping 8003)
-    replicas: 1
+    # Two since P106-S5b (ADR 0290): most requests pass through it; its
+    # loops run one replica per tick (dms_db_base.exclusive).
+    replicas: 2
     autoscaling:
       enabled: false
       minReplicas: 1
       maxReplicas: 3
       targetCPUUtilizationPercentage: 75
     podDisruptionBudget:
-      enabled: false
+      enabled: true
       minAvailable: 1
     usesKeycloak: true
     dependsOnServices:
@@ -423,14 +427,16 @@ services:
       repository: dms/permission-service
       tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~364 (host mapping 8004)
-    replicas: 1
+    # Two since P106-S5b (ADR 0290): most requests pass through it; its
+    # loops run one replica per tick (dms_db_base.exclusive).
+    replicas: 2
     autoscaling:
       enabled: false
       minReplicas: 1
       maxReplicas: 3
       targetCPUUtilizationPercentage: 75
     podDisruptionBudget:
-      enabled: false
+      enabled: true
       minAvailable: 1
     dependsOnServices:
       - auth-service
@@ -1286,14 +1292,16 @@ services:
       repository: dms/folder-service
       tag: "1.0.1"
     port: 8000 # see infra/docker-compose.yml line ~1374 (host mapping 8008)
-    replicas: 1
+    # Two since P106-S5b (ADR 0290): most requests pass through it; its
+    # loops run one replica per tick (dms_db_base.exclusive).
+    replicas: 2
     autoscaling:
       enabled: false
       minReplicas: 1
       maxReplicas: 3
       targetCPUUtilizationPercentage: 75
     podDisruptionBudget:
-      enabled: false
+      enabled: true
       minAvailable: 1
     dependsOnServices:
       - object-type-service

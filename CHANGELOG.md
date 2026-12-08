@@ -9,6 +9,12 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Hot-path services run twice on Kubernetes** (P106-S5b, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md);
+  chart, dms-db-base, folder-, auth-, registry-service): permission-, folder-, auth- and
+  registry-service default to two replicas with a PodDisruptionBudget. Their background loops run one
+  replica per tick (`dms_db_base.exclusive`), and auth-service's first-start work runs one at a time.
+  On kind, deleting one pod of each kept every request answered.
+
 - **Several nodes** (P106-S5, chart, kind): `topologySpread` for every Deployment, CloudNativePG
   anti-affinity, a kind cluster with two workers (`DMS_K8S_MULTI_NODE=1`, Linkerd in HA mode), and
   `scripts/k8s/rehearsal.py --multi-node` (spread, drain, lost node).

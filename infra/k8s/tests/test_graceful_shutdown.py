@@ -49,3 +49,24 @@ def test_pause_can_be_changed_or_switched_off(tmp_path):
     assert container["lifecycle"]["preStop"]["exec"]["command"] == ["sleep", "12"]
     gateway = _deployments(tmp_path, "shutdown:\n  preStopSeconds: 0\n")["r-dms-gateway-service"]
     assert "lifecycle" not in gateway["spec"]["template"]["spec"]["containers"][0]
+
+
+def test_hot_path_services_run_twice_with_a_budget(tmp_path):
+    """P106-S5b (ADR 0290): permission-, folder-, auth- and registry-service
+    run with two replicas and a PodDisruptionBudget by default."""
+    (tmp_path / "v.yaml").write_text("{}\n")
+    out = subprocess.run(
+        ["docker", "run", "--rm", "-v", f"{CHART_DIR}:/charts:ro", "-v", f"{tmp_path}:/v:ro",
+         HELM, "template", "r", "/charts/dms", "-f", "/v/v.yaml"],
+        capture_output=True, text=True, timeout=180,
+    )  # fmt: skip
+    docs = [d for d in yaml.safe_load_all(out.stdout) if d]
+    budgets = {d["metadata"]["name"] for d in docs if d["kind"] == "PodDisruptionBudget"}
+    for name in ("permission-service", "folder-service", "auth-service", "registry-service"):
+        deployment = next(
+            d
+            for d in docs
+            if d["kind"] == "Deployment" and d["metadata"]["name"] == f"r-dms-{name}"
+        )
+        assert deployment["spec"]["replicas"] == 2, name
+        assert f"r-dms-{name}" in budgets, name
