@@ -870,6 +870,10 @@ services:
       # Encrypts the webhook signing secrets (base64 of 32 bytes); a demo
       # value like DMS_IMPORT_CREDENTIALS_KEY - set your own.
       DMS_INTEGRATION_SECRETS_KEY: "u7Qz0m8dJ0X8pG8m2Y0rO1d5mJ6l2a0vX7c3QhK9b2E="
+      # Key rotation (P107-S4, ADR 0291): add keys and name the current one,
+      # then `POST /secrets/rewrap`; the single key above stays readable.
+      # DMS_INTEGRATION_SECRETS_KEYS: '{"2027-01": "<base64 of 32 bytes>"}'
+      # DMS_INTEGRATION_SECRETS_CURRENT_KEY: "2027-01"
       # Internal networks (CIDRs/host names) webhook URLs may reach; public
       # addresses always, link-local never. Name your Fachverfahren's
       # network, e.g. '["10.30.0.0/16"]'.
@@ -958,6 +962,10 @@ services:
       # the same dev/test key as here (ADR 0029, ONLY for local
       # development, see the comment there on KeyStore plugins).
       DMS_ARCHIVE_ENCRYPTION_KEY: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+      # Key rotation (P107-S4, ADR 0291): add keys and name the current one,
+      # then `POST /encryption/rewrap`; the single key above stays readable.
+      # DMS_ARCHIVE_ENCRYPTION_KEYS: '{"2027-01": "<base64 of 32 bytes>"}'
+      # DMS_ARCHIVE_ENCRYPTION_CURRENT_KEY: "2027-01"
 
   # dry_run_secret/query_parser_plugin_module defaults in settings.py already
   # match infra/docker-compose.yml - no explicit env lines

@@ -33,8 +33,6 @@ from archival_service.preservation.s4 import TrEsorS4Backend, build_ssl_context
 
 logger = logging.getLogger(__name__)
 
-# The key store's key id for the client key; `EnvKeyStore` has one key.
-KEY_ID = "preservation"
 _CONFIG_ID = 1
 
 
@@ -114,13 +112,13 @@ async def update_config(
         config.client_key_encrypted = None
     if key_pem and key_pem.strip():
         try:
-            key = keystore.get_key(KEY_ID)
+            # P107-S4: sealed under the current key (headerless while none).
+            config.client_key_encrypted, _ = crypto.seal(key_pem.strip().encode(), keystore)
         except KeyNotFoundError as exc:
             raise ValueError(
                 "Kein Schlüssel im Archiv-Schlüsselspeicher (DMS_ARCHIVE_ENCRYPTION_KEY) - "
                 "der Client-Schlüssel kann nicht verschlüsselt abgelegt werden"
             ) from exc
-        config.client_key_encrypted = crypto.encrypt(key_pem.strip().encode(), key)
 
     if config.endpoint_url and not config.endpoint_url.startswith(("https://", "http://")):
         raise ValueError(
@@ -149,7 +147,7 @@ def build_backend(
     key_pem = None
     if config.client_key_encrypted is not None:
         try:
-            key_pem = crypto.decrypt(config.client_key_encrypted, keystore.get_key(KEY_ID)).decode()
+            key_pem = crypto.open_(config.client_key_encrypted, keystore).decode()
         except (KeyNotFoundError, crypto.DecryptionError) as exc:
             raise NotConfiguredError(f"Client-Schlüssel nicht lesbar: {exc}") from exc
     verify = (

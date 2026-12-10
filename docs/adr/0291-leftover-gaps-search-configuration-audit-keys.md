@@ -184,3 +184,42 @@ gaps of about one session each, found in ADRs 0270–0289 and the service docs.
     the chain is append-only.
   - The escalation e-mail was checked by tests only: a live run would need a BPMN timer and a mail
     account in the directory.
+
+## Built in P107-S4 — key rotation
+
+- **dms-common `keyring`:** several keys with ids:
+  - a sealed value names its key (magic `OGDOCKR1`, key id, nonce, AES-256-GCM with magic and key id as
+    associated data);
+  - a value without the magic is the former single-key format, id `legacy`;
+  - while no current key is named, `seal` keeps writing that old format, so an installation that
+    changes nothing writes byte-compatible values;
+  - naming `legacy` as the current key goes back;
+  - `secret_box` accepts a ring.
+- **integration-service:**
+  - settings `integration_secrets_keys`, `…_keys_file`, `…_current_key` next to the former key;
+  - webhook and hand-over secrets are sealed by the ring;
+  - `GET /secrets/keys`, `POST /secrets/rewrap` (admin with user management), event
+    `integration.secrets.rewrapped`.
+- **archival-service:**
+  - `KeyStore` is a ring (a plugin with only `get_key` keeps the former format), `EnvKeyStore` reads
+    the new settings;
+  - archive copies record `encryption_key_id` (migration `archival-0002`);
+  - the TR-ESOR client key is sealed by the ring;
+  - `GET /encryption/status`, `POST /encryption/rewrap` (`admin.storage`, batches with a cursor, a
+    failing copy is counted and skipped), event `archival.encryption.rewrapped`.
+- **Compose and chart:** the new settings, empty by default.
+- **Tests:**
+  - dms-common 74 (+6 keyring);
+  - integration-service 45 (+1: rewrap, then a hand-over still verifies with the receiver's secret);
+  - archival-service 233 (+2: old and new format side by side, a batched rewrap with an unreachable
+    copy and the client key).
+- **Live on Compose, rotated and rotated back** (only archival- and integration-service rebuilt):
+  - **integration-service:** a probe HTTP target's secret moved legacy → `live-2` → legacy, a secret
+    rotation wrote under `live-2`, and the target was deleted again;
+  - **archival-service:** a probe TR-ESOR client key moved legacy → `live-2` → legacy and was removed.
+    The development data has no encrypted archive copy, so copies were covered by tests only;
+  - **storage-service, through the HTTP endpoint** (the open point of P105-S58): with a second master key
+    current, three batches of 5 moved 15 copies, the cursor carrying on and a rewrapped object read back.
+    With the old key current again, one call moved the 15 back. The status shows all 4752 copies on
+    `dev-only-1` again, with only that key configured. The batches went to the audit trail
+    (`storage.encryption.batch_run`, P107-S3).

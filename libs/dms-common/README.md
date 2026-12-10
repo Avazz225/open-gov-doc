@@ -33,3 +33,11 @@ uv run --package dms-common pytest libs/dms-common/tests
 `PUBLIC`/`BETA`/`deprecated(since, sunset)` for `openapi_extra`, `merge()` (the services' marked
 operations into one contract, schema names prefixed with the service, docstrings left out),
 `breaking_changes(old, new)` and `path_matcher()`. Used by `scripts/api-contract.py` and the gateway.
+
+## `keyring` (P107-S4, ADR 0291)
+
+Several keys with ids for values a service encrypts itself (archival-service, integration-service):
+`KeyRing.from_settings(keys, keys_file, current_key_id, legacy_key, setting)`, `seal`, `open_`,
+`key_id_of`, `needs_rewrap`, `rewrap`. A sealed value names its key (magic `OGDOCKR1`); a value without
+the magic is the former single-key format (id `legacy`), which `seal` keeps writing while no current
+key is named. `secret_box.encrypt/decrypt` accept a ring instead of a single key.

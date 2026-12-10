@@ -1491,6 +1491,10 @@ services:
       # Encrypts the webhook signing secrets (base64 of 32 bytes). A dev
       # default; a real installation sets INTEGRATION_SECRETS_KEY.
       DMS_INTEGRATION_SECRETS_KEY: ${INTEGRATION_SECRETS_KEY:-u7Qz0m8dJ0X8pG8m2Y0rO1d5mJ6l2a0vX7c3QhK9b2E=}
+      # Key rotation (P107-S4, ADR 0291): further keys {"<id>": "<base64>"}
+      # and the current one; empty = the single key above, as before.
+      DMS_INTEGRATION_SECRETS_KEYS: ${INTEGRATION_SECRETS_KEYS:-{}}
+      DMS_INTEGRATION_SECRETS_CURRENT_KEY: ${INTEGRATION_SECRETS_CURRENT_KEY:-}
       # Internal networks webhook URLs may reach (dev: the private ranges, so
       # a receiver in the compose network works).
       DMS_INTEGRATION_ALLOWED_NETWORKS: '["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16"]'
@@ -1617,6 +1621,10 @@ services:
       # 32 bytes, ONLY for local development. A real installation sets
       # this via a secret or runs its own `KeyStore` plugin.
       DMS_ARCHIVE_ENCRYPTION_KEY: ${ARCHIVAL_SERVICE_ENCRYPTION_KEY:-MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+      # Key rotation (P107-S4, ADR 0291): further keys {"<id>": "<base64>"}
+      # and the current one; empty = the single key above, as before.
+      DMS_ARCHIVE_ENCRYPTION_KEYS: ${ARCHIVAL_SERVICE_ENCRYPTION_KEYS:-{}}
+      DMS_ARCHIVE_ENCRYPTION_CURRENT_KEY: ${ARCHIVAL_SERVICE_ENCRYPTION_CURRENT_KEY:-}
       # Evidence-preserving storage (P104-S2, ADR 0279): preservation triggers
       # from document/case events, audit events, signatures for the packages.
       DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}

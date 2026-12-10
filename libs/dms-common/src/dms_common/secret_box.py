@@ -12,6 +12,8 @@ import os
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from dms_common import keyring
+
 _NONCE = 12
 
 
@@ -34,12 +36,28 @@ def _key(encoded: str | None, setting: str) -> bytes:
     return key
 
 
-def encrypt(secret: str, encoded_key: str | None, *, setting: str) -> bytes:
+def encrypt(secret: str, encoded_key: str | keyring.KeyRing | None, *, setting: str) -> bytes:
+    """`encoded_key` is the one key (base64) or, since P107-S4, a key ring
+    whose current key seals the secret (ADR 0291)."""
+    if isinstance(encoded_key, keyring.KeyRing):
+        if encoded_key.writing_key_id is None:
+            _key(None, setting)  # raises the usual "no key" error
+        try:
+            return keyring.seal(secret.encode(), encoded_key)
+        except keyring.KeyRingError as exc:
+            raise SecretKeyError(str(exc)) from exc
     nonce = os.urandom(_NONCE)
     return nonce + AESGCM(_key(encoded_key, setting)).encrypt(nonce, secret.encode(), None)
 
 
-def decrypt(data: bytes, encoded_key: str | None, *, setting: str) -> str:
+def decrypt(data: bytes, encoded_key: str | keyring.KeyRing | None, *, setting: str) -> str:
+    if isinstance(encoded_key, keyring.KeyRing):
+        if not encoded_key:
+            _key(None, setting)
+        try:
+            return keyring.open_(data, encoded_key).decode()
+        except keyring.KeyRingError as exc:
+            raise SecretKeyError(f"Passwort nicht entschlüsselbar: {exc}") from exc
     key = _key(encoded_key, setting)
     try:
         return AESGCM(key).decrypt(data[:_NONCE], data[_NONCE:], None).decode()

@@ -413,3 +413,47 @@ def test_xdomea_target_writes_an_abgabe_package(client, tmp_path):
         assert f"dokumente/{file_ref.dateiname}" in names
         assert file_ref.original_name == "antrag.docx"
         assert archive.read(f"dokumente/{file_ref.dateiname}") == b"%DOCX-Inhalt"
+
+
+def test_stored_secrets_move_to_a_new_key(client, receiver, monkeypatch):
+    """P107-S4 (ADR 0291): with a new current key, `POST /secrets/rewrap`
+    moves the stored secrets onto it; the secrets themselves stay, and a
+    hand-over still verifies with the one the receiver knows."""
+    import os
+
+    from dms_common.keyring import KeyRing
+    from integration_service import handover_routes
+    from integration_service import main as integration_main
+
+    created = _target(client, transport="http", url=receiver.url, exchange_path=None)
+    old_ring = integration_main.settings.secrets_ring()
+    status = client.get("/secrets/keys", headers=HEADERS_ADMIN).json()
+    assert status["current_key"] is None and status["values_per_key"].get("legacy", 0) >= 1
+    assert client.post("/secrets/rewrap", headers=HEADERS_ADMIN).status_code == 409
+
+    new_ring = KeyRing({"legacy": old_ring.key("legacy"), "k2": os.urandom(32)}, "k2", "TEST")
+    for owner in (integration_main.settings, handover_routes.settings, app.state.handover.settings):
+        monkeypatch.setattr(owner, "_secrets_ring", new_ring)
+    assert client.get("/secrets/keys", headers=HEADERS_USER).status_code == 403
+    assert client.get("/secrets/keys", headers=HEADERS_ADMIN).json()["to_rewrap"] >= 1
+
+    batch = client.post("/secrets/rewrap", params={"limit": 1}, headers=HEADERS_ADMIN).json()
+    assert batch["rewrapped"] == 1 and batch["failed"] == 0
+    while batch["more"]:
+        batch = client.post("/secrets/rewrap", headers=HEADERS_ADMIN).json()
+    after = client.get("/secrets/keys", headers=HEADERS_ADMIN).json()
+    assert after["to_rewrap"] == 0 and after["values_per_key"].get("k2", 0) >= 1
+
+    receiver.answer = json.dumps({"status": "acknowledged", "reference": "FV-1"}).encode()
+    transfer = client.post(
+        "/handover/transfers",
+        json={"target_id": created["id"], "kind": "document", "id": "d-1"},
+        headers=HEADERS_USER,
+    )
+    assert transfer.status_code == 202, transfer.text
+    assert _wait(client, transfer.json()["id"])["status"] == "acknowledged"
+    request = receiver.requests[-1]
+    headers = request["headers"]
+    assert signing.verify(
+        created["secret"], headers, request["body"], now=int(headers["webhook-timestamp"])
+    )

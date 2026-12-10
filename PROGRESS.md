@@ -72,6 +72,45 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P107-S4, key rotation
+([ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md), „Built in P107-S4").
+**Next: P107-S5**, small items and phase close (Debian matching by source version, release bump check,
+dev-only npm audit findings, case-service deletes probe cases, stale open points; full regression).
+
+**What changed:**
+- **dms-common:** new `keyring` (`KeyRing`, `seal`, `open_`, `key_id_of`, `needs_rewrap`, `rewrap`);
+  `secret_box` accepts a ring.
+- **integration-service:**
+  - settings `integration_secrets_keys`, `…_keys_file`, `…_current_key`, `Settings.secrets_ring()`;
+  - `secrets_rotation.py`; `GET /secrets/keys`, `POST /secrets/rewrap`; event
+    `integration.secrets.rewrapped`.
+- **archival-service:**
+  - settings `archive_encryption_keys`, `…_keys_file`, `…_current_key`;
+  - `KeyStore` as a ring; `crypto.seal`/`open_`;
+  - pipelines record `encryption_key_id` (migration `archival-0002`);
+  - TR-ESOR client key sealed by the ring;
+  - `key_rotation.py`; `GET /encryption/status`, `POST /encryption/rewrap`; event
+    `archival.encryption.rewrapped`;
+  - storage client `download_archive_copy_typed`.
+- **Compose/chart:** the new settings (empty = as before).
+- **Docs:**
+  - ADR 0291 („Built in P107-S4");
+  - operations `betrieb-kubernetes.md` §3 and `fachverfahren.md`;
+  - archival- and integration-service; dms-common README;
+  - CHANGELOG, IMPLEMENTATION_PLAN.
+- **Versions:** none raised. dms-common is at 1.2.0 and archival-service at 1.1.0, both raised since
+  release 1.0.1; integration-service is newer than that release.
+
+**Checks:**
+- dms-common 74 (+6); integration-service 45 (+1); archival-service 233 (+2).
+- ruff check and format; `versions.py check`; chart tests 34.
+- **Live on Compose** (only archival and integration rebuilt; rotated and rotated back):
+  - integration-service: probe target secret legacy → `live-2` → legacy, then deleted;
+  - archival-service: probe TR-ESOR client key legacy → `live-2` → legacy, then removed. Its
+    `updated_at`/`updated_by` now show the probe;
+  - storage-service through the HTTP endpoint: 15 copies to a second key in batches of 5, one read
+    back, then all 15 back. At the end, 4752 copies on `dev-only-1`, only that key configured.
+
 **Last completed:** P107-S3, audit trail
 ([ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md), „Built in P107-S3").
 **Next: P107-S4**, key rotation (archival and integration keys get storage-service's keyring and rewrap

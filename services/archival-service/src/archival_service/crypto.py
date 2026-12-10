@@ -1,6 +1,7 @@
 import os
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from dms_common import keyring
 
 _NONCE_LENGTH = 12
 
@@ -25,4 +26,22 @@ def decrypt(data: bytes, key: bytes) -> bytes:
     try:
         return AESGCM(key).decrypt(nonce, ciphertext, None)
     except Exception as exc:
+        raise DecryptionError(f"Archiv-Inhalt nicht entschlüsselbar: {exc}") from exc
+
+
+# Key rotation (P107-S4, ADR 0291): values that name their key. `seal` uses
+# the key store's current key (or the former format while there is none),
+# `open_` the key the value names; headerless values are the former format.
+
+
+def seal(data: bytes, keystore) -> tuple[bytes, str]:
+    """The sealed bytes and the id of the key they name."""
+    sealed = keyring.seal(data, keystore)
+    return sealed, keyring.key_id_of(sealed)
+
+
+def open_(data: bytes, keystore) -> bytes:
+    try:
+        return keyring.open_(data, keystore)
+    except keyring.KeyRingError as exc:
         raise DecryptionError(f"Archiv-Inhalt nicht entschlüsselbar: {exc}") from exc

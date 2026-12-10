@@ -62,7 +62,26 @@ async def _baseline(conn: AsyncConnection) -> None:
     )
 
 
-STEPS = [Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54")]
+async def _encryption_key_ids(conn) -> None:
+    for table in ("archival_transfer", "case_archival_transfer"):
+        await conn.execute(
+            text(
+                f"ALTER TABLE archival.{table} "
+                "ADD COLUMN IF NOT EXISTS encryption_key_id VARCHAR(64)"
+            )
+        )
+
+
+STEPS = [
+    Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54"),
+    # P107-S4 (ADR 0291): which key an archive copy names. Expand: the
+    # previous release ignores the column.
+    Step(
+        f"{SCHEMA}-0002",
+        _encryption_key_ids,
+        description="archive copies' encryption_key_id (key rotation)",
+    ),
+]
 
 
 def build_runner(engine: AsyncEngine) -> MigrationRunner:

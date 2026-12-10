@@ -9,6 +9,12 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Archive and integration keys can be rotated** (P107-S4, [ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md);
+  dms-common, archival-, integration-service): add a key, name it current, and move the stored values
+  onto it in batches (`POST /encryption/rewrap`, `POST /secrets/rewrap`). Encrypted archive copies,
+  the TR-ESOR client key and the webhook and hand-over secrets are covered. Values from before stay
+  readable, and without a new key nothing changes.
+
 - **Storage and configuration changes in the audit trail** (P107-S3, [ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md);
   storage-, object-type-, config-, audit-, workflow-, notification-service):
   - storage settings, targets and admin encryption batches, object types with their layouts and

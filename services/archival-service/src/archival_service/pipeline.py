@@ -74,12 +74,13 @@ async def _advance_locked(
     content = await rendering_client.download_rendition_content(rendition["id"])
 
     encrypted = False
+    key_id = None
     object_type_id = document.get("object_type_id")
     if object_type_id is not None:
         object_type = await object_type_client.get_object_type(object_type_id)
         if object_type.get("archive_encryption_enabled"):
-            key = keystore.get_key("default")
-            content = crypto.encrypt(content, key)
+            # P107-S4: under the current key, which the copy names.
+            content, key_id = crypto.seal(content, keystore)
             encrypted = True
 
     checksum = hashlib.sha256(content).hexdigest()
@@ -95,6 +96,7 @@ async def _advance_locked(
         checksum_sha256=checksum,
         archive_format="pdf_a",
         encrypted=encrypted,
+        encryption_key_id=key_id,
     )
     await session.commit()
     return True

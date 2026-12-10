@@ -67,6 +67,15 @@ class Settings(BaseServiceSettings):
     # interface is shipped, no real KDBX key management). 32 bytes,
     # base64-encoded - AES-256-GCM expects exactly this length.
     archive_encryption_key: str | None = None
+    # Key rotation (P107-S4, ADR 0291): further keys as {"<id>": "<base64>"}
+    # inline or in a mounted file, and the id new archive copies use. The
+    # single key above stays readable as id "legacy"; without a current key
+    # everything is written with it exactly as before. `POST
+    # /encryption/rewrap` moves stored archive copies and the TR-ESOR client
+    # key onto the current key.
+    archive_encryption_keys: dict[str, str] = {}
+    archive_encryption_keys_file: str | None = None
+    archive_encryption_current_key: str | None = None
 
     monitoring_service_base_url: str = "http://localhost:8026"
 

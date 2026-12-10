@@ -103,9 +103,10 @@ async def _advance_locked(
     package = await _build_package(case, references, document_client=document_client)
 
     encrypted = False
+    key_id = None
     if encryption_enabled:
-        key = keystore.get_key("default")
-        package = crypto.encrypt(package, key)
+        # P107-S4: under the current key, which the package names.
+        package, key_id = crypto.seal(package, keystore)
         encrypted = True
 
     checksum = hashlib.sha256(package).hexdigest()
@@ -120,6 +121,7 @@ async def _advance_locked(
         storage_object_key=archive_key,
         checksum_sha256=checksum,
         encrypted=encrypted,
+        encryption_key_id=key_id,
     )
     await session.commit()
     return True

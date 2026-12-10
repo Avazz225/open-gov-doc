@@ -22,7 +22,7 @@ Rechteverwaltung", `admin.user_management`), or with the CLI (`dms integration-c
 
 | Item | Where it goes |
 |---|---|
-| `DMS_INTEGRATION_SECRETS_KEY` — base64 of 32 bytes (`openssl rand -base64 32`) | integration-service. Encrypts webhook and hand-over signing secrets. Changing it makes them unreadable: rotate every subscription and HTTP target afterwards. **Never** keep the dev default |
+| `DMS_INTEGRATION_SECRETS_KEY` — base64 of 32 bytes (`openssl rand -base64 32`) | integration-service. Encrypts webhook and hand-over signing secrets. Changing it makes them unreadable — to change keys, add one (`DMS_INTEGRATION_SECRETS_KEYS`, `…_CURRENT_KEY`) and run `POST /secrets/rewrap` (P107-S4, see `betrieb-kubernetes.md` §3). **Never** keep the dev default |
 | `DMS_INTEGRATION_ALLOWED_NETWORKS` — JSON list of CIDRs/host names | integration-service. Internal addresses webhooks, HTTP hand-over targets and FVDaten file URLs may reach. Public addresses always, link-local never |
 | `DMS_FVDATEN_EXCHANGE_ROOT` and a mounted share (optional) | integration-service; compose volume `fvdaten-exchange`. One subfolder per Fachverfahren for xdomea FVDaten. The Helm chart mounts nothing: mount it yourself or use HTTP |
 | `DMS_HANDOVER_EXCHANGE_ROOT` and a mounted share (optional) | integration-service; compose volume `handover-exchange`. For hand-over targets of type exchange folder or xdomea |

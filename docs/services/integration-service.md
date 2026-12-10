@@ -265,3 +265,14 @@ FVDaten: `SEARCH_SERVICE_BASE_URL` (0608), `FVDATEN_EXCHANGE_ROOT`, `FVDATEN_POL
 - Generate the secrets key with `openssl rand -base64 32`; changing it makes stored signing secrets
   unreadable (rotate every subscription afterwards).
 - Scale-out is safe: replicas share the delivery queue through row locks.
+
+## Key rotation (P107-S4, [ADR 0291](../adr/0291-leftover-gaps-search-configuration-audit-keys.md))
+
+- The signing secrets (webhook current and previous, hand-over targets) are sealed by a key ring
+  (`dms_common.keyring`, through `secret_box`): `DMS_INTEGRATION_SECRETS_KEY` is id `legacy`; further keys
+  `DMS_INTEGRATION_SECRETS_KEYS` / `…_KEYS_FILE`, the current one `DMS_INTEGRATION_SECRETS_CURRENT_KEY`.
+  Without a current key the secrets are written exactly as before.
+- `GET /secrets/keys` and `POST /secrets/rewrap?limit=` (admin with user management; `409` without a
+  current key). The secrets themselves don't change, so receivers notice nothing.
+- Event `integration.secrets.rewrapped` (counts).
+

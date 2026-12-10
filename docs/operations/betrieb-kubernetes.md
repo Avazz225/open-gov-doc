@@ -60,6 +60,24 @@ On kind all of it comes with `DMS_K8S_HARDENED=1 DMS_K8S_HA_DB=1 scripts/k8s/kin
   `<release>-dms-storage-encryption` (every 10 minutes, up to 240 s) re-wraps every copy, and encrypts
   copies stored before encryption was on, batch by batch. The old key may be removed only when
   `dms storage-encryption status` shows it unused.
+- **Archive and integration keys (since P107-S4, [ADR 0291](../adr/0291-leftover-gaps-search-configuration-audit-keys.md)):** archival-service (archive copies of
+  encrypted object types, the TR-ESOR client key) and integration-service (webhook and hand-over signing
+  secrets) rotate the same way, by environment:
+  1. add the new key: `DMS_ARCHIVE_ENCRYPTION_KEYS` / `DMS_INTEGRATION_SECRETS_KEYS` as
+     `{"<id>": "<base64 of 32 bytes>"}` (or `…_KEYS_FILE`), and name it in
+     `DMS_ARCHIVE_ENCRYPTION_CURRENT_KEY` / `DMS_INTEGRATION_SECRETS_CURRENT_KEY`. The former single key
+     (`DMS_ARCHIVE_ENCRYPTION_KEY`, `DMS_INTEGRATION_SECRETS_KEY`) stays: it reads everything from before,
+     as id `legacy`;
+  2. move the stored values: archival-service `POST /encryption/rewrap?limit=50` (`admin.storage`,
+     repeat with `after=<last>` while `more`), integration-service `POST /secrets/rewrap`
+     (`admin.user_management`, repeat while `more`). Progress: `GET /encryption/status`,
+     `GET /secrets/keys` (`to_rewrap`);
+  3. remove an old key only when its count is 0. Naming `legacy` as the current key and rewrapping
+     goes back to the former single key.
+  - Without a current key nothing changes: values are written exactly as before.
+  - A rewrapped archive copy is written again under the same object key; on a versioning or Object
+    Lock target the earlier version stays.
+  - Both runs go to the audit trail (`archival.encryption.rewrapped`, `integration.secrets.rewrapped`).
 - **Status:** `dms storage-encryption status`, or the encryption section of admin-ui „Speicher →
   Speicher-Wächter", shows copies per key and target, unencrypted ones and missing keys.
 

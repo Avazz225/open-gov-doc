@@ -1,4 +1,6 @@
 from dms_common import BaseServiceSettings
+from dms_common.keyring import KeyRing
+from pydantic import PrivateAttr
 
 
 class Settings(BaseServiceSettings):
@@ -21,6 +23,14 @@ class Settings(BaseServiceSettings):
     webhook_consumer_enabled: bool = True
     # Encrypts the subscriptions' signing secrets (base64 of 32 bytes).
     integration_secrets_key: str | None = None
+    # Key rotation (P107-S4, ADR 0291): further keys as {"<id>": "<base64>"}
+    # inline or in a mounted file, and the id new secrets use. The single key
+    # above stays readable as id "legacy"; without a current key, secrets
+    # are written with it exactly as before. `POST /secrets/rewrap` moves the
+    # stored secrets to the current key.
+    integration_secrets_keys: dict[str, str] = {}
+    integration_secrets_keys_file: str | None = None
+    integration_secrets_current_key: str | None = None
     # Internal networks (CIDRs or exact host names) a webhook URL may point
     # to; public addresses always, link-local never (dms_common.outbound).
     integration_allowed_networks: list[str] = []
@@ -98,3 +108,17 @@ class Settings(BaseServiceSettings):
     search_service_base_url: str = "http://localhost:8013"
     # The name OG Doc uses as author of its answers.
     fvdaten_sender_name: str = "OG Doc"
+
+    _secrets_ring: KeyRing | None = PrivateAttr(default=None)
+
+    def secrets_ring(self) -> KeyRing:
+        """The key ring for stored secrets, built once."""
+        if self._secrets_ring is None:
+            self._secrets_ring = KeyRing.from_settings(
+                keys=self.integration_secrets_keys,
+                keys_file=self.integration_secrets_keys_file,
+                current_key_id=self.integration_secrets_current_key,
+                legacy_key=self.integration_secrets_key,
+                setting="DMS_INTEGRATION_SECRETS_KEYS",
+            )
+        return self._secrets_ring

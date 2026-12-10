@@ -224,6 +224,13 @@ class StorageClient:
         response.raise_for_status()
         return response.content
 
+    async def download_archive_copy_typed(self, key: str) -> tuple[bytes, str]:
+        """The archive copy and its stored content type (P107-S4: a rewrap
+        writes it back under the same type)."""
+        response = await self._client.get(f"/objects/{key}/archive-copy")
+        response.raise_for_status()
+        return response.content, response.headers.get("content-type", "application/octet-stream")
+
     async def delete_live_copies(self, key: str) -> None:
         response = await self._client.delete(f"/objects/{key}/live-copies")
         response.raise_for_status()

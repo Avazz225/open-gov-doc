@@ -41,6 +41,7 @@ from integration_service import (
     migrations,
     odata_routes,
     repository,
+    secrets_rotation,
 )
 from integration_service.fvdaten_intake import FvIntake
 from integration_service.fvdaten_service import Dms, FvProcessor
@@ -263,7 +264,7 @@ async def _attempt(delivery_row, sub) -> delivery.Outcome:
         delivery_row,
         sub,
         http=app.state.webhook_http,
-        key=settings.integration_secrets_key,
+        key=settings.secrets_ring(),
         allowed_networks=settings.integration_allowed_networks,
         timeout_seconds=settings.webhook_timeout_seconds,
     )
@@ -437,6 +438,49 @@ def get_metrics() -> Response:
     return Response(content=body, media_type=content_type)
 
 
+# --- Key rotation (P107-S4, ADR 0291) --------------------------------------------
+
+
+@app.get("/secrets/keys")
+async def secrets_key_status(x_dms_principal: str = Header(default="")) -> dict:
+    """Which key seals how many stored secrets, and how many still wait for
+    the current one. Admin with user management."""
+    if not await _is_admin(_principal(x_dms_principal)):
+        raise HTTPException(status_code=403, detail="Fehlende Rolle 'Nutzer-/Rechteverwaltung'")
+    async with app.state.session_factory() as session:
+        return await secrets_rotation.status(session, settings.secrets_ring())
+
+
+@app.post("/secrets/rewrap")
+async def secrets_rewrap(
+    limit: int = Query(default=500, ge=1, le=5000), x_dms_principal: str = Header(default="")
+) -> dict:
+    """Moves up to `limit` stored secrets onto the current key; repeat while
+    `more`. The secrets themselves don't change - receivers notice nothing."""
+    principal = _principal(x_dms_principal)
+    if not await _is_admin(principal):
+        raise HTTPException(status_code=403, detail="Fehlende Rolle 'Nutzer-/Rechteverwaltung'")
+    ring = settings.secrets_ring()
+    if not ring.current_key_id:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Kein aktueller Schlüssel (DMS_INTEGRATION_SECRETS_CURRENT_KEY) - "
+                "nichts umzuschlüsseln"
+            ),
+        )
+    async with app.state.session_factory() as session:
+        result = await secrets_rotation.rewrap(session, ring, limit=limit)
+    app.state.subscription_cache.invalidate()
+    await publish_event(
+        "integration.secrets.rewrapped",
+        "secrets",
+        {k: result[k] for k in ("current_key", "rewrapped", "failed", "more")},
+        principal,
+    )
+    return result
+
+
 @app.get("/webhooks/event-types", openapi_extra=BETA, response_model=list[EventTypeOut])
 async def list_event_types() -> list[EventTypeOut]:
     """The event types a subscription can name."""
@@ -490,7 +534,7 @@ async def create_subscription(
     await _check_url(payload.url)
     sub, secret = await repository.create_subscription(
         session,
-        key=settings.integration_secrets_key,
+        key=settings.secrets_ring(),
         created_by=principal,
         owner_principal=owner,
         description=payload.description,
@@ -563,7 +607,7 @@ async def import_subscriptions(
         if sub is None:
             await repository.create_subscription(
                 session,
-                key=settings.integration_secrets_key,
+                key=settings.secrets_ring(),
                 created_by=principal,
                 owner_principal=entry.owner_principal,
                 url=entry.url,
@@ -679,7 +723,7 @@ async def rotate_secret(
     secret = await repository.rotate_secret(
         session,
         sub,
-        key=settings.integration_secrets_key,
+        key=settings.secrets_ring(),
         keep_hours=settings.webhook_previous_secret_hours,
     )
     await session.commit()

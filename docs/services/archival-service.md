@@ -527,6 +527,24 @@ and [ADR 0155](../adr/0155-internal-tsa-and-self-contained-pades-b-lta.md).
 
 `keystore.KeyStore` (ABC, one method `get_key(key_id) -> bytes`) — same plugin pattern as `storage_service.backends.interface.StorageBackend`. Shipped: `EnvKeyStore`, reads exactly one key from `Settings.archive_encryption_key` (base64, 32 bytes). **No fallback to a randomly generated key** if configuration is missing — that would change on every restart and permanently render already-encrypted archive copies undecryptable; `get_key()` instead raises `KeyNotFoundError`. `crypto.py` implements AES-256-GCM (nonce prepended to the ciphertext bytes) — simpler than the RSA-hybrid, cross-installation encryption in `workflow_service.federation_crypto`, since only a single symmetric key from the `KeyStore` is needed here, no public-key cryptography between two parties.
 
+
+## Key rotation (P107-S4, [ADR 0291](../adr/0291-leftover-gaps-search-configuration-audit-keys.md))
+
+- **Format:** values name their key (`dms_common.keyring`: magic `OGDOCKR1`, key id, nonce, AES-256-GCM
+  with magic and key id as associated data). Values from before have no header and belong to the former
+  single key, id `legacy`. Without a current key, `crypto.seal` writes that old format, unchanged.
+- **Key store:** `KeyStore` is a key ring too (`current_key_id`, `key(key_id)`, `key_ids()`). `EnvKeyStore`
+  reads `DMS_ARCHIVE_ENCRYPTION_KEY` (`legacy`) plus `DMS_ARCHIVE_ENCRYPTION_KEYS` / `…_KEYS_FILE` and
+  `DMS_ARCHIVE_ENCRYPTION_CURRENT_KEY`. A plugin with only `get_key` keeps the former format.
+- **What is sealed:** archive copies of documents and case packages (`encrypted=true`, new column
+  `encryption_key_id`, migration `archival-0002`) and the TR-ESOR client key.
+- **Endpoints** (`admin.storage`, like storage-service's keys):
+  - `GET /encryption/status`: copies per key, the client key's key, `to_rewrap`;
+  - `POST /encryption/rewrap?limit=&after=`: the client key first, then copies in batches. A copy is
+    read, sealed again and written back under the same object key, and the transfer's checksum and key id
+    follow. A failing copy is counted and skipped; `last` carries on behind it. `409` without a current key.
+- **Event:** `archival.encryption.rewrapped` (counts).
+
 ## Records-Disposal Access Area (2.5/5.6, since P15-S5)
 
 Documents/cases that have already undergone records disposal but are still within the transition period remain searchable/viewable via `GET /released-items?q=`, instead of being findable only indirectly via audit trail references (Concept 5.6, literally). Complete architecture rationale: [ADR 0055](../adr/0055-aussonderungs-zugriffsbereich-hydrated-read-only-view.md).
@@ -897,7 +915,7 @@ definition, confirmed in case-service with the correct name (see `PROGRESS.md`).
 - ~~No role/permission check except for retrieval~~ — **fixed in Post-Roadmap Phase 19 Session 7** ([ADR 0072](../adr/0072-archival-reporting-rbac.md)): all eight endpoints now check `archival.read`/`archival.write` against `permission-service` (`_require_archival_permission`, `resource_id="root"`). The existing `archive_retrieval_role` gate (X-DMS-Roles) for retrieval/`/released-items`/package download remains additionally in place, unchanged.
 - ~~`xdomea.py`/`xjustiz.py`'s `etree.fromstring(xml_bytes)` on attacker-supplied import XML had no XXE hardening~~ — **closed in Phase 60 Session 2** ([ADR 0184](../adr/0184-archival-service-xxe-hardening.md)): all five attacker-facing parse sites now use a hardened `etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=False)` via a shared `_parse_untrusted_xml` helper per module. Testing found the finding's own "classic `file://` exfiltration" framing was already unreachable by default in this project's pinned lxml/libxml2 version (`load_dtd` defaults `False`) — the fix's real, demonstrated effect is closing internal-entity-expansion (billion-laughs-style DoS), which WAS reachable, plus genuine defense-in-depth against the file-read vector regardless. See ADR 0184's Rationale for the full testing trail.
 - ~~**No retry for `failed` transfers**~~ — **fixed in Post-Roadmap Phase 20 Session 2** ([ADR 0078](../adr/0078-archival-service-retry-backoff-failed-permanent.md)): automatic retry with full-jitter backoff up to `max_archival_attempts`, then `failed_permanent` + manual restart via `POST .../retry`. Still open: an Admin UI visibility/control for this (P20-S7).
-- **Encryption with only a single, static key** (`EnvKeyStore`) — no key rotation/multi-tenant support, see "KeyStore Plugin" above.
+- ~~**Encryption with only a single, static key** (`EnvKeyStore`) — no key rotation/multi-tenant support, see "KeyStore Plugin" above.~~ Key rotation since P107-S4 (see "Key rotation" below); still no multi-tenant key store.
 - **Only the 0503 message, no full XDOMEA negotiation flow** (see above) — 0501/0502/0504–0507 are not implemented, since there is no responding second system.
 - ~~**`Format/Name` always code "100" instead of a complete MIME-type-to-XDOMEA-codelist mapping** (see above) — structurally schema-valid, but semantically less precise than a real format mapping (e.g. the specific PDF code instead of "other").~~ — **partially closed in P71-S4**, see above.
 - ~~No searchable "records-disposal special area" (2.5)~~ — closed since **P15-S5**, see "Records-Disposal Access Area" above and [ADR 0055](../adr/0055-aussonderungs-zugriffsbereich-hydrated-read-only-view.md).

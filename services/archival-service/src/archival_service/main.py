@@ -21,7 +21,7 @@ from dms_metrics_client import (
 )
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Response, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from archival_service import (
@@ -30,6 +30,7 @@ from archival_service import (
     crypto,
     general_export,
     general_import,
+    key_rotation,
     metrics,
     migrations,
     pipeline,
@@ -229,7 +230,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.permission_client = PermissionServiceClient(settings.permission_service_base_url)
     # Four-eyes option for the Aussonderung configuration (P107-S2, ADR 0291).
     app.state.approval_client = ApprovalClient(settings.permission_service_base_url)
-    app.state.keystore = EnvKeyStore(settings.archive_encryption_key)
+    app.state.keystore = EnvKeyStore(
+        settings.archive_encryption_key,
+        keys=settings.archive_encryption_keys,
+        keys_file=settings.archive_encryption_keys_file,
+        current_key_id=settings.archive_encryption_current_key,
+    )
     app.state.signature_client = SignatureClient(settings.signature_service_base_url)
     app.state.preservation_max_attempts = settings.preservation_max_attempts
     app.state.preservation_overdue_hours = settings.preservation_overdue_hours
@@ -449,11 +455,10 @@ async def _decrypt_if_needed(transfer, data: bytes) -> bytes:
     if not transfer.encrypted:
         return data
     try:
-        key = app.state.keystore.get_key("default")
+        # P107-S4: the key the copy names (headerless: the former key).
+        return crypto.open_(data, app.state.keystore)
     except KeyNotFoundError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    try:
-        return crypto.decrypt(data, key)
     except crypto.DecryptionError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
@@ -703,15 +708,67 @@ async def download_case_archival_package(
     data = await app.state.storage_client.download_archive_copy(transfer.storage_object_key)
     if transfer.encrypted:
         try:
-            key = app.state.keystore.get_key("default")
+            data = crypto.open_(data, app.state.keystore)
         except KeyNotFoundError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
-        try:
-            data = crypto.decrypt(data, key)
         except crypto.DecryptionError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     return Response(content=data, media_type="application/zip")
+
+
+# --- Key rotation (P107-S4, ADR 0291) --------------------------------------------
+
+
+async def _require_key_admin(x_dms_principal: str) -> None:
+    """Archive keys are managed with the storage keys: `admin.storage`."""
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    if not await app.state.permission_client.has_permission(x_dms_principal, "admin.storage"):
+        raise HTTPException(
+            status_code=403, detail="Fehlende Domain-Admin-Rolle 'Storage-/Backend-Verwaltung'"
+        )
+
+
+@app.get("/encryption/status")
+async def encryption_status(
+    x_dms_principal: str = Header(default=""), session: AsyncSession = Depends(get_session)
+) -> dict:
+    """Which key seals how many archive copies and the TR-ESOR client key,
+    and how many wait for the current key."""
+    await _require_key_admin(x_dms_principal)
+    return await key_rotation.status(session, app.state.keystore)
+
+
+@app.post("/encryption/rewrap")
+async def encryption_rewrap(
+    limit: int = Query(default=50, ge=1, le=1000),
+    after: str | None = None,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Moves up to `limit` archive copies (and the client key) onto the
+    current key; repeat with `after=<last>` while `more`."""
+    await _require_key_admin(x_dms_principal)
+    if not app.state.keystore.current_key_id:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Kein aktueller Schlüssel (DMS_ARCHIVE_ENCRYPTION_CURRENT_KEY) - "
+                "nichts umzuschlüsseln"
+            ),
+        )
+    result = await key_rotation.rewrap(
+        session, app.state.keystore, app.state.storage_client, limit=limit, after=after
+    )
+    if getattr(app.state, "event_bus", None) is not None:
+        await publish_event(
+            "archival.encryption.rewrapped",
+            "encryption",
+            {k: result[k] for k in ("current_key", "rewrapped", "failed", "client_key", "more")},
+            x_dms_principal,
+        )
+    return result
 
 
 @app.get("/xdomea/conformity")

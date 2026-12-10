@@ -191,9 +191,7 @@ async def create_target(
         **payload.model_dump(exclude={"url", "exchange_path"}),
         url=url,
         exchange_path=exchange_path,
-        secret_encrypted=repository.encrypt(secret, settings.integration_secrets_key)
-        if secret
-        else None,
+        secret_encrypted=repository.encrypt(secret, settings.secrets_ring()) if secret else None,
         created_by=principal,
         created_at=now,
         updated_at=now,
@@ -280,7 +278,7 @@ async def import_targets(
                 secret = signing.new_secret() if entry.transport == "http" else None
                 session.add(HandoverTarget(
                     **values, url=url, exchange_path=exchange_path,
-                    secret_encrypted=repository.encrypt(secret, settings.integration_secrets_key)
+                    secret_encrypted=repository.encrypt(secret, settings.secrets_ring())
                     if secret else None,
                     created_by=principal, created_at=now, updated_at=now,
                 ))  # fmt: skip
@@ -395,7 +393,7 @@ async def rotate_target_secret(
         if target.transport != "http":
             raise HTTPException(status_code=409, detail="Nur HTTP-Ziele werden signiert")
         secret = signing.new_secret()
-        target.secret_encrypted = repository.encrypt(secret, settings.integration_secrets_key)
+        target.secret_encrypted = repository.encrypt(secret, settings.secrets_ring())
         target.updated_at = handover.now()
         await session.commit()
     await _publish(request)("integration.handover.target_secret_rotated", target_id, {}, principal)

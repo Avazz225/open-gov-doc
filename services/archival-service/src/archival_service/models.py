@@ -43,6 +43,9 @@ class ArchivalTransfer(Base):
     status: Mapped[str] = mapped_column(String(16), default="pending")
     archive_format: Mapped[str | None] = mapped_column(String(16), nullable=True)
     encrypted: Mapped[bool] = mapped_column(Boolean, default=False)
+    # P107-S4 (ADR 0291): the key the copy names; null for copies from
+    # before (the former single key, `legacy`).
+    encryption_key_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     storage_object_key: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     checksum_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error_message: Mapped[str | None] = mapped_column(String(2048), nullable=True)
@@ -77,6 +80,7 @@ class CaseArchivalTransfer(Base):
     case_id: Mapped[str] = mapped_column(String(128), index=True)
     status: Mapped[str] = mapped_column(String(16), default="pending")
     encrypted: Mapped[bool] = mapped_column(Boolean, default=False)
+    encryption_key_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     storage_object_key: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     checksum_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error_message: Mapped[str | None] = mapped_column(String(2048), nullable=True)

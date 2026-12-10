@@ -328,7 +328,7 @@ class HandoverService:
         if target.transport == "http":
             secret = (
                 secret_box.decrypt(
-                    target.secret_encrypted, self.settings.integration_secrets_key, setting=SETTING
+                    target.secret_encrypted, self.settings.secrets_ring(), setting=SETTING
                 )
                 if target.secret_encrypted
                 else None

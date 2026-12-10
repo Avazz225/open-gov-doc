@@ -7203,6 +7203,10 @@ last.
   - archival-service's encryption and integration-service's secret key get the keyring and rewrap
     pattern of storage-service (P105-S58): several key ids and resumable rotation;
   - key rotation through the HTTP endpoint run live once.
+  - ✅ **Result** (ADR 0291, "Built in P107-S4"): `dms_common.keyring` (key ids in the value, former
+    format kept while no current key); integration-service `/secrets/keys|rewrap`; archival-service
+    `/encryption/status|rewrap` for archive copies and the TR-ESOR client key. Live: both services and
+    storage-service's HTTP endpoint rotated to a second key and back.
 - **P107-S5 — Small items and phase close:**
   - Debian matching by the source package's version;
   - the release bump check detects components changed since the last release;
