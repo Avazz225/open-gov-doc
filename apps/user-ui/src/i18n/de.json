@@ -852,7 +852,11 @@
       "mitzeichnen": "Mitzeichnen",
       "zeichnen": "Zeichnen",
       "kenntnis": "Zur Kenntnis",
-      "bearbeiten": "Bearbeiten"
+      "bearbeiten": "Bearbeiten",
+      "votum": "Votum",
+      "billigen": "Billigen",
+      "schlusszeichnen": "Schlusszeichnen",
+      "ruecklauf": "Rücklauf"
     },
     "assigneeType": "Zuständig",
     "person": "Person",

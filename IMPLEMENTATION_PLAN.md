@@ -7320,6 +7320,9 @@ last.
 - **P109-S2 — Routes I:** positions with parallel steps; the kinds `mitzeichnen`, `votum`, `kenntnis`,
   `bearbeiten`, `billigen`, `schlusszeichnen`; outcomes with Votum and the versions seen; refusal back
   to the initiator; events and API.
+  - ✅ **Result** (ADR 0293, "Built in P109-S2"): positions with parallel steps, the new kinds, outcomes
+    with Votum and versions seen (`…/route/steps/{id}/close`), Rücklauf to the initiator (lay before
+    again or end), `workflow.route.step_closed`; live with a real Umlaufmappe.
 - **P109-S3 — Signing authority:** the rule table (permission-service, `admin.signing_authority`); the
   check with i.A./i.V.; the Zeichnungsvorbehalt; deputies see the delegator's tasks; admin UI and CLI.
 - **P109-S4 — Routes II:** the user-ui route editor with positions and outcomes; the Zeichnungsleiste in

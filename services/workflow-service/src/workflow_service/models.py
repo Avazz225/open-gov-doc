@@ -372,8 +372,12 @@ class CirculationStep(Base):
     instance_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("workflow.process_instance.id"), index=True
     )
+    # Steps with the same position run in parallel (P109-S2, ADR 0293); the
+    # route goes on when every one of them is closed.
     position: Mapped[int] = mapped_column(Integer)
-    # mitzeichnen | zeichnen | kenntnis | bearbeiten
+    # mitzeichnen | votum | kenntnis | bearbeiten | billigen | schlusszeichnen
+    # (`zeichnen` of routes from before P109 means schlusszeichnen), and
+    # `ruecklauf` - the step that hands a refused route back to its initiator.
     kind: Mapped[str] = mapped_column(String(32))
     assignee_type: Mapped[str] = mapped_column(String(16))  # principal | group
     # A principal id, or a group's name (names, like lane bindings).
@@ -386,3 +390,11 @@ class CirculationStep(Base):
     closed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     close_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The outcome of a closed step (P109-S2, ADR 0293 Decision 1), its Votum,
+    # and the version of every document of the circulation folder at that
+    # moment (`[{document_id, version_number}]`).
+    outcome: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    votum: Mapped[str | None] = mapped_column(Text, nullable=True)
+    versions_seen: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # A `ruecklauf` step: the refused steps it hands back.
+    refers_to: Mapped[list | None] = mapped_column(JSON, nullable=True)

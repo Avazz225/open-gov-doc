@@ -1053,6 +1053,11 @@ _ROUTE_KIND_LABELS = {
     "zeichnen": "Zeichnung",
     "kenntnis": "Kenntnisnahme",
     "bearbeiten": "Bearbeitung",
+    # P109-S2 (ADR 0293): the Geschäftsgang verbs.
+    "votum": "Votum",
+    "billigen": "Billigung",
+    "schlusszeichnen": "Schlusszeichnung",
+    "ruecklauf": "Rücklauf",
 }
 
 

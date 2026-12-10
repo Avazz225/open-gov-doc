@@ -451,6 +451,47 @@ instance that isn't `running` (`409`). A guard that refuses is `422` with the re
   edited instead).
 - **Tests:** `test_circulation.py` (10).
 
+### Geschäftsgang verbs (P109-S2, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md) Decision 1)
+
+- **Positions:** steps with the same `position` run in parallel; at the start an entry with
+  `"parallel": true` joins the one before it. The engine task stands for the current position: it is
+  completed (and the next position opened) only when every open step of it is closed. `GET /tasks`
+  (`eligible=me`) and the task's `circulation_step` (`position`/`total` counted in positions, all open
+  steps under `open_steps`) follow every open step.
+- **Kinds:** `mitzeichnen`, `votum`, `kenntnis`, `bearbeiten`, `billigen`, `schlusszeichnen`; `zeichnen`
+  is accepted and stored as `schlusszeichnen` (older rows keep `zeichnen`, read the same way); `ruecklauf`
+  is set by the service only.
+- **Closing a step:** `POST /instances/{{id}}/route/steps/{{step_id}}/close {{outcome?, votum?,
+  expected_version?}}` - the step's person or a member of its group (or an active superuser). Outcomes:
+
+  | Kind | Outcomes (first = default) | Votum required |
+  |---|---|---|
+  | `mitzeichnen` | `mitgezeichnet`, `mitgezeichnet_mit_anmerkung`, `verweigert` | the last two |
+  | `billigen` | `gebilligt`, `nicht_gebilligt` | the last |
+  | `schlusszeichnen` | `gezeichnet`, `zurueckgegeben` | the last |
+  | `votum` | `erledigt` | always |
+  | `kenntnis`, `bearbeiten` | `erledigt` | no |
+  | `ruecklauf` | `erneut_vorlegen`, `beenden` | no |
+
+  A plain task completion still works with exactly one open step (`data.dms_outcome`/`dms_votum`);
+  with several it is refused (`422`).
+- **Versions seen:** each closed step stores `versions_seen` - every document of the circulation folder
+  (the business key is the case: case-service `/cases/{{id}}/document-ids`, document-service's current
+  versions) with its version, `0` for a paper item. Unreadable: an empty list, never a refusal.
+- **Refusal:** `verweigert`, `nicht_gebilligt` or `zurueckgegeben` - when the position's other open steps
+  are closed, a `ruecklauf` step for the initiator follows (note: the Voten; `refers_to`: the refused
+  steps). `erneut_vorlegen` puts copies of the refused steps next, `beenden` strikes the remaining steps
+  and the process ends.
+- **Edits with positions:** add `{{step, index?, parallel?, with_current?}}` (`parallel`: beside the future
+  position at `index`, the last one when omitted; `with_current`: another open step at the current
+  position); reorder `{{groups: [[ids…], …]}}` (or `step_ids`, one per position); recall `{{redirect,
+  step_id?}}` - `step_id` required when several steps are open.
+- **Event:** `workflow.route.step_closed` (`step_id`, `kind`, `assignee`, `outcome`, `votum`,
+  `versions_seen`, `position_complete`, `returned`, `ended`, `inserted_steps`) for the audit trail.
+- **Data:** `circulation_step.outcome`, `.votum`, `.versions_seen`, `.refers_to` (migration
+  `workflow-0002`).
+- **Tests:** `test_route_verbs.py` (6).
+
 ## Events
 
 **Published** (stream `workflow`, `ensure_stream=True`):

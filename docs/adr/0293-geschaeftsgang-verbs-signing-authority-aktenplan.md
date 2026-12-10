@@ -195,3 +195,33 @@ The plan (IMPLEMENTATION_PLAN Phase 109) is detailed as follows:
   - several Aktenplans per installation;
   - BPMN templates for the verbs (the routes carry them);
   - a qualified electronic signature for the Schlusszeichnung (Phase 111's QTSP connector).
+
+## Built in P109-S2 — routes I
+
+- **workflow-service:**
+  - positions with parallel steps (`"parallel": true` at the start; `parallel` and `with_current` when
+    adding; groups when reordering; `step_id` when recalling with several open);
+  - the engine task stands for a position and is completed when its last open step is closed;
+  - the new kinds; `zeichnen` stored as `schlusszeichnen`;
+  - outcomes and Votum per step (`POST …/route/steps/{id}/close`), the versions seen (case-service
+    document ids, document-service current versions, 0 for a paper item);
+  - a refusal adds a `ruecklauf` step for the initiator, who lays the refused steps before again or ends
+    the route;
+  - event `workflow.route.step_closed`; migration `workflow-0002`;
+  - „Meine Aufgaben" in SQL matches every open step of a circulation.
+- A plain task completion keeps working for a single open step (`dms_outcome`, `dms_votum`), so the
+  existing user-ui and reviewer-ui keep working; they show the new kinds' labels. The editor with
+  positions and outcomes is S4.
+- **Tests:** workflow-service 295 (+6, `test_route_verbs.py`); the existing circulation tests unchanged
+  and green; user-ui 437 and reviewer-ui 73 (labels).
+- **Live on Compose** (workflow- and notification-service rebuilt):
+  - an Umlaufmappe from case-service with a document and two parallel co-signers;
+  - one refused with a Votum, the other co-signed, both with the document's version 1;
+  - the Rücklauf went to the initiator, the refused step was laid before again and co-signed, the final
+    signature closed the process and the Umlaufmappe;
+  - the audit trail held the five step outcomes.
+- **Left in the dev stack:** the closed probe Umlaufmappe „Probe P109-S2 Umlauf" (its document purged).
+  The probe-case deletion refuses a folder with documents, and a closed folder's documents can't be
+  removed - both on purpose. Probes of later sessions attach no document or delete the folder before it
+  closes.
+

@@ -292,10 +292,16 @@ class InstanceModificationOut(BaseModel):
 
 
 class RouteEntryIn(BaseModel):
-    kind: Literal["mitzeichnen", "zeichnen", "kenntnis", "bearbeiten"]
+    # P109-S2 (ADR 0293): the Geschäftsgang verbs; `zeichnen` (from before)
+    # is stored as `schlusszeichnen`.
+    kind: Literal[
+        "mitzeichnen", "votum", "kenntnis", "bearbeiten", "billigen", "schlusszeichnen", "zeichnen"
+    ]
     assignee_type: Literal["principal", "group"]
     assignee: str = Field(min_length=1, max_length=256)
     note: str | None = Field(default=None, max_length=2000)
+    # At the start: beside the entry before it (same position).
+    parallel: bool = False
 
 
 class RouteStepOut(BaseModel):
@@ -311,6 +317,12 @@ class RouteStepOut(BaseModel):
     closed_by: str | None
     closed_at: datetime | None
     close_reason: str | None
+    # P109-S2: the outcome, the Votum, the document versions seen, and for a
+    # Rücklauf the refused steps it hands back.
+    outcome: str | None = None
+    votum: str | None = None
+    versions_seen: list[dict] | None = None
+    refers_to: list[str] | None = None
 
     model_config = {"from_attributes": True}
 
@@ -326,8 +338,12 @@ class RouteOut(BaseModel):
 
 class RouteAddRequest(_InstanceOperationBase):
     step: RouteEntryIn
-    # 0 = right after the current step; omitted = at the end.
+    # 0 = right after the current position; omitted = at the end.
     index: int | None = Field(default=None, ge=0)
+    # P109-S2: beside the future position at `index` (omitted: the last), or
+    # beside the open steps of the current position.
+    parallel: bool = False
+    with_current: bool = False
 
 
 class RouteRemoveRequest(_InstanceOperationBase):
@@ -335,8 +351,23 @@ class RouteRemoveRequest(_InstanceOperationBase):
 
 
 class RouteReorderRequest(_InstanceOperationBase):
-    step_ids: list[str]
+    # One step per position, or (P109-S2) `groups`: each a position of steps
+    # that run in parallel.
+    step_ids: list[str] | None = None
+    groups: list[list[str]] | None = None
 
 
 class RouteRecallRequest(_InstanceOperationBase):
     redirect: RouteEntryIn
+    # P109-S2: which open step, when several run in parallel.
+    step_id: str | None = None
+
+
+class RouteStepCloseRequest(BaseModel):
+    """Closing one open step (P109-S2, ADR 0293 Decision 1): an outcome of
+    its kind (omitted: the kind's first, e.g. mitgezeichnet) and a Votum -
+    required for a refusal or an Anmerkung and for a `votum` step."""
+
+    outcome: str | None = Field(default=None, max_length=32)
+    votum: str | None = Field(default=None, max_length=10000)
+    expected_version: int | None = None

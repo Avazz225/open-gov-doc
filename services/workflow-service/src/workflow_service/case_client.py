@@ -39,5 +39,21 @@ class CaseServiceClient:
         response.raise_for_status()
         return response.json()
 
+    async def document_ids(self, case_id: str) -> list[str] | None:
+        """The documents referenced in a case, read as workflow-service
+        (P109-S2: the versions a circulation step saw). None when the case
+        can't be read."""
+        try:
+            response = await self._client.get(
+                f"/cases/{case_id}/document-ids", headers={"X-DMS-Principal": "workflow-service"}
+            )
+        except httpx.TransportError:
+            logger.warning("case_service_unreachable_during_versions_seen")
+            return None
+        if response.status_code in (403, 404):
+            return None
+        response.raise_for_status()
+        return response.json()["document_ids"]
+
     async def close(self) -> None:
         await self._client.aclose()

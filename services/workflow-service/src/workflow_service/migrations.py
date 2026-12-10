@@ -149,7 +149,22 @@ async def _baseline(conn: AsyncConnection) -> None:
     )
 
 
-STEPS = [Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54")]
+async def _route_outcomes(conn: AsyncConnection) -> None:
+    """Geschäftsgang verbs (P109-S2, ADR 0293): outcome, Votum, the versions
+    seen and the refused steps a Rücklauf hands back."""
+    for statement in (
+        "ALTER TABLE workflow.circulation_step ADD COLUMN IF NOT EXISTS outcome VARCHAR(32)",
+        "ALTER TABLE workflow.circulation_step ADD COLUMN IF NOT EXISTS votum TEXT",
+        "ALTER TABLE workflow.circulation_step ADD COLUMN IF NOT EXISTS versions_seen JSON",
+        "ALTER TABLE workflow.circulation_step ADD COLUMN IF NOT EXISTS refers_to JSON",
+    ):
+        await conn.execute(text(statement))
+
+
+STEPS = [
+    Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54"),
+    Step(f"{SCHEMA}-0002", _route_outcomes, description="route outcomes and parallel steps"),
+]
 
 
 def build_runner(engine: AsyncEngine) -> MigrationRunner:

@@ -72,6 +72,34 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P109-S2, routes I
+([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S2").
+**Next: P109-S3**, signing authority (rule table in permission-service, the check with i.A./i.V., the
+Zeichnungsvorbehalt, deputies see the delegator's tasks, admin UI and CLI).
+
+**What changed:**
+- **workflow-service:**
+  - `circulation_step`: `outcome`, `votum`, `versions_seen`, `refers_to` (migration `workflow-0002`);
+  - repository: kinds and outcomes (`KIND_OUTCOMES`, `REFUSALS`, `VOTUM_REQUIRED`),
+    `route_positions`, `_compact`, `_close_in_route`, `close_route_step`; add/reorder/recall with
+    positions; `complete_task` closes the single open step; „Meine Aufgaben" SQL over open steps;
+  - main: `POST /instances/{id}/route/steps/{step_id}/close`, `_versions_seen`, `_publish_step_closed`,
+    step info by position with `open_steps`, eligibility over every open step;
+  - `CaseServiceClient.document_ids`, `DocumentServiceClient.current_versions`; schemas.
+- **notification-service, user-ui, reviewer-ui:** labels of the new kinds.
+- **Docs:** ADR 0293 („Built in P109-S2"); workflow-service; CHANGELOG; IMPLEMENTATION_PLAN.
+- **Versions:** none raised (`versions.py changed`: every changed component already raised since 1.0.1).
+
+**Checks:**
+- workflow-service 295 (+6); notification-service `-k instance_modified` 2; user-ui 437, reviewer-ui 73;
+  ruff; API contract (route endpoints are internal, unchanged 68); `versions.py check`; chart tests.
+- **Live on Compose** (workflow- and notification-service rebuilt with `ionice`): a real Umlaufmappe with
+  two parallel co-signers - refusal with Votum, Rücklauf to the initiator, laid before again, final
+  signature; versions seen (document v1); instance and Umlaufmappe closed; five outcomes in the audit.
+- **Left in the dev stack:** the closed probe Umlaufmappe „Probe P109-S2 Umlauf" (document purged) - the
+  probe-case deletion refuses a folder with documents and a closed folder's documents can't be removed.
+  Later probes: no document in the probe folder, or delete it before it closes.
+
 **Last completed:** P109-S1, E-Akte processes scoping
 ([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md)).
 **Next: P109-S2**, routes I (positions with parallel steps, the new kinds, outcomes with Votum and the

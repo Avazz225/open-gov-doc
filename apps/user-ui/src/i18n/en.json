@@ -852,7 +852,11 @@
       "mitzeichnen": "Co-sign",
       "zeichnen": "Sign",
       "kenntnis": "For information",
-      "bearbeiten": "Revise"
+      "bearbeiten": "Revise",
+      "votum": "Opinion",
+      "billigen": "Approve",
+      "schlusszeichnen": "Final signature",
+      "ruecklauf": "Returned"
     },
     "assigneeType": "Responsible",
     "person": "Person",

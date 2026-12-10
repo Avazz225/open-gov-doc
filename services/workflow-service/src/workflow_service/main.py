@@ -87,6 +87,7 @@ from workflow_service.schemas import (
     RouteRecallRequest,
     RouteRemoveRequest,
     RouteReorderRequest,
+    RouteStepCloseRequest,
     RouteStepOut,
     SendBackRequest,
     SkipTaskRequest,
@@ -1538,6 +1539,12 @@ async def _task_list_entries(
             # circulation step (P93-S3): assigned to me or my group.
             if claim is not None:
                 may_work = claim.principal_id == principal_id
+            elif step is not None:
+                # Any open step of the current position (P109-S2).
+                may_work = any(
+                    _matches_binding(caller_memberships, b, principal_id)
+                    for b in _open_step_bindings(step)
+                )
             else:
                 may_work = responsible is None or _matches_binding(
                     caller_memberships, responsible, principal_id
@@ -1851,19 +1858,40 @@ async def _circulation_step_info(session: AsyncSession, instance_id: str) -> dic
 
 
 def _step_info_from_route(steps: list) -> dict | None:
-    open_steps = [s for s in steps if s.status in ("done", "current", "pending")]
-    current = next((s for s in open_steps if s.status == "current"), None)
-    if current is None:
+    """The current position of a route: its first open step at the top level
+    (as before), every open step under `open_steps`, and `position`/`total`
+    counted in positions (P109-S2: steps sharing one run in parallel)."""
+    live = [s for s in steps if s.status in ("done", "current", "pending")]
+    current_steps = [s for s in live if s.status == "current"]
+    if not current_steps:
         return None
+    current = current_steps[0]
+    positions = sorted({s.position for s in live})
     return {
         "id": current.id,
         "kind": current.kind,
         "assignee_type": current.assignee_type,
         "assignee": current.assignee,
         "note": current.note,
-        "position": open_steps.index(current) + 1,
-        "total": len(open_steps),
+        "position": positions.index(current.position) + 1,
+        "total": len(positions),
+        "open_steps": [
+            {
+                "id": s.id,
+                "kind": s.kind,
+                "assignee_type": s.assignee_type,
+                "assignee": s.assignee,
+                "note": s.note,
+            }
+            for s in current_steps
+        ],
     }
+
+
+def _open_step_bindings(step_info: dict | None) -> list[dict[str, str]]:
+    if step_info is None:
+        return []
+    return [{s["assignee_type"]: s["assignee"]} for s in step_info.get("open_steps") or [step_info]]
 
 
 async def _require_lane_eligibility(
@@ -1887,13 +1915,16 @@ async def _require_lane_eligibility(
     if task is None:
         return
     if _is_circulation_task(task):
-        # Circulation step (P93-S3): the route names who is responsible.
+        # Circulation step (P93-S3): the route names who is responsible -
+        # since P109-S2 any open step of the current position.
         step = await _circulation_step_info(session, instance_id)
         if step is None:
             return
-        binding = _step_binding(step)
-        if _matches_binding(await _memberships(principal_id), binding, principal_id):
+        memberships = await _memberships(principal_id)
+        bindings = _open_step_bindings(step)
+        if any(_matches_binding(memberships, b, principal_id) for b in bindings):
             return
+        binding = bindings[0]
         raise HTTPException(
             status_code=403,
             detail=(
@@ -2204,11 +2235,16 @@ async def complete_task(
             # Who finished the step (P85-S3, ADR 0240): a connector call that
             # follows acts on behalf of this person, see _handle_connector_task.
             data={**payload.data, LAST_COMPLETED_BY_KEY: actor_completed_by},
+            # A circulation step records the versions it saw (P109-S2).
+            versions=await _versions_seen(session, instance_id),
         )
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except repository.TaskNotReadyError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except repository.RouteChangeRefused as exc:
+        await session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except repository.ConcurrentModificationError as exc:
         # Phase 60 Session 3 (ADR 0185) - unlike the generic `except
         # Exception` below (which deliberately COMMITS a partial
@@ -2722,6 +2758,8 @@ async def add_route_step(
             index=payload.index,
             actor=x_dms_principal,
             expected_version=payload.expected_version,
+            parallel=payload.parallel,
+            with_current=payload.with_current,
         ),
     )
 
@@ -2783,6 +2821,7 @@ async def reorder_route(
             instance_id,
             payload.step_ids,
             expected_version=payload.expected_version,
+            groups=payload.groups,
         ),
     )
 
@@ -2817,7 +2856,142 @@ async def recall_route_step(
             actor=x_dms_principal,
             reason=payload.reason,
             expected_version=payload.expected_version,
+            step_id=payload.step_id,
         ),
+    )
+
+
+async def _versions_seen(session: AsyncSession, instance_id: str) -> list[dict]:
+    """The version of every document of the circulation folder now (P109-S2,
+    ADR 0293): its process carries the case id as business key. Empty for a
+    route without a case or when the case can't be read - never a reason to
+    refuse closing a step."""
+    try:
+        instance = await repository.get_instance(session, instance_id)
+    except repository.NotFoundError:
+        return []
+    if not instance.business_key or not await repository.get_route(session, instance_id):
+        return []
+    try:
+        document_ids = await app.state.case_client.document_ids(instance.business_key)
+        if not document_ids:
+            return []
+        versions = await app.state.document_client.current_versions(document_ids)
+    except httpx.HTTPError:
+        logger.warning("versions_seen_unreadable", exc_info=True)
+        return []
+    return [
+        {"document_id": doc_id, "version_number": versions.get(doc_id, 0)}
+        for doc_id in document_ids
+    ]
+
+
+@app.post(
+    "/instances/{instance_id}/route/steps/{step_id}/close",
+    response_model=RouteOut,
+    dependencies=[Depends(_license_gate("write"))],
+)
+async def close_route_step(
+    instance_id: str,
+    step_id: str,
+    payload: RouteStepCloseRequest,
+    x_dms_maintenance_active: str = Header(default="false"),
+    x_dms_principal: str = Header(default=""),
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> RouteOut:
+    """Closes one open step of a circulation with its outcome and Votum
+    (P109-S2, ADR 0293 Decision 1) - each of several parallel steps on its
+    own. Only the step's person or a member of its group. When it was the
+    last open step of its position the route goes on; a refusal hands it
+    back to the initiator."""
+    await _reject_during_maintenance(x_dms_maintenance_active)
+    await _require_workflow_permission(x_dms_principal, access_type="write")
+    actor = identity.actor
+    steps = await repository.get_route(session, instance_id)
+    step = next((s for s in steps if s.id == step_id), None)
+    if step is None:
+        raise HTTPException(status_code=404, detail="Diesen Schritt gibt es in keinem Umlauf")
+    binding = {step.assignee_type: step.assignee}
+    if not await _is_active_superuser(actor) and not _matches_binding(
+        await _memberships(actor), binding, actor
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Dieser Umlaufschritt ist {_describe_binding(binding)} zugewiesen",
+        )
+    versions = await _versions_seen(session, instance_id)
+    try:
+        result = await repository.close_route_step(
+            session,
+            instance_id,
+            step_id,
+            outcome=payload.outcome,
+            votum=payload.votum,
+            actor=actor,
+            versions=versions,
+            expected_version=payload.expected_version,
+            completion_data={LAST_COMPLETED_BY_KEY: actor},
+        )
+    except repository.NotFoundError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (repository.InstanceNotRunningError, repository.ConcurrentModificationError) as exc:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except repository.RouteChangeRefused as exc:
+        await session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception:
+        # Same resumability rule as `complete_task` (P12-S2).
+        await session.commit()
+        raise
+    await session.commit()
+    await _publish_step_closed(result, actor)
+    if result.position_complete:
+        instance = result.instance
+        if instance.status == "completed":
+            await publish_event(
+                "workflow.instance.completed",
+                subject=instance_id,
+                payload={"business_key": instance.business_key},
+                actor=actor,
+            )
+        await _dispatch_pending_federation_tasks(session, instance_id)
+        await session.commit()
+    return await get_route(instance_id, actor, session)
+
+
+async def _publish_step_closed(result, actor: str) -> None:
+    """`workflow.route.step_closed` for the audit trail (P109-S2): the
+    outcome, the Votum and the versions seen, and whether the route went
+    back to its initiator or ended."""
+    step = result.step
+    await publish_event(
+        "workflow.route.step_closed",
+        subject=result.instance.id,
+        payload={
+            "business_key": result.instance.business_key,
+            "step_id": step.id,
+            "kind": step.kind,
+            "assignee": step.assignee,
+            "outcome": step.outcome,
+            "votum": step.votum,
+            "versions_seen": step.versions_seen or [],
+            "position_complete": result.position_complete,
+            "returned": result.returned,
+            "ended": result.ended,
+            "inserted_steps": [
+                {
+                    "id": s.id,
+                    "kind": s.kind,
+                    "assignee_type": s.assignee_type,
+                    "assignee": s.assignee,
+                }
+                for s in result.inserted
+            ],  # fmt: skip
+        },
+        actor=actor,
     )
 
 

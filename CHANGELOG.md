@@ -9,6 +9,14 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Geschäftsgang on circulation routes** (P109-S2, [ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md);
+  workflow-service):
+  - several co-signers can work in parallel, and the route goes on when all are done;
+  - each step records its outcome - mitgezeichnet, mit Anmerkung, verweigert, gebilligt, gezeichnet,
+    zurückgegeben - with a Votum and the document versions the person saw;
+  - new kinds Votum, Billigung and Schlusszeichnung;
+  - a refusal hands the route back to whoever started it, who lays it before again or ends it.
+
 - **Master data from the command line and the admin assistant** (P108-S8, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md)):
   - `dms contact` (search, merge duplicates, anonymise on request, privacy review, vCard import and
     export);

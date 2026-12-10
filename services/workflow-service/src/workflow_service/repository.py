@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import defer
 from sqlalchemy.orm.exc import StaleDataError
@@ -571,13 +571,14 @@ async def start_instance(
     session.add(instance)
     await session.flush()
     if definition.is_circulation:
-        for index, entry in enumerate(route or []):
+        # P109-S2: `parallel` entries share a position; the first runs now.
+        for position, entry in zip(route_positions(route or []), route or [], strict=True):
             session.add(
                 _new_step(
                     instance.id,
-                    index,
+                    position,
                     entry,
-                    status="current" if index == 0 else "pending",
+                    status="current" if position == 0 else "pending",
                     added_by=created_by,
                     now=now,
                 )
@@ -642,7 +643,13 @@ async def get_ready_tasks(session: AsyncSession, instance_id: str) -> list[spiff
 
 
 async def complete_task(
-    session: AsyncSession, instance_id: str, task_id: str, *, completed_by: str, data: dict
+    session: AsyncSession,
+    instance_id: str,
+    task_id: str,
+    *,
+    completed_by: str,
+    data: dict,
+    versions: list[dict] | None = None,
 ) -> ProcessInstance:
     instance = await get_instance(session, instance_id)
     wf = spiff_adapter.deserialize(instance.workflow_state)
@@ -653,10 +660,28 @@ async def complete_task(
         )
 
     # Circulation step (P93-S3): the route moves on, and the gateway learns
-    # whether another step follows.
+    # whether another step follows. Since P109-S2 the task stands for a
+    # position; completing it closes its one open step with the outcome
+    # given in `dms_outcome`/`dms_votum` (default: the kind's first) - with
+    # several open steps each is closed on its own (`close_route_step`).
     extensions = getattr(task.task_spec, "extensions", None) or {}
     if extensions.get("taskType") == spiff_adapter.CIRCULATION_TASK_TYPE:
-        more = await _advance_route(session, instance_id, completed_by)
+        steps = await get_route(session, instance_id)
+        open_steps = [s for s in steps if s.status == "current"]
+        if len(open_steps) != 1:
+            raise RouteChangeRefused(
+                "Mehrere Schritte sind offen - jeder wird einzeln abgeschlossen"
+            )
+        result, more = await _close_in_route(
+            session,
+            instance,
+            steps,
+            open_steps[0],
+            outcome=data.get("dms_outcome"),
+            votum=data.get("dms_votum"),
+            actor=completed_by,
+            versions=list(versions or []),
+        )
         data = {**data, "dms_route_more": more}
 
     # completed_by is deliberately not merged into the process variables
@@ -911,7 +936,28 @@ async def migrate_instance(
 # --- Circulation routes (P93-S3, ADR 0249 Part A b) ------------------------
 
 CIRCULATION_TEMPLATE_NAME = "Umlauf"
-ROUTE_KINDS = ("mitzeichnen", "zeichnen", "kenntnis", "bearbeiten")
+# P109-S2 (ADR 0293 Decision 1): the Geschäftsgang verbs. `zeichnen` (routes
+# from before) is accepted and stored as `schlusszeichnen`.
+ROUTE_KINDS = ("mitzeichnen", "votum", "kenntnis", "bearbeiten", "billigen", "schlusszeichnen")
+LEGACY_KINDS = {"zeichnen": "schlusszeichnen"}
+RUECKLAUF = "ruecklauf"
+# The outcomes of each kind; the first is what a plain task completion means.
+KIND_OUTCOMES = {
+    "mitzeichnen": ("mitgezeichnet", "mitgezeichnet_mit_anmerkung", "verweigert"),
+    "billigen": ("gebilligt", "nicht_gebilligt"),
+    "schlusszeichnen": ("gezeichnet", "zurueckgegeben"),
+    "zeichnen": ("gezeichnet", "zurueckgegeben"),
+    "votum": ("erledigt",),
+    "kenntnis": ("erledigt",),
+    "bearbeiten": ("erledigt",),
+    RUECKLAUF: ("erneut_vorlegen", "beenden"),
+}
+# These stop the route and hand it back to the initiator.
+REFUSALS = frozenset({"verweigert", "nicht_gebilligt", "zurueckgegeben"})
+# These need a Votum; so does every `votum` step.
+VOTUM_REQUIRED = frozenset(
+    {"verweigert", "nicht_gebilligt", "zurueckgegeben", "mitgezeichnet_mit_anmerkung"}
+)
 ASSIGNEE_TYPES = ("principal", "group")
 _OPEN_STATUSES = ("current", "pending")
 
@@ -942,10 +988,11 @@ async def ensure_circulation_template(session: AsyncSession) -> ProcessDefinitio
 
 
 def validate_route_entry(entry: dict) -> dict:
-    """Normalises one route entry `{kind, assignee_type, assignee, note?}`."""
+    """Normalises one route entry `{kind, assignee_type, assignee, note?,
+    parallel?}` - `parallel` puts it beside the entry before it (P109-S2)."""
     if not isinstance(entry, dict):
         raise InvalidRouteError("Ein Schritt im Laufweg muss ein Objekt sein")
-    kind = entry.get("kind")
+    kind = LEGACY_KINDS.get(entry.get("kind"), entry.get("kind"))
     assignee_type = entry.get("assignee_type")
     assignee = str(entry.get("assignee") or "").strip()
     note = entry.get("note")
@@ -963,13 +1010,27 @@ def validate_route_entry(entry: dict) -> dict:
         "assignee_type": assignee_type,
         "assignee": assignee,
         "note": (note or "").strip() or None,
+        "parallel": bool(entry.get("parallel")),
     }
 
 
+def route_positions(entries: list[dict]) -> list[int]:
+    """The position of each start entry: a `parallel` one shares the
+    position of the entry before it."""
+    positions: list[int] = []
+    for index, entry in enumerate(entries):
+        if index and entry.get("parallel"):
+            positions.append(positions[-1])
+        else:
+            positions.append(positions[-1] + 1 if positions else 0)
+    return positions
+
+
 def _new_step(
-    instance_id: str, position: int, entry: dict, *, status: str, added_by: str, now: datetime
+    instance_id: str, position: float, entry: dict, *, status: str, added_by: str, now: datetime
 ) -> CirculationStep:
     entry = validate_route_entry(entry)
+    entry.pop("parallel")
     return CirculationStep(
         id=str(uuid.uuid4()),
         instance_id=instance_id,
@@ -991,24 +1052,206 @@ async def get_route(session: AsyncSession, instance_id: str) -> list[Circulation
 
 
 async def current_step(session: AsyncSession, instance_id: str) -> CirculationStep | None:
+    """The first open step of the current position (who the ready task is
+    indexed under; every open step's assignee may work on it)."""
     return next((s for s in await get_route(session, instance_id) if s.status == "current"), None)
 
 
-async def _advance_route(session: AsyncSession, instance_id: str, completed_by: str) -> bool:
-    """The current step is done; the next pending one becomes current.
-    Returns whether there is one."""
-    steps = await get_route(session, instance_id)
-    now = datetime.now(UTC)
+def _compact(steps: list[CirculationStep]) -> None:
+    """Positions renumbered 0, 1, 2 … in order, steps sharing one keep
+    sharing it."""
+    mapping = {value: index for index, value in enumerate(sorted({s.position for s in steps}))}
     for step in steps:
-        if step.status == "current":
-            step.status = "done"
-            step.closed_by = completed_by
-            step.closed_at = now
-    following = next((s for s in steps if s.status == "pending"), None)
-    if following is not None:
-        following.status = "current"
+        step.position = mapping[step.position]
+
+
+@dataclass
+class RouteClose:
+    """What closing a step did, for the response and the events."""
+
+    instance: ProcessInstance
+    step: CirculationStep
+    position_complete: bool
+    returned: bool = False
+    ended: bool = False
+    inserted: list[CirculationStep] = field(default_factory=list)
+
+
+def _check_outcome(step: CirculationStep, outcome: str | None, votum: str | None) -> str:
+    allowed = KIND_OUTCOMES.get(step.kind, ("erledigt",))
+    outcome = outcome or allowed[0]
+    if outcome not in allowed:
+        raise RouteChangeRefused(
+            f"Ergebnis {outcome!r} passt nicht zu {step.kind!r} (möglich: {', '.join(allowed)})"
+        )
+    needs_votum = outcome in VOTUM_REQUIRED or step.kind == "votum"
+    if needs_votum and not (votum or "").strip():
+        raise RouteChangeRefused("Für dieses Ergebnis ist ein Votum nötig")
+    if votum is not None and len(votum) > 10000:
+        raise RouteChangeRefused("Das Votum ist zu lang")
+    return outcome
+
+
+async def _close_in_route(
+    session: AsyncSession,
+    instance: ProcessInstance,
+    steps: list[CirculationStep],
+    step: CirculationStep,
+    *,
+    outcome: str | None,
+    votum: str | None,
+    actor: str,
+    versions: list[dict],
+) -> tuple[RouteClose, bool]:
+    """Closes `step` in the route and, when its position is complete, opens
+    the next one. Returns what happened and whether another position follows
+    (`dms_route_more` for the engine task). The engine task is completed by
+    the caller when the position is complete."""
+    if step.status != "current":
+        raise RouteChangeRefused("Dieser Schritt ist nicht offen")
+    outcome = _check_outcome(step, outcome, votum)
+    now = datetime.now(UTC)
+    step.status = "done"
+    step.outcome = outcome
+    step.votum = (votum or "").strip() or None
+    step.closed_by = actor
+    step.closed_at = now
+    step.versions_seen = versions
+    result = RouteClose(instance=instance, step=step, position_complete=False)
+    siblings = [s for s in steps if s.position == step.position and s is not step]
+    if any(s.status == "current" for s in siblings):
+        await session.flush()
+        return result, True
+    result.position_complete = True
+    pending = [s for s in steps if s.status == "pending"]
+    if step.kind == RUECKLAUF:
+        if outcome == "beenden":
+            for other in pending:
+                other.status = "removed"
+                other.closed_by = actor
+                other.closed_at = now
+                other.close_reason = "Umlauf nach Rücklauf beendet"
+            result.ended = True
+            await session.flush()
+            return result, False
+        # Laid before again: the refused steps come back as the next position.
+        refused = [s for s in steps if s.id in set(step.refers_to or [])]
+        for original in refused:
+            copy = _new_step(
+                instance.id,
+                step.position + 0.5,
+                {
+                    "kind": original.kind,
+                    "assignee_type": original.assignee_type,
+                    "assignee": original.assignee,
+                    "note": original.note,
+                },
+                status="current",
+                added_by=actor,
+                now=now,
+            )
+            result.inserted.append(copy)
+        for copy in result.inserted:
+            session.add(copy)
+        _compact(steps + result.inserted)
+        await session.flush()
+        return result, True
+    position_steps = [s for s in steps if s.position == step.position and s.status == "done"]
+    refused = [s for s in position_steps if s.outcome in REFUSALS]
+    if refused:
+        # Back to the initiator (ADR 0293 Decision 1).
+        reasons = "; ".join(f"{s.assignee}: {s.votum}" for s in refused if s.votum)
+        back = CirculationStep(
+            id=str(uuid.uuid4()),
+            instance_id=instance.id,
+            position=step.position + 0.5,
+            kind=RUECKLAUF,
+            assignee_type="principal",
+            assignee=instance.created_by,
+            note=f"Rücklauf - {reasons}"[:2000] if reasons else "Rücklauf",
+            status="current",
+            added_by=actor,
+            added_at=now,
+            refers_to=[s.id for s in refused],
+        )
+        session.add(back)
+        result.inserted.append(back)
+        result.returned = True
+        _compact(steps + [back])
+        await session.flush()
+        return result, True
+    if pending:
+        following = min(s.position for s in pending)
+        for other in pending:
+            if other.position == following:
+                other.status = "current"
     await session.flush()
-    return following is not None
+    return result, bool(pending)
+
+
+async def close_route_step(
+    session: AsyncSession,
+    instance_id: str,
+    step_id: str,
+    *,
+    outcome: str | None,
+    votum: str | None,
+    actor: str,
+    versions: list[dict],
+    expected_version: int | None,
+    completion_data: dict | None = None,
+) -> RouteClose:
+    """Closes one open step with its outcome (P109-S2). When it was the last
+    open one of its position, the circulation's engine task is completed and
+    the route moves on (or hands back, or ends)."""
+    instance = await get_instance(session, instance_id)
+    if instance.status != "running":
+        raise InstanceNotRunningError(f"instance_id {instance_id!r} ist nicht 'running'")
+    if expected_version is not None and instance.workflow_version != expected_version:
+        raise ConcurrentModificationError(
+            f"instance_id {instance_id!r} wurde inzwischen geändert - bitte neu laden"
+        )
+    steps = await get_route(session, instance_id)
+    step = next((s for s in steps if s.id == step_id), None)
+    if step is None:
+        raise NotFoundError(f"Schritt {step_id!r} gehört nicht zu diesem Umlauf")
+    result, more = await _close_in_route(
+        session, instance, steps, step, outcome=outcome, votum=votum, actor=actor,
+        versions=versions,
+    )  # fmt: skip
+    instance.updated_at = datetime.now(UTC)
+    if not result.position_complete:
+        try:
+            await session.flush()
+        except StaleDataError as exc:
+            raise ConcurrentModificationError(
+                f"instance_id {instance_id!r} wurde gleichzeitig geändert - bitte neu laden"
+            ) from exc
+        await refresh_responsible(session, instance)
+        return result
+    wf = spiff_adapter.deserialize(instance.workflow_state)
+    task = next(
+        (
+            t
+            for t in wf.get_tasks(state=spiff_adapter.TaskState.READY, manual=True)
+            if (getattr(t.task_spec, "extensions", None) or {}).get("taskType")
+            == spiff_adapter.CIRCULATION_TASK_TYPE
+        ),
+        None,
+    )
+    if task is None:
+        raise RouteChangeRefused("Der Umlauf hat keinen offenen Schritt in der Prozess-Engine")
+    spiff_adapter.complete_task(task, {**(completion_data or {}), "dms_route_more": more})
+    try:
+        spiff_adapter.run_ready_steps(wf)
+    finally:
+        try:
+            await _save_state(session, instance, wf)
+        except StaleDataError as exc:
+            raise ConcurrentModificationError(
+                f"instance_id {instance_id!r} wurde gleichzeitig geändert - bitte neu laden"
+            ) from exc
+    return result
 
 
 @dataclass
@@ -1026,10 +1269,11 @@ async def _change_route(
     mutate: Callable[[list[CirculationStep]], tuple[list[CirculationStep], RouteChange]],
 ) -> RouteChange:
     """Shared frame for route edits: the instance must be a running
-    circulation at `expected_version`; `mutate` returns the route in its new
-    order (finished steps untouched) and what changed. Positions are
-    renumbered, and the instance row is touched so its version moves on -
-    a concurrent edit or step completion then conflicts (ADR 0185)."""
+    circulation at `expected_version`; `mutate` returns the route and what
+    changed, with positions as sortable keys (a new position between two
+    as a half). Positions are compacted, steps sharing one keep sharing it,
+    and the instance row is touched so its version moves on - a concurrent
+    edit or step completion then conflicts (ADR 0185)."""
     instance = await get_instance(session, instance_id)
     if instance.status != "running":
         raise InstanceNotRunningError(f"instance_id {instance_id!r} ist nicht 'running'")
@@ -1041,8 +1285,7 @@ async def _change_route(
     if not steps:
         raise RouteChangeRefused("Diese Instanz ist kein Umlauf")
     ordered, change = mutate(steps)
-    for index, step in enumerate(ordered):
-        step.position = index
+    _compact(ordered)
     for step in change.inserted:
         session.add(step)
     instance.updated_at = datetime.now(UTC)
@@ -1063,6 +1306,10 @@ def _pending(steps: list[CirculationStep]) -> list[CirculationStep]:
     return [s for s in steps if s.status == "pending"]
 
 
+def _pending_positions(steps: list[CirculationStep]) -> list[int]:
+    return sorted({s.position for s in steps if s.status == "pending"})
+
+
 def _describe_step(step: CirculationStep) -> str:
     return f"{step.kind} ({step.assignee})"
 
@@ -1075,23 +1322,40 @@ async def add_route_step(
     index: int | None,
     actor: str,
     expected_version: int | None,
+    parallel: bool = False,
+    with_current: bool = False,
 ) -> RouteChange:
     """Inserts a step among the open future ones: `index` 0 = right after the
-    current step, None = at the end."""
+    current position, None = at the end. `parallel` puts it beside the
+    future position at `index` (None: the last one) instead of before it;
+    `with_current` beside the open steps of the current position (P109-S2)."""
 
     def mutate(steps):
-        step = _new_step(
-            instance_id, 0, entry, status="pending", added_by=actor, now=datetime.now(UTC)
-        )
-        pending = _pending(steps)
-        ordered = list(steps)
-        if index is None or index >= len(pending):
-            ordered.append(step)
+        now = datetime.now(UTC)
+        positions = _pending_positions(steps)
+        if with_current:
+            current = [s for s in steps if s.status == "current"]
+            if not current or current[0].kind == RUECKLAUF:
+                raise RouteChangeRefused("Es gibt keine laufende Position, der er sich anschließt")
+            step = _new_step(
+                instance_id, current[0].position, entry, status="current", added_by=actor, now=now
+            )
+        elif parallel:
+            if not positions:
+                raise RouteChangeRefused("Es gibt keine künftige Position, der er sich anschließt")
+            target = positions[-1] if index is None else positions[min(index, len(positions) - 1)]
+            step = _new_step(instance_id, target, entry, status="pending", added_by=actor, now=now)
         else:
-            if index < 0:
+            if index is not None and index < 0:
                 raise RouteChangeRefused("Ungültige Position")
-            ordered.insert(ordered.index(pending[index]), step)
-        return ordered, RouteChange(
+            if index is None or index >= len(positions):
+                position = max(s.position for s in steps) + 1
+            else:
+                position = positions[index] - 0.5
+            step = _new_step(
+                instance_id, position, entry, status="pending", added_by=actor, now=now
+            )
+        return steps + [step], RouteChange(
             instance=None, description=f"Schritt ergänzt: {_describe_step(step)}", inserted=[step]
         )
 
@@ -1132,22 +1396,33 @@ async def remove_route_step(
 async def reorder_route(
     session: AsyncSession,
     instance_id: str,
-    step_ids: list[str],
+    step_ids: list[str] | None,
     *,
     expected_version: int | None,
+    groups: list[list[str]] | None = None,
 ) -> RouteChange:
-    """New order of the future steps; `step_ids` must name exactly them."""
+    """New order of the future steps: `step_ids` one per position, or
+    `groups` - each a list of steps that run in parallel (P109-S2). Both must
+    name exactly the future steps."""
+    groups = groups if groups is not None else [[i] for i in (step_ids or [])]
 
     def mutate(steps):
         pending = _pending(steps)
-        if sorted(step_ids) != sorted(s.id for s in pending) or len(set(step_ids)) != len(step_ids):
+        named = [i for group in groups for i in group]
+        if (
+            sorted(named) != sorted(s.id for s in pending)
+            or len(set(named)) != len(named)
+            or any(not group for group in groups)
+        ):
             raise RouteChangeRefused(
                 "Die neue Reihenfolge muss genau die künftigen Schritte enthalten"
             )
         by_id = {s.id: s for s in pending}
-        queue = iter(by_id[i] for i in step_ids)
-        ordered = [next(queue) if s.status == "pending" else s for s in steps]
-        return ordered, RouteChange(instance=None, description="Reihenfolge geändert")
+        base = max((s.position for s in steps if s.status != "pending"), default=-1) + 1
+        for offset, group in enumerate(groups):
+            for step_id in group:
+                by_id[step_id].position = base + offset
+        return steps, RouteChange(instance=None, description="Reihenfolge geändert")
 
     return await _change_route(session, instance_id, expected_version, mutate)
 
@@ -1160,11 +1435,13 @@ async def recall_route_step(
     actor: str,
     reason: str,
     expected_version: int | None,
+    step_id: str | None = None,
 ) -> RouteChange:
-    """Takes the current step back and gives it to someone else (`redirect`,
-    a route entry - e.g. back to the author). The ready task stays the same
-    engine task; its claim is released. The remaining future steps follow
-    unchanged."""
+    """Takes an open step back and gives it to someone else (`redirect`, a
+    route entry - e.g. back to the author). With several open steps at the
+    current position, `step_id` names which (P109-S2). The ready task stays
+    the same engine task; its claim is released when it was the only open
+    step. The future steps follow unchanged."""
     ready = await get_ready_tasks(session, instance_id)
     task = next(
         (t for t in ready if t.extensions.get("taskType") == spiff_adapter.CIRCULATION_TASK_TYPE),
@@ -1173,25 +1450,33 @@ async def recall_route_step(
     claim = await get_task_claim(session, instance_id, task.id) if task else None
 
     def mutate(steps):
-        current = next((s for s in steps if s.status == "current"), None)
+        open_steps = [s for s in steps if s.status == "current"]
+        if step_id is not None:
+            current = next((s for s in open_steps if s.id == step_id), None)
+        elif len(open_steps) == 1:
+            current = open_steps[0]
+        else:
+            current = None
         if current is None or task is None:
             raise RouteChangeRefused(
                 "Es gibt keinen laufenden Schritt, der zurückgeholt werden kann"
+                if step_id is not None or not open_steps
+                else "Mehrere Schritte sind offen - bitte den zurückzuholenden angeben"
             )
         now = datetime.now(UTC)
         current.status = "recalled"
         current.closed_by = actor
         current.closed_at = now
         current.close_reason = reason
-        step = _new_step(instance_id, 0, redirect, status="current", added_by=actor, now=now)
-        ordered = list(steps)
-        ordered.insert(ordered.index(current) + 1, step)
+        step = _new_step(
+            instance_id, current.position, redirect, status="current", added_by=actor, now=now
+        )
         change = RouteChange(
             instance=None,
             description=f"Zurückgeholt: {_describe_step(current)} -> {_describe_step(step)}",
             inserted=[step],
         )
-        if claim is not None:
+        if claim is not None and len(open_steps) == 1:
             change.released_claims.append(
                 ReleasedClaim(
                     principal_id=claim.principal_id,
@@ -1200,10 +1485,10 @@ async def recall_route_step(
                     delegation_ids=list(claim.granted_delegation_ids or []),
                 )
             )
-        return ordered, change
+        return steps + [step], change
 
     change = await _change_route(session, instance_id, expected_version, mutate)
-    if claim is not None:
+    if change.released_claims and claim is not None:
         await session.delete(claim)
         await session.flush()
     return change
@@ -1657,6 +1942,33 @@ async def list_indexed_ready_tasks(
             responsible_match.append(
                 and_(ReadyTask.responsible_type == "role", ReadyTask.responsible.in_(roles))
             )
+        # Parallel circulation steps (P109-S2): the task is indexed under its
+        # first open step, but every open step's assignee may work on it.
+        step_match = [
+            and_(
+                CirculationStep.assignee_type == "principal",
+                CirculationStep.assignee == principal_id,
+            )
+        ]
+        if group_names:
+            step_match.append(
+                and_(
+                    CirculationStep.assignee_type == "group",
+                    CirculationStep.assignee.in_(group_names),
+                )
+            )
+        responsible_match.append(
+            and_(
+                ReadyTask.task_type == spiff_adapter.CIRCULATION_TASK_TYPE,
+                exists(
+                    select(CirculationStep.id).where(
+                        CirculationStep.instance_id == ReadyTask.instance_id,
+                        CirculationStep.status == "current",
+                        or_(*step_match),
+                    )
+                ),
+            )
+        )
         query = query.where(
             or_(
                 TaskClaim.principal_id == principal_id,

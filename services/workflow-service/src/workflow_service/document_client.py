@@ -44,5 +44,19 @@ class DocumentServiceClient:
         response.raise_for_status()
         return response.json()
 
+    async def current_versions(self, document_ids: list[str]) -> dict[str, int]:
+        """The current version of each document (P109-S2); a document without
+        one (a paper item) or unreadable is left out."""
+        if not document_ids:
+            return {}
+        response = await self._client.post(
+            "/documents/versions/current/batch", json={"document_ids": document_ids}
+        )
+        response.raise_for_status()
+        return {
+            doc_id: version["version_number"]
+            for doc_id, version in response.json()["versions"].items()
+        }
+
     async def close(self) -> None:
         await self._client.aclose()
