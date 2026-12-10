@@ -1276,3 +1276,10 @@ The object-type editor has a section „Office-Eigenschaften" for document types
 or an attribute and the name in the file (placeholder: the `OGDoc.` default). Missing fields, unknown
 attributes and duplicate names are named before saving, mirroring object-type-service.
 `object-type-editor.test.tsx` (+2).
+
+## Signing authority (P109-S3, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md))
+
+„Zeichnungsbefugnisse" (`admin.signing_authority`):
+- the rules with type, authority, role or org unit, Vorbehalt and note;
+- adding (document types only, every type as default) and removing.
+- `signing-authority.test.tsx` (3, with axe).

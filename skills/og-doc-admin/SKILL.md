@@ -114,6 +114,7 @@ only if the admin wants one, then follow the workflow above.
 | Address book: import vCards, merge duplicates, deletion request (anonymise), privacy review | `recipes/27-contacts.md` |
 | Paper items: what is lent or overdue, move, lend, return; who gets the reminder | `recipes/28-paper-items.md` |
 | Office properties: which fields a downloaded Word/Excel file carries (DOCPROPERTY), „steht nicht drin" | `recipes/29-office-properties.md` |
+| Signing authority: who may give the Schlusszeichnung/Billigung, Zeichnungsvorbehalt, i.A./i.V.; „darf nicht zeichnen" | `recipes/30-signing-authority.md` |
 | "Warum sieht X den Ordner Y (nicht)?" | `recipes/d1-permission.md` |
 | "Was ist fehlgeschlagen?" | `recipes/d2-failures.md` |
 | "Welche Alarme sind aktiv?" | `recipes/d3-alerts.md` |

@@ -6530,3 +6530,48 @@ export async function getReorgReport(token: string, id: string): Promise<ReorgRe
   );
   return response.json();
 }
+
+// --- Signing authority (P109-S3, ADR 0293 Decision 2): permission-service ---------------
+
+export type SigningKind = "schlusszeichnen" | "billigen";
+
+export interface SigningRule {
+  id: string;
+  object_type_id: number | null;
+  kinds: SigningKind[];
+  principal_type: "role" | "group";
+  principal_name: string;
+  reserved: boolean;
+  note: string;
+  created_by: string;
+  created_at: string;
+}
+
+export type SigningRuleInput = Omit<SigningRule, "id" | "created_by" | "created_at">;
+
+export async function listSigningRules(token: string): Promise<SigningRule[]> {
+  const response = await request("permission-service", "signing-authority/rules", {}, token);
+  return response.json();
+}
+
+export async function createSigningRule(
+  token: string,
+  rule: SigningRuleInput
+): Promise<SigningRule> {
+  const response = await request(
+    "permission-service",
+    "signing-authority/rules",
+    jsonInit(rule),
+    token
+  );
+  return response.json();
+}
+
+export async function deleteSigningRule(token: string, ruleId: string): Promise<void> {
+  await request(
+    "permission-service",
+    `signing-authority/rules/${encodeURIComponent(ruleId)}`,
+    { method: "DELETE" },
+    token
+  );
+}

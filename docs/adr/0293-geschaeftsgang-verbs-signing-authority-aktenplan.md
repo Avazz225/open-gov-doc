@@ -225,3 +225,32 @@ The plan (IMPLEMENTATION_PLAN Phase 109) is detailed as follows:
   removed - both on purpose. Probes of later sessions attach no document or delete the folder before it
   closes.
 
+## Built in P109-S3 — signing authority
+
+- **permission-service:**
+  - table `signing_authority_rule`, CRUD (`admin.signing_authority`, role „Zeichnungsbefugnisse
+    verwalten") and `GET /signing-authority/check`;
+  - a type no rule names is unrestricted (decided here, so installations without rules work as before);
+    reserved rules of a type replace its others.
+- **workflow-service:**
+  - the check on `gezeichnet`/`gebilligt` with i.A./i.V. (by rule, on behalf, or through a delegation the
+    actor holds), recorded on the step (`workflow-0003`);
+  - closing a step on behalf of its person;
+  - `POST …/route/reserve` for a supervisor of the initiator;
+  - deputies see the delegator's tasks with `deputy_for`.
+- **admin-ui** „Zeichnungsbefugnisse"; **CLI** `dms signing-authority`; **skill** recipe 30.
+- **Deferred to S4:** the rules as a configuration-package category (with the eGov route presets).
+- **Tests:**
+  - permission-service 256 (+1);
+  - workflow-service 301 (+6);
+  - admin-ui 530 (+3);
+  - CLI test (+1), skill test 364.
+- **Live on Compose** (permission- and workflow-service rebuilt):
+  - no rules: the check answers „free", and creating a rule without the right is `403`;
+  - a self-service delegation alice → deputy: the deputy saw alice's Schlusszeichnung in „Meine
+    Aufgaben" (`deputy_for`), couldn't close it on their own account, and closed it on alice's behalf
+    as `gezeichnet`, `i.V. alice`;
+  - the delegation was revoked afterwards.
+- **Not checked live:** a restricting rule. Nobody holds the new role, and the probe doesn't grant itself
+  an admin role; covered by the permission-service test against the real database.
+

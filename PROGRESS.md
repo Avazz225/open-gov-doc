@@ -72,6 +72,39 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P109-S3, signing authority
+([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S3").
+**Next: P109-S4**, routes II (user-ui route editor with positions and outcomes, the Zeichnungsleiste in
+user-ui and as a PDF page, eGov route presets, notifications, the signing rules as a package category).
+
+**What changed:**
+- **permission-service:** model `SigningAuthorityRule`; repository `list|create|delete_signing_rule`,
+  `check_signing_authority`; `GET|POST /signing-authority/rules`, `DELETE …/{id}`,
+  `GET /signing-authority/check`; role `domain-admin-signing-authority`; test cleanup includes the table.
+- **workflow-service:**
+  - `circulation_step.signing_basis`, `.acting_for` (migration `workflow-0003`);
+  - `_signing_for`/`_signing_for_task`, `_document_types`;
+  - closing on behalf (`on_behalf_of_principal_id`);
+  - `POST /instances/{id}/route/reserve` (`repository.reserve_final_signature`);
+  - deputies in `GET /tasks?eligible=me` (`deputy_for`);
+  - `PermissionServiceClient.signing_check`, `.delegators_of`.
+- **admin-ui:** page „Zeichnungsbefugnisse" (`SigningAuthority.tsx`), nav, API, i18n.
+- **CLI:** `dms signing-authority`. **Skill:** recipe 30, scenario T29.
+- **Docs:** ADR 0293 („Built in P109-S3"); permission-, workflow-service, admin-ui, CLI; CHANGELOG;
+  IMPLEMENTATION_PLAN (package category moved to S4).
+- **Versions:** none raised (`versions.py changed`: every changed component already raised since 1.0.1).
+
+**Checks:**
+- permission-service 256 (+1; full suite, after adding the table to the test cleanup); workflow-service
+  301 (+6); admin-ui 530 (+3); CLI (+1), skill test 364; ruff; API contract; `versions.py check`.
+- **Live on Compose** (permission- and workflow-service rebuilt with `ionice`):
+  - without rules the check is „free" and a rule can't be created without the right (403);
+  - a deputy saw the delegator's Schlusszeichnung (`deputy_for`), was refused on their own account and
+    signed on the delegator's behalf: `gezeichnet, i.V. alice`;
+  - the delegation was revoked.
+- **Not live:** a restricting rule (no one holds the new role; no self-granted admin role) - covered by
+  the permission-service test.
+
 **Last completed:** P109-S2, routes I
 ([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S2").
 **Next: P109-S3**, signing authority (rule table in permission-service, the check with i.A./i.V., the

@@ -9,6 +9,14 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Signing authority on circulation routes** (P109-S3, [ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md);
+  permission-, workflow-service, admin-ui, CLI):
+  - a rule table says who may give the Schlusszeichnung and the Billigung per document type, by role
+    or org unit, optionally reserved;
+  - a signature is recorded „i.A." or „i.V." with the person stood in for;
+  - a supervisor can reserve the Schlusszeichnung of a running route;
+  - deputies see the tasks of whoever they stand in for.
+
 - **Geschäftsgang on circulation routes** (P109-S2, [ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md);
   workflow-service):
   - several co-signers can work in parallel, and the route goes on when all are done;

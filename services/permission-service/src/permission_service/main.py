@@ -88,6 +88,9 @@ from permission_service.schemas import (
     ScopeLockCreate,
     ScopeLockOut,
     ScopeLockRelease,
+    SigningCheckOut,
+    SigningRuleIn,
+    SigningRuleOut,
     SupervisorAssignmentCreate,
     SupervisorAssignmentOut,
     SupervisorChainOut,
@@ -700,6 +703,94 @@ async def get_lane_members(
     except repository.UnknownBindingError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {"principal_ids": members}
+
+
+# --- Signing authority (P109-S3, ADR 0293 Decision 2) ---------------------------------
+
+
+async def _require_signing_admin(session: AsyncSession, x_dms_principal: str) -> None:
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    try:
+        await repository.require_capability(
+            session,
+            x_dms_principal,
+            "admin.signing_authority",
+            is_superuser=await _is_active_superuser(x_dms_principal),
+        )
+    except repository.MissingRequiredPermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@app.get("/signing-authority/rules", response_model=list[SigningRuleOut])
+async def list_signing_rules(session: AsyncSession = Depends(get_session)) -> list:
+    """Who may give the Schlusszeichnung and the Billigung - readable for
+    everyone, like the role catalogue."""
+    return await repository.list_signing_rules(session)
+
+
+@app.post("/signing-authority/rules", response_model=SigningRuleOut, status_code=201)
+async def create_signing_rule(
+    payload: SigningRuleIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+):
+    await _require_signing_admin(session, x_dms_principal)
+    try:
+        rule = await repository.create_signing_rule(
+            session, **payload.model_dump(), created_by=x_dms_principal
+        )
+    except repository.InvalidSigningRuleError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await session.commit()
+    await publish_event(
+        "permission.signing_rule.created",
+        SigningRuleOut.model_validate(rule).model_dump(mode="json"),
+        actor=x_dms_principal,
+    )
+    return rule
+
+
+@app.delete("/signing-authority/rules/{rule_id}", status_code=204)
+async def delete_signing_rule(
+    rule_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    await _require_signing_admin(session, x_dms_principal)
+    try:
+        rule = await repository.delete_signing_rule(session, rule_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await session.commit()
+    await publish_event(
+        "permission.signing_rule.deleted",
+        {
+            "id": rule_id,
+            "object_type_id": rule.object_type_id,
+            "principal_name": rule.principal_name,
+        },
+        actor=x_dms_principal,
+    )
+
+
+@app.get("/signing-authority/check", response_model=SigningCheckOut)
+async def check_signing_authority(
+    principal_id: str,
+    kind: str = Query(pattern=r"^(schlusszeichnen|billigen)$"),
+    object_type_id: list[int] = Query(default=[]),
+    any_type: bool = False,
+    session: AsyncSession = Depends(get_session),
+) -> SigningCheckOut:
+    """May `principal_id` give `kind` for documents of these types? `any_type`
+    (or no type) also checks the rules for every type - for a circulation
+    folder whose documents have no type."""
+    types: list[int | None] = list(object_type_id)
+    if any_type or not types:
+        types.append(None)
+    return SigningCheckOut(
+        **await repository.check_signing_authority(session, principal_id, kind, types)
+    )
 
 
 @app.get("/supervisor-chain/{principal_id}", response_model=SupervisorChainOut)

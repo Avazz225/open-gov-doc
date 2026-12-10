@@ -605,3 +605,30 @@ None yet — follows in Phase 11.
 - ~~**DMN (P14-S4)**: `DELETE /dmn-definitions/{id}` does not check whether a BPMN process definition still references it via `camunda:decisionRef`~~ — **closed in P64-S1** ([ADR 0193](../adr/0193-cross-service-reference-validation.md)): now checks and blocks with `409` when the version being deleted is the latest of its family and still referenced, see "DMN 1.3 decision tables" above. Every BPMN parse still always loads ALL newest DMN definitions (no static analysis of which `decisionRef`s a specific file actually needs) — to be revisited with very many DMN families and correspondingly more parse time, uncritical for a reference implementation. Evaluation is SpiffWorkflow's own simplified expression semantics, not a full OMG FEEL implementation (e.g. no FEEL-native date/list functions beyond what the underlying Python expression already offers).
 - **Business calendars (P14-S5, ADR 0042)**: `DELETE /business-calendars/{id}` does not check whether a BPMN file still references the calendar name via `business_days(n, "...")` — such an instance only fails with an `UnknownBusinessCalendarError` when it reaches the affected timer task. Only a single global timezone (UTC) for weekday calculation, no installation-specific timezone. No prebuilt calendar templates (e.g. German holidays) — the generic mechanism this was reserved for (config-package export/import of the `business_calendars` category, verified against `config-service`) shipped at **P14-S5**, but no actual German-holiday (or other) template content was ever authored/seeded through it. Corrected during Phase 57 Session 1: this is not "closed," the "reserved for Phase 17" framing was simply imprecise about which session built the mechanism — genuinely still open for the template content itself.
 - ~~Delegation (4.4a, P14-S11) only checks the process scope of a delegation~~ — **fixed in Post-Roadmap Phase 32 Session 2** ([ADR 0131](../adr/0131-delegation-scope-resolution-case-then-document.md)): `scope_object_type_ids`/`scope_folder_resource_ids` are now also resolved and checked, via `_resolve_business_key_scope()`. A regular, non-delegated completion remains fully ungated — the delegation check only applies when `on_behalf_of_principal_id` is explicitly set. ~~`scope_folder_resource_ids` still has no real caller in practice (no process type sets a document-keyed `business_key`), a limitation of this codebase's process types, not of the resolution logic itself.~~ — already false when written: office-addin/libreoffice-addin's "start workflow from this document" feature is a real, document-keyed `business_key` caller, confirmed during P66-S2 ([ADR 0195](../adr/0195-workflow-service-business-key-validation-and-reassign-authorization.md)). **A fourth dimension, `scope_case_resource_ids`, added in Post-Roadmap Phase 39 Session 4** ([ADR 0154](../adr/0154-document-per-document-resource-case-list-filtering-org-hierarchy-case-scope.md)) - `_resolve_business_key_scope()` returns it directly (a resolved case's own `id` IS its `resource_id`, ADR 0144, no extra field needed) - the org-hierarchy-grant endpoint now uses it to narrow grants onto the specific case, not just the process-definition family (closes ADR 0121's own named gap).
+
+### Signing authority (P109-S3, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md) Decision 2)
+
+- **When:** closing `schlusszeichnen` (`zeichnen`) as `gezeichnet` or `billigen` as `gebilligt` - through
+  `…/route/steps/{id}/close` or a plain task completion - asks permission-service for the circulation
+  folder's document types (`[None]` without documents).
+- **Outcome of the check:**
+  - on behalf of someone (`on_behalf_of_principal_id`, a real delegation, the step must be theirs):
+    they must be authorised, and the step is recorded as `i.V.` for them;
+  - else the actor by a rule: `i.A.`;
+  - else an authorised person the actor stands in for (an active delegation covering the circulation):
+    `i.V.` for them;
+  - else `403`, naming the types and a Vorbehalt;
+  - no rule for the types: nothing checked or recorded;
+  - refusals (`zurueckgegeben`, `nicht_gebilligt`) need no authority;
+  - permission-service unreachable: `503`.
+- **Recorded:** `circulation_step.signing_basis`, `.acting_for` (migration `workflow-0003`).
+- **Zeichnungsvorbehalt:** `POST /instances/{id}/route/reserve {reason, expected_version}` - a supervisor
+  of the initiator (or an active superuser):
+  - takes the Schlusszeichnung: open Schlusszeichnung steps of others are struck (a current one
+    recalled), and one for them takes the first one's place, or is appended;
+  - event `workflow.instance.modified` with `route_reserve`;
+  - their own authority is checked when they sign.
+- **Deputies:** `GET /tasks?eligible=me` includes the tasks of whoever the caller stands in for (self-
+  service delegations; the person, their groups and roles) with `deputy_for` - the value for
+  `on_behalf_of_principal_id`.
+- **Tests:** `test_signing_authority.py` (6).

@@ -46,6 +46,7 @@ from dms_cli.commands import (
     saml,
     search_index,
     share,
+    signing_authority,
     storage_encryption,
     storage_quotas,
     user,
@@ -126,6 +127,7 @@ webhook.register(app)
 value_list.register(app)
 contact.register(app)
 paper.register(app)
+signing_authority.register(app)
 # P107-S2 (ADR 0291): hand-over targets and transfers.
 handover.register(app)
 # P105-S45 (ADR 0288): the platform's tenants in fleet-management.

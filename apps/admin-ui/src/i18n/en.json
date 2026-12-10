@@ -107,7 +107,8 @@
     "accessibilitySettings": "Accessibility",
     "integrationClients": "Application connections",
     "reorganisation": "Reorganisation",
-    "valueLists": "Value lists"
+    "valueLists": "Value lists",
+    "signingAuthority": "Signing authority"
   },
   "components": {
     "pageTitle": "Components",
@@ -3013,5 +3014,34 @@
     "imported": "Import: {created} new, {updated} changed, {unchanged} unchanged.",
     "loadError": "Value lists could not be loaded.",
     "saveError": "Saving failed."
+  },
+  "signingAuthority": {
+    "pageTitle": "Signing authority",
+    "hint": "Who may give the final signature or the approval on a circulation route – per document type, by role or org unit. A type without a rule stays open. Whoever a rule authorises signs i.A.; a deputy of an authorised person signs i.V. A reservation leaves only the reserved rules for that type.",
+    "none": "No rules yet – final signature and approval are open for every type.",
+    "type": "Document type",
+    "everyType": "Every type",
+    "kinds": "Authority",
+    "kind": {
+      "schlusszeichnen": "Final signature",
+      "billigen": "Approval"
+    },
+    "who": "Who",
+    "principalType": "Kind",
+    "principal": {
+      "role": "Role",
+      "group": "Org unit/group"
+    },
+    "reserved": "Reserved",
+    "reservedLabel": "Reservation: only reserved rules count for this type",
+    "note": "Note",
+    "actions": "Actions",
+    "remove": "Remove rule for {who}",
+    "addHeading": "Add rule",
+    "choose": "– choose –",
+    "add": "Add",
+    "yes": "yes",
+    "loadError": "Signing rules could not be read",
+    "saveError": "The change failed"
   }
 }

@@ -650,6 +650,7 @@ async def complete_task(
     completed_by: str,
     data: dict,
     versions: list[dict] | None = None,
+    signing: dict | None = None,
 ) -> ProcessInstance:
     instance = await get_instance(session, instance_id)
     wf = spiff_adapter.deserialize(instance.workflow_state)
@@ -681,6 +682,7 @@ async def complete_task(
             votum=data.get("dms_votum"),
             actor=completed_by,
             versions=list(versions or []),
+            signing=signing,
         )
         data = {**data, "dms_route_more": more}
 
@@ -1102,6 +1104,7 @@ async def _close_in_route(
     votum: str | None,
     actor: str,
     versions: list[dict],
+    signing: dict | None = None,
 ) -> tuple[RouteClose, bool]:
     """Closes `step` in the route and, when its position is complete, opens
     the next one. Returns what happened and whether another position follows
@@ -1117,6 +1120,9 @@ async def _close_in_route(
     step.closed_by = actor
     step.closed_at = now
     step.versions_seen = versions
+    # P109-S3: i.A. or i.V. (and for whom) of a Schlusszeichnung/Billigung.
+    step.signing_basis = (signing or {}).get("basis")
+    step.acting_for = (signing or {}).get("acting_for")
     result = RouteClose(instance=instance, step=step, position_complete=False)
     siblings = [s for s in steps if s.position == step.position and s is not step]
     if any(s.status == "current" for s in siblings):
@@ -1200,6 +1206,7 @@ async def close_route_step(
     versions: list[dict],
     expected_version: int | None,
     completion_data: dict | None = None,
+    signing: dict | None = None,
 ) -> RouteClose:
     """Closes one open step with its outcome (P109-S2). When it was the last
     open one of its position, the circulation's engine task is completed and
@@ -1217,7 +1224,7 @@ async def close_route_step(
         raise NotFoundError(f"Schritt {step_id!r} gehört nicht zu diesem Umlauf")
     result, more = await _close_in_route(
         session, instance, steps, step, outcome=outcome, votum=votum, actor=actor,
-        versions=versions,
+        versions=versions, signing=signing,
     )  # fmt: skip
     instance.updated_at = datetime.now(UTC)
     if not result.position_complete:
@@ -1492,6 +1499,66 @@ async def recall_route_step(
         await session.delete(claim)
         await session.flush()
     return change
+
+
+async def reserve_final_signature(
+    session: AsyncSession,
+    instance_id: str,
+    *,
+    actor: str,
+    reason: str,
+    expected_version: int | None,
+) -> RouteChange:
+    """Zeichnungsvorbehalt on a running route (P109-S3, ADR 0293 Decision 2):
+    the actor takes the Schlusszeichnung - open Schlusszeichnung steps of
+    others are struck (a current one recalled) and one for the actor takes
+    the place of the first; without one, the actor's step is added at the
+    end."""
+
+    def mutate(steps):
+        now = datetime.now(UTC)
+        open_final = [
+            s
+            for s in steps
+            if s.kind in ("schlusszeichnen", "zeichnen")
+            and s.status in _OPEN_STATUSES
+            and not (s.assignee_type == "principal" and s.assignee == actor)
+        ]
+        if any(
+            s.kind in ("schlusszeichnen", "zeichnen")
+            and s.status in _OPEN_STATUSES
+            and s.assignee_type == "principal"
+            and s.assignee == actor
+            for s in steps
+        ):
+            raise RouteChangeRefused("Die Schlusszeichnung liegt bereits bei Ihnen")
+        first = min(open_final, key=lambda s: s.position) if open_final else None
+        if first is not None:
+            position = first.position
+            status = "current" if first.status == "current" else "pending"
+        else:
+            position, status = max(s.position for s in steps) + 1, "pending"
+        for step in open_final:
+            step.status = "recalled" if step.status == "current" else "removed"
+            step.closed_by = actor
+            step.closed_at = now
+            step.close_reason = f"Zeichnungsvorbehalt: {reason}"
+        step = _new_step(
+            instance_id,
+            position,
+            {"kind": "schlusszeichnen", "assignee_type": "principal", "assignee": actor,
+             "note": f"Zeichnungsvorbehalt: {reason}"},
+            status=status,
+            added_by=actor,
+            now=now,
+        )  # fmt: skip
+        return steps + [step], RouteChange(
+            instance=None,
+            description=f"Zeichnungsvorbehalt: {_describe_step(step)}",
+            inserted=[step],
+        )
+
+    return await _change_route(session, instance_id, expected_version, mutate)
 
 
 async def get_task_claim(session: AsyncSession, instance_id: str, task_id: str) -> TaskClaim | None:
@@ -1926,10 +1993,12 @@ async def list_indexed_ready_tasks(
         # "Meine Aufgaben" entirely in SQL (P95-S1f): claimed by the caller,
         # or unclaimed and nobody in particular, the caller, one of their
         # groups (by name) or one of their roles is responsible.
-        principal_id, group_names, roles = eligible_for
+        principal_id, group_names, roles, *rest = eligible_for
+        # Deputies (P109-S3): the tasks of whoever they stand in for too.
+        principals = {principal_id, *(rest[0] if rest else ())}
         responsible_match = [
             ReadyTask.responsible_type.is_(None),
-            and_(ReadyTask.responsible_type == "principal", ReadyTask.responsible == principal_id),
+            and_(ReadyTask.responsible_type == "principal", ReadyTask.responsible.in_(principals)),
         ]
         if group_names:
             responsible_match.append(
@@ -1947,7 +2016,7 @@ async def list_indexed_ready_tasks(
         step_match = [
             and_(
                 CirculationStep.assignee_type == "principal",
-                CirculationStep.assignee == principal_id,
+                CirculationStep.assignee.in_(principals),
             )
         ]
         if group_names:

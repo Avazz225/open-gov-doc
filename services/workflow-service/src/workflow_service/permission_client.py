@@ -132,3 +132,28 @@ class PermissionServiceClient(_BasePermissionServiceClient):
             return False
         response.raise_for_status()
         return True
+
+    async def signing_check(
+        self, principal_id: str, kind: str, object_type_ids: list[int | None]
+    ) -> dict:
+        """Signing authority (P109-S3, ADR 0293): may the principal give
+        `kind` (schlusszeichnen | billigen) for documents of these types? A
+        `None` among the types checks the rules for every type too."""
+        params: list[tuple[str, str]] = [("principal_id", principal_id), ("kind", kind)]
+        params += [("object_type_id", str(t)) for t in object_type_ids if t is not None]
+        if None in object_type_ids or not object_type_ids:
+            params.append(("any_type", "true"))
+        response = await self._client.get("/signing-authority/check", params=params)
+        response.raise_for_status()
+        return response.json()
+
+    async def delegators_of(self, deputy_principal_id: str) -> list[str]:
+        """Who the principal currently stands in for (self-service
+        delegations, not the grants a supervisor's claim creates)."""
+        response = await self._client.get(f"/delegations/active-for-deputy/{deputy_principal_id}")
+        response.raise_for_status()
+        return list(
+            dict.fromkeys(
+                d["delegator_principal_id"] for d in response.json() if not d.get("grant_kind")
+            )
+        )

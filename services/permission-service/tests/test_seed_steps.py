@@ -54,6 +54,9 @@ async def test_new_installations_and_the_audit_role(session):
     # P108-S6 (ADR 0292): the registry is told about overdue paper items.
     registry = await repository.get_role_by_name(session, "paper-registry")
     assert registry.permissions == ["paper.notify"]
+    # P109-S3 (ADR 0293): who keeps the signing-authority rules.
+    signing = await repository.get_role_by_name(session, "domain-admin-signing-authority")
+    assert signing.permissions == ["admin.signing_authority"]
 
 
 async def test_document_annotate_is_added_to_everyone_once(session):

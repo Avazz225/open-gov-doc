@@ -121,6 +121,9 @@ class ReadyTaskWithInstanceOut(ReadyTaskOut):
     # created_by` already existed for org-unit resolution
     # (`org_unit_of="creator"`), just never surfaced on this endpoint.
     created_by: str
+    # P109-S3: listed because the caller stands in for this principal - the
+    # value to pass as `on_behalf_of_principal_id`.
+    deputy_for: str | None = None
 
 
 class TaskCompleteRequest(BaseModel):
@@ -323,6 +326,9 @@ class RouteStepOut(BaseModel):
     votum: str | None = None
     versions_seen: list[dict] | None = None
     refers_to: list[str] | None = None
+    # P109-S3: „i.A." or „i.V." and for whom.
+    signing_basis: str | None = None
+    acting_for: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -371,3 +377,11 @@ class RouteStepCloseRequest(BaseModel):
     outcome: str | None = Field(default=None, max_length=32)
     votum: str | None = Field(default=None, max_length=10000)
     expected_version: int | None = None
+    # P109-S3: closing a step of someone the caller stands in for (an active
+    # delegation); a Schlusszeichnung is then given „i.V.".
+    on_behalf_of_principal_id: str | None = Field(default=None, max_length=256)
+
+
+class RouteReserveRequest(_InstanceOperationBase):
+    """Zeichnungsvorbehalt (P109-S3): a supervisor of the initiator takes the
+    Schlusszeichnung."""

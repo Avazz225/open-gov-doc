@@ -389,3 +389,24 @@ class GuestPrincipal(Base):
     home_tenant: Mapped[str] = mapped_column(String(64))
     label: Mapped[str] = mapped_column(String(256), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SigningAuthorityRule(Base):
+    """Who may give the Schlusszeichnung or the Billigung (P109-S3, ADR 0293
+    Decision 2): per document object type (`None`: every type), the members
+    of a role or an org unit/group by name. `reserved` marks a
+    Zeichnungsvorbehalt: where a type has reserved rules, only they count.
+    A type no rule names stays unrestricted."""
+
+    __tablename__ = "signing_authority_rule"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    object_type_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # ["schlusszeichnen", "billigen"] or one of them.
+    kinds: Mapped[list] = mapped_column(JSON)
+    principal_type: Mapped[str] = mapped_column(String(16))  # role | group
+    principal_name: Mapped[str] = mapped_column(String(256))
+    reserved: Mapped[bool] = mapped_column(Boolean, default=False)
+    note: Mapped[str] = mapped_column(String(1024), default="")
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

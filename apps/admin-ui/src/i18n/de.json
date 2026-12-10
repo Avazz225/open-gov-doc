@@ -107,7 +107,8 @@
     "accessibilitySettings": "Barrierefreiheit",
     "integrationClients": "Fachverfahren-Anbindungen",
     "reorganisation": "Reorganisation",
-    "valueLists": "Wertelisten"
+    "valueLists": "Wertelisten",
+    "signingAuthority": "Zeichnungsbefugnisse"
   },
   "components": {
     "pageTitle": "Komponenten",
@@ -3013,5 +3014,34 @@
     "imported": "Import: {created} neu, {updated} geändert, {unchanged} unverändert.",
     "loadError": "Wertelisten konnten nicht geladen werden.",
     "saveError": "Speichern fehlgeschlagen."
+  },
+  "signingAuthority": {
+    "pageTitle": "Zeichnungsbefugnisse",
+    "hint": "Wer im Umlauf schlusszeichnen oder billigen darf – je Dokumenttyp, nach Rolle oder Organisationseinheit. Ein Typ ohne Regel bleibt frei. Wer nach einer Regel befugt ist, zeichnet i.A.; wer eine befugte Person vertritt, i.V. Ein Zeichnungsvorbehalt lässt für den Typ nur die vorbehaltenen Regeln gelten.",
+    "none": "Noch keine Regeln – Schlusszeichnung und Billigung sind für alle Typen frei.",
+    "type": "Dokumenttyp",
+    "everyType": "Alle Typen",
+    "kinds": "Befugnis",
+    "kind": {
+      "schlusszeichnen": "Schlusszeichnung",
+      "billigen": "Billigung"
+    },
+    "who": "Wer",
+    "principalType": "Art",
+    "principal": {
+      "role": "Rolle",
+      "group": "Organisationseinheit/Gruppe"
+    },
+    "reserved": "Vorbehalt",
+    "reservedLabel": "Zeichnungsvorbehalt: für diesen Typ gelten nur vorbehaltene Regeln",
+    "note": "Hinweis",
+    "actions": "Aktionen",
+    "remove": "Regel für {who} entfernen",
+    "addHeading": "Regel hinzufügen",
+    "choose": "– bitte wählen –",
+    "add": "Hinzufügen",
+    "yes": "ja",
+    "loadError": "Zeichnungsregeln nicht lesbar",
+    "saveError": "Änderung fehlgeschlagen"
   }
 }

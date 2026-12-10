@@ -25,6 +25,7 @@ from permission_service.models import (
     RoleAssignment,
     ScopeLock,
     SeedStep,
+    SigningAuthorityRule,
     SupervisorAssignment,
     SystemMaintenanceMode,
 )
@@ -783,6 +784,13 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
         "paper-registry",
         "Registratur",
         ["paper.notify"],
+    ),
+    # Signing authority (P109-S3, ADR 0293 Decision 2): who keeps the rule
+    # table of who may give the Schlusszeichnung and the Billigung.
+    (
+        "domain-admin-signing-authority",
+        "Zeichnungsbefugnisse verwalten",
+        ["admin.signing_authority"],
     ),
     # Phase 59 Session 5: `POST`/`DELETE /paired-installations` previously
     # had no permission check at all (only `license_gate`) - any licensed
@@ -3045,4 +3053,109 @@ async def delete_resource_subtree(session: AsyncSession, resource_id: str) -> di
         "subtree_size": len(subtree),
         "role_assignments": removed_assignments,
         "scope_locks": removed_locks,
+    }
+
+
+# --- Signing authority (P109-S3, ADR 0293 Decision 2) ---------------------------------
+
+SIGNING_KINDS = ("schlusszeichnen", "billigen")
+
+
+class InvalidSigningRuleError(Exception):
+    """A rule that names an unknown role or group, or no kind."""
+
+
+async def list_signing_rules(session: AsyncSession) -> list[SigningAuthorityRule]:
+    rows = await session.execute(
+        select(SigningAuthorityRule).order_by(
+            SigningAuthorityRule.object_type_id.nulls_first(), SigningAuthorityRule.created_at
+        )
+    )
+    return list(rows.scalars())
+
+
+async def create_signing_rule(
+    session: AsyncSession,
+    *,
+    object_type_id: int | None,
+    kinds: list[str],
+    principal_type: str,
+    principal_name: str,
+    reserved: bool,
+    note: str,
+    created_by: str,
+) -> SigningAuthorityRule:
+    kinds = sorted(set(kinds))
+    if not kinds or any(k not in SIGNING_KINDS for k in kinds):
+        raise InvalidSigningRuleError(f"kinds: eine Auswahl aus {', '.join(SIGNING_KINDS)}")
+    name = principal_name.strip()
+    if principal_type == "role":
+        if await get_role_by_name(session, name) is None:
+            raise InvalidSigningRuleError(f"Rolle {name!r} gibt es nicht")
+    elif principal_type == "group":
+        found = await session.execute(select(Group).where(Group.name == name))
+        if found.scalars().first() is None:
+            raise InvalidSigningRuleError(f"Gruppe/Organisationseinheit {name!r} gibt es nicht")
+    else:
+        raise InvalidSigningRuleError("principal_type muss 'role' oder 'group' sein")
+    rule = SigningAuthorityRule(
+        id=str(uuid.uuid4()),
+        object_type_id=object_type_id,
+        kinds=kinds,
+        principal_type=principal_type,
+        principal_name=name,
+        reserved=reserved,
+        note=note.strip(),
+        created_by=created_by,
+        created_at=datetime.now(UTC),
+    )
+    session.add(rule)
+    await session.flush()
+    return rule
+
+
+async def delete_signing_rule(session: AsyncSession, rule_id: str) -> SigningAuthorityRule:
+    rule = await session.get(SigningAuthorityRule, rule_id)
+    if rule is None:
+        raise NotFoundError(f"Regel {rule_id!r} gibt es nicht")
+    await session.delete(rule)
+    await session.flush()
+    return rule
+
+
+async def check_signing_authority(
+    session: AsyncSession, principal_id: str, kind: str, object_type_ids: list[int | None]
+) -> dict:
+    """Whether `principal_id` may give `kind` for documents of these types.
+    Per type: the rules naming it or every type; where some are reserved
+    (Zeichnungsvorbehalt) only those; a type no rule names is unrestricted.
+    `restricted` tells whether any rule applied at all (then the outcome is
+    signed „i.A."), `missing` lists the types the principal isn't authorised
+    for, `reserved` those under a Zeichnungsvorbehalt."""
+    rules = [r for r in await list_signing_rules(session) if kind in (r.kinds or [])]
+    memberships = await principal_memberships(session, principal_id)
+    roles = set(memberships["roles"])
+    groups = {g["name"] for g in memberships["groups"]}
+
+    def holds(rule: SigningAuthorityRule) -> bool:
+        if rule.principal_type == "role":
+            return rule.principal_name in roles
+        return rule.principal_name in groups
+
+    restricted, missing, reserved_types = False, [], []
+    for type_id in dict.fromkeys(object_type_ids or [None]):
+        applicable = [r for r in rules if r.object_type_id in (type_id, None)]
+        if not applicable:
+            continue
+        restricted = True
+        reserved = [r for r in applicable if r.reserved]
+        if reserved:
+            reserved_types.append(type_id)
+        if not any(holds(r) for r in (reserved or applicable)):
+            missing.append(type_id)
+    return {
+        "allowed": not missing,
+        "restricted": restricted,
+        "missing": missing,
+        "reserved": reserved_types,
     }

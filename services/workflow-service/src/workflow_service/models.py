@@ -398,3 +398,8 @@ class CirculationStep(Base):
     versions_seen: Mapped[list | None] = mapped_column(JSON, nullable=True)
     # A `ruecklauf` step: the refused steps it hands back.
     refers_to: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Signing authority (P109-S3, ADR 0293 Decision 2): how a Schlusszeichnung
+    # or Billigung was given - `i.A.` (by a rule) or `i.V.` (as deputy of
+    # `acting_for`); `None` where no rule restricts the documents' types.
+    signing_basis: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    acting_for: Mapped[str | None] = mapped_column(String(256), nullable=True)

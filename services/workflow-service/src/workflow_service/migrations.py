@@ -161,9 +161,19 @@ async def _route_outcomes(conn: AsyncConnection) -> None:
         await conn.execute(text(statement))
 
 
+async def _signing_basis(conn: AsyncConnection) -> None:
+    """Signing authority (P109-S3, ADR 0293): i.A./i.V. and for whom."""
+    for statement in (
+        "ALTER TABLE workflow.circulation_step ADD COLUMN IF NOT EXISTS signing_basis VARCHAR(8)",
+        "ALTER TABLE workflow.circulation_step ADD COLUMN IF NOT EXISTS acting_for VARCHAR(256)",
+    ):
+        await conn.execute(text(statement))
+
+
 STEPS = [
     Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54"),
     Step(f"{SCHEMA}-0002", _route_outcomes, description="route outcomes and parallel steps"),
+    Step(f"{SCHEMA}-0003", _signing_basis, description="signing basis of a step"),
 ]
 
 

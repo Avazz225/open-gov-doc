@@ -428,3 +428,39 @@ class MachinePrincipalOut(BaseModel):
     principal_id: str
     label: str
     created_at: datetime
+
+
+# --- Signing authority (P109-S3, ADR 0293 Decision 2) ---------------------------------
+
+
+class SigningRuleIn(BaseModel):
+    # None: every document type.
+    object_type_id: int | None = None
+    kinds: list[Literal["schlusszeichnen", "billigen"]] = Field(min_length=1)
+    principal_type: Literal["role", "group"]
+    principal_name: str = Field(min_length=1, max_length=256)
+    # Zeichnungsvorbehalt: where a type has reserved rules, only they count.
+    reserved: bool = False
+    note: str = Field(default="", max_length=1024)
+
+
+class SigningRuleOut(BaseModel):
+    id: str
+    object_type_id: int | None
+    kinds: list[str]
+    principal_type: str
+    principal_name: str
+    reserved: bool
+    note: str
+    created_by: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class SigningCheckOut(BaseModel):
+    allowed: bool
+    # Whether any rule applied (the outcome is then signed „i.A.").
+    restricted: bool
+    missing: list[int | None]
+    reserved: list[int | None]

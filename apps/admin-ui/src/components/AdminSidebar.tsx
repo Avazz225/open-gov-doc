@@ -236,6 +236,12 @@ export const GROUPS: NavGroup[] = [
         labelKey: "nav.delegations",
         requiresCapability: "admin.user_management",
       },
+      // P109-S3 (ADR 0293): who may give the Schlusszeichnung and the Billigung.
+      {
+        href: "/signing-authority/",
+        labelKey: "nav.signingAuthority",
+        requiresCapability: "admin.signing_authority",
+      },
       {
         href: "/approval-settings/",
         labelKey: "nav.approvalSettings",

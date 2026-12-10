@@ -7325,8 +7325,12 @@ last.
     again or end), `workflow.route.step_closed`; live with a real Umlaufmappe.
 - **P109-S3 — Signing authority:** the rule table (permission-service, `admin.signing_authority`); the
   check with i.A./i.V.; the Zeichnungsvorbehalt; deputies see the delegator's tasks; admin UI and CLI.
+  - ✅ **Result** (ADR 0293, "Built in P109-S3"): rule table and check in permission-service; i.A./i.V.
+    on Schlusszeichnung and Billigung, on-behalf closing, `…/route/reserve`, deputies' tasks; admin UI,
+    CLI, skill recipe 30; live: i.V. through a real delegation. Rules as a package category moved to S4.
 - **P109-S4 — Routes II:** the user-ui route editor with positions and outcomes; the Zeichnungsleiste in
-  user-ui and as a PDF page (rendering-service); eGov route presets; notifications.
+  user-ui and as a PDF page (rendering-service); eGov route presets; notifications; the signing rules as
+  a configuration-package category.
 - **P109-S5 — Aktenplan I:** the entity (object-type-service, `admin.aktenplan`) with versions, units,
   draft and release; API, configuration export; the admin UI tree; the CSV/XLSX import with mapping and
   preview.

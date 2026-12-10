@@ -708,3 +708,21 @@ P32-S1 itself said was missing at the time.
 `paper-registry` („Registratur", permission `paper.notify`): its members are told about overdue paper
 items. Only a notification: lending, returning and moving need `document.write` on the item. Not
 assigned to anyone by default. Created on start like every default role.
+
+## Signing authority (P109-S3, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md) Decision 2)
+
+- **Rule table** `signing_authority_rule`:
+  - `object_type_id` (or every type), `kinds` (`schlusszeichnen`, `billigen`);
+  - `principal_type` `role` | `group` with the name;
+  - `reserved` (Zeichnungsvorbehalt), `note`.
+- **Endpoints:**
+  - `GET /signing-authority/rules` (open);
+  - `POST` and `DELETE /signing-authority/rules[/{id}]` (`admin.signing_authority`, seeded role
+    `domain-admin-signing-authority` „Zeichnungsbefugnisse verwalten"; events
+    `permission.signing_rule.created|deleted`, audited).
+- **Check:** `GET /signing-authority/check?principal_id=&kind=&object_type_id=…[&any_type=true]` →
+  `{allowed, restricted, missing, reserved}`:
+  - per type the rules naming it or every type; where some are reserved, only those;
+  - a type no rule names is unrestricted;
+  - membership by role (directly or through a group) or by group/org unit name.
+- **Tests:** `test_signing_authority.py` (1), seed test.

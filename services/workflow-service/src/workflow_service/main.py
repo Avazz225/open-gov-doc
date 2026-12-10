@@ -87,6 +87,7 @@ from workflow_service.schemas import (
     RouteRecallRequest,
     RouteRemoveRequest,
     RouteReorderRequest,
+    RouteReserveRequest,
     RouteStepCloseRequest,
     RouteStepOut,
     SendBackRequest,
@@ -1493,12 +1494,22 @@ async def list_ready_tasks(
     binding_cache: dict = {}
     caller_memberships = await _memberships(x_dms_principal) if x_dms_principal else None
     eligible_for = None
+    deputies: dict[str, dict] = {}
     if eligible == "me":
-        eligible_for = (
-            x_dms_principal,
-            {g["name"] for g in caller_memberships["groups"]},
-            set(caller_memberships["roles"]),
-        )
+        # Deputies (P109-S3, ADR 0293): the tasks of whoever they stand in for
+        # are theirs too - the person's own, their groups' and roles'.
+        try:
+            delegators = await app.state.permission_client.delegators_of(x_dms_principal)
+        except httpx.HTTPError:
+            delegators = []
+        for delegator in delegators:
+            deputies[delegator] = await _memberships(delegator)
+        groups = {g["name"] for g in caller_memberships["groups"]}
+        roles = set(caller_memberships["roles"])
+        for memberships in deputies.values():
+            groups |= {g["name"] for g in memberships["groups"]}
+            roles |= set(memberships["roles"])
+        eligible_for = (x_dms_principal, groups, roles, set(deputies))
     rows = await repository.list_indexed_ready_tasks(
         session,
         exclude_task_types=_FEDERATED_TASK_TYPES,
@@ -1507,7 +1518,7 @@ async def list_ready_tasks(
         offset=offset,
     )
     return await _task_list_entries(
-        session, rows, caller_memberships, x_dms_principal, binding_cache
+        session, rows, caller_memberships, x_dms_principal, binding_cache, deputies
     )
 
 
@@ -1517,6 +1528,7 @@ async def _task_list_entries(
     caller_memberships: dict | None,
     principal_id: str,
     binding_cache: dict,
+    deputies: dict[str, dict] | None = None,
 ) -> list[ReadyTaskWithInstanceOut]:
     routes = await repository.current_steps(
         session,
@@ -1533,6 +1545,7 @@ async def _task_list_entries(
         )
         responsible = _step_binding(step) if step else binding
         may_work = None
+        deputy_for = None
         if caller_memberships is not None:
             # "Meine Aufgaben" (P93-S1, ADR 0249): claimed by me, or
             # unclaimed and in an unbound lane or one of mine - for a
@@ -1549,6 +1562,20 @@ async def _task_list_entries(
                 may_work = responsible is None or _matches_binding(
                     caller_memberships, responsible, principal_id
                 )
+            if not may_work and claim is None:
+                # Standing in for someone (P109-S3).
+                wanted = (
+                    _open_step_bindings(step) if step else ([responsible] if responsible else [])
+                )
+                deputy_for = next(
+                    (
+                        delegator
+                        for delegator, memberships in (deputies or {}).items()
+                        if any(_matches_binding(memberships, b, delegator) for b in wanted)
+                    ),
+                    None,
+                )
+                may_work = deputy_for is not None
         entries.append(
             ReadyTaskWithInstanceOut(
                 id=task.id,
@@ -1565,6 +1592,7 @@ async def _task_list_entries(
                 process_definition_id=instance.process_definition_id,
                 business_key=instance.business_key,
                 created_by=instance.created_by,
+                deputy_for=deputy_for,
             )
         )
     return entries
@@ -2235,8 +2263,10 @@ async def complete_task(
             # Who finished the step (P85-S3, ADR 0240): a connector call that
             # follows acts on behalf of this person, see _handle_connector_task.
             data={**payload.data, LAST_COMPLETED_BY_KEY: actor_completed_by},
-            # A circulation step records the versions it saw (P109-S2).
+            # A circulation step records the versions it saw (P109-S2) and
+            # how a Schlusszeichnung/Billigung was given (P109-S3).
             versions=await _versions_seen(session, instance_id),
+            signing=await _signing_for_task(session, instance_id, task_id, payload, identity.actor),
         )
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -2886,6 +2916,205 @@ async def _versions_seen(session: AsyncSession, instance_id: str) -> list[dict]:
     ]
 
 
+# Signing authority (P109-S3, ADR 0293 Decision 2): the kinds and outcomes
+# the rule table governs.
+_SIGNING_KINDS = {"schlusszeichnen": "schlusszeichnen", "zeichnen": "schlusszeichnen",
+                  "billigen": "billigen"}  # fmt: skip
+_SIGNED_OUTCOMES = {"gezeichnet", "gebilligt"}
+
+
+async def _document_types(instance) -> list[int | None]:
+    """The object types of the circulation folder's documents; `[None]` when
+    it has none (then only the rules for every type count)."""
+    if not instance.business_key:
+        return [None]
+    try:
+        document_ids = await app.state.case_client.document_ids(instance.business_key) or []
+        types = []
+        for document_id in document_ids:
+            document = await app.state.document_client.get_document(document_id)
+            types.append((document or {}).get("object_type_id"))
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=503, detail="Dokumenttypen der Umlaufmappe nicht lesbar"
+        ) from exc
+    return list(dict.fromkeys(types)) or [None]
+
+
+def _describe_types(types: list) -> str:
+    return ", ".join("ohne Typ" if t is None else f"Typ {t}" for t in types)
+
+
+async def _signing_for(
+    session: AsyncSession,
+    instance_id: str,
+    kind: str,
+    outcome: str | None,
+    actor: str,
+    on_behalf_of: str | None,
+) -> dict | None:
+    """How a Schlusszeichnung or Billigung is given, or `403` when it may
+    not be (P109-S3):
+    - on behalf of someone: that person must be authorised - „i.V." (also
+      where no rule applies: standing in is recorded either way);
+    - else the actor by a rule - „i.A."; failing that, whoever the actor
+      stands in for (an active delegation covering this circulation) -
+      „i.V." for them.
+    Other kinds, a refusal outcome, and documents no rule restricts: no
+    check, nothing recorded."""
+    signing_kind = _SIGNING_KINDS.get(kind)
+    effective = outcome or repository.KIND_OUTCOMES.get(kind, ("",))[0]
+    if signing_kind is None or effective not in _SIGNED_OUTCOMES:
+        return None
+    instance = await repository.get_instance(session, instance_id)
+    types = await _document_types(instance)
+    check = app.state.permission_client.signing_check
+    try:
+        if on_behalf_of:
+            result = await check(on_behalf_of, signing_kind, types)
+            if result["allowed"]:
+                # Standing in is „i.V." whether or not a rule applies.
+                return {"basis": "i.V.", "acting_for": on_behalf_of}
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"{on_behalf_of} hat keine Zeichnungsbefugnis für "
+                    f"{_describe_types(result['missing'])}"
+                ),
+            )
+        own = await check(actor, signing_kind, types)
+        if not own["restricted"]:
+            return None
+        if own["allowed"]:
+            return {"basis": "i.A.", "acting_for": None}
+        object_type_id, folder_resource_id, case_resource_id = await _resolve_business_key_scope(
+            instance.business_key, actor
+        )
+        for delegator in await app.state.permission_client.delegators_of(actor):
+            covered = await app.state.permission_client.check_delegation(
+                deputy_principal_id=actor,
+                delegator_principal_id=delegator,
+                process_definition_id=instance.process_definition_id,
+                object_type_id=object_type_id,
+                folder_resource_id=folder_resource_id,
+                case_resource_id=case_resource_id,
+            )
+            if covered and (await check(delegator, signing_kind, types))["allowed"]:
+                return {"basis": "i.V.", "acting_for": delegator}
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=503, detail="Zeichnungsbefugnis nicht prüfbar - bitte erneut versuchen"
+        ) from exc
+    word = "Schlusszeichnung" if signing_kind == "schlusszeichnen" else "Billigung"
+    reserved = " (Zeichnungsvorbehalt)" if own["reserved"] else ""
+    raise HTTPException(
+        status_code=403,
+        detail=(
+            f"Keine Befugnis zur {word} für {_describe_types(own['missing'])}{reserved} - "
+            "weder nach den Zeichnungsregeln noch in Vertretung"
+        ),
+    )
+
+
+async def _signing_for_task(
+    session: AsyncSession, instance_id: str, task_id: str, payload, actor: str
+) -> dict | None:
+    """The same check for a plain completion of a circulation task (one open
+    step, its outcome in `data.dms_outcome`)."""
+    steps = await repository.get_route(session, instance_id)
+    open_steps = [s for s in steps if s.status == "current"]
+    if len(open_steps) != 1:
+        return None
+    tasks = await repository.get_ready_tasks(session, instance_id)
+    task = next((t for t in tasks if t.id == task_id), None)
+    if task is None or not _is_circulation_task(task):
+        return None
+    return await _signing_for(
+        session,
+        instance_id,
+        open_steps[0].kind,
+        payload.data.get("dms_outcome"),
+        actor,
+        payload.on_behalf_of_principal_id,
+    )
+
+
+@app.post(
+    "/instances/{instance_id}/route/reserve",
+    response_model=RouteOut,
+    dependencies=[Depends(_license_gate("write"))],
+)
+async def reserve_final_signature(
+    instance_id: str,
+    payload: RouteReserveRequest,
+    x_dms_maintenance_active: str = Header(default="false"),
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> RouteOut:
+    """Zeichnungsvorbehalt (P109-S3, ADR 0293 Decision 2): a supervisor of the
+    initiator takes the Schlusszeichnung of a running circulation. Their own
+    signing authority is checked when they sign."""
+    await _reject_during_maintenance(x_dms_maintenance_active)
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    try:
+        instance = await repository.get_instance(session, instance_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    allowed = await _is_active_superuser(x_dms_principal)
+    if not allowed:
+        try:
+            allowed = await app.state.permission_client.is_supervisor_of(
+                x_dms_principal, of_principal_id=instance.created_by
+            )
+        except httpx.HTTPError:
+            allowed = False
+    if not allowed:
+        raise HTTPException(
+            status_code=403,
+            detail="Den Zeichnungsvorbehalt setzen Vorgesetzte der Person, die den Umlauf begann",
+        )
+    try:
+        change = await repository.reserve_final_signature(
+            session,
+            instance_id,
+            actor=x_dms_principal,
+            reason=payload.reason,
+            expected_version=payload.expected_version,
+        )
+    except (repository.InstanceNotRunningError, repository.ConcurrentModificationError) as exc:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except repository.RouteChangeRefused as exc:
+        await session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await session.commit()
+    await publish_event(
+        "workflow.instance.modified",
+        subject=instance_id,
+        payload={
+            "operation": "route_reserve",
+            "reason": payload.reason,
+            "target": change.description,
+            "business_key": instance.business_key,
+            "affected_claimants": [],
+            "inserted_steps": [
+                {
+                    "kind": s.kind,
+                    "assignee_type": s.assignee_type,
+                    "assignee": s.assignee,
+                    "note": s.note,
+                    "current": s.status == "current",
+                }
+                for s in change.inserted
+            ],  # fmt: skip
+            "notify_principals": [],
+        },
+        actor=x_dms_principal,
+    )
+    return await get_route(instance_id, x_dms_principal, session)
+
+
 @app.post(
     "/instances/{instance_id}/route/steps/{step_id}/close",
     response_model=RouteOut,
@@ -2912,14 +3141,22 @@ async def close_route_step(
     step = next((s for s in steps if s.id == step_id), None)
     if step is None:
         raise HTTPException(status_code=404, detail="Diesen Schritt gibt es in keinem Umlauf")
+    # Standing in for the step's person (P109-S3): a real delegation, and the
+    # represented person must be the one the step names.
+    represented = payload.on_behalf_of_principal_id or actor
+    if payload.on_behalf_of_principal_id:
+        await _require_delegation_if_on_behalf_of(session, instance_id, payload, actor)
     binding = {step.assignee_type: step.assignee}
     if not await _is_active_superuser(actor) and not _matches_binding(
-        await _memberships(actor), binding, actor
+        await _memberships(represented), binding, represented
     ):
         raise HTTPException(
             status_code=403,
             detail=f"Dieser Umlaufschritt ist {_describe_binding(binding)} zugewiesen",
         )
+    signing = await _signing_for(
+        session, instance_id, step.kind, payload.outcome, actor, payload.on_behalf_of_principal_id
+    )
     versions = await _versions_seen(session, instance_id)
     try:
         result = await repository.close_route_step(
@@ -2932,6 +3169,7 @@ async def close_route_step(
             versions=versions,
             expected_version=payload.expected_version,
             completion_data={LAST_COMPLETED_BY_KEY: actor},
+            signing=signing,
         )
     except repository.NotFoundError as exc:
         await session.rollback()
