@@ -1918,6 +1918,32 @@ export async function runEncryption(
   return response.json();
 }
 
+// The search index's full reindex (P107-S1, ADR 0291), `admin.monitoring`.
+export interface ReindexRun {
+  id: string;
+  state: "queued" | "running" | "completed" | "failed";
+  phase: "documents" | "references";
+  started_by: string;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  documents_done: number;
+  documents_failed: number;
+  renditions_requested: number;
+  references_done: number;
+  error: string | null;
+}
+
+export async function listReindexRuns(token: string): Promise<ReindexRun[]> {
+  const response = await request("search-service", "reindex", {}, token);
+  return response.json();
+}
+
+export async function startReindex(token: string): Promise<ReindexRun> {
+  const response = await request("search-service", "reindex", { method: "POST" }, token);
+  return response.json();
+}
+
 export async function reidentifyTarget(token: string, targetId: string): Promise<GuardStatusEntry> {
   const response = await request(
     "storage-service",

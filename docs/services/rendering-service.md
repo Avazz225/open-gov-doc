@@ -489,3 +489,17 @@ None yet — follows in Phase 11.
 itself (`SERVICE_PRINCIPALS`) through without a per-document check — the rule document-service has had
 since P94-S3. integration-service needs it to send a PDF rendition after it checked the user's read
 right itself. Writes (retry) stay checked.
+
+## Plain text and processing on request (P107-S1, [ADR 0291](../adr/0291-leftover-gaps-search-configuration-audit-keys.md))
+
+- **`PlainTextRenderer`:** plain-text uploads (`.txt`, `.csv`, `.md`, `.log`, or no extension with a
+  text content type) get a `substitute_text`. That is their content, as UTF-8 (UTF-8 with or without
+  BOM, else Windows-1252), without NUL bytes and cut at 5 MB. A file with another extension stays out,
+  even when its bytes look like text (a broken `.pdf`).
+- **`POST /renditions/process`** `{document_id, version_number}`, for service principals only: applies
+  the rule table to that version now. search-service's full reindex uses it for older plain-text
+  versions.
+- **Retries pick the right renderer:** several renderers share `substitute_text` (Word, slides,
+  spreadsheets, e-invoices, plain text). A retry now chooses by type and source format; before, it
+  always took the Word renderer.
+

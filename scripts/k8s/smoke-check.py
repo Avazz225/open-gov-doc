@@ -332,19 +332,27 @@ def check_hardened(ns: str, release: str) -> None:
         len(rows) >= 30 and not plain_pg,
         f"{len(rows)} connections" + (f", plain: {plain_pg}" if plain_pg else ""),
     )
-    connz = json.loads(
-        kubectl(
-            "-n",
-            ns,
-            "exec",
-            f"deploy/{prefix}nats",
-            "--",
-            "wget",
-            "-qO-",
-            "http://localhost:8222/connz?limit=1000",
-        )  # fmt: skip
-    )
-    conns = connz.get("connections", [])
+    # One server, or every server of a NATS cluster (P106-S5c): the clients
+    # spread over them.
+    nats_pods = kubectl(
+        "-n", ns, "get", "pods", "-l", "app.kubernetes.io/component=nats", "-o",
+        "jsonpath={.items[*].metadata.name}",
+    ).split()  # fmt: skip
+    conns = []
+    for pod in nats_pods:
+        connz = json.loads(
+            kubectl(
+                "-n",
+                ns,
+                "exec",
+                pod,
+                "--",
+                "wget",
+                "-qO-",
+                "http://localhost:8222/connz?limit=1000",
+            )  # fmt: skip
+        )
+        conns += connz.get("connections", [])
     check(
         "every NATS client uses TLS",
         len(conns) >= 20 and all(c.get("tls_version") for c in conns),

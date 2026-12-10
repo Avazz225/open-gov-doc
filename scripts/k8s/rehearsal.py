@@ -133,7 +133,19 @@ while time.time() < end:
         status = type(e).__name__
         detail = str(e)[:200]
     if status == 401:
+        # The access token ran out (about five minutes): sign in again and
+        # send the same request once more - an expired probe token isn't an
+        # outage (P106-S6; it showed up as the one "failure" of a drain).
         h = login()
+        try:
+            r = http.get(url, headers=h)
+            status = r.status_code
+            detail = None
+            if status != 200:
+                detail = (r.headers.get("l5d-proxy-error") or "") + " " + r.text[:200]
+        except httpx.HTTPError as e:
+            status = type(e).__name__
+            detail = str(e)[:200]
     print(json.dumps({"t": round(t, 2), "op": op, "status": status, "detail": detail,
                       "ms": round((time.time() - t) * 1000)}), flush=True)
     time.sleep(max(0, 0.5 - (time.time() - t)))
@@ -539,12 +551,19 @@ def _pods_per_node(ns: str, release: str) -> dict[str, list[str]]:
 
 
 def _unavailable(ns: str, release: str) -> list[str]:
-    deployments = json.loads(kubectl("-n", ns, "get", "deploy", "-o", "json"))["items"]
-    return [
-        d["metadata"]["name"].removeprefix(f"{release}-dms-")
-        for d in deployments
-        if (d["status"].get("availableReplicas") or 0) < (d["spec"].get("replicas") or 0)
-    ]
+    """Deployments and StatefulSets (the NATS cluster, P106-S5c) short of
+    their replicas."""
+    out = []
+    for kind, ready in (("deploy", "availableReplicas"), ("statefulset", "readyReplicas")):
+        items = json.loads(kubectl("-n", ns, "get", kind, "-o", "json"))["items"]
+        out += [
+            d["metadata"]["name"].removeprefix(f"{release}-dms-")
+            for d in items
+            if (d["status"].get(ready) or 0) < (d["spec"].get("replicas") or 0)
+            and d["metadata"]["name"].startswith(f"{release}-dms-")
+            and "-dms-pg" not in d["metadata"]["name"]
+        ]
+    return out
 
 
 def _wait_available(ns: str, release: str, seconds: int) -> tuple[float, list[str]]:

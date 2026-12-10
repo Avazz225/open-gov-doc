@@ -2934,5 +2934,22 @@
       "failed": "fehlgeschlagen",
       "skipped": "übersprungen"
     }
+  },
+  "searchIndex": {
+    "title": "Suchindex",
+    "hint": "Liest alle Dokumente neu ein, holt den Suchtext von Klartext-Dokumenten nach und ergänzt Handakten-Verweise – etwa nach einer Wiederherstellung. Läuft im Hintergrund, auch über Neustarts hinweg.",
+    "start": "Suchindex neu aufbauen",
+    "running": "Neuaufbau läuft …",
+    "none": "Noch kein Neuaufbau.",
+    "run": "Lauf",
+    "progress": "Fortschritt",
+    "counts": "{documents} Dokumente, {references} Verweise",
+    "failed": "{count} Dokumente fehlgeschlagen",
+    "renditions": "Suchtext für {count} Klartext-Versionen angefordert",
+    "loadError": "Suchindex-Läufe konnten nicht geladen werden.",
+    "state_queued": "Wartet",
+    "state_running": "Läuft",
+    "state_completed": "Fertig",
+    "state_failed": "Fehlgeschlagen"
   }
 }

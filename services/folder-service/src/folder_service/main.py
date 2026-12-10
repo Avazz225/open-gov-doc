@@ -34,7 +34,7 @@ from dms_odata.scan_api import ScanRequest, ScanResponse
 from dms_odata.sql import scan as odata_scan
 from dms_permission_client import DELETION_REGISTER_READERS, PermissionServiceClient
 from dms_registry_client import maybe_start_registration
-from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,7 +50,7 @@ from folder_service import (
 from folder_service.approval_client import ApprovalClient
 from folder_service.consumer import start_consuming
 from folder_service.document_client import DocumentClient
-from folder_service.models import Folder
+from folder_service.models import Folder, FolderDocumentReference
 from folder_service.object_type_client import ObjectTypeClient
 from folder_service.schemas import (
     AuditTraceConfigIn,
@@ -1903,6 +1903,43 @@ async def remove_folder_document_reference(
     )
     document = await app.state.document_client.get(document_id, x_dms_principal=x_dms_principal)
     return _resolve_document_reference(reference, document)
+
+
+@app.get("/document-references")
+async def list_all_document_references(
+    after_id: int = 0,
+    limit: int = Query(default=500, ge=1, le=2000),
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> list[dict]:
+    """Every active hand-folder reference across folders, paged by `after_id`
+    (the last `id` seen) - for services only (P107-S1, ADR 0291):
+    search-service's full reindex backfills its cross-index with the
+    references made before it existed. It ignores per-folder permissions,
+    so no end user may call it."""
+    if x_dms_principal not in SERVICE_PRINCIPALS:
+        raise HTTPException(status_code=403, detail="Nur für interne Dienste")
+    rows = (
+        await session.execute(
+            select(FolderDocumentReference)
+            .where(
+                FolderDocumentReference.id > after_id,
+                FolderDocumentReference.removed_at.is_(None),
+            )
+            .order_by(FolderDocumentReference.id)
+            .limit(limit)
+        )
+    ).scalars()
+    return [
+        {
+            "id": r.id,
+            "folder_id": r.folder_id,
+            "document_id": r.document_id,
+            "added_by": r.added_by,
+            "added_at": r.added_at.isoformat(),
+        }
+        for r in rows
+    ]
 
 
 @app.get(

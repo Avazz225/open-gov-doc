@@ -1,8 +1,10 @@
+import asyncio
 import logging
 import time
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 
 from dms_common import configure_logging
@@ -10,7 +12,7 @@ from dms_common.api_contract import PUBLIC
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
-from dms_db_base import build_engine, make_session_factory
+from dms_db_base import build_engine, exclusive, make_session_factory
 from dms_eventbus_client import NatsEventBusClient
 from dms_metrics_client import (
     SensorConfigClient,
@@ -19,8 +21,9 @@ from dms_metrics_client import (
 )
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from search_service import metrics, migrations, repository
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from pydantic import BaseModel
+from search_service import metrics, migrations, reindex_job, repository
 from search_service.consumer import (
     start_consuming_documents,
     start_consuming_folder_references,
@@ -28,12 +31,14 @@ from search_service.consumer import (
 )
 from search_service.document_client import DocumentServiceClient
 from search_service.folder_client import FolderServiceClient
+from search_service.models import ReindexRun
 from search_service.object_type_client import ObjectTypeServiceClient
 from search_service.ocr_client import OcrServiceClient
 from search_service.query_language import QuerySyntaxError
 from search_service.rendering_client import RenderingServiceClient
 from search_service.repository import AttrFilter
 from search_service.settings import Settings
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 settings = Settings()
@@ -90,6 +95,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         folder_client=app.state.folder_client,
     )
 
+    # The full reindex (P107-S1): one replica works a batch per tick.
+    reindex_task = asyncio.create_task(_reindex_loop(client_kwargs))
+
     registration = await maybe_start_registration(
         registry_service_base_url=settings.registry_service_base_url,
         self_address=settings.self_address,
@@ -104,6 +112,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     yield
 
+    reindex_task.cancel()
     sensor_config_proxy.unbind()
     await bounded_shutdown_step(
         "app.state.sensor_config_client.stop", app.state.sensor_config_client.stop()
@@ -361,3 +370,86 @@ async def folder_references(
         ],
         "total_returned": len(page),
     }
+
+
+# --- the full reindex (P107-S1, ADR 0291) -------------------------------------------------
+
+REINDEX_PERMISSION = "admin.monitoring"
+
+
+async def _reindex_loop(client_kwargs: dict) -> None:
+    """Works the active reindex run batch by batch; idle, it looks every 10 s."""
+    while True:
+        more = False
+        try:
+            async with exclusive(app.state.engine, "search-reindex") as leader:
+                if leader:
+                    more = await reindex_job.run_one_batch(**client_kwargs)
+        except Exception:  # noqa: BLE001 - the next tick tries again
+            logger.exception("reindex_tick_failed")
+        await asyncio.sleep(0.2 if more else 10)
+
+
+class ReindexRunOut(BaseModel):
+    model_config = {"from_attributes": True}
+
+    id: str
+    state: str
+    phase: str
+    started_by: str
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    documents_done: int
+    documents_failed: int
+    renditions_requested: int
+    references_done: int
+    error: str | None
+
+
+async def _require_reindex_admin(x_dms_principal: str) -> None:
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    if not await app.state.permission_client.has_permission(x_dms_principal, REINDEX_PERMISSION):
+        raise HTTPException(
+            status_code=403,
+            detail="Fehlende Domain-Admin-Rolle 'Monitoring-/Sensor-Konfiguration'",
+        )
+
+
+@app.post("/reindex", response_model=ReindexRunOut, status_code=202)
+async def start_reindex(
+    x_dms_principal: str = Header(default=""), session: AsyncSession = Depends(get_session)
+) -> ReindexRunOut:
+    """Starts a full reindex (operations, `admin.monitoring`). One at a time:
+    `409` while one is queued or running."""
+    await _require_reindex_admin(x_dms_principal)
+    if await reindex_job.active_run(session) is not None:
+        raise HTTPException(status_code=409, detail="Ein Neuaufbau des Suchindex läuft bereits")
+    run = ReindexRun(
+        id=str(uuid.uuid4()),
+        state="queued",
+        phase="documents",
+        started_by=x_dms_principal,
+        created_at=datetime.now(UTC),
+        version_cursor=0,
+        reference_cursor=0,
+        documents_done=0,
+        documents_failed=0,
+        renditions_requested=0,
+        references_done=0,
+    )
+    session.add(run)
+    await session.commit()
+    return ReindexRunOut.model_validate(run)
+
+
+@app.get("/reindex", response_model=list[ReindexRunOut])
+async def list_reindex_runs(
+    x_dms_principal: str = Header(default=""), session: AsyncSession = Depends(get_session)
+) -> list[ReindexRunOut]:
+    await _require_reindex_admin(x_dms_principal)
+    rows = (
+        await session.execute(select(ReindexRun).order_by(ReindexRun.created_at.desc()).limit(20))
+    ).scalars()
+    return [ReindexRunOut.model_validate(r) for r in rows]

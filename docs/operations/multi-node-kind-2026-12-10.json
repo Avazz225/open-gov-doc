@@ -1,0 +1,213 @@
+{
+  "about": "P106-S6 on kind (control plane + 2 workers; Linkerd HA; CloudNativePG 3 instances; NATS as a 3-server JetStream cluster; permission-, folder-, auth-, registry-service with 2 replicas; kind local-path storage). No images rebuilt for this run (low disk load).",
+  "rehearsal": {
+    "checks": [
+      {
+        "check": "smoke check --hardened before",
+        "ok": false
+      },
+      {
+        "check": "replicas of a service run on different nodes",
+        "ok": false
+      },
+      {
+        "check": "the database instances spread over the schedulable nodes",
+        "ok": true
+      },
+      {
+        "check": "a node drains within the PodDisruptionBudgets",
+        "ok": false
+      },
+      {
+        "check": "every Deployment is available again after the drain",
+        "ok": false
+      },
+      {
+        "check": "the API stayed available during the drain",
+        "ok": true
+      },
+      {
+        "check": "the API answered while a node was lost",
+        "ok": false
+      },
+      {
+        "check": "every Deployment runs again after the node came back",
+        "ok": true
+      },
+      {
+        "check": "every stored copy is encrypted with the current master key",
+        "ok": true
+      },
+      {
+        "check": "smoke check --hardened after",
+        "ok": true
+      }
+    ],
+    "spread": {
+      "services_with_replicas": 10,
+      "together": [
+        "auth-service",
+        "document-service",
+        "folder-service",
+        "gateway-service",
+        "permission-service",
+        "registry-service",
+        "rendering-service",
+        "search-service",
+        "virus-scan-service",
+        "workflow-service"
+      ],
+      "database_nodes": [
+        "og-doc-worker",
+        "og-doc-worker",
+        "og-doc-worker2"
+      ]
+    },
+    "drain": {
+      "node": "og-doc-worker",
+      "drain_seconds": 600.5,
+      "available_after_seconds": 301.5,
+      "missing": [
+        "audit-service",
+        "integration-service",
+        "nats"
+      ],
+      "availability": {
+        "requests": 1787,
+        "failed": 0,
+        "by_status": {
+          "200": 1787
+        },
+        "longest_gap_seconds": 0.5
+      }
+    },
+    "node_loss_unbalanced": {
+      "node": "og-doc-worker2",
+      "had_pods_of": [
+        "archival-service",
+        "auth-service",
+        "case-service",
+        "cmis-connector",
+        "config-service",
+        "document-service",
+        "favorite-service",
+        "folder-service",
+        "gateway-service",
+        "import-service",
+        "keycloak",
+        "license-service",
+        "mail-connector",
+        "migration-service",
+        "minio",
+        "monitoring-service",
+        "nats",
+        "notification-service",
+        "object-type-service",
+        "ocr-service",
+        "og-dms-pg",
+        "permission-service",
+        "plugin-orchestration-service",
+        "query-service",
+        "redis",
+        "registry-service",
+        "rendering-service",
+        "reorg-service",
+        "reporting-service",
+        "search-service",
+        "signature-service",
+        "storage-service",
+        "teamspace-service",
+        "virus-scan-service",
+        "webdav-connector",
+        "workflow-service"
+      ],
+      "deployments_dropped_after_seconds": 5.5,
+      "all_available_without_it_after_seconds": null,
+      "missing_at_end_of_window": [
+        "archival-service",
+        "audit-service",
+        "auth-service",
+        "case-service",
+        "config-service",
+        "document-service",
+        "favorite-service",
+        "folder-service",
+        "import-service",
+        "integration-service",
+        "license-service",
+        "mail-connector",
+        "migration-service",
+        "minio",
+        "monitoring-service",
+        "notification-service",
+        "object-type-service",
+        "ocr-service",
+        "permission-service",
+        "plugin-orchestration-service",
+        "query-service",
+        "registry-service",
+        "rendering-service",
+        "reorg-service",
+        "reporting-service",
+        "search-service",
+        "signature-service",
+        "storage-service",
+        "teamspace-service",
+        "virus-scan-service",
+        "workflow-service",
+        "nats"
+      ],
+      "healed_after_restart_seconds": 92.2,
+      "availability": {
+        "requests": 727,
+        "failed": 717,
+        "by_status": {
+          "200": 10,
+          "504": 2,
+          "503": 699,
+          "ReadTimeout": 15,
+          "ConnectError": 1
+        },
+        "longest_gap_seconds": 0.5
+      },
+      "note": "every two-replica service sat on the lost node: after the S5c drain nothing rebalanced them (Kubernetes doesn't after an uncordon)"
+    }
+  },
+  "node_loss_after_rebalancing": {
+    "node": "og-doc-worker2",
+    "had_pods_of": [
+      "auth-service",
+      "document-service",
+      "folder-service",
+      "gateway-service",
+      "import-service",
+      "minio",
+      "nats",
+      "og-dms-pg",
+      "permission-service",
+      "registry-service",
+      "rendering-service",
+      "search-service",
+      "virus-scan-service",
+      "workflow-service"
+    ],
+    "deployments_dropped_after_seconds": 42.3,
+    "all_available_without_it_after_seconds": null,
+    "missing_at_end_of_window": [
+      "import-service",
+      "minio",
+      "nats"
+    ],
+    "healed_after_restart_seconds": 51.2,
+    "availability": {
+      "requests": 959,
+      "failed": 0,
+      "by_status": {
+        "200": 959
+      },
+      "longest_gap_seconds": 3.0
+    },
+    "note": "after a rollout restart of the ten multi-replica Deployments (spread restored)"
+  },
+  "smoke_note": "smoke before failed only in its network probes (the probe namespace of the previous test was still terminating); --hardened alone 16/16, smoke after 20/20"
+}

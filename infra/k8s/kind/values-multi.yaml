@@ -12,3 +12,16 @@ topologySpread:
 
 # permission-, folder-, auth- and registry-service run twice by the chart's default
 # since P106-S5b.
+
+# NATS as a JetStream cluster (P106-S5c): three servers, one per node. The
+# control plane takes no workloads on kind, so the servers tolerate its taint
+# - with two workers only, losing the worker with two servers would lose the
+# quorum.
+nats:
+  cluster:
+    enabled: true
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
+

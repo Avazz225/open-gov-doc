@@ -5,7 +5,7 @@ nats.external.existingSecret instead (a tenant's account on a platform NATS).
 PVC for JetStream (-js -sd /data): streams/consumer state should survive a pod
 restart (event bus, concept 3.4).
 */}}
-{{- if .Values.nats.enabled }}
+{{- if and .Values.nats.enabled (not .Values.nats.cluster.enabled) }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -101,6 +101,160 @@ spec:
             secretName: {{ include "dms.tlsServerSecretName" (dict "root" . "component" "nats") }}
             defaultMode: 0440
         {{- end }}
+{{- end }}
+{{- /* P106-S5c (ADR 0290): NATS as a JetStream cluster - see nats.cluster. */}}
+{{- if and .Values.nats.enabled .Values.nats.cluster.enabled }}
+{{- $c := .Values.nats.cluster }}
+{{- $name := include "dms.serviceFullname" (dict "root" . "name" "nats") }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-cluster
+  labels:
+    {{- include "dms.serviceLabels" (dict "root" . "name" "nats") | nindent 4 }}
+spec:
+  # Headless, for the routes between the servers; addresses before they are
+  # ready, so the cluster can form at all.
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "dms.serviceSelectorLabels" (dict "root" . "name" "nats") | nindent 4 }}
+  ports:
+    - name: cluster
+      port: {{ $c.routePort }}
+      targetPort: cluster
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "dms.serviceLabels" (dict "root" . "name" "nats") | nindent 4 }}
+spec:
+  serviceName: {{ $name }}-cluster
+  replicas: {{ $c.replicas }}
+  # All servers at once: JetStream needs a quorum before any is ready.
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "dms.serviceSelectorLabels" (dict "root" . "name" "nats") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "dms.serviceSelectorLabels" (dict "root" . "name" "nats") | nindent 8 }}
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "dms.serviceSelectorLabels" (dict "root" . "name" "nats") | nindent 20 }}
+      {{- with $c.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: nats
+          image: {{ printf "%s%s:%s" .Values.global.image.registry .Values.nats.image.repository .Values.nats.image.tag | quote }}
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          args:
+            - "-js"
+            - "-sd"
+            - "/data"
+            - "-m"
+            - {{ .Values.nats.monitorPort | quote }}
+            - "--name"
+            - "$(POD_NAME)"
+            - "--cluster_name"
+            - {{ $c.name | quote }}
+            - "--cluster"
+            - {{ printf "nats://0.0.0.0:%v" $c.routePort | quote }}
+            - "--cluster_advertise"
+            - {{ printf "$(POD_NAME).%s-cluster:%v" $name $c.routePort | quote }}
+            - "--routes"
+            - {{ include "dms.natsRoutes" . | quote }}
+            {{- if .Values.tls.nats.enabled }}
+            - "--tls"
+            - "--tlscert=/tls/tls.crt"
+            - "--tlskey=/tls/tls.key"
+            {{- end }}
+          ports:
+            - name: client
+              containerPort: {{ .Values.nats.port }}
+            - name: cluster
+              containerPort: {{ $c.routePort }}
+            - name: monitor
+              containerPort: {{ .Values.nats.monitorPort }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            {{- if .Values.tls.nats.enabled }}
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            {{- end }}
+          # Ready once it serves clients; JetStream's own health would hold
+          # a server back until the whole cluster is current.
+          readinessProbe:
+            httpGet:
+              path: /healthz?js-server-only=true
+              port: monitor
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz?js-server-only=true
+              port: monitor
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: {{ .Values.nats.resources.memory.requests | quote }}
+              cpu: {{ .Values.nats.resources.cpu.requests | quote }}
+            limits:
+              memory: {{ .Values.nats.resources.memory.limits | quote }}
+              cpu: {{ .Values.nats.resources.cpu.limits | quote }}
+      {{- if .Values.tls.nats.enabled }}
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ include "dms.tlsServerSecretName" (dict "root" . "component" "nats") }}
+            defaultMode: 0440
+      {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.nats.persistence.storageClassName }}
+        storageClassName: {{ .Values.nats.persistence.storageClassName | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.nats.persistence.size | quote }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "dms.serviceLabels" (dict "root" . "name" "nats") | nindent 4 }}
+spec:
+  # The JetStream quorum: a drain takes at most one server at a time.
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "dms.serviceSelectorLabels" (dict "root" . "name" "nats") | nindent 6 }}
+{{- end }}
+{{- if .Values.nats.enabled }}
 ---
 apiVersion: v1
 kind: Service

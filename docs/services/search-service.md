@@ -107,13 +107,34 @@ None yet — follows in Phase 11.
 
 - **76 tests since P61-S3** (previously 75, +1, see "Permission Filtering" above and [ADR 0188](../adr/0188-config-service-export-gating-search-facet-leak-and-query-limit-clamp.md)): `test_api.py` — `test_search_facet_counts_exclude_documents_the_principal_may_not_read` (isolated folder, one principal granted `folder.read`, one denied, asserts the denied principal's `facet_counts.folder` omits the isolated folder while the allowed principal's includes it). `test_repository.py`'s two existing `facet_counts` tests updated to call `search()` first and pass its `rows` into the new `facet_counts_from_readable()`.
 
+## Full reindex (P107-S1, [ADR 0291](../adr/0291-leftover-gaps-search-configuration-audit-keys.md))
+
+The index follows events. A **full reindex** catches up what they missed: documents brought back by a
+restore, hand-folder references older than the cross-index, folder names changed since indexing, and
+plain-text documents uploaded before they got a search text.
+
+- **Start:** `POST /reindex` (202; `409` while one is queued or running), list with `GET /reindex`.
+  Both need `admin.monitoring`. Clients: admin-ui „Registry" → „Suchindex", CLI `dms search-index
+  rebuild [--wait]`/`status`.
+- **Phase `documents`:** pages through document-service's service listing (`/document-versions`)
+  and reindexes each document with the consumers' own `reindex_document`, 4 at a time.
+  - A current plain-text version without search text gets its renditions from rendering-service
+    (`POST /renditions/process`).
+  - A failing document is counted (`documents_failed`), and the run goes on.
+- **Phase `references`:** pages through folder-service's `/document-references` and upserts every
+  active hand-folder reference with its folder's current name.
+- **Resumable:** each batch of 200 commits its cursor (`reindex_run`). A loop under
+  `dms_db_base.exclusive` works one batch per tick on one replica; a restart or another replica goes
+  on from the cursor.
+- **Measured** on the development stack: 1714 documents in about four minutes.
+
 ## Open Points
 
 - **Deep paging under heavy permission filtering is not pagination-stable**: the overfetch margin (fixed factor + hard upper bound) can, for a principal with very restricted folder permissions, make a late page appear emptier than the actually available number of hits — an SQL-side join with the Permission Service is not possible due to 3.1 (no cross-service database access); a fully stable solution would be overengineering for the current scope. `GET /folder-references` (ADR 0146) shares this same limitation, same reasoning.
-- **A hand-folder reference created before Post-Roadmap Phase 35 Session 4's rollout is not backfilled into the cross-index** ([ADR 0146](../adr/0146-hand-folder-cross-index-and-work-tray-browsing.md)) — the new consumer subscribes with `deliver_new=True` rather than replaying the "folder" stream's full history, a deliberate choice to avoid an unbounded, ever-growing first-startup cost on an old stream. `folder-service`'s own table remains authoritative and unaffected; only this new cross-installation browse view has the limit. A reference is picked up once it's touched again (re-added).
+- ~~**A hand-folder reference created before Post-Roadmap Phase 35 Session 4's rollout is not backfilled into the cross-index**~~ — the full reindex (P107-S1) backfills them. ([ADR 0146](../adr/0146-hand-folder-cross-index-and-work-tray-browsing.md)) — the new consumer subscribes with `deliver_new=True` rather than replaying the "folder" stream's full history, a deliberate choice to avoid an unbounded, ever-growing first-startup cost on an old stream. `folder-service`'s own table remains authoritative and unaffected; only this new cross-installation browse view has the limit. A reference is picked up once it's touched again (re-added).
 - ~~No `pg_trgm` fuzzy matching (see ADR 0012) — only exact full-text search via Postgres' stemming logic.~~ Closed in P14-S7 — see "Query Language" above and [ADR 0044](../adr/0044-search-query-language-fuzzy-proximity.md).
 - **`attr.*` filters require `object_type_id`** — without a known object type, the attribute type (exact vs. range filter) cannot be resolved.
-- **Folder rename does not retroactively update `folder_name`** — only on the next re-index of the respective document (an accepted inconsistency, the same pattern as other "eventually consistent, updated on next touch" cases in this system).
+- **Folder rename does not retroactively update `folder_name`** (a full reindex, P107-S1, refreshes every name) — only on the next re-index of the respective document (an accepted inconsistency, the same pattern as other "eventually consistent, updated on next touch" cases in this system).
 - **No further authorization beyond the folder read-permission check** — Search Service was the first service to evaluate the `X-DMS-Principal` header injected by the gateway at all. Until **Post-Roadmap Phase 38 Session 4** ([ADR 0149](../adr/0149-teamspace-permission-anchoring-broad-rbac-retrofit.md)), this made search results MORE restrictive than direct browsing for ordinary content — `folder.read` was a narrow permission nobody held by default, while `folder-service`/`document-service`'s own core CRUD had no check at all, so a document could be fully browsable directly yet invisible in search. That session closed the gap the other way: `folder.read`/`.write`/`document.read`/`.write` are now checked (and granted to "everyone") on both direct access AND search's own row filtering, so ordinary content is now consistently visible in both, while a teamspace's root folder is consistently excluded from both for non-members (`inherit=False`). This service's own filtering logic did not change at all — only what the permission it already checked actually means installation-wide.
 - **Proximity search is limited to exactly two words** (since P14-S7, concept wording "two terms") — a general N-word sloppy phrase (like Elasticsearch/Lucene's `"a b c"~5`) was deliberately not built, see ADR 0044.
 - **Fuzzy/mixed ranking is a simple sum of independent per-leaf scores** (since P14-S7), no boolean-structure-aware `ts_rank` like in the pure non-fuzzy path — see ADR 0044 "Rationale".

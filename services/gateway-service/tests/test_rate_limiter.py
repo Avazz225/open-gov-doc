@@ -109,3 +109,17 @@ async def test_a_connection_closed_by_redis_is_replaced(make_limiter):
     finally:
         await admin.aclose()
     assert await limiter.allow(key)
+
+
+async def test_an_unreachable_redis_lets_requests_through():
+    """P106-S5c (ADR 0290), found in the kind drain: with Redis away (moving
+    to another node) the limiter failed every request with a 500. It fails
+    open now - nothing listens on the port below."""
+    from gateway_service.rate_limiter import RateLimiter
+
+    limiter = RateLimiter(redis_url="redis://127.0.0.1:9/0", max_requests=1, window_seconds=60)
+    try:
+        assert await limiter.allow("client-a") is True
+        assert await limiter.allow("client-a") is True  # no counter: still open
+    finally:
+        await limiter.aclose()

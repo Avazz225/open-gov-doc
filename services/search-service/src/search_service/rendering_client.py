@@ -31,5 +31,17 @@ class RenderingServiceClient:
                 return content_response.content.decode("utf-8", errors="replace")
         return None
 
+    async def process_version(self, document_id: str, version_number: int) -> None:
+        """Has rendering-service apply its rules to a version now (P107-S1):
+        a version uploaded before its renderer existed (plain text) gets
+        its substitute text, and `rendering.completed` reindexes it."""
+        response = await self._client.post(
+            "/renditions/process",
+            json={"document_id": document_id, "version_number": version_number},
+            # A service principal: the endpoint is for services only.
+            headers={"X-DMS-Principal": "search-service"},
+        )
+        response.raise_for_status()
+
     async def close(self) -> None:
         await self._client.aclose()

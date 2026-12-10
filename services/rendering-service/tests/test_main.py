@@ -95,3 +95,14 @@ def test_p88_s2c_breakdown_is_off_by_default_and_on_with_its_cost_level(client):
     finally:
         config._overrides = {}
     assert "rendering_probe_duration_seconds{" in text
+
+
+def test_processing_a_version_is_for_services_only(client):
+    """P107-S1 (ADR 0291): search-service's reindex has a version rendered
+    now; an end user may not trigger it."""
+    response = client.post(
+        "/renditions/process",
+        json={"document_id": "d", "version_number": 1},
+        headers={"X-DMS-Principal": "alice"},
+    )
+    assert response.status_code == 403

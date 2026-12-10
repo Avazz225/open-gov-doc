@@ -227,6 +227,12 @@ the services of the second site pointed at it. With asynchronous replication bet
 site loss can cost the last seconds of commits; a synchronous standby across 100 km costs about 1 ms
 of round trip per commit.
 
+## After a restore: rebuild the search index (P107-S1)
+
+A restore brings documents back without events, so search-service doesn't know them. Start a full
+reindex afterwards: admin-ui „Registry" → „Suchindex", or `dms search-index rebuild --wait`
+(`admin.monitoring`). It also backfills old hand-folder references and refreshes folder names.
+
 ## Deliberately not part of P11-S3/S4
 
 - **Search index rebuild (step 7)**: would require fully reconnecting the app stack

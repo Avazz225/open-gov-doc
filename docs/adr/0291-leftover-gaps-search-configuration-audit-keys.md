@@ -1,0 +1,90 @@
+# 0291 — Leftover gaps: search, configuration, audit trail, key rotation
+
+**Status:** accepted (planning round 2026-12-07; built from P107-S1)
+**Context:** Phase 107. The planning round after phase 105 (IMPLEMENTATION_PLAN „Phase 106+") collected
+gaps of about one session each, found in ADRs 0270–0289 and the service docs.
+
+## Context
+
+- **Plain text isn't searchable.** Neither OCR nor any renderer gives a `text/plain` upload a search
+  text, so a `.txt` document is found by its title and attributes only.
+- **The search index has no full rebuild.** It follows events, and what it misses stays missing:
+  - documents brought back by a restore, which publishes no events;
+  - hand-folder references made before the cross-index existed (P35-S4 subscribed with
+    `deliver_new`);
+  - folder names changed after indexing.
+- **Configuration:**
+  - the configuration export lacks audit retention and hand-over targets, and there is no hand-over
+    CLI;
+  - a folder moved between filing areas isn't checked against the target's quota;
+  - the Aussonderung configuration has no four-eyes option.
+- **Audit trail:** storage and configuration changes publish no events.
+- **Keys:** archival-service's encryption and integration-service's secret key can't be rotated.
+
+## Decision
+
+1. **Search (P107-S1):**
+   - **Plain text:** rendering-service gives plain-text uploads (`text/plain`, CSV, Markdown, logs)
+     a substitute text, their content decoded to UTF-8. A file with another extension stays out,
+     even when its bytes look like text.
+   - **Full reindex:** a resumable job in search-service, started by operations
+     (`admin.monitoring`) from admin-ui or the CLI. It reads every document again, catches up the
+     renditions of current plain-text versions without search text, and backfills the hand-folder
+     references.
+     - Each batch commits its cursor; one replica works at a time (`dms_db_base.exclusive`).
+     - The owners get service-only listings for it: document-service's `/document-versions`
+       (existing) and folder-service's `/document-references`.
+2. **Configuration and placement (P107-S2):** audit retention and hand-over targets in the export, a
+   hand-over CLI, a quota check on moves, four-eyes for the Aussonderung configuration.
+3. **Audit trail (P107-S3):** storage and configuration changes as events; the escalation e-mail
+   resolves lane and role members.
+4. **Key rotation (P107-S4):** archival and integration keys get storage-service's keyring and
+   rewrap pattern.
+5. **Small items and phase close (P107-S5).**
+
+## Consequences
+
+- A `.txt`, `.csv` or `.md` document is found by its content once its rendition is done, a few
+  seconds after the upload. Older ones need one reindex.
+- After a restore, the operator starts a reindex. The operations guide names the step.
+- A reindex of an installation reads every document once from its owner, a load proportional to its
+  size. On the development stack: 1714 documents in about four minutes.
+
+## Built in P107-S1 — search
+
+- **rendering-service:**
+  - `PlainTextRenderer` (`renderers/plain_text.py`): UTF-8 with or without BOM, else Windows-1252;
+    NUL bytes removed; cut at 5 MB.
+    - It recognises `.txt`, `.csv`, `.md` and `.log`, or no extension with a text content type.
+    - Another extension wins over a sniffed `text/plain`: the existing tests upload broken „PDFs" of
+      text bytes, and they must stay PDFs.
+  - `POST /renditions/process` (service principals only): applies the rule table to one version
+    now.
+  - **Found and fixed:** a retry chose the *first* renderer of a type, so a failed plain-text,
+    slides or spreadsheet rendition was retried by the Word renderer. Now it chooses by type and
+    source format.
+- **folder-service:** `GET /document-references?after_id=&limit=` (service principals only): every
+  active hand-folder reference, paged.
+- **search-service:**
+  - `reindex_run` table and `reindex_job.py`: phases `documents` then `references`; batches of
+    200, 4 documents at a time; a failing document is counted, and the run goes on;
+  - a loop under `exclusive(…, "search-reindex")`;
+  - `POST /reindex` (202; 409 while one runs) and `GET /reindex`, behind `admin.monitoring`.
+- **Clients:**
+  - CLI `dms search-index rebuild [--wait]` and `status` (exit 1 when a run failed);
+  - admin-ui „Suchindex" on the „Registry" page: start it, see the latest runs, refreshed while one
+    runs.
+- **Tests:**
+  - rendering-service 144 (+2 renderer tests, +1 endpoint, 3 expectations updated: a CSV now gets a
+    substitute text);
+  - search-service 83 (+3: a full run in small batches with resumed cursors, a failing document, the
+    endpoints);
+  - folder-service 228 (+1);
+  - CLI +2; admin-ui +2.
+- **Live on Compose** (only the three changed images rebuilt, at low I/O priority):
+  - an uploaded `.txt` was found by a word of its content after 4 s;
+  - a reindex completed in about four minutes: 1714 documents, 0 failed, renditions requested for
+    1028 older plain-text versions, 55 hand-folder references backfilled;
+  - a second start meanwhile got 409.
+  - No development account holds `admin.monitoring`, so the reindex was started at search-service's
+    internal port with the registry tests' monitoring test principal; no role was granted for it.

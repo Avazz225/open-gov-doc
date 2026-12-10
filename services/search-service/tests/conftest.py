@@ -82,6 +82,7 @@ async def _clean_tables():
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
         await conn.execute(text("TRUNCATE search.search_document CASCADE"))
         await conn.execute(text("TRUNCATE search.search_folder_reference CASCADE"))
+        await conn.execute(text("TRUNCATE search.reindex_run CASCADE"))
     await eng.dispose()
     yield
 

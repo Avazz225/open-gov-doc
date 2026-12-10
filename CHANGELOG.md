@@ -9,6 +9,22 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Plain text is searchable, and the search index can be rebuilt** (P107-S1, [ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md);
+  rendering-, search-, folder-service, admin-ui, CLI):
+  - `.txt`, `.csv`, `.md` and `.log` documents are found by their content;
+  - a resumable full reindex reads every document again, catches up older plain-text documents and
+    backfills old hand-folder references (admin-ui „Registry" → „Suchindex", `dms search-index
+    rebuild`). Use it after a restore.
+
+- **Phase 106 closed — fault tolerance on several nodes** (P106-S6, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md)):
+  on a three-node kind cluster, every request was answered while a worker was drained (1787/1787) and
+  while one was stopped hard (959/959). The operator guide adds rebalancing after maintenance.
+
+- **NATS without a single point of failure** (P106-S5c, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md);
+  dms-eventbus-client, chart): services start and answer without NATS. They connect in the background,
+  and publishing meanwhile answers 503. `nats.cluster.enabled` runs three NATS servers as one JetStream
+  cluster, and the services keep each stream on three of them.
+
 - **Hot-path services run twice on Kubernetes** (P106-S5b, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md);
   chart, dms-db-base, folder-, auth-, registry-service): permission-, folder-, auth- and
   registry-service default to two replicas with a PodDisruptionBudget. Their background loops run one
@@ -569,6 +585,12 @@ versions per [SemVer](https://semver.org/).
   product attributes say „OG Doc".
 
 ### Fixed
+
+- **A failed rendition was retried by the wrong renderer** (P107-S1, rendering-service): the retry took
+  the first renderer of the type (Word), also for slides, spreadsheets and e-invoices.
+
+- **The gateway answered 500 while Redis was unavailable** (P106-S5c, gateway-service): its rate
+  limiter fails open now and logs it.
 
 - **Services stayed down after a short database or NATS outage** (P106-S5, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md);
   dms-db-base, dms-eventbus-client, every service): a service that couldn't reach them at start-up

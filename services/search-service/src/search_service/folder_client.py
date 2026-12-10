@@ -30,5 +30,14 @@ class FolderServiceClient:
         response.raise_for_status()
         return response.json()
 
+    async def list_references(self, *, after_id: int, limit: int) -> list[dict[str, Any]]:
+        """Every active hand-folder reference, paged by `after_id`
+        (folder-service's service-only listing, P107-S1)."""
+        response = await self._client.get(
+            "/document-references", params={"after_id": after_id, "limit": limit}
+        )
+        response.raise_for_status()
+        return response.json()
+
     async def close(self) -> None:
         await self._client.aclose()

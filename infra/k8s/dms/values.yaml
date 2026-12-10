@@ -2169,6 +2169,24 @@ nats:
     tag: 2.10-alpine
   port: 4222
   monitorPort: 8222
+  # NATS without a single point of failure (P106-S5c, ADR 0290): `enabled`
+  # runs `replicas` servers as a StatefulSet (one claim each), joined as one
+  # JetStream cluster; the services create their streams with
+  # `streamReplicas` copies (DMS_NATS_STREAM_REPLICAS), so losing one server
+  # loses no event and the bus keeps working. Three servers need three
+  # nodes to survive one node: they prefer different nodes, and a budget
+  # keeps the quorum (two of three) through a drain. Off = one server, as
+  # before (development, small installations). Switching on starts with
+  # empty streams on the new servers - pending events of the single server
+  # aren't moved.
+  cluster:
+    enabled: false
+    replicas: 3
+    streamReplicas: 3
+    name: og-nats
+    routePort: 6222
+    # e.g. a toleration for a control plane that should host one server.
+    tolerations: []
   persistence:
     # JetStream (-js -sd /data, see infra/docker-compose.yml) persists
     # streams/consumer state to disk - unlike Redis below, data loss on

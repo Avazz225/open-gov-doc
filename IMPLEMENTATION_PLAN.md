@@ -7156,14 +7156,27 @@ last.
     nodes, with a PodDisruptionBudget; one server stays the default for small installations.
   - Tests with NATS away at start-up; on kind the multi-node rehearsal again (drain of a NATS node, a
     lost node) without the API failing.
+  - ✅ **Result** (ADR 0290, "Built in P106-S5c"): start and answer without NATS (background connect,
+    publish → 503); `nats.cluster` (three servers, R3 streams, quorum budget); found and fixed the
+    gateway rate limiter failing with 500 without Redis; on kind a worker drained with 644/645
+    requests answered. The node-loss run is left to S6 (low disk load, user request).
 - **P106-S6 — Live verification and phase close:** the rehearsal on several nodes, operator guide
   updated, full regression.
+  - ✅ **Result** (ADR 0290, "Built in P106-S6"): on kind, three nodes — drain 1787/1787 requests
+    answered, a worker stopped hard 959/959 (gap 3 s); found: no rebalancing after an uncordon (operator
+    guide); the S5c 401 was the probe's expired token (probe fixed); full regression. **Phase 106
+    closed.**
 
 ## Phase 107 — Leftover gaps
 
 - **P107-S1 — Search:**
   - text from `text/plain` uploads gets indexed;
   - a resumable full reindex job (after a restore, and for old hand-folder references and stale
+  - ✅ **Result** (ADR 0291, "Built in P107-S1"): plain-text renderer; resumable reindex job (versions,
+    plain-text renditions, hand-folder references; one replica per batch); service listings in folder-
+    and rendering-service; admin-ui „Suchindex", CLI `dms search-index`; found and fixed retries
+    choosing the wrong renderer; live: a `.txt` found by its content, a reindex of 1714 documents in
+    about 4 min.
     folder names);
   - a CLI and an admin view.
 - **P107-S2 — Configuration and placement:**

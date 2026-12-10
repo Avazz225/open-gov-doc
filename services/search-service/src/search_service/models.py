@@ -83,3 +83,29 @@ class FolderReference(Base):
     added_by: Mapped[str] = mapped_column(String(128))
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     indexed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ReindexRun(Base):
+    """A full reindex (P107-S1, ADR 0291): every document read again from
+    its owner, plain-text versions without search text rendered, and the
+    hand-folder references backfilled. Resumable: each batch commits its
+    cursor, so a replica that takes over (or a restart) goes on where the
+    last batch ended. States: `queued`, `running`, `completed`, `failed`;
+    phases: `documents`, then `references`."""
+
+    __tablename__ = "reindex_run"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    state: Mapped[str] = mapped_column(String(16), index=True)
+    phase: Mapped[str] = mapped_column(String(16), default="documents")
+    started_by: Mapped[str] = mapped_column(String(256))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    version_cursor: Mapped[int] = mapped_column(Integer, default=0)
+    reference_cursor: Mapped[int] = mapped_column(Integer, default=0)
+    documents_done: Mapped[int] = mapped_column(Integer, default=0)
+    documents_failed: Mapped[int] = mapped_column(Integer, default=0)
+    renditions_requested: Mapped[int] = mapped_column(Integer, default=0)
+    references_done: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -2142,7 +2142,9 @@ def test_retry_instance_resumes_after_a_failed_connector_call(
             json={"created_by": "alice"},
             headers={"X-DMS-Principal": "alice"},
         )
-        assert start_response.status_code == 500
+        # A connector that can't be reached is a transient fault: 503 since
+        # P106-S1 (dms_common.faults, ADR 0290), 500 before.
+        assert start_response.status_code == 503
 
         instance_id = client.get("/instances").json()[0]["id"]
         assert client.get(f"/instances/{instance_id}").json()["status"] == "running"

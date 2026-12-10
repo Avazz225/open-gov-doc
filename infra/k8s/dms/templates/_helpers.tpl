@@ -304,6 +304,16 @@ postgresql+asyncpg://{{ include "dms.postgresUsername" .root }}:$(DMS_POSTGRES_P
 {{- end -}}
 
 {{/* DMS_NATS_URL of the bundled NATS; an external one comes from a secret (dms.baseEnv, P105-S42). */}}
+{{/* P106-S5c: the routes of a NATS cluster - every server's stable name. */}}
+{{- define "dms.natsRoutes" -}}
+{{- $name := include "dms.serviceFullname" (dict "root" . "name" "nats") -}}
+{{- $routes := list -}}
+{{- range $i := until (int .Values.nats.cluster.replicas) -}}
+{{- $routes = append $routes (printf "nats://%s-%d.%s-cluster:%v" $name $i $name $.Values.nats.cluster.routePort) -}}
+{{- end -}}
+{{- join "," $routes -}}
+{{- end -}}
+
 {{- define "dms.natsUrl" -}}
 {{ if .Values.tls.nats.enabled }}tls{{ else }}nats{{ end }}://{{ include "dms.fullname" . }}-nats:{{ .Values.nats.port }}
 {{- end -}}
@@ -442,6 +452,11 @@ unverändert beim globalen Secret. */}}
 {{- if .root.Values.nats.enabled }}
 - name: DMS_NATS_URL
   value: {{ include "dms.natsUrl" .root | quote }}
+{{- if .root.Values.nats.cluster.enabled }}
+{{/* P106-S5c (ADR 0290): every stream kept by as many NATS servers. */}}
+- name: DMS_NATS_STREAM_REPLICAS
+  value: {{ .root.Values.nats.cluster.streamReplicas | quote }}
+{{- end }}
 {{- else }}
 {{/* P105-S42 (ADR 0288): external NATS - the URL carries the account's
 credentials, so it comes from a secret. */}}

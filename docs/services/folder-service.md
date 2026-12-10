@@ -208,6 +208,12 @@ A folder subtree as a named, reusable template (e.g. a file-plan skeleton) — t
 
 Registers itself with the registry at startup (`libs/dms-registry-client`: register, periodic heartbeat, deregister on shutdown) — the basis for API gateway routing (`docs/services/gateway-service.md`). Opt-in via `DMS_REGISTRY_SERVICE_BASE_URL`/`DMS_SELF_ADDRESS`; without both values the service runs unchanged, without discovery.
 
+## All hand-folder references for services (P107-S1, [ADR 0291](../adr/0291-leftover-gaps-search-configuration-audit-keys.md))
+
+`GET /document-references?after_id=&limit=` (service principals only, `403` otherwise) pages through
+every active hand-folder reference across folders. search-service's full reindex backfills its
+cross-index with it.
+
 ## Two replicas (P106-S5b, [ADR 0290](../adr/0290-fault-tolerance-and-kubernetes-hardening.md))
 
 On Kubernetes the chart runs this service twice by default, spread over the nodes, with a

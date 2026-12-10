@@ -151,6 +151,13 @@ async def retry_rendition(
         )
         return None
 
+    # The renderer for this source format (P107-S1): several share a type.
+    renderer = (
+        get_renderer_by_type(
+            rendition_type, content_type=metadata.content_type, filename=metadata.filename
+        )
+        or renderer
+    )
     async with session_factory() as session:
         try:
             output = await renderer.render(

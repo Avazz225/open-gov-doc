@@ -72,6 +72,148 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P107-S1, search
+([ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md), „Built in P107-S1").
+**Next: P107-S2**, configuration and placement (audit retention and hand-over targets in the
+configuration export, hand-over CLI, quota check on folder moves, four-eyes for the Aussonderung
+configuration).
+
+**What changed:**
+- **rendering-service:**
+  - `PlainTextRenderer` (`.txt`/`.csv`/`.md`/`.log`, or no extension with a text type → substitute
+    text; UTF-8/BOM/Windows-1252, without NUL, cut at 5 MB);
+  - `POST /renditions/process` (service principals only);
+  - retries choose the renderer by type and source format (before: always the Word renderer).
+- **folder-service:** `GET /document-references?after_id=&limit=` (service principals only).
+- **search-service:**
+  - `reindex_run` and `reindex_job.py`: documents phase (versions listing, reindex 4 at a time,
+    plain-text renditions requested), then references phase; a batch of 200 commits its cursor;
+  - loop under `exclusive(…, "search-reindex")`;
+  - `POST`/`GET /reindex` (`admin.monitoring`, 409 while active);
+  - new client calls `list_versions`, `list_references`, `process_version`.
+- **admin-ui:** „Suchindex" on the Registry page (`SearchIndexRebuild`, start and latest runs).
+- **CLI:** `dms search-index rebuild [--wait]`, `status`.
+- **Docs:**
+  - new ADR 0291 (phase 107);
+  - search-, rendering-, folder-service, admin-ui, CLI, backup-restore („After a restore: rebuild the
+    search index");
+  - CHANGELOG, IMPLEMENTATION_PLAN.
+- **Versions:** none raised. Every touched component has been raised since release 1.0.1.
+
+**Checks:**
+- rendering-service 144 (+3; 3 expectations updated, since a CSV now gets a substitute text),
+  search-service 83 (+3), folder-service 228 (+1).
+- CLI +2, admin-ui +2 (tsc, Prettier); API contract in order; ruff, `versions.py check`.
+- All service runs in one pass with the stack and `ionice`.
+- **Live on Compose** (only rendering, search and folder rebuilt, at low I/O priority):
+  - a `.txt` was found by a word of its content after 4 s;
+  - a reindex took about 4 min: 1714 documents, 0 failed, 1028 older plain-text versions rendered,
+    55 references backfilled;
+  - a second start got 409.
+  - Started at search-service's port with the registry tests' monitoring principal: no dev account
+    holds `admin.monitoring`, and no role was granted.
+  - The probe document and folder were removed.
+
+**State left behind:** Compose stopped, kind paused; nothing of OG Doc runs.
+
+**Last completed:** P106-S6, live verification and phase close
+([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S6"). **Phase 106
+is closed.**
+**Next: P107-S1**, search (plain-text indexing, a full reindex job).
+
+**What changed:**
+- **Run on kind** (three nodes, no images rebuilt for it — low disk load), results in
+  `docs/operations/multi-node-kind-2026-12-10.json`:
+  - **drain of a worker:** 1787/1787 requests answered (gap 0.5 s). The drain itself timed out at
+    600 s: a pod bound to a local volume of the node couldn't be evicted.
+  - **a worker stopped hard, after rebalancing:** 959/959 answered (gap 3 s), all back 51 s after the
+    node returned. The node carried a DB instance, MinIO, a NATS server and one replica of each
+    hot-path service.
+  - **the same before rebalancing:** 717/727 failed. After the S5c drain every two-replica service sat
+    on one worker; Kubernetes doesn't rebalance after an uncordon. The fix is a rollout restart after
+    maintenance (operator guide).
+  - Gone while their node was down: MinIO, import- and integration-service, one NATS server (quorum
+    held).
+- **Probe fix:** S5c's single 401 was the probe's expired access token. `rehearsal.py` now signs in
+  again and repeats the request.
+- **Test fix:** workflow-service's connector test expects 503 (unreachable connector, since P106-S1).
+- **Docs:**
+  - ADR 0290 (status: built);
+  - betrieb-kubernetes („After maintenance", the measurements);
+  - CHANGELOG, IMPLEMENTATION_PLAN.
+
+**Checks:**
+- **Full regression:**
+  - 35 services, 4,043 tests. workflow-service had 1 failure in the first pass (the test above,
+    expected 500), 288 after the fix.
+  - ruff green; API contract (50 operations) in order; test debris removed.
+- **Libraries:** dms-auth-client 17, dms-common 68, dms-connector-sdk 21, dms-constraint-engine 41,
+  dms-db-base 30, dms-einvoice 17, dms-eventbus-client 29, dms-metrics-client 31, dms-odata 25,
+  dms-permission-client 19, dms-registry-client 13, dms-retry 6, dms-xdomea 46. connector-sdk and
+  registry-client need the running stack; they were run with it briefly.
+- CLI 483 (+1 skipped), license-tool 10, chart tests 34, user-ui 412, admin-ui 519.
+- `versions.py check` green.
+- Everything ran with `ionice -c3`, one after another.
+
+**State left behind:** the kind cluster is **paused** (three nodes stopped). Compose is stopped. Nothing
+of OG Doc runs.
+
+**Left open beyond phase 106:**
+- Redis, Keycloak and MinIO each run once;
+- import- and integration-service keep one replica (ReadWriteOnce);
+- no descheduler;
+- on kind a drain with pinned local volumes doesn't finish.
+
+**Last completed:** P106-S5c, NATS without a single point of failure
+([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S5c"; user decision).
+**Next: P106-S6**, live verification and phase close. Its node-loss run on several nodes is still
+open; S5c ran one drain only, to keep the disk load low.
+
+**What changed:**
+- **dms-eventbus-client:**
+  - `connect()` waits 10 s (`DMS_NATS_STARTUP_WAIT_SECONDS`, was 240), then returns without NATS and
+    connects in the background;
+  - subscriptions made meanwhile apply once connected;
+  - publishing and the dead-letter reads raise `EventBusUnavailableError` (a `ConnectionError` → 503);
+  - `ensure_stream` creates streams (own, DLQ, REPLAY) with `DMS_NATS_STREAM_REPLICAS` copies and
+    raises existing ones.
+- **Chart `nats.cluster`** (off by default): a StatefulSet of three servers, routes over a headless
+  service, preferred anti-affinity, tolerations, PDB `maxUnavailable: 1`,
+  `DMS_NATS_STREAM_REPLICAS=3` to the services. kind `values-multi.yaml` switches it on, with a
+  control-plane toleration.
+- **gateway-service:** the rate limiter fails open without Redis (it answered 500 in the drain).
+- **Scripts:**
+  - `smoke-check.py` counts NATS clients over every server;
+  - `rehearsal.py` also counts StatefulSets when checking availability.
+- **Docs:**
+  - ADR 0290, `infra/k8s/README.md` („NATS as a cluster"), betrieb-kubernetes;
+  - CHANGELOG, IMPLEMENTATION_PLAN.
+- **Versions:** none raised. dms-eventbus-client 1.1.0 and gateway-service 1.1.1 have been raised
+  since release 1.0.1.
+
+**Checks:**
+- dms-eventbus-client 29 (+3), gateway-service 50 (+1).
+- audit-, search- and notification-service green; chart tests 34 (+2); ruff, `versions.py check`.
+- **Live on kind** (low disk load, user request 2026-12-08: only six images rebuilt with
+  `ionice -c3 nice`, loaded to the two workers only; a single drain):
+  - NATS cluster of three formed;
+  - the rebuilt services' streams have R3;
+  - **worker drain in 8 s: 644/645 requests answered**, longest gap 4 s. The first drain had 20 × 500
+    from the rate limiter, now fixed.
+  - Still missing after it: audit-, integration-service and one NATS server (volumes pinned to the
+    node on kind).
+- **Open:**
+  - one 401 („Token-Validierung fehlgeschlagen") during the drain, probably a key source
+    unreachable while Keycloak moved; should be 503;
+  - Redis and Keycloak still run once.
+
+**State left behind:**
+- The kind cluster is **paused** (`docker stop` of the three nodes, user decision); `docker start
+  og-doc-control-plane og-doc-worker og-doc-worker2` brings it back. The host is back at
+  `fs.inotify.max_user_instances=128` after its reboot.
+- Compose is stopped.
+- New working rule (memory): keep disk writes low — no full image rebuilds or full kind loads.
+
 **Last completed:** P106-S5b, hot-path services redundant
 ([ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md), „Built in P106-S5b"; user request).
 **Next: P106-S5c**, NATS without a single point of failure (services start and answer without NATS;

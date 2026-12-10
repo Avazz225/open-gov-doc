@@ -87,15 +87,55 @@ def _messaging_attributes(subject: str, operation: str) -> dict[str, str]:
     }
 
 
-# NATS at start-up and later (P106-S5, ADR 0290; found in the kind rehearsal
-# with several nodes). A service whose NATS was briefly unreachable at start
+# NATS at start-up and later (P106-S5/S5c, ADR 0290; found in the kind
+# rehearsal with several nodes). A service whose NATS was briefly unreachable at start
 # exited, and Kubernetes' growing restart back-off kept it down for minutes
 # after NATS was back; a running service gave up reconnecting after
 # nats-py's default 60 attempts (about two minutes) and never got its events
 # again. Now the first connection is retried for up to
 # `DMS_NATS_STARTUP_WAIT_SECONDS` (240, inside the chart's startup probe),
 # and an established one reconnects for as long as it takes.
-DEFAULT_STARTUP_WAIT_SECONDS = 240.0
+DEFAULT_STARTUP_WAIT_SECONDS = 10.0
+
+# Since P106-S5c a service no longer needs NATS to start: after the short
+# wait above `connect()` returns anyway and a background task keeps
+# connecting. Subscriptions made meanwhile apply once it is connected;
+# publishing (or reading dead letters) meanwhile raises
+# `EventBusUnavailableError` - a `ConnectionError`, which `dms_common.faults`
+# answers with 503. Found in P106-S5: NATS away longer than the start-up wait
+# kept every restarting pod down, the request path included.
+RECONNECT_FIRST_SECONDS = 2.0
+RECONNECT_MAX_SECONDS = 15.0
+
+
+def stream_replicas() -> int:
+    """How many NATS servers keep each stream (P106-S5c): 3 on a NATS
+    cluster (the chart sets `DMS_NATS_STREAM_REPLICAS`), 1 on one server."""
+    return max(1, int(os.environ.get("DMS_NATS_STREAM_REPLICAS") or 1))
+
+
+async def ensure_stream(js: JetStreamContext, name: str, **config) -> None:
+    """Creates the stream with `stream_replicas()` copies, or raises an
+    existing one with fewer copies to that number (a release that moved from
+    one NATS server to a cluster). Another instance creating it at the same
+    time is fine."""
+    replicas = stream_replicas()
+    try:
+        info = await js.stream_info(name)
+    except NotFoundError:
+        try:
+            await js.add_stream(name=name, num_replicas=replicas, **config)
+        except Exception:  # noqa: BLE001 - another instance created it first
+            await js.stream_info(name)
+        return
+    if (info.config.num_replicas or 1) < replicas:
+        info.config.num_replicas = replicas
+        await js.update_stream(config=info.config)
+        logger.info("nats_stream_replicas_raised", extra={"stream": name, "replicas": replicas})
+
+
+class EventBusUnavailableError(ConnectionError):
+    """NATS isn't connected (yet): the operation can't run now."""
 
 
 async def _connect_waiting(url: str, seconds: float | None = None) -> nats.NATS:
@@ -164,19 +204,66 @@ class NatsEventBusClient(EventBusClient):
         self._stream_waiters: set[asyncio.Task] = set()
         self._nc: nats.NATS | None = None
         self._js: JetStreamContext | None = None
+        # P106-S5c: subscriptions made before the connection, and the task
+        # that keeps connecting when the first attempt found no NATS.
+        self._pending_subscriptions: list[tuple[tuple, dict]] = []
+        self._connect_task: asyncio.Task | None = None
+
+    @property
+    def connected(self) -> bool:
+        return self._js is not None
 
     async def connect(self) -> None:
-        self._nc = await _connect_waiting(self._url)
-        self._js = self._nc.jetstream()
+        """Connects within the start-up wait; without NATS it returns anyway
+        and keeps connecting in the background (P106-S5c)."""
+        try:
+            nc = await _connect_waiting(self._url)
+        except (OSError, TimeoutError, nats.errors.Error) as exc:
+            logger.warning(
+                "nats_unavailable_starting_without_it",
+                extra={"error": type(exc).__name__},
+            )
+            self._connect_task = asyncio.create_task(self._connect_in_background())
+            return
+        await self._on_connected(nc)
+
+    async def _connect_in_background(self) -> None:
+        delay = RECONNECT_FIRST_SECONDS
+        while True:
+            await asyncio.sleep(delay)
+            try:
+                nc = await _connect_waiting(self._url, seconds=0)
+            except (OSError, TimeoutError, nats.errors.Error):
+                delay = min(delay * 2, RECONNECT_MAX_SECONDS)
+                continue
+            try:
+                await self._on_connected(nc)
+            except Exception:  # noqa: BLE001 - e.g. the stream call failed: try again
+                logger.warning("nats_setup_after_connect_failed", exc_info=True)
+                await nc.close()
+                self._js = None
+                delay = min(delay * 2, RECONNECT_MAX_SECONDS)
+                continue
+            logger.info("nats_connected_in_background")
+            return
+
+    async def _on_connected(self, nc: nats.NATS) -> None:
+        js = nc.jetstream()
         if self._ensure_stream:
             assert self._stream is not None
-            try:
-                await self._js.stream_info(self._stream)
-            except NotFoundError:
-                await self._js.add_stream(name=self._stream, subjects=[f"{self._stream}.>"])
+            await ensure_stream(js, self._stream, subjects=[f"{self._stream}.>"])
+        self._nc, self._js = nc, js
+        pending, self._pending_subscriptions = self._pending_subscriptions, []
+        for args, kwargs in pending:
+            await self.subscribe(*args, **kwargs)
+
+    def _require_js(self) -> JetStreamContext:
+        if self._js is None:
+            raise EventBusUnavailableError("NATS ist nicht verbunden")
+        return self._js
 
     async def publish(self, subject: str, payload: bytes) -> None:
-        assert self._js is not None, "connect() muss vor publish() aufgerufen werden"
+        js = self._require_js()
         with _tracer.start_as_current_span(
             f"{subject} publish",
             kind=SpanKind.PRODUCER,
@@ -184,7 +271,7 @@ class NatsEventBusClient(EventBusClient):
         ):
             headers: dict[str, str] = {}
             propagate.inject(headers)
-            await self._js.publish(subject, payload, headers=headers or None)
+            await js.publish(subject, payload, headers=headers or None)
 
     async def subscribe(
         self,
@@ -196,7 +283,20 @@ class NatsEventBusClient(EventBusClient):
         max_concurrency: int | Callable[[], Awaitable[int]] = 1,
         wait_for_stream: bool | None = None,
     ) -> None:
-        assert self._js is not None, "connect() muss vor subscribe() aufgerufen werden"
+        if self._js is None:
+            # Not connected yet (P106-S5c): applied once the connection stands.
+            self._pending_subscriptions.append(
+                (
+                    (subject, handler),
+                    {
+                        "durable": durable,
+                        "deliver_new": deliver_new,
+                        "max_concurrency": max_concurrency,
+                        "wait_for_stream": wait_for_stream,
+                    },
+                )
+            )
+            return
         wait = WAIT_FOR_STREAM if wait_for_stream is None else wait_for_stream
         try:
             await self._subscribe_now(
@@ -400,18 +500,13 @@ class NatsEventBusClient(EventBusClient):
             )
 
     async def _ensure_replay_stream(self) -> None:
-        try:
-            await self._js.stream_info(REPLAY_STREAM)
-        except NotFoundError:
-            try:
-                await self._js.add_stream(
-                    name=REPLAY_STREAM,
-                    subjects=[f"{REPLAY_SUBJECT_PREFIX}.>"],
-                    retention=api.RetentionPolicy.WORK_QUEUE,
-                    max_age=REPLAY_MAX_AGE_SECONDS,
-                )
-            except Exception:  # noqa: BLE001 - another instance created it first
-                await self._js.stream_info(REPLAY_STREAM)
+        await ensure_stream(
+            self._js,
+            REPLAY_STREAM,
+            subjects=[f"{REPLAY_SUBJECT_PREFIX}.>"],
+            retention=api.RetentionPolicy.WORK_QUEUE,
+            max_age=REPLAY_MAX_AGE_SECONDS,
+        )
 
     async def _on_handler_failure(
         self, msg, exc: Exception, subject: str, ack, dlq_target: tuple[str, str] | None = None
@@ -465,17 +560,12 @@ class NatsEventBusClient(EventBusClient):
     async def _ensure_dlq(self) -> None:
         if self._dlq_ready:
             return
-        try:
-            await self._js.stream_info(DLQ_STREAM)
-        except NotFoundError:
-            try:
-                await self._js.add_stream(
-                    name=DLQ_STREAM,
-                    subjects=[f"{DLQ_SUBJECT_PREFIX}.>"],
-                    max_age=DLQ_MAX_AGE_SECONDS,
-                )
-            except Exception:  # noqa: BLE001 - another instance created it first
-                await self._js.stream_info(DLQ_STREAM)
+        await ensure_stream(
+            self._js,
+            DLQ_STREAM,
+            subjects=[f"{DLQ_SUBJECT_PREFIX}.>"],
+            max_age=DLQ_MAX_AGE_SECONDS,
+        )
         self._dlq_ready = True
 
     async def _dead_letter(
@@ -514,6 +604,7 @@ class NatsEventBusClient(EventBusClient):
     async def dead_letter_counts(self) -> dict[tuple[str, str], int]:
         """Dead letters waiting, per (stream, consumer) - for the
         `eventbus.dead_letters` sensor. Empty when there is no DLQ yet."""
+        self._require_js()  # P106-S5c: 503 while NATS isn't connected
         try:
             info = await self._js.stream_info(DLQ_STREAM, subjects_filter=f"{DLQ_SUBJECT_PREFIX}.>")
         except NotFoundError:
@@ -546,6 +637,7 @@ class NatsEventBusClient(EventBusClient):
     async def list_dead_letters(self, limit: int = 200) -> list[dict]:
         """Newest first, at most `limit`. Payloads are left out (see
         `get_dead_letter`)."""
+        self._require_js()  # P106-S5c: 503 while NATS isn't connected
         try:
             info = await self._js.stream_info(DLQ_STREAM)
         except NotFoundError:
@@ -564,6 +656,7 @@ class NatsEventBusClient(EventBusClient):
         return letters
 
     async def get_dead_letter(self, seq: int) -> tuple[dict, bytes] | None:
+        self._require_js()  # P106-S5c: 503 while NATS isn't connected
         try:
             raw = await self._js.get_msg(DLQ_STREAM, seq)
         except NotFoundError:
@@ -574,6 +667,7 @@ class NatsEventBusClient(EventBusClient):
         """Sends the letter to exactly the consumer that gave up on it (its
         `replay.<stream>.<consumer>` channel), then removes it from the DLQ.
         If it fails there again it comes back as a new letter."""
+        self._require_js()  # P106-S5c: 503 while NATS isn't connected
         try:
             raw = await self._js.get_msg(DLQ_STREAM, seq)
         except NotFoundError:
@@ -593,6 +687,7 @@ class NatsEventBusClient(EventBusClient):
         return letter
 
     async def discard_dead_letter(self, seq: int) -> dict | None:
+        self._require_js()  # P106-S5c: 503 while NATS isn't connected
         try:
             raw = await self._js.get_msg(DLQ_STREAM, seq)
         except NotFoundError:
@@ -681,5 +776,7 @@ class NatsEventBusClient(EventBusClient):
         risk of a hanging shutdown."""
         for task in list(self._stream_waiters):
             task.cancel()
+        if self._connect_task is not None:
+            self._connect_task.cancel()
         if self._nc is not None and not self._nc.is_closed:
             await self._nc.drain()

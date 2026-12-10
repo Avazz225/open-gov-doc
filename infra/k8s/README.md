@@ -165,6 +165,14 @@ commits) and a point-in-time restore. Switching an existing release from
 `bundled` to `cloudnativepg` starts with an empty database - move the data
 with a dump and restore (or `bootstrap.import`) first.
 
+## NATS as a cluster (P106-S5c)
+
+`nats.cluster.enabled` runs NATS as three servers (a StatefulSet, one claim each) joined as one
+JetStream cluster, with a budget that keeps the quorum through a drain. The services keep each stream on
+three servers (`DMS_NATS_STREAM_REPLICAS`). Since P106-S5c a service also starts without NATS: it
+connects in the background, and publishing answers 503 meanwhile. Off by default; kind's
+`values-multi.yaml` switches it on.
+
 ## Several nodes (P106-S5)
 
 `DMS_K8S_HARDENED=1 DMS_K8S_HA_DB=1 DMS_K8S_MULTI_NODE=1 scripts/k8s/kind-up.sh` builds a control plane

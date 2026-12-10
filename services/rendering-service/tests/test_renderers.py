@@ -296,4 +296,52 @@ def test_select_renderers_matches_expected_rules():
     assert {r.rendition_type for r in ods_renderers} == {"substitute_text", "pdf_archive"}
 
     csv_renderers = select_renderers(content_type="text/csv", filename="a.csv")
-    assert {r.rendition_type for r in csv_renderers} == {"pdf_archive"}
+    # Since P107-S1 a CSV file's content is its search text too.
+    assert {r.rendition_type for r in csv_renderers} == {"substitute_text", "pdf_archive"}
+
+
+async def test_plain_text_is_its_own_search_text():
+    """P107-S1 (ADR 0291): a plain-text upload's content becomes its
+    substitute text - UTF-8 with a BOM, Windows-1252, NUL bytes removed."""
+    from rendering_service.renderers import select_renderers
+    from rendering_service.renderers.plain_text import PlainTextRenderer
+
+    renderer = PlainTextRenderer()
+    for content_type, filename in (
+        ("text/plain; charset=utf-8", "notiz"),
+        ("text/csv", "liste.csv"),
+        (None, "protokoll.LOG"),
+        ("application/octet-stream", "readme.md"),
+        ("text/markdown", "LIESMICH"),
+    ):
+        assert renderer.supports(content_type=content_type, filename=filename), filename
+    assert not renderer.supports(content_type="application/xml", filename="rechnung.xml")
+    assert not renderer.supports(content_type="text/html", filename="seite.html")
+    # A sniffed text/plain doesn't make a broken PDF a text document.
+    assert not renderer.supports(content_type="text/plain", filename="kaputt.pdf")
+    assert any(isinstance(r, PlainTextRenderer) for r in select_renderers(
+        content_type="text/plain", filename="a.txt"))  # fmt: skip
+
+    utf8 = await renderer.render(
+        "﻿Bescheid über Gebühren\x00".encode(), filename="b.txt", content_type="text/plain"
+    )
+    assert utf8.data.decode("utf-8") == "Bescheid über Gebühren"
+    assert utf8.rendition_type == "substitute_text" and utf8.target_filename == "b.txt"
+    legacy = await renderer.render(
+        "Straße 1".encode("cp1252"), filename="alt.txt", content_type="text/plain"
+    )
+    assert legacy.data.decode("utf-8") == "Straße 1"
+
+
+def test_a_retry_picks_the_renderer_for_the_source_format():
+    """P107-S1: several renderers share `substitute_text`; a retry with the
+    source format known gets the matching one, not the first."""
+    from rendering_service.renderers import get_renderer_by_type
+    from rendering_service.renderers.docx_text import DocxTextExtractionRenderer
+    from rendering_service.renderers.plain_text import PlainTextRenderer
+
+    assert isinstance(
+        get_renderer_by_type("substitute_text", content_type="text/plain", filename="a.txt"),
+        PlainTextRenderer,
+    )
+    assert isinstance(get_renderer_by_type("substitute_text"), DocxTextExtractionRenderer)

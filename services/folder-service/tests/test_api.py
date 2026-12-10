@@ -1392,3 +1392,15 @@ def test_the_deletion_register_needs_deletion_or_retention_administration(client
     assert client.get("/deletion-register", headers={"X-DMS-Principal": ""}).status_code == 401
     other = {"X-DMS-Principal": "folder-service-test-nobody"}
     assert client.get("/deletion-register", headers=other).status_code == 403
+
+
+def test_all_document_references_are_for_services_only(client):
+    """P107-S1 (ADR 0291): search-service's reindex pages through every active
+    hand-folder reference; an end user may not."""
+    assert (
+        client.get("/document-references", headers={"X-DMS-Principal": "alice"}).status_code == 403
+    )
+    response = client.get(
+        "/document-references", params={"limit": 5}, headers={"X-DMS-Principal": "search-service"}
+    )
+    assert response.status_code == 200 and isinstance(response.json(), list)

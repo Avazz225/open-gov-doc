@@ -42,7 +42,7 @@ from rendering_service.export_pdf import (
 )
 from rendering_service.models import Rendition
 from rendering_service.ocr_client import OcrServiceClient
-from rendering_service.pipeline import retry_rendition
+from rendering_service.pipeline import process_version, retry_rendition
 from rendering_service.redaction import (
     InvalidRedactionRegionError,
     apply_redactions,
@@ -415,6 +415,34 @@ async def retry_rendition_endpoint(
     # `retry_rendition` commits via its own, separate sessions).
     async with app.state.session_factory() as fresh_session:
         return await repository.get_rendition(fresh_session, rendition_id)
+
+
+class ProcessVersionIn(BaseModel):
+    document_id: str
+    version_number: int = Field(ge=1)
+
+
+@app.post("/renditions/process", response_model=list[RenditionOut])
+async def process_version_endpoint(
+    payload: ProcessVersionIn, x_dms_principal: str = Header(default="")
+) -> list[RenditionOut]:
+    """Applies the rule table to one version now (P107-S1, ADR 0291) - for
+    services only: search-service's full reindex catches up the renditions
+    of versions uploaded before a renderer existed (plain-text documents
+    had no search text until P107-S1). Idempotent; each rendition publishes
+    `rendering.completed` as on the automatic path."""
+    if x_dms_principal not in SERVICE_PRINCIPALS:
+        raise HTTPException(status_code=403, detail="Nur für interne Dienste")
+    renditions = await process_version(
+        payload.document_id,
+        payload.version_number,
+        session_factory=app.state.session_factory,
+        document_client=app.state.document_client,
+        storage=app.state.storage,
+        publish_event=publish_event,
+        max_attempts=settings.max_rendering_attempts,
+    )
+    return [RenditionOut.model_validate(r, from_attributes=True) for r in renditions]
 
 
 @app.get("/renditions/{rendition_id}/content")

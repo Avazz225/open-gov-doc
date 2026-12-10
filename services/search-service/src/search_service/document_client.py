@@ -44,5 +44,14 @@ class DocumentServiceClient:
         response.raise_for_status()
         return response.json()["has_active_quarantine"]
 
+    async def list_versions(self, *, after_id: int, limit: int) -> list[dict[str, Any]]:
+        """Versions across documents, paged by `after_id` - document-service's
+        service-only listing (P92-S2), for the full reindex (P107-S1)."""
+        response = await self._client.get(
+            "/document-versions", params={"after_id": after_id, "limit": limit}
+        )
+        response.raise_for_status()
+        return response.json()
+
     async def close(self) -> None:
         await self._client.aclose()

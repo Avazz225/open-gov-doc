@@ -1,6 +1,6 @@
 # 0290 — Fault tolerance and Kubernetes hardening
 
-**Status:** accepted (planning round 2026-12-07; built from P106-S1)
+**Status:** accepted and built (planning round 2026-12-07; P106-S1 to P106-S6, phase 106 closed in P106-S6)
 **Context:** Phase 106. The kind rehearsal of candidate 7 (P105-S64, [ADR 0289](0289-operations-hardening-scoping.md))
 and the planning round after it found that transient faults reach clients as server errors, and that
 the chart can't keep some services' data.
@@ -260,4 +260,81 @@ User request (2026-12-07): services most requests pass through should run with t
 - The machine had been rebooted, so `fs.inotify.max_user_instances` was back at 128 and kind-up
   refused the multi-node mode. The upgrade ran through `helm upgrade` directly; the running cluster
   stayed healthy.
+
+## Built in P106-S5c — NATS without a single point of failure
+
+User decision (2026-12-07), after the multi-node runs of S5.
+- **Services start and answer without NATS** (dms-eventbus-client):
+  - `connect()` waits up to `DMS_NATS_STARTUP_WAIT_SECONDS` (now 10 s, was 240). Without NATS it
+    returns anyway, and a background task keeps connecting.
+  - Subscriptions made meanwhile apply once connected.
+  - Publishing and the dead-letter reads raise `EventBusUnavailableError`, a `ConnectionError`, so
+    `dms_common.faults` answers 503 instead of the start failing.
+- **Streams on several servers:** `ensure_stream` creates a service's stream, the DLQ and the replay
+  stream with `DMS_NATS_STREAM_REPLICAS` copies. An existing stream with fewer copies is raised (a
+  release moving from one NATS server to a cluster).
+- **Chart `nats.cluster`:** off by default (one server, as before). On, it runs a StatefulSet of three
+  servers:
+  - one claim each, joined as one JetStream cluster (routes over a headless service that publishes
+    addresses before readiness);
+  - preferred anti-affinity, optional tolerations, a PodDisruptionBudget of `maxUnavailable: 1` (the
+    quorum);
+  - `DMS_NATS_STREAM_REPLICAS=3` to the services.
+
+  Switching on starts with empty streams; pending events of the single server aren't moved. kind's
+  `values-multi.yaml` switches it on, with a toleration for the control plane, so the three servers
+  sit on three nodes.
+- **Smoke check:** counts the NATS client connections over every server.
+- **Found in the drain and fixed:** gateway-service's rate limiter answered every request with 500
+  while Redis (a single instance) moved. `redis.exceptions.ConnectionError` isn't Python's
+  `ConnectionError`, so the S1 handler didn't catch it. The limiter fails open now: it logs once per
+  30 s and lets requests through. Keycloak's brute-force detection still guards sign-ins.
+- **Tests:**
+  - dms-eventbus-client 29 (+3): a start without NATS, then a deferred subscription and delivery
+    once connected; dead-letter reads while away; stream replicas created and raised;
+  - gateway-service 50 (+1, an unreachable Redis lets requests through);
+  - chart tests 34 (+2, `test_nats_cluster.py`);
+  - audit-, search- and notification-service green.
+- **Live on kind** (three nodes; only the six images the check needs rebuilt, at low I/O priority and
+  loaded to the two workers only — the user asked to keep the disk write load low):
+  - the NATS cluster formed (meta leader, three peers);
+  - the streams of the rebuilt services and REPLAY have three copies; services on older images keep
+    one until their next image;
+  - **a worker drained in 8 s while a meshed client polled the API: 644 of 645 requests answered,
+    longest gap 4 s.** The first drain in this session still had 20 × 500 from the rate limiter
+    (fixed above). In S5 run 3, 416 of 433 failed.
+  - Still missing after the drain: audit- and integration-service and one NATS server. Their kind
+    volumes are pinned to the drained node; NATS keeps its quorum with two of three.
+- **Open (for S6):**
+  - one request got 401 „Token-Validierung fehlgeschlagen" during the drain. Probably the gateway
+    couldn't reach its key source while Keycloak moved; it should be a 503.
+  - Redis and Keycloak still run once.
+
+## Built in P106-S6 — live verification and phase close
+
+- **The run on kind** (`docs/operations/multi-node-kind-2026-12-10.json`): three nodes, with
+  everything of S1 to S5c in place. No images were rebuilt, to keep the disk load low (user request).
+  - **Drain of a worker: 1787 of 1787 requests answered**, longest gap 0.5 s. The drain itself hit its
+    600 s timeout; a pod bound to a local volume of the node couldn't be evicted. The PDBs of the
+    database and of NATS were involved; it wasn't isolated further.
+  - **A worker stopped hard, after rebalancing: 959 of 959 answered**, longest gap 3 s. That worker
+    carried a database instance, MinIO, a NATS server and one replica of every hot-path service. All
+    was back 51 s after the node returned.
+  - The same node loss *before* rebalancing failed 717 of 727 requests. After the S5c drain every
+    two-replica service sat on the remaining worker: Kubernetes doesn't rebalance after an uncordon.
+    **Finding:** after maintenance, restart the multi-replica Deployments (`kubectl rollout
+    restart`), or run a descheduler. The operator guide says so.
+  - **Gone while their node is down:** import-service and integration-service (one replica,
+    ReadWriteOnce), MinIO (uploads and downloads fail meanwhile) and one NATS server (the quorum
+    holds). On kind their local volumes are pinned to the node.
+  - Smoke checks: `--hardened` 16/16 alone and 20/20 at the end. The run's first smoke check failed
+    in its network probes only: the previous test's probe namespace was still terminating.
+- **Not a product fault:** S5c's single 401 during a drain was the probe's own access token running
+  out (about five minutes). The probe now signs in again and repeats the request.
+- **Full regression:** see PROGRESS (P106-S6).
+- **Left open, beyond this phase:**
+  - Redis, Keycloak and MinIO each still run once;
+  - import- and integration-service keep one replica until their storage is shared;
+  - no descheduler;
+  - a drain with pinned local volumes doesn't finish on kind.
 

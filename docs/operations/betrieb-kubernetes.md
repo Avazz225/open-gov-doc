@@ -179,10 +179,23 @@ There is no LTS line: the fix is the update to the current release (section 5).
 - **A reorganisation run through a failover** ends `completed_with_errors` with the few items that
   failed in the write pause (7–12 per pass). A second start retries only those; plan it in.
 
+**After maintenance** (found in P106-S6): Kubernetes doesn't move pods back when a drained node
+returns. After a drain, every two-replica service may sit on the remaining nodes, and losing one of them
+takes both replicas. Restart the multi-replica Deployments afterwards (`kubectl -n <ns> rollout restart
+deploy/<name>`, spread by `topologySpread`), or run a descheduler.
+
+**Measured on kind, three nodes** (P106-S6, `docs/operations/multi-node-kind-2026-12-10.json`):
+- a drained worker: 1787 of 1787 requests answered;
+- a worker stopped hard: 959 of 959 answered, longest gap 3 s, all back 51 s after it returned;
+- gone while their node was down: MinIO (uploads and downloads), import- and integration-service, one
+  of three NATS servers (the quorum held).
+
 **Several nodes** (P106-S5): spread the replicas (`topologySpread` with `DoNotSchedule`), give the
 hot-path services two replicas with budgets (P106-S5b), and run Linkerd in HA mode. Outside HA mode its
-injector webhook lets pods start without a proxy while the injector moves. The event bus (NATS) is
-still a single point of failure until P106-S5c. Its storage must be able to follow it to another node.
+injector webhook lets pods start without a proxy while the injector moves. Run NATS as a cluster
+(`nats.cluster.enabled`, three servers, P106-S5c). Since P106-S5c the services also start and answer
+without NATS; meanwhile events can't be published (503). Switching on starts with empty streams: do it
+when no events are pending.
 
 ## 9. Limits
 
