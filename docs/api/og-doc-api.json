@@ -1532,6 +1532,164 @@
         ]
       }
     },
+    "/api/document-service/documents/{document_id}/office-proposal": {
+      "get": {
+        "summary": "Get Office Proposal",
+        "operationId": "document-service.get_office_proposal_documents__document_id__office_proposal_get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DocumentService.OfficeProposalOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Office Proposal Documents  Document Id  Office Proposal Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "document-service"
+        ]
+      }
+    },
+    "/api/document-service/documents/{document_id}/office-proposal/{proposal_id}/apply": {
+      "post": {
+        "summary": "Apply Office Proposal",
+        "operationId": "document-service.apply_office_proposal_documents__document_id__office_proposal__proposal_id__apply_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentService.OfficeProposalApplyIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentService.DocumentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "document-service"
+        ]
+      }
+    },
+    "/api/document-service/documents/{document_id}/office-proposal/{proposal_id}/reject": {
+      "post": {
+        "summary": "Reject Office Proposal",
+        "operationId": "document-service.reject_office_proposal_documents__document_id__office_proposal__proposal_id__reject_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "document-service"
+        ]
+      }
+    },
     "/api/document-service/documents/{document_id}/restore": {
       "post": {
         "summary": "Restore Document",
@@ -4779,6 +4937,16 @@
           "is_conflict": {
             "type": "boolean",
             "title": "Is Conflict"
+          },
+          "office_proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentService.OfficeProposalOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -5347,6 +5515,74 @@
         "properties": {},
         "type": "object",
         "title": "LockReleaseRequest"
+      },
+      "DocumentService.OfficeProposalApplyIn": {
+        "properties": {
+          "attributes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          }
+        },
+        "type": "object",
+        "title": "OfficeProposalApplyIn"
+      },
+      "DocumentService.OfficeProposalOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "version_number": {
+            "type": "integer",
+            "title": "Version Number"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "changes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "document_id",
+          "version_number",
+          "state",
+          "changes",
+          "created_by",
+          "created_at"
+        ],
+        "title": "OfficeProposalOut"
       },
       "DocumentService.PaperDocumentIn": {
         "properties": {

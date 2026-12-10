@@ -381,3 +381,108 @@ def read(data: bytes, content_type: str | None) -> dict[str, str]:
             return _read_ooxml(archive) if kind == "ooxml" else _read_odf(archive)
     except Exception:  # noqa: BLE001 - nothing to read
         return {}
+
+
+# --- file → DMS (P108-S7b) -----------------------------------------------------------
+
+_TRUE = {"ja", "true", "wahr", "1", "yes"}
+_FALSE = {"nein", "false", "falsch", "0", "no"}
+_GERMAN_DATE = re.compile(r"^(\d{1,2})\.(\d{1,2})\.(\d{4})$")
+_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+LIST_SEPARATOR = "; "
+
+
+def _parse(definition: dict, raw: str, labels: dict[str, str]):
+    """A file value as the attribute's value, or None when it can't be one
+    (then it is left out of the proposal - the check-in never fails)."""
+    text = raw.strip()
+    kind = definition.get("type") or "string"
+    if kind == "boolean":
+        lowered = text.casefold()
+        return True if lowered in _TRUE else False if lowered in _FALSE else None
+    if kind == "choice":
+        by_label = {label.casefold(): key for key, label in labels.items()}
+
+        def key_of(part: str) -> str | None:
+            part = part.strip()
+            return part if part in labels else by_label.get(part.casefold())
+
+        if definition.get("multiple"):
+            keys = [key_of(p) for p in text.split(LIST_SEPARATOR.strip()) if p.strip()]
+            return None if any(k is None for k in keys) else keys
+        return key_of(text) if text else ""
+    if kind in ("integer", "decimal"):
+        if not text:
+            return ""
+        try:
+            number = float(text.replace(",", "."))
+        except ValueError:
+            return None
+        if kind == "integer":
+            return str(int(number)) if number == int(number) else None
+        return text.replace(",", ".")
+    if kind == "date":
+        if not text or _ISO_DATE.match(text):
+            return text
+        match = _GERMAN_DATE.match(text)
+        if match:
+            day, month, year = match.groups()
+            return f"{year}-{int(month):02d}-{int(day):02d}"
+        return None
+    if kind in ("string", "text", "reference"):
+        return text
+    return None  # contact and other kinds aren't taken from a file
+
+
+def _same(definition: dict, current, proposed) -> bool:
+    if current in (None, "", []) and proposed in (None, "", []):
+        return True
+    kind = definition.get("type") or "string"
+    if kind in ("integer", "decimal"):
+        try:
+            return float(str(current).replace(",", ".")) == float(str(proposed))
+        except (TypeError, ValueError):
+            return False
+    if isinstance(current, list) or isinstance(proposed, list):
+        return list(current or []) == list(proposed or [])
+    return str(current if current is not None else "") == str(proposed)
+
+
+def proposal(
+    config: list[dict],
+    attributes: list[dict],
+    current: dict,
+    file_values: dict[str, str],
+    labels: dict[str, dict[str, str]],
+    texts: dict[str, str],
+) -> list[dict]:
+    """The attributes a checked-in file says differently: one change per
+    configured `attr:` property found in the file whose value differs.
+    System fields (title, Kennzeichen, …) are never taken from a file; nor
+    are computed or contact attributes, or a value that doesn't fit.
+    `labels`: per choice value list, key → label; `texts`: the current
+    values as written (labels, names)."""
+    definitions = {a.get("name"): a for a in attributes}
+    changes = []
+    for entry in entries(config):
+        if not entry.field.startswith(ATTRIBUTE_PREFIX) or entry.name not in file_values:
+            continue
+        name = entry.field[len(ATTRIBUTE_PREFIX) :]
+        definition = definitions.get(name)
+        if definition is None or name == "Kennzeichen" or "computed" in definition:
+            continue
+        proposed = _parse(
+            definition, file_values[entry.name], labels.get(definition.get("value_list") or "", {})
+        )
+        if proposed is None or _same(definition, current.get(name), proposed):
+            continue
+        changes.append(
+            {
+                "attribute": name,
+                "current": current.get(name),
+                "proposed": proposed,
+                "current_text": texts.get(name, ""),
+                "proposed_text": clean(file_values[entry.name]),
+            }
+        )
+    return changes

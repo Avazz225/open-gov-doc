@@ -147,3 +147,8 @@ Audited in P105-S22:
   generated from the catalogue, operator part from registry-service). Both open without signing in and
   are linked under the task pane; `OfficeGate` lets both through, so they open in a plain browser tab too. Shared components in `libs/dms-a11y`.
 
+## Values from the document's properties (P108-S7b, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+After „In OG Doc speichern", when the saved file's properties say something else than the metadata, the
+task pane shows the changes to select and take, or discard (`OfficeProposalPanel`). `task-pane.test.tsx`
+(+1).

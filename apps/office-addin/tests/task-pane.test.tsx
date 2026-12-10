@@ -20,6 +20,7 @@ const getObjectTypeMock = vi.fn();
 const listInstancesForDocumentMock = vi.fn();
 const listInstanceTasksMock = vi.fn();
 const listProcessDefinitionsMock = vi.fn();
+const applyOfficeProposalMock = vi.fn();
 
 // AuthProvider needs real `login`/`getCurrentUser` - independent of
 // the rest of the `@/lib/api` mock, since AuthProvider internally
@@ -48,6 +49,7 @@ vi.mock("@/lib/api", async () => {
     listInstanceTasks: (...args: unknown[]) => listInstanceTasksMock(...args),
     listProcessDefinitions: (...args: unknown[]) => listProcessDefinitionsMock(...args),
     getCurrentUser: (...args: unknown[]) => getCurrentUserMock(...args),
+    applyOfficeProposal: (...args: unknown[]) => applyOfficeProposalMock(...args),
   };
 });
 
@@ -108,6 +110,7 @@ describe("TaskPane", () => {
       listInstancesForDocumentMock,
       listInstanceTasksMock,
       listProcessDefinitionsMock,
+      applyOfficeProposalMock,
     ]) {
       mock.mockReset();
     }
@@ -227,6 +230,45 @@ describe("TaskPane", () => {
       )
     );
     expect(await screen.findByText("In OG Doc gespeichert.")).toBeInTheDocument();
+  });
+
+  it("offers the saved file's differing properties and takes them on confirmation (P108-S7b)", async () => {
+    searchDocumentsMock.mockResolvedValue([{ id: "doc-1", title: "Vertragsentwurf", folder_name: null }]);
+    getDocumentMock.mockResolvedValue(DOC);
+    acquireLockMock.mockResolvedValue({
+      document_id: "doc-1",
+      locked_by: "alice",
+      session_id: "s1",
+      based_on_version_number: 2,
+      expires_at: "2026-01-01T01:00:00Z",
+    });
+    checkinVersionMock.mockResolvedValue({
+      version: { version_number: 3 },
+      is_conflict: false,
+      office_proposal: {
+        id: "p1",
+        document_id: "doc-1",
+        version_number: 3,
+        changes: [
+          { attribute: "Partner", current: "Alt AG", proposed: "Neu AG", current_text: "Alt AG", proposed_text: "Neu AG" },
+        ],
+      },
+    });
+    applyOfficeProposalMock.mockResolvedValue({ ...DOC, attributes: { Partner: "Neu AG" } });
+
+    const user = userEvent.setup();
+    renderTaskPane();
+    await user.type(await screen.findByPlaceholderText("Dokument suchen..."), "Vertrag");
+    await user.click(screen.getByText("Suchen"));
+    await user.click(await screen.findByText("Öffnen"));
+    await user.click(await screen.findByText("In OG Doc speichern"));
+
+    expect(await screen.findByText(/Alt AG → Neu AG/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ausgewählte übernehmen" }));
+    await waitFor(() =>
+      expect(applyOfficeProposalMock).toHaveBeenCalledWith("token-123", "doc-1", "p1", ["Partner"])
+    );
+    await waitFor(() => expect(screen.queryByText(/Alt AG → Neu AG/)).not.toBeInTheDocument());
   });
 
   it("unlinking releases the lock and returns to the picker view", async () => {

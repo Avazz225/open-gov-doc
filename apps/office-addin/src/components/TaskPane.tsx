@@ -12,6 +12,7 @@ import {
   releaseLock,
   updateDocumentMetadata,
   type DocumentSummary,
+  type OfficeProposal,
   type SearchResult,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -27,6 +28,7 @@ import {
 } from "@/lib/office";
 import { DocumentPicker } from "./DocumentPicker";
 import { MetadataForm } from "./MetadataForm";
+import { OfficeProposalPanel } from "./OfficeProposalPanel";
 import { TemplatePicker } from "./TemplatePicker";
 import { WorkflowPanel } from "./WorkflowPanel";
 
@@ -56,6 +58,8 @@ export function TaskPane() {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // P108-S7b: the saved file's properties that differ from the metadata.
+  const [proposal, setProposal] = useState<OfficeProposal | null>(null);
 
   const sessionId =
     typeof window !== "undefined" && "crypto" in window
@@ -194,6 +198,7 @@ export function TaskPane() {
       await setLinkedDocument(linked.documentId, newVersion);
       setLinked({ documentId: linked.documentId, versionNumber: newVersion });
       setNotice(result.is_conflict ? t("taskPane.savedAsConflictCopy") : t("taskPane.saved"));
+      setProposal(result.office_proposal ?? null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("taskPane.saveError"));
     } finally {
@@ -253,7 +258,16 @@ export function TaskPane() {
               {error}
             </p>
           )}
+          {proposal && (
+            <OfficeProposalPanel
+              token={token}
+              proposal={proposal}
+              onApplied={(updated) => setDocumentState(updated)}
+              onDone={() => setProposal(null)}
+            />
+          )}
           <MetadataForm
+            key={document.updated_at}
             token={token}
             objectTypeId={document.object_type_id}
             title={document.title}

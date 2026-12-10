@@ -1408,5 +1408,13 @@
       "hybrid": "Hybrid",
       "electronic": "Elektronisch"
     }
+  },
+  "officeProposal": {
+    "heading": "Werte aus der Datei übernehmen?",
+    "hint": "Version {version} enthält in ihren Dokumenteigenschaften andere Werte als die Metadaten. Übernommen wird nur, was Sie auswählen.",
+    "change": "{from} → {to}",
+    "apply": "Ausgewählte übernehmen",
+    "reject": "Verwerfen",
+    "error": "Übernahme fehlgeschlagen"
   }
 }

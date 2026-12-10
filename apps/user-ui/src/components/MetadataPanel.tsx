@@ -7,6 +7,7 @@ import { ChoiceField, type ChoiceValue } from "./ChoiceField";
 import { ContactField } from "./ContactField";
 import { ParticipantsSection } from "./ParticipantsSection";
 import { PaperSection } from "./PaperSection";
+import { OfficeProposalPanel } from "./OfficeProposalPanel";
 import {
   ApiError,
   type DocumentSummary,
@@ -224,6 +225,8 @@ export function MetadataPanel({
         </div>
       )}
 
+      {/* Office properties of a checked-in file (P108-S7b): a proposal to confirm. */}
+      <OfficeProposalPanel token={accessToken} document={activeDocument} onApplied={onSaved} />
       <form aria-label={t("metadata.formLabel")} onSubmit={handleSubmit}>
         <label>
           {t("metadata.titleLabel")}

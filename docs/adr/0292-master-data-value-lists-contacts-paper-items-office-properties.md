@@ -465,3 +465,32 @@ here; xdomea `Medium`/`Standort` and the user-ui in P108-S6b.
     `meta:user-defined`;
   - probe data removed.
 - **Not checked:** Microsoft Word itself (no Word in the environment); WebDAV and the add-ins live.
+
+## Built in P108-S7b — Office properties, file → DMS
+
+- **document-service:**
+  - a person's check-in reads the type's `attr:` properties of the new version; changes become an open
+    proposal (`office_property_proposal`), returned with the check-in;
+  - `GET …/office-proposal`, `POST …/apply` (chosen attributes, through the `PATCH` path, event
+    `document.metadata.updated` with `source: office_properties`), `POST …/reject`;
+  - system fields, computed and contact attributes are never taken; a value that doesn't fit is left
+    out;
+  - a newer check-in supersedes an open proposal;
+  - services' versions (OCR layer, signature) make none.
+- **user-ui:** the open proposal above the metadata form, so a check-in through WebDAV or LibreOffice is
+  covered too (user-ui has no check-in dialog of its own).
+- **Office add-in:** the proposal right after „In OG Doc speichern".
+- **Tests:**
+  - document-service 552 (+3);
+  - user-ui vitest 437 (+3), Office add-in 26 (+1);
+  - API contract rebuilt (67 operations).
+- **Live on Compose** (document-service rebuilt):
+  - a typed docx was downloaded and its properties changed as Word would (an attribute, a German date,
+    the title);
+  - the check-in proposed the two attributes, not the title; nothing changed before confirmation;
+  - applying went through the live object-type validation, and the audit trail shows
+    `document.metadata.updated` with `source: office_properties`;
+  - purging the document removed the proposal;
+  - probe data removed.
+- **Not checked:** the panels in a browser or in Word; the LibreOffice add-in shows no proposal itself
+  (user-ui does).

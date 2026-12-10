@@ -4690,3 +4690,69 @@ export async function getFolderMedium(token: string, folderId: string): Promise<
   );
   return response.json();
 }
+
+// --- Office properties file → DMS (P108-S7b, ADR 0292 Decision 4) ---------------------
+
+export interface OfficeProposalChange {
+  attribute: string;
+  current: unknown;
+  proposed: unknown;
+  current_text: string;
+  proposed_text: string;
+}
+
+export interface OfficeProposal {
+  id: string;
+  document_id: string;
+  version_number: number;
+  state: string;
+  changes: OfficeProposalChange[];
+  created_by: string;
+  created_at: string;
+}
+
+// The open proposal of the document's current version, or null.
+export async function getOfficeProposal(
+  token: string,
+  documentId: string
+): Promise<OfficeProposal | null> {
+  const response = await request(
+    "document-service",
+    `documents/${encodeURIComponent(documentId)}/office-proposal`,
+    {},
+    token
+  );
+  return response.json();
+}
+
+export async function applyOfficeProposal(
+  token: string,
+  documentId: string,
+  proposalId: string,
+  attributes: string[]
+): Promise<DocumentSummary> {
+  const response = await request(
+    "document-service",
+    `documents/${encodeURIComponent(documentId)}/office-proposal/${encodeURIComponent(proposalId)}/apply`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attributes }),
+    },
+    token
+  );
+  return response.json();
+}
+
+export async function rejectOfficeProposal(
+  token: string,
+  documentId: string,
+  proposalId: string
+): Promise<void> {
+  await request(
+    "document-service",
+    `documents/${encodeURIComponent(documentId)}/office-proposal/${encodeURIComponent(proposalId)}/reject`,
+    { method: "POST" },
+    token
+  );
+}

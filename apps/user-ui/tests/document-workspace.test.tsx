@@ -124,6 +124,8 @@ vi.mock("@/lib/api", () => ({
   listContactLinks: vi.fn().mockResolvedValue([]),
   // The open file's medium (P108-S6b): electronic.
   getFolderMedium: vi.fn().mockResolvedValue({ counts: {}, medium: "electronic" }),
+  // Office properties file → DMS (P108-S7b): no open proposal.
+  getOfficeProposal: vi.fn().mockResolvedValue(null),
   // Incoming-signature badges and section (P92-S3): no results by default.
   getIncomingSignatureSummaries: (...args: unknown[]) => getIncomingSignatureSummariesMock(...args),
   getIncomingSignatures: (_token: string, documentId: string) =>

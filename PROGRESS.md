@@ -72,6 +72,36 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P108-S7b, Office properties file → DMS
+([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S7b").
+**Next: P108-S8**, live verification and phase close (skill recipes, operator docs, full regression).
+
+**What changed:**
+- **document-service:**
+  - model `OfficePropertyProposal`;
+  - `office_properties.proposal` and parsing;
+  - `_office_proposal_for_checkin` in the check-in;
+  - `GET /documents/{id}/office-proposal`, `POST …/apply`, `POST …/reject`;
+  - `_metadata_source` context for the event's `source`;
+  - `CheckinResult.office_proposal`.
+- **user-ui:** `OfficeProposalPanel.tsx` in the metadata panel; API functions; i18n de/en.
+- **Office add-in:** `OfficeProposalPanel.tsx`, TaskPane after saving a version; API functions; i18n.
+- **API contract** rebuilt (67 operations).
+- **Docs:** ADR 0292 („Built in P108-S7b"); document-service, user-ui (and add-in where documented);
+  CHANGELOG; IMPLEMENTATION_PLAN.
+- **Versions:** none raised (`versions.py changed`: every changed component already raised since 1.0.1).
+
+**Checks:**
+- document-service 552 (+3, full suite); user-ui vitest 437 (+3); Office add-in 26 (+1); tsc, eslint;
+  ruff; API contract; `versions.py check`; chart tests.
+- **Live on Compose** (document-service rebuilt with `ionice`):
+  - download → properties changed as in Word → check-in;
+  - proposal for the attribute and the date, not the title; applied after confirmation through the live
+    validation;
+  - audit `document.metadata.updated` with `source: office_properties`;
+  - the proposal went with the purged document; probe data removed.
+- **Not checked:** the panels in a browser or in Word.
+
 **Last completed:** P108-S7, Office properties DMS → file
 ([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S7").
 **Next: P108-S7b**, Office properties file → DMS (read on check-in, proposals with confirmation in

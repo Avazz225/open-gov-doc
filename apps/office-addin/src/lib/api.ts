@@ -139,6 +139,56 @@ export async function downloadDocumentContent(token: string, documentId: string)
 export interface CheckinResult {
   version: { version_number: number };
   is_conflict: boolean;
+  // P108-S7b: the file's properties that differ from the metadata.
+  office_proposal?: OfficeProposal | null;
+}
+
+// Office properties file → DMS (P108-S7b, ADR 0292 Decision 4).
+export interface OfficeProposalChange {
+  attribute: string;
+  current: unknown;
+  proposed: unknown;
+  current_text: string;
+  proposed_text: string;
+}
+
+export interface OfficeProposal {
+  id: string;
+  document_id: string;
+  version_number: number;
+  changes: OfficeProposalChange[];
+}
+
+export async function applyOfficeProposal(
+  token: string,
+  documentId: string,
+  proposalId: string,
+  attributes: string[]
+): Promise<DocumentSummary> {
+  const response = await request(
+    "document-service",
+    `documents/${encodeURIComponent(documentId)}/office-proposal/${encodeURIComponent(proposalId)}/apply`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ attributes }),
+    },
+    token
+  );
+  return response.json();
+}
+
+export async function rejectOfficeProposal(
+  token: string,
+  documentId: string,
+  proposalId: string
+): Promise<void> {
+  await request(
+    "document-service",
+    `documents/${encodeURIComponent(documentId)}/office-proposal/${encodeURIComponent(proposalId)}/reject`,
+    { method: "POST" },
+    token
+  );
 }
 
 export async function checkinVersion(

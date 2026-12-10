@@ -7289,6 +7289,9 @@ last.
     read by LibreOffice.
 - **P108-S7b — Office properties, file → DMS:** reading on check-in, a proposal confirmed in user-ui and
   the Office add-in, validated like any edit.
+  - ✅ **S7b result** (ADR 0292, "Built in P108-S7b"): proposals from a person's check-in (attributes
+    only), apply/reject through the `PATCH` path with `source: office_properties`, user-ui panel and
+    Office add-in; live: attribute and date proposed, title ignored, applied after confirmation, audited.
 - **P108-S8 — Live verification and phase close:** skill recipes, operator docs, full regression.
 
 ## Phase 109 — E-Akte processes: Geschäftsgang verbs, Aktenplan

@@ -1067,3 +1067,26 @@ permission check here: integration-service checks each row for its caller. Shown
 - `read()` returns a file's custom properties (for P108-S7b).
 - **Tests:** `test_office_properties.py` (8): both formats incl. the real python-docx/python-pptx
   templates, signed/broken/foreign files, names and cleaning, the download with a typed docx, services.
+
+## Office properties file → DMS (P108-S7b, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md) Decision 4)
+
+- **On check-in** (`POST /documents/{id}/versions`, a person's, not a conflict copy): the type's `attr:`
+  properties are read from the new version. Those that say something else than the metadata become an
+  **open proposal** (table `office_property_proposal`, `changes` = `{attribute, current, proposed,
+  current_text, proposed_text}`); an older open one is superseded. The check-in answer carries it as
+  `office_proposal`. Never applied here, and never a reason for the check-in to fail.
+- **What is taken:**
+  - only attributes - system fields (title, Kennzeichen, …) never, nor computed or contact
+    attributes;
+  - a choice by key or label, Ja/Nein for a boolean, a German or ISO date, a number with comma or
+    point;
+  - a value that doesn't fit is left out.
+- **API** (beta):
+  - `GET /documents/{id}/office-proposal` (`document.read`) - the open proposal of the current version, or
+    `null`;
+  - `POST …/office-proposal/{proposal_id}/apply {attributes?}` (`document.write`) - the chosen changes
+    through the same path as `PATCH` (object-type validation, computed attributes, references), audited as
+    `document.metadata.updated` with `source: office_properties`, `proposal_id` and the attributes;
+  - `POST …/reject` - not shown again for that version.
+- **Events:** `document.office_proposal.created`, `document.office_proposal.rejected`.
+- **Tests:** `test_office_properties.py` (+3).

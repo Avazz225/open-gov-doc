@@ -740,3 +740,26 @@ class DocumentEinvoice(Base):
     number: Mapped[str | None] = mapped_column(String(256), nullable=True)
     data: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OfficePropertyProposal(Base):
+    """Office properties file → DMS (P108-S7b, ADR 0292 Decision 4): what a
+    checked-in version's custom properties say differently from the
+    document's attributes. Applied only when a person confirms it; a
+    rejected or superseded one is not shown again. `changes` is a list of
+    `{attribute, current, proposed, current_text, proposed_text}`."""
+
+    __tablename__ = "office_property_proposal"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    document_id: Mapped[str] = mapped_column(
+        String(128), ForeignKey("document.document.id", ondelete="CASCADE"), index=True
+    )
+    version_number: Mapped[int] = mapped_column(Integer)
+    changes: Mapped[list] = mapped_column(JSON)
+    # open | applied | rejected | superseded
+    state: Mapped[str] = mapped_column(String(16), default="open")
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

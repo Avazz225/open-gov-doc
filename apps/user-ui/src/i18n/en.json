@@ -1408,5 +1408,13 @@
       "hybrid": "Hybrid",
       "electronic": "Electronic"
     }
+  },
+  "officeProposal": {
+    "heading": "Take values from the file?",
+    "hint": "Version {version} has other values in its document properties than the metadata. Only what you select is taken.",
+    "change": "{from} → {to}",
+    "apply": "Take selected",
+    "reject": "Discard",
+    "error": "Taking the values failed"
   }
 }

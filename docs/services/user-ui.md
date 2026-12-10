@@ -1024,3 +1024,10 @@ with the same account. With one tenant or a standalone installation nothing is s
 - **Badges (`MediumBadge`):** „Papier"/„Hybrid" beside a document's title in the explorer, and the open
   file's medium beside the breadcrumb (`GET /folders/{id}/medium`).
 - **Tests:** `paper-items.test.tsx` (7, with axe).
+
+## Office properties from a checked-in file (P108-S7b, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+`OfficeProposalPanel` above the metadata form: when the current version's Office properties say
+something else than the metadata (however it was checked in - add-in, WebDAV), the changes with „alt →
+neu" and a checkbox each; „Ausgewählte übernehmen" or „Verwerfen". Nothing is taken without it.
+`office-proposal.test.tsx` (3, with axe).

@@ -90,6 +90,7 @@ from document_service.models import (
     FolderExportJob,
     FormLetterJob,
     FormLetterTemplate,
+    OfficePropertyProposal,
     RecordsQuarantine,
     StorageQuota,
 )
@@ -162,6 +163,8 @@ from document_service.schemas import (
     MarkArchivedRequest,
     MediaByFoldersIn,
     MediaByFoldersOut,
+    OfficeProposalApplyIn,
+    OfficeProposalOut,
     PaperDocumentIn,
     PaperLendIn,
     PaperLocationIn,
@@ -1036,6 +1039,9 @@ async def _folder_access_denied(request, exc: FolderAccessDeniedError):
 # and sets the principal from the token, so a user can't claim a service
 # name.
 _on_behalf_of: ContextVar[str] = ContextVar("dms_on_behalf_of", default="")
+# Extra fields of a `document.metadata.updated` event when the change came
+# from elsewhere than the form (P108-S7b: `{"source": "office_properties"}`).
+_metadata_source: ContextVar[dict | None] = ContextVar("dms_metadata_source", default=None)
 
 
 class _OnBehalfOfMiddleware:
@@ -3298,7 +3304,7 @@ async def update_document(
     await publish_event(
         "document.metadata.updated",
         subject=document_id,
-        payload={"title": updated.title},
+        payload={"title": updated.title, **(_metadata_source.get() or {})},
         actor=x_dms_principal,
     )
     if is_move:
@@ -5263,6 +5269,226 @@ async def _office_copy(
         return data, f"unchanged: {exc}"
 
 
+# --- Office properties file → DMS (P108-S7b, ADR 0292 Decision 4) ------------------------
+
+
+async def _office_proposal_for_checkin(
+    session: AsyncSession,
+    document_id: str,
+    version: DocumentVersion,
+    data: bytes,
+    *,
+    principal: str,
+    actor: str,
+    x_dms_principal: str,
+) -> OfficePropertyProposal | None:
+    """Reads the type's configured properties from a person's new version;
+    the attributes they say differently become an open proposal (an older
+    open one is superseded). Never applied here, and never a reason for the
+    check-in to fail."""
+    if principal in SERVICE_PRINCIPALS:
+        return None
+    try:
+        document = await repository.get_document(session, document_id)
+        if document.object_type_id is None:
+            return None
+        if office_properties.detect(data, version.content_type) is None:
+            return None
+        object_type = await app.state.object_type_client.get(document.object_type_id) or {}
+        config = [
+            e
+            for e in object_type.get("office_properties") or []
+            if str(e.get("field", "")).startswith(office_properties.ATTRIBUTE_PREFIX)
+        ]
+        if not config:
+            return None
+        file_values = office_properties.read(data, version.content_type)
+        if not file_values:
+            return None
+        attributes = object_type.get("attributes") or []
+        labels: dict[str, dict[str, str]] = {}
+        for definition in attributes:
+            if definition.get("type") == "choice" and definition.get("value_list"):
+                entries = await app.state.object_type_client.value_list_entries(
+                    definition["value_list"]
+                )
+                labels[definition["value_list"]] = {
+                    key: entry["label"] for key, entry in (entries or {}).items()
+                }
+        definitions = {a.get("name"): a for a in attributes}
+        texts = {}
+        for name, value in (document.attributes or {}).items():
+            if name in definitions and value not in (None, "", []):
+                texts[name] = await _attribute_text(definitions[name], value)
+        changes = office_properties.proposal(
+            config, attributes, document.attributes or {}, file_values, labels, texts
+        )
+        if not changes:
+            return None
+        await session.execute(
+            update(OfficePropertyProposal)
+            .where(OfficePropertyProposal.document_id == document_id)
+            .where(OfficePropertyProposal.state == "open")
+            .values(state="superseded")
+        )
+        proposal = OfficePropertyProposal(
+            document_id=document_id,
+            version_number=version.version_number,
+            changes=changes,
+            state="open",
+            created_by=actor,
+            created_at=datetime.now(UTC),
+        )
+        session.add(proposal)
+        await session.commit()
+    except Exception:  # noqa: BLE001 - the version is checked in either way
+        logger.warning("office_proposal_failed", exc_info=True)
+        await session.rollback()
+        return None
+    await publish_event(
+        "document.office_proposal.created",
+        subject=document_id,
+        payload={
+            "proposal_id": proposal.id,
+            "version_number": proposal.version_number,
+            "attributes": [c["attribute"] for c in changes],
+        },
+        actor=actor,
+    )
+    return proposal
+
+
+async def _open_proposal(
+    session: AsyncSession, document_id: str, proposal_id: str | None = None
+) -> OfficePropertyProposal | None:
+    query = (
+        select(OfficePropertyProposal)
+        .where(OfficePropertyProposal.document_id == document_id)
+        .where(OfficePropertyProposal.state == "open")
+    )
+    if proposal_id is not None:
+        query = query.where(OfficePropertyProposal.id == proposal_id)
+    return (
+        (await session.execute(query.order_by(OfficePropertyProposal.created_at.desc())))
+        .scalars()
+        .first()
+    )
+
+
+@app.get(
+    "/documents/{document_id}/office-proposal",
+    openapi_extra=BETA,
+    response_model=OfficeProposalOut | None,
+)
+async def get_office_proposal(
+    document_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> OfficePropertyProposal | None:
+    """The open proposal of the current version, or null."""
+    try:
+        document = await repository.get_document(session, document_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await _require_document_permission(x_dms_principal, document.id, access_type="read")
+    proposal = await _open_proposal(session, document_id)
+    if proposal is None or proposal.version_number != document.current_version_number:
+        return None
+    return proposal
+
+
+async def _decidable(
+    session: AsyncSession, document_id: str, proposal_id: str, principal: str
+) -> OfficePropertyProposal:
+    try:
+        document = await repository.get_document(session, document_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await _require_document_permission(principal, document.id, access_type="write")
+    proposal = await _open_proposal(session, document_id, proposal_id)
+    if proposal is None:
+        raise HTTPException(status_code=409, detail="Kein offener Vorschlag mit dieser Id")
+    return proposal
+
+
+@app.post(
+    "/documents/{document_id}/office-proposal/{proposal_id}/apply",
+    openapi_extra=BETA,
+    response_model=DocumentOut,
+)
+async def apply_office_proposal(
+    document_id: str,
+    proposal_id: str,
+    payload: OfficeProposalApplyIn,
+    x_dms_principal: str = Header(default=""),
+    x_dms_roles: str = Header(default=""),
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> DocumentOut:
+    """Takes the confirmed changes into the metadata - checked against the
+    object type like any edit (the same path as `PATCH`), audited as
+    `document.metadata.updated` with `source: office_properties`."""
+    proposal = await _decidable(session, document_id, proposal_id, x_dms_principal)
+    chosen = [
+        c
+        for c in proposal.changes
+        if payload.attributes is None or c["attribute"] in payload.attributes
+    ]
+    if not chosen:
+        raise HTTPException(status_code=422, detail="Keine Änderung ausgewählt")
+    document = await repository.get_document(session, document_id)
+    merged = {**(document.attributes or {}), **{c["attribute"]: c["proposed"] for c in chosen}}
+    token = _metadata_source.set(
+        {
+            "source": "office_properties",
+            "proposal_id": proposal.id,
+            "attributes": [c["attribute"] for c in chosen],
+        }
+    )
+    try:
+        updated = await update_document(
+            document_id,
+            DocumentUpdate(attributes=merged),
+            x_dms_principal=x_dms_principal,
+            x_dms_roles=x_dms_roles,
+            session=session,
+        )
+    finally:
+        _metadata_source.reset(token)
+    proposal = await session.get(OfficePropertyProposal, proposal_id)
+    proposal.state = "applied"
+    proposal.decided_by = identity.actor
+    proposal.decided_at = datetime.now(UTC)
+    await session.commit()
+    return updated
+
+
+@app.post(
+    "/documents/{document_id}/office-proposal/{proposal_id}/reject",
+    openapi_extra=BETA,
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def reject_office_proposal(
+    document_id: str,
+    proposal_id: str,
+    x_dms_principal: str = Header(default=""),
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """The proposal isn't shown again for this version."""
+    proposal = await _decidable(session, document_id, proposal_id, x_dms_principal)
+    proposal.state = "rejected"
+    proposal.decided_by = identity.actor
+    proposal.decided_at = datetime.now(UTC)
+    await session.commit()
+    await publish_event(
+        "document.office_proposal.rejected",
+        subject=document_id,
+        payload={"proposal_id": proposal_id, "version_number": proposal.version_number},
+        actor=identity.actor,
+    )
+
+
 @app.get("/documents/{document_id}/content", openapi_extra=PUBLIC)
 async def download_current_content(
     document_id: str,
@@ -5495,7 +5721,18 @@ async def checkin_version(
         },
         actor=actor_created_by,
     )
-    return CheckinResult(version=version, is_conflict=is_conflict)
+    proposal = None
+    if not is_conflict:
+        proposal = await _office_proposal_for_checkin(
+            session,
+            document_id,
+            version,
+            data,
+            principal=identity.principal,
+            actor=actor_created_by,
+            x_dms_principal=x_dms_principal,
+        )
+    return CheckinResult(version=version, is_conflict=is_conflict, office_proposal=proposal)
 
 
 async def _require_document_exists(session: AsyncSession, document_id: str) -> None:

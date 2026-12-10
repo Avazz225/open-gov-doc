@@ -9,6 +9,14 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Values from Office files, on confirmation** (P108-S7b, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
+  document-service, user-ui, Office add-in):
+  - when a checked-in file's properties say something else than the metadata, OG Doc proposes the
+    changed attributes;
+  - the metadata panel and the Office add-in show the proposal; only what the person selects is taken,
+    checked like any edit;
+  - system fields such as title and Kennzeichen are never taken from a file.
+
 - **Office properties in downloaded files** (P108-S7, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
   document-, object-type-, config-service, admin-ui):
   - a document type names which fields a downloaded Word, Excel, PowerPoint or OpenDocument file

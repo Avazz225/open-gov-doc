@@ -186,10 +186,19 @@ def client(monkeypatch):
             return TYPE if type_id == 4711 else None
 
         async def entries(name):
-            return {"001": {"label": "Altstadt", "active": True}} if name == "Gemarkungen" else None
+            if name != "Gemarkungen":
+                return None
+            return {
+                "001": {"label": "Altstadt", "active": True},
+                "002": {"label": "Neustadt", "active": True},
+            }
+
+        async def validate_full(type_id, *, name, attributes, previous_attributes=None, **kw):
+            return {"errors": [], "attributes": attributes}
 
         monkeypatch.setattr(app.state.object_type_client, "get", get)
         monkeypatch.setattr(app.state.object_type_client, "value_list_entries", entries)
+        monkeypatch.setattr(app.state.object_type_client, "validate_full", validate_full)
         yield c
 
 
@@ -252,3 +261,122 @@ def test_services_get_the_stored_file(client):
     )
     assert response.headers[main.OFFICE_PROPERTIES_HEADER] == "unchanged: nicht angefordert"
     assert office_properties.read(response.content, DOCX) == {}
+
+
+# --- file → DMS (P108-S7b) -------------------------------------------------------------
+
+DEFINITIONS = [
+    {"name": "Gemarkung", "type": "choice", "value_list": "Gemarkungen"},
+    {"name": "Eilig", "type": "boolean"},
+    {"name": "Frist", "type": "date"},
+    {"name": "Betrag", "type": "decimal"},
+    {"name": "Antragsteller", "type": "contact"},
+    {"name": "Summe", "type": "decimal", "computed": "Betrag * 2"},
+]
+CONFIG = [{"field": "title"}] + [{"field": f"attr:{d['name']}"} for d in DEFINITIONS]
+LABELS = {"Gemarkungen": {"001": "Altstadt", "002": "Neustadt"}}
+
+
+def test_a_proposal_names_what_the_file_says_differently():
+    current = {"Gemarkung": "001", "Eilig": True, "Frist": "2026-12-01", "Betrag": "10.5"}
+    file_values = {
+        "OGDoc.Titel": "Anderer Titel",  # a system field: never taken
+        "OGDoc.Gemarkung": "Neustadt",  # by label
+        "OGDoc.Eilig": "Ja",  # unchanged
+        "OGDoc.Frist": "24.12.2026",  # German date
+        "OGDoc.Betrag": "10,50",  # same number
+        "OGDoc.Antragsteller": "Erika Mustermann",  # a contact: never taken
+        "OGDoc.Summe": "99",  # computed: never taken
+    }
+    changes = office_properties.proposal(
+        CONFIG, DEFINITIONS, current, file_values, LABELS, {"Gemarkung": "Altstadt"}
+    )
+    assert [(c["attribute"], c["current"], c["proposed"]) for c in changes] == [
+        ("Gemarkung", "001", "002"),
+        ("Frist", "2026-12-01", "2026-12-24"),
+    ]
+    assert changes[0]["current_text"] == "Altstadt" and changes[0]["proposed_text"] == "Neustadt"
+    # A value that doesn't fit is left out, never an error.
+    odd = office_properties.proposal(
+        CONFIG, DEFINITIONS, current, {"OGDoc.Gemarkung": "Mond", "OGDoc.Eilig": "vielleicht"},
+        LABELS, {},
+    )  # fmt: skip
+    assert odd == []
+
+
+def _download(client, document_id) -> bytes:
+    return client.get(f"/documents/{document_id}/content", headers=ALICE).content
+
+
+def _checkin(client, document_id, data, base, headers=ALICE):
+    response = client.post(
+        f"/documents/{document_id}/versions",
+        data={"expected_base_version_number": str(base)},
+        files={"file": ("bescheid.docx", data, DOCX)},
+        headers=headers,
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_changed_properties_are_proposed_and_applied_on_confirmation(client, monkeypatch):
+    events = []
+
+    async def capture(event_type, subject, payload, **kwargs):
+        events.append((event_type, payload))
+
+    monkeypatch.setattr(main, "publish_event", capture)
+    document_id = _typed_docx(client)
+    edited = office_properties.write(
+        _download(client, document_id), DOCX,
+        {"OGDoc.Gemarkung": "Neustadt", "Eilt": "Nein", "OGDoc.Titel": "Umbenannt"},
+    )  # fmt: skip
+    result = _checkin(client, document_id, edited, 1)
+    proposal = result["office_proposal"]
+    assert proposal["version_number"] == 2
+    assert {c["attribute"]: c["proposed"] for c in proposal["changes"]} == {
+        "Gemarkung": "002",
+        "Eilig": False,
+    }
+    # Nothing is applied on its own.
+    document = client.get(f"/documents/{document_id}", headers=ALICE).json()
+    assert document["attributes"]["Gemarkung"] == "001" and document["title"] == "Bescheid Altstadt"
+    shown = client.get(f"/documents/{document_id}/office-proposal", headers=ALICE).json()
+    assert shown["id"] == proposal["id"]
+
+    applied = client.post(
+        f"/documents/{document_id}/office-proposal/{proposal['id']}/apply",
+        json={"attributes": ["Gemarkung"]},
+        headers=ALICE,
+    )
+    assert applied.status_code == 200, applied.text
+    assert applied.json()["attributes"]["Gemarkung"] == "002"
+    assert applied.json()["attributes"]["Eilig"] is True  # not chosen, kept
+    updated = next(p for kind, p in events if kind == "document.metadata.updated")
+    assert updated["source"] == "office_properties" and updated["attributes"] == ["Gemarkung"]
+    assert client.get(f"/documents/{document_id}/office-proposal", headers=ALICE).json() is None
+    again = client.post(
+        f"/documents/{document_id}/office-proposal/{proposal['id']}/apply",
+        json={},
+        headers=ALICE,
+    )
+    assert again.status_code == 409
+
+
+def test_a_rejected_proposal_stays_rejected_and_services_get_none(client):
+    document_id = _typed_docx(client)
+    edited = office_properties.write(
+        _download(client, document_id), DOCX, {"OGDoc.Gemarkung": "Neustadt"}
+    )
+    proposal = _checkin(client, document_id, edited, 1)["office_proposal"]
+    rejected = client.post(
+        f"/documents/{document_id}/office-proposal/{proposal['id']}/reject", headers=ALICE
+    )
+    assert rejected.status_code == 204
+    assert client.get(f"/documents/{document_id}/office-proposal", headers=ALICE).json() is None
+
+    # A service's version (OCR layer, signature) never makes a proposal.
+    by_service = _checkin(
+        client, document_id, edited, 2, headers={"X-DMS-Principal": "ocr-service"}
+    )
+    assert by_service["office_proposal"] is None

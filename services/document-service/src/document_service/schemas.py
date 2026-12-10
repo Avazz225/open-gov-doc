@@ -156,9 +156,31 @@ class DocumentVersionsBatchResult(BaseModel):
     versions: dict[str, DocumentVersionOut]
 
 
+class OfficeProposalOut(BaseModel):
+    """Office properties file → DMS (P108-S7b): what a checked-in file says
+    differently, per attribute; applied only when a person confirms it."""
+
+    id: str
+    document_id: str
+    version_number: int
+    state: str
+    changes: list[dict]
+    created_by: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class OfficeProposalApplyIn(BaseModel):
+    # The attributes to take; `None` takes every change of the proposal.
+    attributes: list[str] | None = None
+
+
 class CheckinResult(BaseModel):
     version: DocumentVersionOut
     is_conflict: bool
+    # P108-S7b: the file's Office properties that differ from the metadata.
+    office_proposal: OfficeProposalOut | None = None
 
 
 class LockOut(BaseModel):
