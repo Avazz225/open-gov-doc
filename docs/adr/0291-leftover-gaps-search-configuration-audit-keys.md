@@ -1,6 +1,6 @@
 # 0291 — Leftover gaps: search, configuration, audit trail, key rotation
 
-**Status:** accepted (planning round 2026-12-07; built from P107-S1)
+**Status:** accepted and built (planning round 2026-12-07; P107-S1 to S5, phase 107 closed)
 **Context:** Phase 107. The planning round after phase 105 (IMPLEMENTATION_PLAN „Phase 106+") collected
 gaps of about one session each, found in ADRs 0270–0289 and the service docs.
 
@@ -223,3 +223,46 @@ gaps of about one session each, found in ADRs 0270–0289 and the service docs.
     With the old key current again, one call moved the 15 back. The status shows all 4752 copies on
     `dev-only-1` again, with only that key configured. The batches went to the audit trail
     (`storage.encryption.batch_run`, P107-S3).
+
+## Built in P107-S5 — small items and phase close
+
+- **Debian by source version** (dms-common, monitoring-service):
+  - the inventory records `dms:source_version`, the version in parentheses of a dpkg `Source:` field
+    (a binNMU `+b1` or a binary versioned apart), otherwise the binary's;
+  - matching and the online batch query compare it;
+  - an inventory from before drops the binNMU suffix.
+- **`versions.py changed`:**
+  - lists components whose files, or the workspace libraries they use, changed since the release commit
+    while their version is still the released one;
+  - tests and documents don't count, and an add-in manifest counts only itself;
+  - `check` shows it as a note, and `release` records the commit;
+  - today: none (every changed component is raised).
+- **npm audit (development tooling):**
+  - all six frontends: vitest 5 with vite 7 and `@vitejs/plugin-react` 5, plus `npm audit fix` and
+    `brace-expansion` 1.1.22;
+  - 18 to 19 findings per app down to Playwright's three;
+  - Playwright stays at 1.48.0, matching the cached `chromium-1140`: its finding concerns the browser
+    download, and an upgrade would download new browsers. The images serve the static export and
+    contain none of these tools.
+- **Probe cases** (case-service): `POST /cases/{id}/delete {reason}` (`admin.deletion`):
+  - only without documents, never archived, and without a running process;
+  - workflow-service is asked about the instance, because a terminated process leaves its case open
+    (found by the live check);
+  - deletion-register entry `admin_deletion` and `case.destroyed` for the ledger; the row goes.
+- **Docs:** stale open points struck (archival's four-eyes, ADR 0282's npm follow-up, case-service's
+  "never deleted").
+- **Found and fixed in the regression:** cmis-connector's rendition test waited for the first rendition.
+  Since P107-S1 a text file's substitute text comes before its PDF, so the test now waits for the PDF.
+- **Phase-close regression:**
+  - 35 services, 4,069 tests passed (ocr-service 9 skipped), after the cmis-connector fix (the first
+    full run had that one failure);
+  - libraries 370, CLI 494, license-tool 10, `scripts/tests` 1, chart 34;
+  - frontends: admin-ui 522, user-ui 412, reviewer-ui 73, process-designer 70, migration-console 31,
+    office-addin 25 (tsc and eslint green);
+  - ruff and the API contract green; the debris cleanup removed the run's leftovers.
+- **Live on Compose:**
+  - a probe case with a running process was refused with its terminate call; after the termination it
+    was deleted, and `case.destroyed` reached the audit trail with trigger `admin_deletion` and the
+    reason;
+  - the terminated probe instance stays in workflow-service's history.
+

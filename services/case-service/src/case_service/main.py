@@ -1018,8 +1018,19 @@ async def delete_probe_case(
         )
     case = await _get_case_or_404(session, case_id)
     references = await repository.get_active_references(session, case_id)
+    # A terminated process leaves its case open (only completion closes it),
+    # so ask workflow-service whether the instance still runs.
+    process_running = False
+    if case.status == "open" and case.process_instance_id:
+        try:
+            instance = await app.state.workflow_client.find_instance(case_id)
+        except WorkflowUnavailableError as exc:
+            raise HTTPException(
+                status_code=503, detail=f"Prozessstatus nicht prüfbar: {exc}"
+            ) from exc
+        process_running = instance is not None and instance.get("status") == "running"
     try:
-        repository.check_deletable_probe(case, len(references))
+        repository.check_deletable_probe(case, len(references), process_running)
     except repository.CaseNotDueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     now = datetime.now(UTC)

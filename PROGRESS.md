@@ -72,6 +72,45 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P107-S5, small items and phase close
+([ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md), „Built in P107-S5").
+**Phase 107 is closed.**
+**Next: P108-S1**, master-data scoping (value lists, contacts, paper items, Office write-back; the user
+decides the open points).
+
+**What changed:**
+- **dms-common / monitoring-service:** `dms:source_version` in the Debian inventory; matching and the
+  OSV batch query compare the source version (binNMU suffix dropped for older inventories).
+- **`scripts/versions.py`:** `changed` (files or used workspace libraries changed since the release
+  commit, version not raised), a note in `check`, `release` records `commit`; `scripts/tests/`.
+- **Frontends (all six):** vitest 5, vite 7, `@vitejs/plugin-react` 5, `npm audit fix`,
+  `brace-expansion` 1.1.22. Remaining: Playwright 1.48.0 (kept for the cached browser; reason in ADR
+  0282/0291).
+- **case-service:** `POST /cases/{id}/delete` for probe cases (`admin.deletion`, reason; asks
+  workflow-service whether the process still runs); register trigger `admin_deletion`;
+  `destroy_case(full=…)`.
+- **cmis-connector:** the rendition test waits for the PDF.
+- **Docs:**
+  - ADR 0291 („Built in P107-S5", status: phase closed);
+  - ADR 0282, CONTRIBUTING (release step `versions.py changed`);
+  - case-service (probe cases), archival-service (stale open point);
+  - CHANGELOG, IMPLEMENTATION_PLAN.
+- **Versions:** none raised. Every touched component has been raised since release 1.0.1.
+  `versions.py changed` agrees.
+
+**Checks (phase close):**
+- **Full regression:** 35 services, 4,069 tests passed (ocr-service 9 skipped). The first run had one
+  failure in cmis-connector (see above), green after the fix. ruff and the API contract green; the
+  debris cleanup removed the run's leftovers.
+- **Libraries:** 370 (dms-eventbus-client against the stack's NATS via localhost).
+- **Tools and scripts:** CLI 494, license-tool 10, `scripts/tests` 1, chart 34.
+- **Frontends:** admin-ui 522, user-ui 412, reviewer-ui 73, process-designer 70, migration-console 31,
+  office-addin 25; tsc and eslint green (user-ui's three `<img>` warnings were there before).
+- **Live:** a probe case with a running process was refused with its terminate call; after the
+  termination it was deleted, and `case.destroyed` reached the audit trail.
+- **Disk:** only case- and monitoring-service images rebuilt (case twice), at low I/O priority; npm
+  updates one app after another.
+
 **Last completed:** P107-S4, key rotation
 ([ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md), „Built in P107-S4").
 **Next: P107-S5**, small items and phase close (Debian matching by source version, release bump check,

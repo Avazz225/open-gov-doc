@@ -1324,15 +1324,28 @@ async def test_an_admin_deletes_a_probe_case_with_a_trail(client, session, case_
     assert client.post(f"/cases/{case.id}/delete", json=body, headers=admin).status_code == 404
 
 
-async def test_only_probe_cases_can_be_deleted(client, session, document_id):
+async def test_only_probe_cases_can_be_deleted(client, session, document_id, monkeypatch):
+    from case_service.main import app as case_app
+
     admin = await _grant_deletion_admin()
     body = {"reason": "Lasttest-Rest"}
     with_document = await _probe_case(session, documents=[document_id])
     refused = client.post(f"/cases/{with_document.id}/delete", json=body, headers=admin)
     assert refused.status_code == 409 and "kein Probevorgang" in refused.json()["detail"]
+
+    statuses = {}
+
+    async def find_instance(business_key):
+        return {"id": "inst", "status": statuses[business_key]}
+
+    monkeypatch.setattr(case_app.state.workflow_client, "find_instance", find_instance)
     running = await _probe_case(session, status="open", process_instance_id="inst-1")
+    statuses[running.id] = "running"
     refused = client.post(f"/cases/{running.id}/delete", json=body, headers=admin)
     assert refused.status_code == 409 and "/instances/inst-1/terminate" in refused.json()["detail"]
+    # A terminated process leaves the case open; it may go then.
+    statuses[running.id] = "terminated"
+    assert client.post(f"/cases/{running.id}/delete", json=body, headers=admin).status_code == 200
     archived = await _archived_case(session)
     refused = client.post(f"/cases/{archived.id}/delete", json=body, headers=admin)
     assert refused.status_code == 409 and "ausgesondert" in refused.json()["detail"]

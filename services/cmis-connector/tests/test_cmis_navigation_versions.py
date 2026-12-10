@@ -233,7 +233,9 @@ def test_renditions_list_and_stream(real_user):
         renditions = _get(
             real_user, objectId=doc["cmis:objectId"], cmisselector="renditions"
         ).json()
-        if renditions:
+        # Since P107-S1 a text file also gets its substitute text, which is
+        # ready before the PDF view: wait for the PDF.
+        if any(r["mimetype"] == "application/pdf" for r in renditions):
             break
         time.sleep(1)
     assert renditions, "rendering-service made no rendition within 40 s"

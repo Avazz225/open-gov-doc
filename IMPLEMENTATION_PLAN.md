@@ -7214,6 +7214,10 @@ last.
   - case-service deletes probe cases (admin, audited);
   - stale service-doc open points cleaned up;
   - full regression.
+  - ✅ **Result** (ADR 0291, "Built in P107-S5"): Debian compared by source version; `versions.py
+    changed`; frontends on vitest 5/vite 7 (Playwright kept at 1.48.0 with reason); probe-case deletion
+    (`admin.deletion`, register, ledger); stale open points struck. Regression: 35 services, 4,069
+    tests; libraries, tools, chart and six frontends green. **Phase 107 closed.**
 
 ## Phase 108 — Master data: value lists, contacts, paper items, Office properties
 

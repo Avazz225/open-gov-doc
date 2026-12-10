@@ -273,7 +273,8 @@ group), `POST /cases` now answers `422` with that detail and removes the just-cr
 - `POST /cases/{id}/delete {reason}` (records disposal administration, `admin.deletion`) removes a case
   left behind by a test or a load run.
 - **Only a probe case:** no active document reference, never archived, no running process. A process
-  still running is named with its terminate call (`POST /instances/{id}/terminate`); anything else
+  still running is named with its terminate call (`POST /instances/{id}/terminate`) - a terminated
+  process leaves its case open, so case-service asks workflow-service for the state; anything else
   goes through retention and destruction. `409` with the reason otherwise.
 - **The trail:** the same as a destruction: a deletion-register entry with trigger `admin_deletion`, the
   reason and the admin, and `case.destroyed` for audit-service's ledger. The row goes entirely

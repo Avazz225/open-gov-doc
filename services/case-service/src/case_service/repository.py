@@ -548,7 +548,7 @@ async def destroy_case(
     return entry
 
 
-def check_deletable_probe(case: Case, active_references: int) -> None:
+def check_deletable_probe(case: Case, active_references: int, process_running: bool) -> None:
     """A probe case (P107-S5, ADR 0291) may be deleted by an admin when it
     holds no documents, was never handed to an archive and runs no process.
     Anything else is a real record and goes through retention and
@@ -561,7 +561,7 @@ def check_deletable_probe(case: Case, active_references: int) -> None:
         raise CaseNotDueError(
             f"Umlaufmappe {case.id!r} enthält {active_references} Dokument(e) - kein Probevorgang"
         )
-    if case.status == "open" and case.process_instance_id:
+    if process_running:
         raise CaseNotDueError(
             f"Umlaufmappe {case.id!r} hat einen laufenden Prozess - zuerst beenden "
             f"(POST /instances/{case.process_instance_id}/terminate)"
