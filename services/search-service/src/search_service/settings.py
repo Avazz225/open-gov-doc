@@ -24,6 +24,10 @@ class Settings(BaseServiceSettings):
     # `folder.>`: this service has no use for folder CRUD events, only the
     # reference join.
     folder_subjects: list[str] = ["folder.document_reference.>"]
+    # P108-S5 (ADR 0292): a document is found by its linked contacts' names;
+    # their changes re-index the documents.
+    contact_subjects: list[str] = ["contact.>"]
+    contact_service_base_url: str = "http://localhost:8039"
 
     # Confidence threshold for a "usable" OCR result - needs_review still
     # yields searchable text, only failed does not.

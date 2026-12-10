@@ -19,7 +19,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from dms_common import configure_logging
+from dms_common import SERVICE_PRINCIPALS, configure_logging
 from dms_common.api_contract import BETA
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
@@ -38,15 +38,20 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Res
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from contact_service import migrations, repository, vcard
-from contact_service.models import Contact
+from contact_service.models import Contact, ContactLink
 from contact_service.schemas import (
     ContactIn,
     ContactOut,
     ContactPage,
     ContactPatch,
     ContactRef,
+    LinkIn,
+    LinkOut,
+    LookupEntry,
+    LookupIn,
     MergeIn,
     ReasonIn,
+    TargetNamesIn,
     VCardCardOut,
     VCardImportOut,
     VCardPreviewOut,
@@ -292,13 +297,15 @@ async def merge_contacts(
         target = await repository.get(session, contact_id)
         sources = [await repository.get(session, i) for i in dict.fromkeys(payload.source_ids)]
         merged = await repository.merge(session, target, sources, principal)
+        # P108-S5: their links go along.
+        moved = await repository.move_links(session, merged, target.id)
     except (repository.NotFoundError, repository.ContactError) as exc:
         raise _error(exc) from exc
     await session.commit()
     await publish_event(
         "contact.merged",
         target.id,
-        {"display_name": target.display_name, "merged_ids": merged},
+        {"display_name": target.display_name, "merged_ids": merged, "links_moved": moved},
         principal,
     )
     return ContactOut.model_validate(target)
@@ -334,12 +341,21 @@ async def delete_contact(
     principal: str = Depends(admin),
     session: AsyncSession = Depends(get_session),
 ) -> None:
-    """Deletes the contact for good. From P108-S5 on, refused while documents,
-    files or cases link it (anonymise instead)."""
+    """Deletes the contact for good. Refused (`409`) while documents, files or
+    cases link it (P108-S5): anonymise it instead, or remove the links."""
     try:
         contact = await repository.get(session, contact_id)
     except repository.NotFoundError as exc:
         raise _error(exc) from exc
+    links = await repository.link_count(session, contact_id)
+    if links:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Der Kontakt ist {links}-mal verknüpft - anonymisieren oder die "
+                "Verknüpfungen zuerst lösen"
+            ),
+        )
     await repository.delete(session, contact)
     await session.commit()
     await publish_event("contact.deleted", contact_id, {"reason": reason.strip()}, principal)
@@ -473,3 +489,186 @@ async def export_vcards(
         if contact is not None:
             text += vcard.render(contact)
     return Response(content=text, media_type="text/vcard; charset=utf-8")
+
+
+# --- Links (P108-S5, ADR 0292 Decision 2) -------------------------------------------------
+
+
+async def _require_target(principal: str, kind: str, target_id: str, access: str) -> None:
+    """The owner's right on the object itself: `document.write`,
+    `folder.write` or `case.write` (`.read` to see its links) at its node in
+    permission-service, where documents, folders and cases are registered."""
+    allowed = await app.state.permission_client.check(
+        principal_id=principal,
+        resource_id=target_id,
+        permission=f"{kind}.{access}",
+        access_type=access,
+    )
+    if not allowed:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Kein {'Schreib' if access == 'write' else 'Lese'}recht am Objekt",
+        )
+
+
+def _link_out(link: ContactLink, contact: Contact) -> LinkOut:
+    return LinkOut(
+        id=link.id,
+        contact=_ref(contact),
+        target_kind=link.target_kind,
+        target_id=link.target_id,
+        role=link.role,
+        role_label=link.role_label,
+        created_at=link.created_at,
+        created_by=link.created_by,
+    )
+
+
+async def _link_event(event_type: str, link: ContactLink, contact: Contact, actor: str) -> None:
+    await publish_event(
+        event_type,
+        link.contact_id,
+        {
+            "link_id": link.id,
+            "target_kind": link.target_kind,
+            "target_id": link.target_id,
+            "role": link.role,
+            "display_name": contact.display_name,
+        },
+        actor,
+    )
+
+
+@app.get("/links", openapi_extra=BETA, response_model=list[LinkOut])
+async def list_links(
+    target_kind: str = Query(pattern=r"^(document|folder|case)$"),
+    target_id: str = Query(min_length=1, max_length=128),
+    principal: str = Depends(reader),
+    session: AsyncSession = Depends(get_session),
+) -> list[LinkOut]:
+    """The contacts of a document, file or case, for whoever may read it."""
+    await _require_target(principal, target_kind, target_id, "read")
+    rows = await repository.links_of_target(session, target_kind, [target_id])
+    return [_link_out(link, contact) for link, contact in rows]
+
+
+@app.post("/links", openapi_extra=BETA, response_model=LinkOut, status_code=status.HTTP_201_CREATED)
+async def create_link(
+    payload: LinkIn,
+    principal: str = Depends(reader),
+    session: AsyncSession = Depends(get_session),
+) -> LinkOut:
+    """Links a contact in a role. Needs the right to change the object
+    (`<kind>.write`), not `contacts.write`: linking doesn't change the
+    contact."""
+    await _require_target(principal, payload.target_kind, payload.target_id, "write")
+    try:
+        link = await repository.add_link(
+            session, payload.model_dump() | {"role_label": payload.role_label.strip()}, principal
+        )
+        contact = await repository.get(session, link.contact_id)
+    except (repository.NotFoundError, repository.ContactError) as exc:
+        raise _error(exc) from exc
+    await session.commit()
+    await _link_event("contact.linked", link, contact, principal)
+    return _link_out(link, contact)
+
+
+@app.delete("/links/{link_id}", openapi_extra=BETA, status_code=status.HTTP_204_NO_CONTENT)
+async def delete_link(
+    link_id: str,
+    principal: str = Depends(reader),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    try:
+        link = await repository.get_link(session, link_id)
+        contact = await repository.get(session, link.contact_id)
+    except repository.NotFoundError as exc:
+        raise _error(exc) from exc
+    await _require_target(principal, link.target_kind, link.target_id, "write")
+    await session.delete(link)
+    await session.commit()
+    await _link_event("contact.unlinked", link, contact, principal)
+
+
+@app.get("/contacts/{contact_id}/links", response_model=list[LinkOut])
+async def contact_links(
+    contact_id: str,
+    principal: str = Depends(reader),
+    session: AsyncSession = Depends(get_session),
+) -> list[LinkOut]:
+    """Where a contact is used - only the objects the caller may read."""
+    try:
+        contact = await repository.get(session, contact_id)
+    except repository.NotFoundError as exc:
+        raise _error(exc) from exc
+    links = await repository.links_of_contact(session, contact_id)
+    visible: list[LinkOut] = []
+    for kind in ("document", "folder", "case"):
+        of_kind = [link for link in links if link.target_kind == kind]
+        if not of_kind:
+            continue
+        allowed = await app.state.permission_client.check_batch(
+            principal_id=principal,
+            permission=f"{kind}.read",
+            access_type="read",
+            resource_ids=[link.target_id for link in of_kind],
+        )
+        visible += [_link_out(link, contact) for link in of_kind if allowed.get(link.target_id)]
+    return visible
+
+
+# --- For other services (P108-S5): contact attributes and the search ---------------------
+
+
+def _require_service(principal: str) -> None:
+    if principal not in SERVICE_PRINCIPALS:
+        raise HTTPException(status_code=403, detail="Nur für Dienste")
+
+
+@app.post("/internal/contacts/lookup", response_model=dict[str, LookupEntry])
+async def lookup_contacts(
+    payload: LookupIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, LookupEntry]:
+    """Which of these ids exist, with name and whether active: object-type-
+    service checks `contact` attributes with it, search-service indexes the
+    names. Unknown ids are left out."""
+    _require_service(x_dms_principal)
+    found = await repository.lookup(session, payload.ids)
+    return {
+        contact_id: LookupEntry(display_name=c.display_name, active=c.active)
+        for contact_id, c in found.items()
+    }
+
+
+@app.post("/internal/links/names", response_model=dict[str, list[str]])
+async def linked_names(
+    payload: TargetNamesIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, list[str]]:
+    """Target id → the names of its linked contacts, for the search index."""
+    _require_service(x_dms_principal)
+    names: dict[str, list[str]] = {}
+    for link, contact in await repository.links_of_target(
+        session, payload.target_kind, payload.target_ids
+    ):
+        names.setdefault(link.target_id, []).append(contact.display_name)
+    return names
+
+
+@app.get("/internal/contacts/{contact_id}/targets", response_model=list[dict])
+async def contact_targets(
+    contact_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> list[dict]:
+    """The objects a contact is linked to - search-service re-indexes them
+    when the contact changes. Merged-away contacts' links already moved."""
+    _require_service(x_dms_principal)
+    return [
+        {"target_kind": link.target_kind, "target_id": link.target_id}
+        for link in await repository.links_of_contact(session, contact_id)
+    ]

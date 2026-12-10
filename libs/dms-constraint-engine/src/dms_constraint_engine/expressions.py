@@ -48,6 +48,8 @@ ATTRIBUTE_TYPES = {
     "reference": TEXT,
     # P108-S2: the stored key; a multiple choice is a list (ANY, below).
     "choice": TEXT,
+    # P108-S5: a contact id.
+    "contact": TEXT,
 }
 
 

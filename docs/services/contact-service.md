@@ -3,10 +3,10 @@
 **Responsibility:** the installation's shared address book (P108-S4,
 [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md) Decision 2;
 concept 2.5 „Contacts"): persons and organisations with addresses after xdomea, communication entries,
-vCard import and export. Links to documents, files and cases, the attribute type `contact`, search and
-xdomea `Kontakt` follow in P108-S5. A teamspace's own small address book stays in teamspace-service.
+vCard import and export, and since P108-S5 the links to documents, files and cases (xdomea `Kontakt` and
+the user-ui follow in P108-S5b). A teamspace's own small address book stays in teamspace-service.
 
-**Own Postgres schema:** `contact` (table `contact`), role `svc_contact`, port 8039
+**Own Postgres schema:** `contact` (tables `contact`, `contact_link`), role `svc_contact`, port 8039
 **Events:** stream `contact` (audit-service consumes `contact.>`)
 
 ## Rights
@@ -42,7 +42,7 @@ Checked at the root through permission-service:
 | `PATCH` | `/contacts/{id}` | write | changed fields only; an anonymised contact is refused |
 | `POST` | `/contacts/{id}/merge` `{source_ids}` | admin | see below |
 | `POST` | `/contacts/{id}/anonymize` `{reason}` | admin | see below |
-| `DELETE` | `/contacts/{id}?reason=` | admin | for good; from S5 refused while linked |
+| `DELETE` | `/contacts/{id}?reason=` | admin | for good; `409` while linked |
 | `GET` | `/contacts/review?older_than_days=` | admin | active contacts unchanged for `review_after_days` (730) |
 | `POST` | `/contacts/vcard/preview` (body: the file) | write | cards with their duplicates; creates nothing |
 | `POST` | `/contacts/vcard/import?duplicates=skip\|create` | write (admin over 20 cards) | `{created, skipped, errors, ids}` |
@@ -60,9 +60,30 @@ Checked at the root through permission-service:
   - names, addresses, communication, note and external id go, and the name becomes „gelöschter
     Kontakt";
   - the id stays, so S5's links keep their role.
-- **Delete:** the row goes. P108-S5 refuses it while documents, files or cases link the contact.
-- **Review:** `GET /contacts/review` lists contacts nobody changed for two years (configurable), for a
-  privacy check; S5 adds „and not linked".
+- **Delete:** the row goes - refused (`409`) while documents, files or cases link the contact. A value of
+  a `contact` attribute doesn't block it (the record keeps the id, see object-type-service).
+- **Merge** moves the sources' links to the target; a link the target already holds in the same role is
+  dropped.
+- **Review:** `GET /contacts/review` lists contacts nobody changed for two years (configurable) and that
+  aren't linked, for a privacy check.
+
+## Links (P108-S5, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+- **A link:** a contact's role on a `document`, `folder` (file) or `case`: `sender`, `recipient` or
+  `participant`, with an optional label („Antragsteller"). One contact holds a role once per object.
+- **Rights:** the object's own right in permission-service decides — `<kind>.write` to link and unlink,
+  `<kind>.read` to see the links. `contacts.read` is needed too; `contacts.write` isn't, because linking
+  doesn't change the contact. A merged-away or anonymised contact isn't linked anew.
+- **API:**
+  - `GET /links?target_kind=&target_id=`, `POST /links`, `DELETE /links/{id}`;
+  - `GET /contacts/{id}/links` (where the contact is used — only objects the caller may read).
+- **Events:** `contact.linked` / `contact.unlinked` with `{link_id, target_kind, target_id, role,
+  display_name}`.
+- **For other services** (callers in `SERVICE_PRINCIPALS`, `403` otherwise):
+  - `POST /internal/contacts/lookup {ids}` → `{id: {display_name, active}}` (object-type-service
+    checks `contact` attributes);
+  - `POST /internal/links/names {target_kind, target_ids}` → names per object (search-service's index);
+  - `GET /internal/contacts/{id}/targets` (search-service re-indexes them after a change).
 
 ## vCard
 
@@ -84,6 +105,7 @@ Checked at the root through permission-service:
 | `contact.merged` | `{display_name, merged_ids}` |
 | `contact.anonymized` / `contact.deleted` | `{reason}` |
 | `contact.imported` | `{created, skipped, errors}` |
+| `contact.linked` / `contact.unlinked` | `{link_id, target_kind, target_id, role, display_name}` (P108-S5) |
 
 Addresses and communication never travel in an event.
 
@@ -100,3 +122,5 @@ Addresses and communication never travel in an event.
 - `test_vcard.py` (2): reading persons, organisations and broken cards; writing and reading back.
 - `test_api.py` (5): rights; search by name, e-mail, city and organisation; update, merge, anonymise and
   delete; vCard preview, import with duplicates, export, the bulk-import right; the review list.
+- `test_links.py` (4, P108-S5): the object's right decides; a linked contact is anonymised, not deleted;
+  a merge moves links, and the review leaves linked contacts out; the internal endpoints.

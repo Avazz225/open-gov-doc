@@ -271,3 +271,26 @@ def test_multiple_choice_and_required():
     bare = {"attributes": [{"name": "G", "type": "choice", "multiple": True}]}
     assert validate(bare, name="n", attributes={"G": ["irgendwas"]}) == []
     assert validate(bare, name="n", attributes={"G": [""]})
+
+
+def test_contact_attribute_checks_existence_and_activity():
+    """P108-S5 (ADR 0292): a contact id; an inactive one only if kept."""
+    schema = {
+        "attributes": [
+            {
+                "name": "Antragsteller",
+                "type": "contact",
+                "active_contacts": ["c1"],
+                "inactive_contacts": ["c9"],
+            }
+        ]
+    }
+    assert validate(schema, name="n", attributes={"Antragsteller": "c1"}) == []
+    [unknown] = validate(schema, name="n", attributes={"Antragsteller": "c2"})
+    assert "gibt es nicht" in unknown
+    [inactive] = validate(schema, name="n", attributes={"Antragsteller": "c9"})
+    assert "nicht mehr aktiv" in inactive
+    schema["attributes"][0]["kept_contacts"] = ["c9"]
+    assert validate(schema, name="n", attributes={"Antragsteller": "c9"}) == []
+    [single] = validate(schema, name="n", attributes={"Antragsteller": ["c1"]})
+    assert "nur einen Kontakt" in single

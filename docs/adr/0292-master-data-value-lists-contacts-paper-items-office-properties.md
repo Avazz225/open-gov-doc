@@ -139,8 +139,8 @@ items use value lists for their location). Office write-back gets a second sessi
 file → DMS.
 
 - **P108-S2/S3 — Value lists:** catalogue and type (S2); forms, search, import mapping, packages (S3).
-- **P108-S4/S5 — Contacts:** service, vCard, permissions, audit (S4); links, attribute type, search,
-  xdomea, user-ui (S5).
+- **P108-S4/S5/S5b — Contacts:** service, vCard, permissions, audit (S4); links, attribute type, search
+  (S5); xdomea and user-ui (S5b, split off at the user's choice on 2026-12-10).
 - **P108-S6 — Paper items:** medium, location, lending with reminders, the file's medium, xdomea, the
   content paths.
 - **P108-S7 — Office properties, DMS → file:** five formats, per-type configuration, download and
@@ -268,4 +268,40 @@ file → DMS.
   - vCard 4.0 export, anonymising and deletion worked;
   - every step reached the audit trail;
   - the probe contacts were deleted.
+
+## Built in P108-S5 — contacts II
+
+The session was split at the user's choice: links, the attribute type and the search here; xdomea
+`Kontakt` and the user-ui in P108-S5b.
+
+- **contact-service:**
+  - table `contact_link` (contact, object kind and id, role, label);
+  - links with the object's own right (`<kind>.write` to change, `.read` to see), checked in
+    permission-service, where documents, folders and cases have their nodes;
+  - deletion refused while linked; a merge moves links; the review leaves linked contacts out;
+  - events `contact.linked|unlinked`;
+  - internal endpoints for services (lookup, names per object, targets of a contact);
+    `contact-service` joined `SERVICE_PRINCIPALS`.
+- **Attribute type `contact`:**
+  - the engine checks the shape and the resolved activity;
+  - object-type-service looks the ids up in contact-service and answers `503` when it can't;
+  - a record keeps an id it held even when the contact was deleted since. Only links block a deletion,
+    so a value would otherwise block every later edit (found in the live check).
+- **search-service:**
+  - names of attribute contacts and linked contacts in the search vector;
+  - a `contact.>` consumer re-indexes documents on link changes and on a contact's rename, merge or
+    anonymisation.
+- **Tests:**
+  - contact-service 11 (+4);
+  - object-type-service 155 (+1);
+  - search-service 89 (+2);
+  - constraint engine 44 (+1);
+  - API contract rebuilt (59 operations).
+- **Live on Compose** (contact, object-type and search rebuilt; object-type once more for the deleted-id
+  case):
+  - an upload naming an unknown contact was refused;
+  - a document was found by its attribute contact and by its linked sender;
+  - deleting the linked sender was refused;
+  - after renaming it, the document was found by the new name;
+  - unlinked and cleaned up.
 

@@ -18,7 +18,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from object_type_service import value_lists
+from object_type_service import contacts, value_lists
 from object_type_service.models import (
     KennzeichenConfig,
     ObjectType,
@@ -343,10 +343,12 @@ _REFERENCE_TARGETS = ("document", "folder")
 
 
 async def _validate_choice_attributes(session: AsyncSession, attributes: list[dict]) -> None:
-    """P108-S2 (ADR 0292): a `choice` attribute names an existing value list."""
+    """P108-S2 (ADR 0292): a `choice` attribute names an existing value list;
+    P108-S5: a `contact` attribute's definition is well-formed."""
     try:
         await value_lists.check_choice_attributes(session, attributes)
-    except value_lists.ValueListError as exc:
+        contacts.check_definitions(attributes)
+    except (value_lists.ValueListError, contacts.DefinitionError) as exc:
         raise InvalidFieldError(str(exc)) from exc
 
 

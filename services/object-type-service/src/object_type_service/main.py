@@ -30,7 +30,7 @@ from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from object_type_service import migrations, repository, value_lists
+from object_type_service import contacts, migrations, repository, value_lists
 from object_type_service.layout import generate_smart_layout
 from object_type_service.models import ObjectType
 from object_type_service.schemas import (
@@ -312,6 +312,13 @@ async def validate_against_object_type(
     checked_attributes = await value_lists.resolve_for_validation(
         session, object_type.attributes, payload.previous_attributes
     )
+    # Contacts (P108-S5): the ids must exist in the address book.
+    try:
+        checked_attributes = await contacts.resolve_for_validation(
+            checked_attributes, payload.attributes, payload.previous_attributes
+        )
+    except contacts.ContactsUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     schema = {
         "attributes": checked_attributes,
         "namingConstraints": object_type.naming_constraints,

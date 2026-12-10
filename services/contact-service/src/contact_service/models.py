@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 
 from dms_db_base import make_declarative_base
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 Base = make_declarative_base("contact")
@@ -53,3 +53,27 @@ class Contact(Base):
     created_by: Mapped[str] = mapped_column(String(255))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_by: Mapped[str] = mapped_column(String(255))
+
+
+class ContactLink(Base):
+    """A contact's role on a document, folder (file) or case (P108-S5, ADR
+    0292 Decision 2): `sender`, `recipient` or `participant`, with an optional
+    label („Antragsteller"). A linked contact can't be deleted (anonymise it
+    instead); a merge moves the links."""
+
+    __tablename__ = "contact_link"
+    __table_args__ = (
+        UniqueConstraint("contact_id", "target_kind", "target_id", "role"),
+        Index("ix_contact_link_target", "target_kind", "target_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    contact_id: Mapped[str] = mapped_column(
+        ForeignKey("contact.contact.id", ondelete="RESTRICT"), index=True
+    )
+    target_kind: Mapped[str] = mapped_column(String(16))  # document | folder | case
+    target_id: Mapped[str] = mapped_column(String(128))
+    role: Mapped[str] = mapped_column(String(16))  # sender | recipient | participant
+    role_label: Mapped[str] = mapped_column(String(128), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str] = mapped_column(String(255))

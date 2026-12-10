@@ -72,6 +72,43 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P108-S5, contacts II
+([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S5").
+**Next: P108-S5b**, contacts III (xdomea `Kontakt` in the Aussonderung, the hand-over and the import;
+user-ui: address book, Beteiligte of a document, contact field). Split off at the user's choice.
+
+**What changed:**
+- **contact-service:**
+  - `ContactLink`; repository link functions;
+  - `/links` (GET, POST, DELETE) with the object's right, `/contacts/{id}/links`;
+  - deletion `409` while linked; merge moves links; review without linked;
+  - `/internal/contacts/lookup`, `/internal/links/names`, `/internal/contacts/{id}/targets`;
+  - events `contact.linked|unlinked`.
+- **dms-common:** `contact-service` in `SERVICE_PRINCIPALS`.
+- **dms-constraint-engine:** type `contact` (shape, active/inactive/kept ids), expressions.
+- **object-type-service:** `contacts.py` (definition check, lookup, resolution incl. ids deleted since),
+  `/validate` `503` when contact-service can't answer; setting `contact_service_base_url`.
+- **search-service:**
+  - `choice_text` adds attribute and linked contacts' names;
+  - consumer `start_consuming_contacts` (`contact.>`);
+  - settings `contact_subjects`, `contact_service_base_url`.
+- **Compose/Helm:** `DMS_CONTACT_SERVICE_BASE_URL` for object-type- and search-service, `dependsOnServices`.
+- **API contract** rebuilt (59 operations).
+- **Docs:**
+  - ADR 0292 („Built in P108-S5", sessions S5/S5b);
+  - contact-, object-type-, search-service;
+  - CHANGELOG, IMPLEMENTATION_PLAN (new S5b).
+- **Versions:** none raised (`versions.py changed`: none pending).
+
+**Checks:**
+- contact-service 11 (+4); object-type-service 155 (+1); search-service 89 (+2); constraint engine 44
+  (+1); API contract in order; ruff; `versions.py check`; chart tests.
+- **Live on Compose:**
+  - unknown contact in an attribute refused;
+  - found by the attribute contact and the linked sender, and after a rename by the new name;
+  - deletion of a linked contact refused;
+  - probe data removed.
+
 **Last completed:** P108-S4, contacts I
 ([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S4").
 **Next: P108-S5**, contacts II (role links on documents, files and cases; attribute type `contact`;

@@ -39,6 +39,8 @@ SERVICE_PRINCIPALS: frozenset[str] = frozenset(
         "case-service",
         "cmis-connector",
         "config-service",
+        # P108-S5 (ADR 0292): links of contacts, checked against owners.
+        "contact-service",
         "document-service",
         "favorite-service",
         "federation-hub-service",

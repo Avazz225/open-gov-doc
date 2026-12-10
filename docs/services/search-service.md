@@ -141,6 +141,18 @@ plain-text documents uploaded before they got a search text.
 - A changed label reaches documents at their next reindex (P107-S1's job, or any change to them).
 - **Tests:** `test_choice_text.py` (2), two repository tests (filter, label search).
 
+## Contacts (P108-S5, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+- **Index:** `choice_text.attribute_text` adds the names of a `contact` attribute's contacts and of the
+  contacts linked to the document (sender, recipient, Beteiligte), read from contact-service's internal
+  endpoints as `search-service`. Without contact-service the document is indexed without them.
+- **Consumer** (`contact.>`, durable `search-service-contacts`, from now on):
+  - `contact.linked|unlinked` on a document re-index it;
+  - `contact.updated|merged|anonymized` re-index every document the contact is linked to
+    (`GET /internal/contacts/{id}/targets`).
+  - A contact only named in an attribute reaches its documents at their next reindex.
+- **Tests:** `test_contact_consumer.py` (2).
+
 ## Open Points
 
 - **Deep paging under heavy permission filtering is not pagination-stable**: the overfetch margin (fixed factor + hard upper bound) can, for a principal with very restricted folder permissions, make a late page appear emptier than the actually available number of hits — an SQL-side join with the Permission Service is not possible due to 3.1 (no cross-service database access); a fully stable solution would be overengineering for the current scope. `GET /folder-references` (ADR 0146) shares this same limitation, same reasoning.

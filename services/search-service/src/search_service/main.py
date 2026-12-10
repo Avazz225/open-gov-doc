@@ -23,8 +23,9 @@ from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from pydantic import BaseModel
-from search_service import metrics, migrations, reindex_job, repository
+from search_service import choice_text, metrics, migrations, reindex_job, repository
 from search_service.consumer import (
+    start_consuming_contacts,
     start_consuming_documents,
     start_consuming_folder_references,
     start_consuming_text_updates,
@@ -93,6 +94,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.folder_subjects,
         session_factory=app.state.session_factory,
         folder_client=app.state.folder_client,
+    )
+    # P108-S5: contacts' links and changes re-index their documents.
+    await start_consuming_contacts(
+        event_bus, settings.contact_subjects, targets=choice_text.contact_targets, **client_kwargs
     )
 
     # The full reindex (P107-S1): one replica works a batch per tick.

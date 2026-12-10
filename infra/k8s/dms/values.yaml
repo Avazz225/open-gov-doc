@@ -574,6 +574,8 @@ services:
       enabled: true
       minAvailable: 1
     dependsOnServices:
+      # P108-S5 (ADR 0292): contacts.
+      - contact-service
       - document-service
       - folder-service
       - object-type-service
@@ -1311,6 +1313,8 @@ services:
       enabled: false
       minAvailable: 1
     dependsOnServices:
+      # P108-S5 (ADR 0292): contacts.
+      - contact-service
       # P105-S56: parity with infra/docker-compose.yml (first real install).
       - permission-service
     env: {}

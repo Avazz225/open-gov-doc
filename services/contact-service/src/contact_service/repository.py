@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from contact_service.models import Contact
+from contact_service.models import Contact, ContactLink
 
 ANONYMISED_NAME = "gelöschter Kontakt"
 _PERSONAL_TEXT = (
@@ -262,12 +262,104 @@ async def delete(session: AsyncSession, contact: Contact) -> None:
 
 async def review(session: AsyncSession, *, older_than_days: int, limit: int) -> list[Contact]:
     """Active contacts unchanged for `older_than_days`, oldest first - for the
-    privacy review (S5 adds: and without links)."""
+    privacy review - and without links (P108-S5)."""
     cutoff = _now() - timedelta(days=older_than_days)
+    linked = select(ContactLink.id).where(ContactLink.contact_id == Contact.id).exists()
     rows = await session.scalars(
         select(Contact)
-        .where(Contact.active.is_(True), Contact.updated_at < cutoff)
+        .where(Contact.active.is_(True), Contact.updated_at < cutoff, ~linked)
         .order_by(Contact.updated_at)
         .limit(limit)
     )
     return list(rows.all())
+
+
+# --- Links (P108-S5, ADR 0292 Decision 2) -------------------------------------------------
+
+
+async def link_count(session: AsyncSession, contact_id: str) -> int:
+    return int(
+        await session.scalar(select(func.count()).where(ContactLink.contact_id == contact_id)) or 0
+    )
+
+
+async def links_of_target(
+    session: AsyncSession, target_kind: str, target_ids: list[str]
+) -> list[tuple[ContactLink, Contact]]:
+    if not target_ids:
+        return []
+    rows = await session.execute(
+        select(ContactLink, Contact)
+        .join(Contact, Contact.id == ContactLink.contact_id)
+        .where(ContactLink.target_kind == target_kind, ContactLink.target_id.in_(target_ids))
+        .order_by(ContactLink.role, Contact.display_name)
+    )
+    return [(row[0], row[1]) for row in rows]
+
+
+async def links_of_contact(session: AsyncSession, contact_id: str) -> list[ContactLink]:
+    rows = await session.scalars(
+        select(ContactLink)
+        .where(ContactLink.contact_id == contact_id)
+        .order_by(ContactLink.created_at)
+    )
+    return list(rows.all())
+
+
+async def add_link(session: AsyncSession, values: dict, actor: str) -> ContactLink:
+    contact = await get(session, values["contact_id"])
+    if contact.merged_into_id:
+        raise ContactError(
+            f"Kontakt {contact.id} ist in {contact.merged_into_id} aufgegangen - diesen verknüpfen"
+        )
+    if contact.anonymized_at is not None:
+        raise ContactError("Ein anonymisierter Kontakt wird nicht neu verknüpft")
+    existing = await session.scalar(
+        select(ContactLink).where(
+            ContactLink.contact_id == contact.id,
+            ContactLink.target_kind == values["target_kind"],
+            ContactLink.target_id == values["target_id"],
+            ContactLink.role == values["role"],
+        )
+    )
+    if existing is not None:
+        raise ContactError("Der Kontakt ist in dieser Rolle schon verknüpft")
+    link = ContactLink(id=str(uuid.uuid4()), **values, created_at=_now(), created_by=actor)
+    session.add(link)
+    await session.flush()
+    return link
+
+
+async def get_link(session: AsyncSession, link_id: str) -> ContactLink:
+    link = await session.get(ContactLink, link_id)
+    if link is None:
+        raise NotFoundError(f"Verknüpfung {link_id!r} nicht gefunden")
+    return link
+
+
+async def move_links(session: AsyncSession, source_ids: list[str], target_id: str) -> int:
+    """A merge: the sources' links go to the target; a link the target
+    already holds in the same role is dropped. Returns how many moved."""
+    moved = 0
+    held = {
+        (link.target_kind, link.target_id, link.role)
+        for link in await links_of_contact(session, target_id)
+    }
+    for source_id in source_ids:
+        for link in await links_of_contact(session, source_id):
+            key = (link.target_kind, link.target_id, link.role)
+            if key in held:
+                await session.delete(link)
+                continue
+            link.contact_id = target_id
+            held.add(key)
+            moved += 1
+    await session.flush()
+    return moved
+
+
+async def lookup(session: AsyncSession, ids: list[str]) -> dict[str, Contact]:
+    if not ids:
+        return {}
+    rows = await session.scalars(select(Contact).where(Contact.id.in_(set(ids))))
+    return {c.id: c for c in rows.all()}

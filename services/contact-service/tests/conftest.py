@@ -49,6 +49,6 @@ async def _clean_tables():
     eng = build_engine(DSN)
     await migrations.build_runner(eng).run()
     async with eng.begin() as conn:
-        await conn.execute(text("TRUNCATE contact.contact CASCADE"))
+        await conn.execute(text("TRUNCATE contact.contact_link, contact.contact CASCADE"))
     await eng.dispose()
     yield

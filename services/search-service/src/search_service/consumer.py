@@ -267,3 +267,68 @@ async def start_consuming_folder_references(
                 "Wird bis zum nächsten Neustart nicht konsumiert.",
                 subject,
             )
+
+
+# --- Contacts (P108-S5, ADR 0292) ---------------------------------------------------------
+
+_CONTACT_CHANGES = {"contact.updated", "contact.merged", "contact.anonymized"}
+
+
+def make_contact_handler(
+    *,
+    session_factory: async_sessionmaker[AsyncSession],
+    document_client: DocumentServiceClient,
+    folder_client: FolderServiceClient,
+    ocr_client: OcrServiceClient,
+    rendering_client: RenderingServiceClient,
+    targets: Callable[[str], Awaitable[list[dict]]],
+) -> Callable[[bytes], Awaitable[None]]:
+    """A link added or removed re-indexes its document; a contact whose name
+    may have changed re-indexes every document it is linked to."""
+
+    async def reindex(document_id: str) -> None:
+        await reindex_document(
+            document_id,
+            session_factory=session_factory,
+            document_client=document_client,
+            folder_client=folder_client,
+            ocr_client=ocr_client,
+            rendering_client=rendering_client,
+        )
+
+    async def handle(payload: bytes) -> None:
+        event = Event.from_bytes(payload)
+        data = event.payload or {}
+        if event.event_type in ("contact.linked", "contact.unlinked"):
+            if data.get("target_kind") == "document" and data.get("target_id"):
+                await reindex(data["target_id"])
+            return
+        if event.event_type in _CONTACT_CHANGES and event.subject:
+            for target in await targets(event.subject):
+                if target.get("target_kind") == "document":
+                    await reindex(target["target_id"])
+
+    return handle
+
+
+async def start_consuming_contacts(
+    bus: NatsEventBusClient,
+    subjects: list[str],
+    *,
+    targets: Callable[[str], Awaitable[list[dict]]],
+    **clients,
+) -> None:
+    handler = make_contact_handler(targets=targets, **clients)
+    for subject in subjects:
+        try:
+            # Own durable, from now on (a first subscribe needn't replay the
+            # address book's history: a full reindex covers what came before).
+            await bus.subscribe(
+                subject, handler, durable="search-service-contacts", deliver_new=True
+            )
+        except SubjectNotFoundError:
+            logger.warning(
+                "Kein Stream für Subject %r gefunden - noch kein Producer gestartet? "
+                "Wird bis zum nächsten Neustart nicht konsumiert.",
+                subject,
+            )

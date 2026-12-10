@@ -122,3 +122,42 @@ class VCardImportOut(BaseModel):
     skipped: int
     errors: list[str]
     ids: list[str]
+
+
+# --- Links (P108-S5) ---------------------------------------------------------------------
+
+TargetKind = Literal["document", "folder", "case"]
+LinkRole = Literal["sender", "recipient", "participant"]
+
+
+class LinkIn(BaseModel):
+    contact_id: str
+    target_kind: TargetKind
+    target_id: str = Field(min_length=1, max_length=128)
+    role: LinkRole
+    role_label: str = Field(default="", max_length=128)
+
+
+class LinkOut(BaseModel):
+    id: str
+    contact: ContactRef
+    target_kind: TargetKind
+    target_id: str
+    role: LinkRole
+    role_label: str
+    created_at: datetime
+    created_by: str
+
+
+class LookupIn(BaseModel):
+    ids: list[str] = Field(default_factory=list, max_length=1000)
+
+
+class LookupEntry(BaseModel):
+    display_name: str
+    active: bool
+
+
+class TargetNamesIn(BaseModel):
+    target_kind: TargetKind
+    target_ids: list[str] = Field(max_length=1000)

@@ -61,6 +61,8 @@ def _validate_attribute(attr_def: dict, attributes: dict[str, Any], errors: list
             errors.append(f"Attribut '{name}' ist kein gültiges ISO-Datum: {value!r}")
     elif attr_type == "choice":
         _validate_choice(attr_def, value, errors)
+    elif attr_type == "contact":
+        _validate_contact(attr_def, value, errors)
     elif attr_type == "reference":
         # Deliberate simplification: only format validation (non-empty string),
         # no existence check against the referenced service - would require a
@@ -105,6 +107,38 @@ def _validate_choice(attr_def: dict, value: Any, errors: list[str]) -> None:
                 f"{key!r} ist kein Eintrag der Werteliste {attr_def.get('value_list')!r} "
                 f"(Attribut '{name}')"
             )
+
+
+def _validate_contact(attr_def: dict, value: Any, errors: list[str]) -> None:
+    """A contact id, or a list of them with `multiple` (P108-S5, ADR 0292).
+    object-type-service resolves `active_contacts`, `inactive_contacts` and
+    `kept_contacts` (inactive ones the record already holds) through
+    contact-service; without them only the shape is checked."""
+    name = attr_def["name"]
+    if isinstance(value, list):
+        if not attr_def.get("multiple"):
+            errors.append(f"Attribut '{name}' erlaubt nur einen Kontakt")
+            return
+        ids = value
+    else:
+        ids = [value]
+    if any(not isinstance(i, str) or not i.strip() for i in ids):
+        errors.append(f"Attribut '{name}' enthält eine leere oder ungültige Kontakt-Id")
+        return
+    if len(set(ids)) != len(ids):
+        errors.append(f"Attribut '{name}' enthält einen Kontakt doppelt")
+        return
+    if "active_contacts" not in attr_def:
+        return
+    allowed = set(attr_def.get("active_contacts") or []) | set(attr_def.get("kept_contacts") or [])
+    inactive = set(attr_def.get("inactive_contacts") or [])
+    for contact_id in ids:
+        if contact_id in allowed:
+            continue
+        if contact_id in inactive:
+            errors.append(f"Kontakt {contact_id!r} von '{name}' ist nicht mehr aktiv")
+        else:
+            errors.append(f"Kontakt {contact_id!r} von '{name}' gibt es nicht")
 
 
 def _validate_naming(

@@ -286,6 +286,18 @@ no event bus at all.
   CLI `dms value-list list|show|create|set-entry|deactivate|activate|import|delete`.
 - **Tests:** `test_value_lists.py` (4); the engine's `test_engine.py` (+2).
 
+## Contact attributes (P108-S5, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+- **Type `contact`:** `{type: "contact", multiple: false|true}`; the value is a contact id of
+  contact-service, or a list of them. A contact can't be computed.
+- **Validation:** `contacts.resolve_for_validation` looks the ids up (`POST /internal/contacts/lookup` as
+  `object-type-service`, `DMS_CONTACT_SERVICE_BASE_URL`).
+  - The engine gets the active ids, the inactive ones (merged, anonymised, switched off) and those the
+    record already holds — inactive, or deleted since.
+  - A new value must be an active contact; an old one may stay.
+  - An unreachable contact-service answers `503`: an unchecked id isn't let through.
+- **Tests:** one case in `test_value_lists.py`; the engine's `test_engine.py` (+1).
+
 ## Self-Registration (Concept 3.2a, since P4-S1)
 
 Registers itself with the registry on startup (`libs/dms-registry-client`: register, periodic heartbeat, deregister on shutdown) — the basis for the API gateway's routing (`docs/services/gateway-service.md`). Opt-in via `DMS_REGISTRY_SERVICE_BASE_URL`/`DMS_SELF_ADDRESS`; without both values the service runs unchanged, without discovery.

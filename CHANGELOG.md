@@ -9,6 +9,13 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Contacts on documents, files and cases** (P108-S5, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
+  contact-, object-type-, search-service, dms-constraint-engine):
+  - a contact is linked as sender, recipient or participant, by whoever may change the object;
+  - a new attribute type „Kontakt" names a contact of the address book;
+  - a document is found by its contacts' names, also after a rename;
+  - a linked contact is anonymised rather than deleted.
+
 - **A shared address book** (P108-S4, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
   new contact-service, permission-, audit-service):
   - persons and organisations with addresses and communication;

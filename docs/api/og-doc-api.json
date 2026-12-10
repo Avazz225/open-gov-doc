@@ -737,6 +737,141 @@
         ]
       }
     },
+    "/api/contact-service/links": {
+      "get": {
+        "summary": "List Links",
+        "operationId": "contact-service.list_links_links_get",
+        "parameters": [
+          {
+            "name": "target_kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(document|folder|case)$",
+              "title": "Target Kind"
+            }
+          },
+          {
+            "name": "target_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "title": "Target Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContactService.LinkOut"
+                  },
+                  "title": "Response List Links Links Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "contact-service"
+        ]
+      },
+      "post": {
+        "summary": "Create Link",
+        "operationId": "contact-service.create_link_links_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactService.LinkIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactService.LinkOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "contact-service"
+        ]
+      }
+    },
+    "/api/contact-service/links/{link_id}": {
+      "delete": {
+        "summary": "Delete Link",
+        "operationId": "contact-service.delete_link_links__link_id__delete",
+        "parameters": [
+          {
+            "name": "link_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Link Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "contact-service"
+        ]
+      }
+    },
     "/api/document-service/documents": {
       "get": {
         "summary": "List Documents",
@@ -4021,6 +4156,33 @@
         "type": "object",
         "title": "ContactPatch"
       },
+      "ContactService.ContactRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "organisation"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "kind"
+        ],
+        "title": "ContactRef"
+      },
       "ContactService.HTTPValidationError": {
         "properties": {
           "detail": {
@@ -4033,6 +4195,110 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "ContactService.LinkIn": {
+        "properties": {
+          "contact_id": {
+            "type": "string",
+            "title": "Contact Id"
+          },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "document",
+              "folder",
+              "case"
+            ],
+            "title": "Target Kind"
+          },
+          "target_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Target Id"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "sender",
+              "recipient",
+              "participant"
+            ],
+            "title": "Role"
+          },
+          "role_label": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Role Label",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "contact_id",
+          "target_kind",
+          "target_id",
+          "role"
+        ],
+        "title": "LinkIn"
+      },
+      "ContactService.LinkOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "contact": {
+            "$ref": "#/components/schemas/ContactService.ContactRef"
+          },
+          "target_kind": {
+            "type": "string",
+            "enum": [
+              "document",
+              "folder",
+              "case"
+            ],
+            "title": "Target Kind"
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "sender",
+              "recipient",
+              "participant"
+            ],
+            "title": "Role"
+          },
+          "role_label": {
+            "type": "string",
+            "title": "Role Label"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "contact",
+          "target_kind",
+          "target_id",
+          "role",
+          "role_label",
+          "created_at",
+          "created_by"
+        ],
+        "title": "LinkOut"
       },
       "ContactService.ValidationError": {
         "properties": {

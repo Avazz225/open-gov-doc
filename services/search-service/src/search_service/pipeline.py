@@ -111,7 +111,7 @@ async def _reindex_document(
         records_quarantine_active = await document_client.has_active_quarantine(document_id)
         # Value lists (P108-S3): a choice's key and label are searchable.
         attribute_text = await choice_text.attribute_text(
-            doc.get("object_type_id"), doc.get("attributes") or {}
+            doc.get("object_type_id"), doc.get("attributes") or {}, document_id
         )
 
         await repository.upsert_document(

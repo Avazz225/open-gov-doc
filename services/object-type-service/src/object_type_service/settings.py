@@ -12,3 +12,5 @@ class Settings(BaseServiceSettings):
     # kennzeichen-config mutation previously had NO permission check at
     # all.
     permission_service_base_url: str = "http://localhost:8004"
+    # P108-S5 (ADR 0292): checks `contact` attributes.
+    contact_service_base_url: str = "http://localhost:8039"

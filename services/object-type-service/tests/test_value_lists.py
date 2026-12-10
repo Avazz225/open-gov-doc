@@ -103,3 +103,44 @@ def test_csv_import_updates_by_key_and_never_deletes(client):
     assert entries["002"]["active"] is False and entries["003"]["description"] == "am Fluss"
     empty = client.post("/value-lists/Gemarkungen/import", content=b"label\nx\n")
     assert empty.status_code == 422 and "key" in empty.json()["detail"]
+
+
+def test_a_contact_attribute_names_an_existing_active_contact(client, monkeypatch):
+    """P108-S5 (ADR 0292): the id is looked up in contact-service; an inactive
+    contact only stays where the record held it; unreachable is 503."""
+    from object_type_service import contacts
+
+    book = {"c1": {"display_name": "Erika", "active": True},
+            "c9": {"display_name": "gelöschter Kontakt", "active": False}}  # fmt: skip
+
+    async def lookup(ids):
+        return {i: book[i] for i in ids if i in book}
+
+    monkeypatch.setattr(contacts, "lookup", lookup)
+    body = {
+        "name": "Antrag",
+        "applies_to": "document",
+        "attributes": [{"name": "Antragsteller", "type": "contact"}],
+    }
+    type_id = client.post("/object-types", json=body).json()["id"]
+    computed = {**body, "name": "Antrag2"}
+    computed["attributes"] = [{"name": "A", "type": "contact", "computed": "'x'"}]
+    assert client.post("/object-types", json=computed).status_code == 422
+
+    def check(value, previous=None):
+        request = {"name": "n", "attributes": {"Antragsteller": value}}
+        if previous is not None:
+            request["previous_attributes"] = {"Antragsteller": previous}
+        return client.post(f"/object-types/{type_id}/validate", json=request)
+
+    assert check("c1").json()["valid"] is True
+    assert "gibt es nicht" in check("c2").json()["errors"][0]
+    assert "nicht mehr aktiv" in check("c9").json()["errors"][0]
+    assert check("c9", previous="c9").json()["valid"] is True
+    assert check("c2", previous="c2").json()["valid"] is True  # deleted since
+
+    async def down(ids):
+        raise contacts.ContactsUnavailableError("Kontakte nicht prüfbar: down")
+
+    monkeypatch.setattr(contacts, "lookup", down)
+    assert check("c1").status_code == 503

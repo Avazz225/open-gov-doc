@@ -7258,8 +7258,13 @@ last.
       anonymise, delete, review, vCard preview/import/export; `contacts.read` for everyone, roles
       `contacts-editors` and `domain-admin-contacts`; audit `contact.>`; live: import with duplicate
       check, rights, export, anonymise, delete.
-  - role links on documents, files and cases, the attribute type `contact`, search, xdomea `Kontakt`,
-    user-ui (S5).
+  - role links on documents, files and cases, the attribute type `contact`, search (S5);
+    - ✅ **S5 result** (ADR 0292, "Built in P108-S5"): `contact_link` with the object's own right,
+      deletion lock, merge moves links, review without linked; type `contact` checked through
+      contact-service; search by attribute and linked contacts, re-indexed on link and contact changes;
+      live: found by sender, rename followed, deletion refused while linked.
+  - **P108-S5b** (split off 2026-12-10, user decision): xdomea `Kontakt` (Aussonderung, hand-over,
+    import) and the user-ui (address book, Beteiligte of a document, contact field).
 - **P108-S6 — Paper items:** `medium` on documents, the file's derived medium, location, lending and
   return with reminders, xdomea `Medium`/`Standort`, every content path tested for a version-less
   document.
