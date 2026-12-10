@@ -1,6 +1,6 @@
 # 0292 — Master data: value lists, contacts, paper items, Office properties
 
-**Status:** accepted (P108-S1, user decisions 2026-12-10); built from P108-S2
+**Status:** accepted and built (P108-S1, user decisions 2026-12-10; P108-S2 to S8, phase 108 closed)
 **Context:** Phase 108. The planning round of 2026-12-07 (IMPLEMENTATION_PLAN „Phase 106+") found four
 master-data gaps that the E-Akte processes of phases 109 and 110 build on:
 
@@ -494,3 +494,37 @@ here; xdomea `Medium`/`Standort` and the user-ui in P108-S6b.
   - probe data removed.
 - **Not checked:** the panels in a browser or in Word; the LibreOffice add-in shows no proposal itself
   (user-ui does).
+
+## Built in P108-S8 — live verification and phase close
+
+- **Admin skill:**
+  - recipes 26 (value lists), 27 (contacts), 28 (paper items), 29 (Office properties);
+  - table entries and evaluation scenarios T25-T28;
+  - the skill test checks every command they name.
+- **CLI:**
+  - `dms contact` (search, show, links, review, merge, anonymize, delete, vCard import with preview
+    and export);
+  - `dms paper` (lent/overdue, lend, return, move);
+  - `dms object-type office-properties`, which keeps every other field of the type.
+- **document-service:** `GET /paper/lent` for the registry's overview (lent items the caller may read,
+  longest overdue first).
+- **Operator docs:** `docs/operations/master-data.md` - roles to assign, the location list, settings, who
+  gets which file, privacy, backup and upgrade.
+- **Found at the close - contact-service (P108-S4) was missing in three places outside Compose:**
+  - the Helm chart's copy of `002-service-roles.sh` and CloudNativePG's schema list
+    (`dms.postgresAllSchemas`), so a Helm install had no database role for it;
+  - fleet-management's schema list for tenant bundles;
+  - the tenant port list (8039), so a second tenant would have collided on it.
+  - All fixed, each with a test: `test_postgres_role_parity.py` (chart), the existing schema test
+    (tenants), a new port test (tenants). Existing installations run the idempotent role script once
+    (operator docs).
+- **Regression** (36 services, 4,130 tests):
+  - first run three red: fleet-management (the gap above), config-service (an export timed out under
+    load) and folder-service (an Aussonderung hold test found no due folder under load);
+  - all three green alone, fleet-management after the fix.
+- **Live:** an overdue paper item appeared in `GET /paper/lent?overdue_only=true`; the earlier sessions'
+  live checks covered value lists, contacts (S4-S5b), paper items (S6-S6b) and Office properties
+  (S7-S7b).
+- **Not checked:** the new CLI commands against a live login (covered with recorded HTTP; no test user
+  password was used); the user-ui and add-in panels in a browser or in Word.
+

@@ -72,6 +72,43 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P108-S8, live verification and phase close
+([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S8").
+**Phase 108 is closed.**
+**Next: P109-S1**, scoping of the E-Akte processes (Geschäftsgang verbs, Zeichnungsbefugnis, Aktenplan
+import; the user decides the open points).
+
+**What changed:**
+- **Admin skill:** recipes 26-29 (value lists, contacts, paper items, Office properties), SKILL.md
+  table, evaluation scenarios T25-T28.
+- **CLI:** `dms contact …`, `dms paper …`, `dms object-type office-properties`; tests
+  `test_master_data_commands.py` (4).
+- **document-service:** `GET /paper/lent` (`repository.list_lent`), test (+1).
+- **Helm chart:** `contact` in `files/postgres-init/002-service-roles.sh` and `dms.postgresAllSchemas`;
+  new `infra/k8s/tests/test_postgres_role_parity.py`; `test_ha_database.py` expects 32 roles.
+- **fleet-management-service:** `contact` in the tenant schemas, `CONTACT_SERVICE_PORT` in `DEV_PORTS`;
+  new test comparing the ports with Compose.
+- **Docs:** `docs/operations/master-data.md` (new); ADR 0292 („Built in P108-S8", status: phase
+  closed); `docs/tools/cli.md`; document-, contact-service; CHANGELOG (Added, Fixed);
+  IMPLEMENTATION_PLAN. API contract rebuilt (68 operations).
+- **Versions:** none raised (`versions.py changed`: every changed component already raised since 1.0.1).
+
+**Checks (phase close):**
+- **Full regression:** 36 services, 4,130 tests passed (ocr-service 9 skipped). First run three red:
+  - fleet-management - contact-service missing in the tenant schemas (fixed, see above);
+  - config-service - the all-categories export timed out under load;
+  - folder-service - an Aussonderung hold test found no due folder under load.
+  All three green when re-run alone. ruff and the API contract green; the debris cleanup removed the
+  run's leftovers.
+- **Libraries:** 13 packages, 381 tests (dms-eventbus-client against the stack's NATS via localhost).
+- **Tools and scripts:** CLI 535 (1 skipped), license-tool 10, `scripts/tests` 1, chart 35.
+- **Frontends:** admin-ui 527, user-ui 437, reviewer-ui 73, process-designer 70, migration-console 31,
+  office-addin 26; tsc and eslint green (user-ui's three `<img>` warnings were there before).
+- **Live:** an overdue paper item in `GET /paper/lent?overdue_only=true`, then returned and purged.
+- **Not checked:** the new CLI commands against a live login (recorded HTTP in tests); panels in a
+  browser or in Word.
+- **Disk:** only document-service rebuilt in this session, at low I/O priority.
+
 **Last completed:** P108-S7b, Office properties file → DMS
 ([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S7b").
 **Next: P108-S8**, live verification and phase close (skill recipes, operator docs, full regression).

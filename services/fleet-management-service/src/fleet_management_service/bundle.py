@@ -21,7 +21,8 @@ import secrets
 # The schemas with their own database role - the same list as
 # infra/postgres-init/002-service-roles.sh (a test keeps the two equal).
 SCHEMAS = (
-    "archival audit auth case document favorite federation fleet import integration folder "
+    "archival audit auth case contact document favorite federation fleet import integration "
+    "folder "
     "license mail_connector migration monitoring notification object_type ocr permission "
     "orchestration query registry reorg rendering reporting search signature storage teamspace "
     "virus_scan workflow"
@@ -35,6 +36,7 @@ DEV_PORTS = {
     "ADMIN_UI_PORT": 3001, "ALLOY_PORT": 12345, "ARCHIVAL_SERVICE_PORT": 8021,
     "AUDIT_SERVICE_PORT": 8002, "AUTH_SERVICE_PORT": 8003, "AZURITE_BLOB_PORT": 10000,
     "CADVISOR_PORT": 8034, "CASE_SERVICE_PORT": 8016, "CMIS_CONNECTOR_PORT": 8030,
+    "CONTACT_SERVICE_PORT": 8039,
     "CONFIG_SERVICE_PORT": 8029, "DOCUMENT_SERVICE_PORT": 8006, "FACHVERFAHREN_SIM_PORT": 8037,
     "FAVORITE_SERVICE_PORT": 8019, "FEDERATION_HUB_SERVICE_PORT": 8018,
     "FLEET_MANAGEMENT_SERVICE_PORT": 8031, "FOLDER_SERVICE_PORT": 8008,

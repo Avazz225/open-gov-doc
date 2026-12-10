@@ -30,6 +30,20 @@ def test_schemas_match_the_postgres_init_script():
     assert listed == bundle.SCHEMAS
 
 
+def test_dev_ports_match_the_compose_defaults():
+    """P108-S8: a tenant on the development platform gets every host port of
+    the stack plus its offset - contact-service's (P108-S4) was missing, so
+    a second tenant would have collided on it."""
+    compose = (REPO / "infra" / "docker-compose.yml").read_text()
+    defaults = {
+        name: int(port) for name, port in re.findall(r"\$\{([A-Z0-9_]+_PORT):-(\d+)\}", compose)
+    }
+    # Keycloak's port has its own constant (only with a dedicated Keycloak).
+    known = {**bundle.DEV_PORTS, "KEYCLOAK_PORT": bundle.KEYCLOAK_DEV_PORT}
+    missing = {n: p for n, p in defaults.items() if known.get(n) != p}
+    assert not missing, f"ports in Compose, not (or different) in DEV_PORTS: {missing}"
+
+
 def test_compose_env_holds_the_tenants_settings_and_ports():
     passwords = bundle.generate_secrets("t3")
     env = bundle.compose_env("t3", "Mandant t3", passwords, realm="mandanten", port_offset=20000)

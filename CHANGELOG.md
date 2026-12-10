@@ -9,6 +9,14 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Master data from the command line and the admin assistant** (P108-S8, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md)):
+  - `dms contact` (search, merge duplicates, anonymise on request, privacy review, vCard import and
+    export);
+  - `dms paper` (what is lent or overdue, lend, return, move);
+  - `dms object-type office-properties`;
+  - four new recipes for the admin assistant;
+  - an operator guide for master data.
+
 - **Values from Office files, on confirmation** (P108-S7b, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
   document-service, user-ui, Office add-in):
   - when a checked-in file's properties say something else than the metadata, OG Doc proposes the
@@ -687,6 +695,9 @@ versions per [SemVer](https://semver.org/).
   product attributes say „OG Doc".
 
 ### Fixed
+
+- **contact-service in Helm and tenant installations** (P108-S8): the chart's database role script,
+  CloudNativePG's roles and the tenant bundles now include contact-service, and tenants get its port.
 
 - **Debian packages are compared by their source version** (P107-S5, monitoring-service, dms-common):
   a binary versioned apart from its source package (a binNMU `+b1`, or a separate binary version) was

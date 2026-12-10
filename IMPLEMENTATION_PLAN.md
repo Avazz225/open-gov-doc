@@ -7293,6 +7293,10 @@ last.
     only), apply/reject through the `PATCH` path with `source: office_properties`, user-ui panel and
     Office add-in; live: attribute and date proposed, title ignored, applied after confirmation, audited.
 - **P108-S8 — Live verification and phase close:** skill recipes, operator docs, full regression.
+  - ✅ **Result** (ADR 0292, "Built in P108-S8"): recipes 26-29, `dms contact|paper|object-type
+    office-properties`, `GET /paper/lent`, operator docs master data; contact-service's role added to
+    the Helm chart, CloudNativePG and tenant bundles (with port) - each with a test. Regression: 36
+    services, 4,130 tests; libraries, tools, chart and six frontends green. **Phase 108 closed.**
 
 ## Phase 109 — E-Akte processes: Geschäftsgang verbs, Aktenplan
 
