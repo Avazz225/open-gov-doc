@@ -327,3 +327,94 @@ async def test_a_later_abgabe_adds_the_new_version_as_a_delta(session_factory, t
     assert item.details["delta"] == "updated"
     assert len(upstream.documents) == 1
     assert len(upstream.documents[item.target_id]["versions"]) == 2
+
+
+async def test_contacts_of_akte_and_dokument_are_matched_and_linked(session_factory, tmp_path):
+    """P108-S5b (ADR 0292): an Abgabe written by OG Doc itself (a round trip):
+    the Akte's `Kontakt` goes to the folder, the document's
+    `WeitererKontakt` to the document - not in a test run."""
+    from dms_xdomea import messages as xm
+
+    doc_id = uid()
+    name = xm.package_filename(doc_id, 1, "text/plain")
+    record = xm.Sgo(
+        kind="Akte",
+        uuid=uid(),
+        betreff="Kontaktakte",
+        kontakte=[xm.Kontakt(rolle="Beteiligter: Antragsteller", institution="Bauherr GmbH")],
+        children=[
+            xm.Sgo(
+                kind="Dokument",
+                uuid=doc_id,
+                betreff="Brief",
+                versions=[xm.FileVersion("1", name, content_type="text/plain")],
+                kontakte=[
+                    xm.Kontakt(
+                        rolle="Absender",
+                        vorname="Erika",
+                        familienname="Mustermann",
+                        erreichbarkeiten=[("01", "erika@example.org")],
+                    )
+                ],
+            )
+        ],
+    )
+    envelope = xm.Envelope(
+        version="4.0.0",
+        process_id=uid(),
+        sender=xm.Party("Amt"),
+        recipient=xm.Party("OG Doc"),
+    )
+    root = tmp_path / "share"
+    root.mkdir()
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        bundle.writestr("nachricht.xml", xm.abgabe(envelope, [record]))
+        bundle.writestr(name, b"Brief")
+    (root / "kontakte.zip").write_bytes(buffer.getvalue())
+    upstream = FakeUpstream()
+    settings = Settings(import_allowed_roots=[str(root)], workspace_dir=str(tmp_path / "work"))
+
+    async def publish(*args):
+        pass
+
+    async def maintenance():
+        return False
+
+    rt = runs.Runtime(
+        session_factory=session_factory,
+        upstream=upstream,
+        settings=settings,
+        publish=publish,
+        maintenance_active=maintenance,
+    )
+
+    async def run(mode):
+        run_id = str(uuid.uuid4())
+        async with session_factory() as session:
+            session.add(
+                ImportRun(
+                    id=run_id, name=f"Kontakte {mode}", source_kind="path",
+                    source_path=str(root), source_system="Amt", target_folder_id="target",
+                    mode=mode, state="queued", counts={}, unlisted_files=[], created_by="alice",
+                    created_at=runs.utcnow(), notes={}, mapping={},
+                )
+            )  # fmt: skip
+            await session.commit()
+        await runs.tick(rt)
+        async with session_factory() as session:
+            assert (await session.get(ImportRun, run_id)).state == "completed"
+
+    await run("test")
+    assert upstream.contact_imports == []  # a test run leaves the address book alone
+    await run("production")
+    by_kind = {kind: entries for kind, _, entries, _ in upstream.contact_imports}
+    assert by_kind["folder"] == [
+        {"role": "participant", "role_label": "Antragsteller",
+         "contact": by_kind["folder"][0]["contact"]}
+    ]  # fmt: skip
+    assert by_kind["folder"][0]["contact"]["organisation_name"] == "Bauherr GmbH"
+    [sender] = by_kind["document"]
+    assert (sender["role"], sender["contact"]["family_name"]) == ("sender", "Mustermann")
+    assert sender["contact"]["channels"] == [{"kind": "email", "value": "erika@example.org"}]
+    assert {actor for *_, actor in upstream.contact_imports} == {"alice"}

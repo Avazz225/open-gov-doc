@@ -353,6 +353,14 @@ class HandoverService:
                 collected=collected,
             )
         if target.transport == "xdomea":
+            contacts: dict[str, list[dict]] = {}
+            if transfer.include_metadata:
+                try:
+                    contacts = await self.linked_contacts([d["id"] for d in documents])
+                except httpx.HTTPError as exc:
+                    return handover.SendResult(
+                        "failed", error=f"Kontakte nicht lesbar: {exc}"[:1000]
+                    )
             return await asyncio.to_thread(
                 handover.write_xdomea,
                 root=self.settings.handover_exchange_root,
@@ -361,8 +369,22 @@ class HandoverService:
                 documents=documents,
                 collected=collected,
                 sender_name=self.settings.fvdaten_sender_name,
+                contacts=contacts,
             )
         return handover.SendResult("failed", error=f"Unbekannter Transport {target.transport}")
+
+    async def linked_contacts(self, document_ids: list[str]) -> dict[str, list[dict]]:
+        """The documents' contacts from contact-service (P108-S5b)."""
+        if not document_ids:
+            return {}
+        response = await self.http.post(
+            f"{self.settings.contact_service_base_url.rstrip('/')}/internal/links/contacts",
+            json={"target_kind": "document", "target_ids": document_ids},
+            headers={"X-DMS-Principal": "integration-service"},
+            timeout=30.0,
+        )
+        response.raise_for_status()
+        return response.json()
 
     async def _finish(
         self, transfer_id: str, result: handover.SendResult, *, manifest=None

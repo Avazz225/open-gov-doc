@@ -4366,3 +4366,223 @@ export async function getMyReceivedShares(token: string): Promise<ReceivedShare[
   return (await response.json()) as ReceivedShare[];
 }
 
+
+// --- Address book (P108-S5b, ADR 0292 Decision 2): contact-service --------------------
+
+export type ContactKind = "person" | "organisation";
+export type ContactChannelKind = "email" | "phone" | "mobile" | "fax" | "web" | "demail" | "bebpo";
+export type ContactLinkRole = "sender" | "recipient" | "participant";
+export type ContactTargetKind = "document" | "folder" | "case";
+
+export interface ContactAddress {
+  kind: "work" | "home" | "postal" | "other";
+  street: string;
+  house_number: string;
+  postal_code: string;
+  city: string;
+  district: string;
+  post_box: string;
+  country: string;
+  addition: string;
+}
+
+export interface ContactChannel {
+  kind: ContactChannelKind;
+  value: string;
+  label: string;
+}
+
+export interface ContactInput {
+  kind: ContactKind;
+  salutation: string;
+  title: string;
+  given_name: string;
+  family_name: string;
+  organisation_name: string;
+  department: string;
+  function: string;
+  addresses: ContactAddress[];
+  channels: ContactChannel[];
+  note: string;
+}
+
+export interface Contact extends ContactInput {
+  id: string;
+  display_name: string;
+  organisation_id: string | null;
+  external_id: string | null;
+  active: boolean;
+  merged_into_id: string | null;
+  anonymized_at: string | null;
+  created_at: string;
+  created_by: string;
+  updated_at: string;
+  updated_by: string;
+}
+
+export interface ContactRef {
+  id: string;
+  display_name: string;
+  kind: ContactKind;
+}
+
+export interface ContactLink {
+  id: string;
+  contact: ContactRef;
+  target_kind: ContactTargetKind;
+  target_id: string;
+  role: ContactLinkRole;
+  role_label: string;
+  created_at: string;
+  created_by: string;
+}
+
+export interface VCardPreviewCard {
+  number: number;
+  contact: ContactInput | null;
+  error: string | null;
+  duplicates: ContactRef[];
+}
+
+export interface VCardImportResult {
+  created: number;
+  skipped: number;
+  errors: string[];
+  ids: string[];
+}
+
+export async function searchContacts(
+  token: string,
+  query: string,
+  options: { kind?: ContactKind; limit?: number; offset?: number } = {}
+): Promise<{ items: Contact[]; total: number }> {
+  const params = new URLSearchParams();
+  if (query.trim()) params.set("q", query.trim());
+  if (options.kind) params.set("kind", options.kind);
+  params.set("limit", String(options.limit ?? 50));
+  if (options.offset) params.set("offset", String(options.offset));
+  const response = await request("contact-service", `contacts?${params}`, {}, token);
+  return response.json();
+}
+
+export async function getContact(token: string, contactId: string): Promise<Contact> {
+  const response = await request(
+    "contact-service",
+    `contacts/${encodeURIComponent(contactId)}`,
+    {},
+    token
+  );
+  return response.json();
+}
+
+export async function createContact(token: string, contact: ContactInput): Promise<Contact> {
+  const response = await request(
+    "contact-service",
+    "contacts",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(contact),
+    },
+    token
+  );
+  return response.json();
+}
+
+export async function updateContact(
+  token: string,
+  contactId: string,
+  patch: Partial<ContactInput> & { active?: boolean }
+): Promise<Contact> {
+  const response = await request(
+    "contact-service",
+    `contacts/${encodeURIComponent(contactId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    },
+    token
+  );
+  return response.json();
+}
+
+export async function previewVCard(token: string, file: Blob): Promise<VCardPreviewCard[]> {
+  const response = await request(
+    "contact-service",
+    "contacts/vcard/preview",
+    { method: "POST", headers: { "Content-Type": "text/vcard" }, body: file },
+    token
+  );
+  return (await response.json()).cards;
+}
+
+export async function importVCard(
+  token: string,
+  file: Blob,
+  duplicates: "skip" | "create" = "skip"
+): Promise<VCardImportResult> {
+  const response = await request(
+    "contact-service",
+    `contacts/vcard/import?duplicates=${duplicates}`,
+    { method: "POST", headers: { "Content-Type": "text/vcard" }, body: file },
+    token
+  );
+  return response.json();
+}
+
+export async function exportContactsVCard(token: string, ids: string[]): Promise<Blob> {
+  const response = await request(
+    "contact-service",
+    "contacts/vcard/export",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(ids),
+    },
+    token
+  );
+  return response.blob();
+}
+
+export async function listContactLinks(
+  token: string,
+  targetKind: ContactTargetKind,
+  targetId: string
+): Promise<ContactLink[]> {
+  const params = new URLSearchParams({ target_kind: targetKind, target_id: targetId });
+  const response = await request("contact-service", `links?${params}`, {}, token);
+  return response.json();
+}
+
+export async function createContactLink(
+  token: string,
+  link: {
+    contact_id: string;
+    target_kind: ContactTargetKind;
+    target_id: string;
+    role: ContactLinkRole;
+    role_label?: string;
+  }
+): Promise<ContactLink> {
+  const response = await request(
+    "contact-service",
+    "links",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(link),
+    },
+    token
+  );
+  return response.json();
+}
+
+export async function deleteContactLink(token: string, linkId: string): Promise<void> {
+  await request(
+    "contact-service",
+    `links/${encodeURIComponent(linkId)}`,
+    { method: "DELETE" },
+    token
+  );
+}

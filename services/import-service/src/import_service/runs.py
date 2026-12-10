@@ -683,11 +683,35 @@ async def _heartbeat(session: AsyncSession, run: ImportRun) -> None:
 
 
 async def _load_folder(rt: Runtime, run: ImportRun, row: ImportItem, parent_id: str) -> str:
+    folder_id = None
     for child in await rt.upstream.folder_children(parent_id, run.created_by):
         if child.get("name") == row.name:
-            return child["id"]
-    created = await rt.upstream.create_folder(row.name, parent_id, run.created_by)
-    return created["id"]
+            folder_id = child["id"]
+            break
+    if folder_id is None:
+        folder_id = (await rt.upstream.create_folder(row.name, parent_id, run.created_by))["id"]
+    await _import_contacts(rt, run, row, "folder", folder_id)
+    return folder_id
+
+
+async def _import_contacts(
+    rt: Runtime, run: ImportRun, row: ImportItem, target_kind: str, target_id: str
+) -> None:
+    """The xdomea contacts of the record (P108-S5b, ADR 0292): matched or
+    created in the address book and linked, as the run's starter. Not in a
+    test run - a discarded test would leave the contacts behind. Idempotent,
+    so a resumed run may ask again."""
+    entries = (((row.item or {}).get("extra") or {}).get("xdomea") or {}).get("kontakte")
+    if not entries or run.mode == "test":
+        return
+    try:
+        result = await rt.upstream.import_contacts(target_kind, target_id, entries, run.created_by)
+    except UpstreamError as exc:
+        # The record is in; its contacts are noted on the row, not lost.
+        row.details = {**(row.details or {}), "contact_errors": [exc.message]}
+        return
+    if result.get("errors"):
+        row.details = {**(row.details or {}), "contact_errors": result["errors"][:10]}
 
 
 async def _load_document(
@@ -721,6 +745,8 @@ async def _load_document(
         )
         row.target_id = created["id"]
         row.versions_loaded = 1
+        await session.commit()
+        await _import_contacts(rt, run, row, "document", created["id"])
         await session.commit()
     if row.versions_loaded < len(item.versions):
         # The version OG Doc has now: someone may have added one since an

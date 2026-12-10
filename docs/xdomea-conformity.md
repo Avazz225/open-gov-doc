@@ -128,6 +128,11 @@ beantwortet, der sie nennt.
   - Bewertungsvorschlag 1.0 (A, V);
   - Dateiformat 1.0, für die von OG Doc erzeugten Formate; sonst Code 100 mit dem Medientyp als
     `SonstigerName`.
+- **Kontakte (4.0.0, P108-S5b):** `Kontakt` an Akte und Vorgang, `WeitererKontakt` am Dokument, aus den
+  Verknüpfungen des Adressbuchs; `Rolle` „Absender", „Empfänger" oder „Beteiligter: <Bezeichnung>";
+  Erreichbarkeit nach Codeliste Version 3 (01 E-Mail, 02 Telefon, 03 Mobil, 04 Fax, 07 Sonstiges für
+  beBPo, 08 De-Mail, 09 Web). Gesendet in 0503 und 0401 (mit Metadaten), nicht in der 0501; 3.1.0 ohne
+  Kontakte. Beim Import werden sie mit dem Adressbuch abgeglichen oder angelegt und verknüpft.
 - **Transport:** Herunter- und Hochladen in der Oberfläche bzw. der Kommandozeile sowie ein überwachter
   Austauschordner. XTA 2 wird nicht unterstützt (Kandidat 12).
 - **XJustiz** (`nachricht.gds.uebermittlungSchriftgutobjekte.0005005`) wird gesendet und empfangen, ist

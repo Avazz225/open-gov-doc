@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useI18n } from "@/i18n";
 import { ModalDialog } from "./ModalDialog";
 import { ChoiceField, type ChoiceValue } from "./ChoiceField";
+import { ContactField } from "./ContactField";
 import {
   ApiError,
   getObjectType,
@@ -218,6 +219,20 @@ export function BulkEditModal({
                       value={t("computed.perDocument")}
                       expression={attribute.computed}
                       type={attribute.type}
+                      fieldInput={fieldInput}
+                    />
+                  );
+                }
+                if (attribute?.type === "contact") {
+                  return (
+                    <ContactField
+                      token={token}
+                      attribute={attribute}
+                      label={field.label}
+                      value={values[field.attribute]}
+                      onChange={(value) =>
+                        setValues((prev) => ({ ...prev, [field.attribute]: value }))
+                      }
                       fieldInput={fieldInput}
                     />
                   );

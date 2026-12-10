@@ -129,7 +129,9 @@ user-ui (`HandoverModal`, `HandoverHistory`) and admin-ui (`HandoverTargets`).
   `<transfer id>.zip` (`abgabe.xml`, files under `dokumente/`) written into the target's exchange path,
   built with `dms_xdomea.messages.abgabe` like archival-service's export: one `Dokument` per document
   with the original (or the PDF version), title and Kennzeichen when metadata go along. FVDaten has no
-  message from the DMS to a Fachverfahren, hence the Abgabe.
+  message from the DMS to a Fachverfahren, hence the Abgabe. With metadata each `Dokument` also carries
+  its linked contacts as `WeitererKontakt` (P108-S5b, read from contact-service); when contact-service
+  can't answer, the transfer fails with „Kontakte nicht lesbar" rather than going out without them.
 - **HTTP transport:** one multipart POST: part `metadata` (`metadata.json`, the manifest), parts
   `file1…n`. Signed with Standard Webhooks headers over the whole body (`webhook-id` = transfer id), plus
   `x-og-doc-transfer`; outbound guard, no redirects, `handover_timeout_seconds` (120). 2xx is `sent`; a

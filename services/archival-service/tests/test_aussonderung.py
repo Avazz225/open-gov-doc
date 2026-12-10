@@ -798,3 +798,29 @@ async def test_an_approved_config_change_is_applied_as_its_initiator(rt):
         assert config.id == 1
     assert ("PUT", "mode", {"active": True}) in rt.folder_client.calls
     assert "archival.aussonderung.config_changed" in rt.events
+
+
+async def test_the_0503_carries_the_linked_contacts(rt):
+    """P108-S5b (ADR 0292): the Beteiligte of folders, documents and cases
+    travel as `Kontakt` / `WeitererKontakt` (4.0.0 only)."""
+    calls = []
+
+    class Contacts:
+        async def linked(self, kind, ids):
+            calls.append((kind, sorted(ids)))
+            if kind == "folder":
+                return {"f-1": [{"role": "participant", "role_label": "Antragsteller",
+                                 "contact": {"kind": "organisation",
+                                             "organisation_name": "Bauherr GmbH"}}]}  # fmt: skip
+            return {}
+
+    rt.contact_client = Contacts()
+    builder = service._Builder(rt, "4.0.0", with_files=False)
+    akte = await builder.folder({"id": "f-1", "name": "Bauakte", "children": []}, {})
+    await builder.attach_contacts()
+    assert [k.rolle for k in akte.kontakte] == ["Beteiligter: Antragsteller"]
+    assert ("folder", ["f-1"]) in calls
+    old = service._Builder(rt, "3.1.0", with_files=False)
+    plain = await old.folder({"id": "f-1", "name": "Bauakte", "children": []}, {})
+    await old.attach_contacts()
+    assert plain.kontakte == []

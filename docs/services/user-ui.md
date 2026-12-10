@@ -907,6 +907,25 @@ with the same account. With one tenant or a standalone installation nothing is s
 - **Tests:** `choice-field.test.tsx` (3, with axe) and an `api.test.ts` case for the repeated search
   parameters.
 
+## Address book, Beteiligte, contact field (P108-S5b, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+- **„Kontakte" area:** two tabs, „Adressbuch" (default) and „Mitarbeitende" (the staff directory of
+  P15-S4, unchanged).
+  - **Address book (`AddressBook.tsx`):** search as you type over contact-service (`GET /contacts?q=`),
+    a detail card with addresses, reachability and note, vCard download of one contact or of the shown
+    results.
+  - With `contacts.write`: create and edit a person or organisation (addresses and channels as rows), and
+    the vCard import with a preview of each card, its duplicates and errors; duplicates are skipped
+    unless asked for. Merging, anonymising and deleting stay in the admin-ui.
+- **Beteiligte (`ParticipantsSection.tsx`)** in the metadata panel: the document's linked contacts with
+  their role; link one (search, role, a free label for a participant) and unlink. contact-service checks
+  the document's own right and the panel shows its refusal.
+- **`ContactField`:** a `contact` attribute in the upload form, the metadata panel and bulk editing. It
+  shows the names (read once per id), a no longer active contact marked „deaktiviert"; one contact or,
+  with `multiple`, a list. `ContactPicker` is the shared search-as-you-type list.
+- **Tests:** `address-book.test.tsx` (6, with axe) and `contact-field.test.tsx` (5, with axe; field and
+  Beteiligte); `kontakte-pane.test.tsx` now renders the staff tab.
+
 ## Tests
 
 - `npm run typecheck` / `npm run lint` / `npm run build` — type checking, ESLint, production-ready static export.

@@ -83,7 +83,15 @@ Checked at the root through permission-service:
   - `POST /internal/contacts/lookup {ids}` → `{id: {display_name, active}}` (object-type-service
     checks `contact` attributes);
   - `POST /internal/links/names {target_kind, target_ids}` → names per object (search-service's index);
-  - `GET /internal/contacts/{id}/targets` (search-service re-indexes them after a change).
+  - `GET /internal/contacts/{id}/targets` (search-service re-indexes them after a change);
+  - `POST /internal/links/contacts {target_kind, target_ids}` → per object its links with the whole
+    contact (`{role, role_label, contact}`), for the xdomea exports of archival- and integration-service
+    (P108-S5b);
+  - `POST /internal/links/import {target_kind, target_id, actor, entries}` → `{created, matched, linked,
+    errors}`: contacts received with an imported record (import-service, P108-S5b). Each is matched
+    against the book like a vCard duplicate (same e-mail address, or same name and kind) or created as
+    `actor`, then linked in its role; a link that exists already counts as linked. The calling service
+    has checked the record's rights.
 
 ## vCard
 
@@ -124,3 +132,5 @@ Addresses and communication never travel in an event.
   delete; vCard preview, import with duplicates, export, the bulk-import right; the review list.
 - `test_links.py` (4, P108-S5): the object's right decides; a linked contact is anonymised, not deleted;
   a merge moves links, and the review leaves linked contacts out; the internal endpoints.
+- `test_links.py` (+1, P108-S5b): export of linked contacts and import with match, create, error and a
+  repeated import that links nothing twice.

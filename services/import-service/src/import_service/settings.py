@@ -15,6 +15,8 @@ class Settings(BaseServiceSettings):
     # `service-user-lookup` for import-service; without it users stay
     # unchecked).
     auth_service_base_url: str = "http://localhost:8010"
+    # P108-S5b (ADR 0292): contacts received with xdomea records.
+    contact_service_base_url: str = "http://localhost:8039"
 
     # Server paths a run may read from (ADR 0283 Decision 6): a file share
     # mounted into the container. Empty = no mounted sources, only ZIP and

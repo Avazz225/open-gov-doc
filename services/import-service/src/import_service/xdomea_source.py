@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 import dms_xdomea
+from dms_xdomea.contacts import from_kontakt
 
 from import_service.items import Item, Version, folder_items
 
@@ -163,6 +164,18 @@ def _folder_name(record: dms_xdomea.Record) -> str:
     return name.replace("/", "-").replace("\\", "-").strip()[:250] or record.kind
 
 
+def _contacts(record: dms_xdomea.Record) -> list[dict]:
+    """The record's xdomea contacts as entries for contact-service's import
+    (P108-S5b, ADR 0292): `{role, role_label, contact}`."""
+    entries = []
+    for kontakt in record.kontakte:
+        converted = from_kontakt(kontakt)
+        if converted is not None:
+            role, label, contact = converted
+            entries.append({"role": role, "role_label": label, "contact": contact})
+    return entries
+
+
 def items_of(
     package: Package,
     root: Path,
@@ -187,12 +200,16 @@ def items_of(
     package.message_type = message.message_type
     documents: list[Item] = []
     folders: list[str] = []
+    # P108-S5b: contacts of Akte/Vorgang, by folder path.
+    folder_contacts: dict[str, list[dict]] = {}
 
     def walk(records: list[dms_xdomea.Record], path: str, context: dict, parent_title: str):
         for record in records:
             if record.is_container:
                 child_path = _join(path, _folder_name(record)) if path else _folder_name(record)
                 folders.append(child_path)
+                if record.kontakte:
+                    folder_contacts[child_path] = _contacts(record)
                 inner = dict(context)
                 if record.kind in ("akte", "teilakte") and record.kennzeichen:
                     inner.setdefault("Akte.Kennzeichen", record.kennzeichen)
@@ -267,13 +284,14 @@ def items_of(
                     "message": message.message_type,
                     "uuid": record.uuid,
                     "kennzeichen": record.kennzeichen,
+                    "kontakte": _contacts(record),
                 }
             },
             problems=problems,
         )
 
     walk(message.records, "", {}, "")
-    return documents, folders
+    return documents, folders, folder_contacts
 
 
 def scan(
@@ -298,8 +316,9 @@ def scan(
     documents: list[Item] = []
     paths: set[str] = set()
     seen: set[str] = set()
+    contacts_by_path: dict[str, list[dict]] = {}
     for package in packages:
-        found, folders = items_of(
+        found, folders, folder_contacts = items_of(
             package, root, xdomea_root, max_file_bytes=max_file_bytes, version_of=version_of
         )
         for item in found:
@@ -309,8 +328,13 @@ def scan(
             seen.add(item.source_id)
         documents += found
         paths |= set(folders)
+        for path, entries in folder_contacts.items():
+            contacts_by_path.setdefault(path, []).extend(entries)
     notes["xdomea"] = [p.summary() for p in packages]
     folder_list = folder_items(paths | {d.folder for d in documents if d.folder})
+    for folder in folder_list:
+        if contacts_by_path.get(folder.folder):
+            folder.extra = {**folder.extra, "xdomea": {"kontakte": contacts_by_path[folder.folder]}}
     for document in documents:
         document.parent_source_id = f"folder:{document.folder}" if document.folder else None
     unlisted = [f for f in files if f not in used]

@@ -214,6 +214,12 @@ of that name in the package.
 - the source id is the record's xdomea UUID (3.x `ID`), stable across later packages, so a **delta run**
   adds the versions a later Abgabe carries.
 - provenance `extra.xdomea`: package, version, message, uuid, Kennzeichen.
+- **contacts (P108-S5b):** an Akte's or Vorgang's `Kontakt` and a Dokument's `WeitererKontakt` go into
+  `extra.xdomea.kontakte`. A production run hands them to contact-service (`/internal/links/import`):
+  matched with the address book or created as the run's actor, then linked to the folder or document in
+  their role (`Rolle` „Absender"/„Empfänger"/„Beteiligter: <label>"; any other text becomes a participant
+  with that text as label). A test run imports none. Problems are noted on the row (`contact_errors`),
+  never fail the document.
 
 **Mapping:** the xdomea `Typ` is a legacy type that a type rule by value can map (`{"source": "Bescheid",
 "object_type": "Bescheid"}`); on its own it never becomes an object type. xdomea metadata are **fields**:

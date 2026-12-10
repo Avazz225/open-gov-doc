@@ -1409,6 +1409,8 @@ services:
       DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://import-service:8000
+      # P108-S5b (ADR 0292): contacts in xdomea exports and imports.
+      DMS_CONTACT_SERVICE_BASE_URL: http://contact-service:8000
       DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000
       DMS_FOLDER_SERVICE_BASE_URL: http://folder-service:8000
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
@@ -1517,6 +1519,8 @@ services:
       DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://integration-service:8000
+      # P108-S5b (ADR 0292): contacts in xdomea exports and imports.
+      DMS_CONTACT_SERVICE_BASE_URL: http://contact-service:8000
       DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
       DMS_FOLDER_SERVICE_BASE_URL: http://folder-service:8000
@@ -1639,6 +1643,8 @@ services:
       DMS_POSTGRES_DSN: postgresql+asyncpg://${POSTGRES_ROLE_PREFIX:-}svc_archival:${POSTGRES_PASSWORD_ARCHIVAL:-archival_dev_only}@${POSTGRES_HOST:-postgres}:5432/${POSTGRES_DB:-dms}
       DMS_REGISTRY_SERVICE_BASE_URL: http://registry-service:8000
       DMS_SELF_ADDRESS: http://archival-service:8000
+      # P108-S5b (ADR 0292): contacts in xdomea exports and imports.
+      DMS_CONTACT_SERVICE_BASE_URL: http://contact-service:8000
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
       DMS_RENDERING_SERVICE_BASE_URL: http://rendering-service:8000
       DMS_STORAGE_SERVICE_BASE_URL: http://storage-service:8000

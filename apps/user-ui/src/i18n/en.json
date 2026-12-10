@@ -527,7 +527,12 @@
     "includeFederated": "Also search federated installations",
     "federatedHeading": "Federated installations",
     "empty": "No matches.",
-    "searchError": "Search failed"
+    "searchError": "Search failed",
+    "tabsLabel": "Contact areas",
+    "tab": {
+      "book": "Address book",
+      "staff": "Staff"
+    }
   },
   "aussonderung": {
     "paneLabel": "Records disposal",
@@ -1280,5 +1285,100 @@
     "none": "– please choose –",
     "inactive": "deactivated",
     "loading": "Loading choices…"
+  },
+  "contacts": {
+    "searchLabel": "Search the address book",
+    "searchPlaceholder": "Name, organisation, e-mail, city …",
+    "searchError": "Address book search failed",
+    "empty": "No contacts found.",
+    "count": "{shown} of {total} contacts",
+    "resultsLabel": "Contacts",
+    "new": "New contact",
+    "newHeading": "New contact",
+    "edit": "Edit",
+    "editHeading": "Edit contact",
+    "importVCard": "Import vCard",
+    "importFile": "vCard file (.vcf)",
+    "importPreview": "Import preview",
+    "importDuplicates": "Also import cards already in the address book",
+    "importRun": "Import {count} cards",
+    "importResult": "{created} created, {skipped} skipped as duplicates.",
+    "importError": "vCard import failed",
+    "duplicateOf": "already present as {name}",
+    "cardError": "Card {number}",
+    "exportResults": "Results as vCard",
+    "exportOne": "Download vCard",
+    "exportError": "vCard export failed",
+    "saveError": "The contact could not be saved",
+    "detailLabel": "Contact {name}",
+    "kindLabel": "Kind",
+    "kind": {
+      "person": "Person",
+      "organisation": "Organisation"
+    },
+    "addresses": "Addresses",
+    "channels": "Reachability",
+    "addAddress": "Add address",
+    "removeAddress": "Remove address",
+    "addChannel": "Add channel",
+    "removeChannel": "Remove channel",
+    "addressKind": {
+      "work": "Work",
+      "home": "Home",
+      "postal": "Postal",
+      "other": "Other"
+    },
+    "channelKind": {
+      "email": "E-mail",
+      "phone": "Phone",
+      "mobile": "Mobile",
+      "fax": "Fax",
+      "web": "Web",
+      "demail": "De-Mail",
+      "bebpo": "beBPo"
+    },
+    "field": {
+      "salutation": "Salutation",
+      "title": "Title",
+      "givenName": "Given name",
+      "familyName": "Family name",
+      "organisation": "Organisation",
+      "department": "Department",
+      "function": "Function",
+      "addressKind": "Address kind",
+      "street": "Street",
+      "houseNumber": "No.",
+      "postalCode": "Postal code",
+      "city": "City",
+      "channelKind": "Kind",
+      "channelValue": "Address or number",
+      "note": "Note"
+    },
+    "pickerPlaceholder": "At least 2 characters …",
+    "pickerResults": "Contacts found",
+    "loadingName": "Loading …",
+    "removeValue": "Remove {name}",
+    "addValue": "Add contact",
+    "chooseValue": "Choose contact",
+    "requiredHint": "Please choose a contact."
+  },
+  "participants": {
+    "heading": "Participants",
+    "empty": "No participants yet.",
+    "loadError": "Participants could not be read",
+    "saveError": "Changing the participants failed",
+    "remove": "Remove {name} as participant",
+    "pick": "Add contact",
+    "picked": "Selected",
+    "change": "change",
+    "roleLabel": "Role",
+    "freeLabel": "Label (optional)",
+    "freeLabelPlaceholder": "e.g. expert witness",
+    "add": "Link",
+    "role": {
+      "sender": "Sender",
+      "recipient": "Recipient",
+      "participant": "Participant"
+    }
   }
 }

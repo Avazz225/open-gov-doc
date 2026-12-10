@@ -305,3 +305,39 @@ The session was split at the user's choice: links, the attribute type and the se
   - after renaming it, the document was found by the new name;
   - unlinked and cleaned up.
 
+
+## Built in P108-S5b — contacts III
+
+- **dms-xdomea:**
+  - `Kontakt` (with `Anschrift`) in the message model, rendered in 4.0.0 only: on an Akte after
+    `Akteninhalt`, on a Vorgang after its documents, on a Dokument as `WeitererKontakt` after `Typ`;
+    `Erreichbarkeit` with the codelist `urn:de:xoev:codeliste:erreichbarkeit`, version 3;
+  - the reader returns them on every record;
+  - `contacts.py` maps between an address-book link and a `Kontakt`. The role travels in `Rolle`
+    („Absender", „Empfänger", „Beteiligter: <label>"); an unknown `Rolle` comes back as a participant
+    with that text as its label.
+- **contact-service:** `POST /internal/links/contacts` (the whole contacts of objects, for exports) and
+  `POST /internal/links/import` (match or create, then link; a repeated import links nothing twice).
+- **archival-service:** the 0503 of a run carries each record's contacts (4.0.0; not the 0501 offer).
+- **integration-service:** an xdomea hand-over with metadata carries each document's contacts. When
+  contact-service can't answer, the transfer fails rather than going out without them.
+- **import-service:** contacts of an Akte, Vorgang or Dokument are matched or created and linked in a
+  production run, not in a test run; problems are noted on the row.
+- **user-ui:**
+  - „Kontakte" with the tabs „Adressbuch" and „Mitarbeitende";
+  - the address book: search, detail, create and edit, vCard import with preview, vCard export;
+  - „Beteiligte" in the metadata panel;
+  - `ContactField` for `contact` attributes in upload, metadata and bulk editing.
+- **Tests:**
+  - dms-xdomea 48 (+2);
+  - contact-service 12 (+1);
+  - archival-service `aussonderung` 21 (+1);
+  - integration-service `handover` 8 (the xdomea case extended);
+  - import-service 103 (+1);
+  - user-ui vitest 427 (+11).
+- **Live on Compose** (contact, archival, integration and import rebuilt; the user-ui image was not
+  rebuilt, to keep disk writes low):
+  - two contacts received for a folder were created and linked;
+  - read back for export, they gave a schema-valid 4.0.0 message that reads back with the same roles;
+  - a user principal was refused on the internal endpoint;
+  - probe data removed.

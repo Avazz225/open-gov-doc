@@ -9,6 +9,14 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Address book in the user interface; contacts in xdomea** (P108-S5b, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
+  user-ui, contact-, archival-, integration-, import-service, dms-xdomea):
+  - „Kontakte" opens on the address book: search, details, create and edit, vCard import and export;
+  - a document's „Beteiligte" are shown and linked in its metadata panel;
+  - attributes of type „Kontakt" are chosen by searching the address book;
+  - xdomea 4.0.0 Aussonderungen and hand-overs carry the linked contacts; an import links them,
+    matched with the address book or newly created.
+
 - **Contacts on documents, files and cases** (P108-S5, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
   contact-, object-type-, search-service, dms-constraint-engine):
   - a contact is linked as sender, recipient or participant, by whoever may change the object;

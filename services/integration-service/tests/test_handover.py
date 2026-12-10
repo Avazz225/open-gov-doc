@@ -383,13 +383,26 @@ def test_case_handover_with_responsibility_note_failure_and_retry(client, receiv
     )
 
 
-def test_xdomea_target_writes_an_abgabe_package(client, tmp_path):
+def test_xdomea_target_writes_an_abgabe_package(client, tmp_path, monkeypatch):
     """P105-S37: the xdomea transport hands over as an Abgabe (0401), valid
-    against the schema, with the files under `dokumente/`."""
+    against the schema, with the files under `dokumente/`; since P108-S5b
+    with the document's linked contacts as `WeitererKontakt`."""
     import io
     import zipfile
 
     from dms_xdomea import reader, schema
+
+    async def linked_contacts(document_ids):
+        assert document_ids == ["d-1"]
+        person = {
+            "kind": "person",
+            "given_name": "Erika",
+            "family_name": "Mustermann",
+            "channels": [{"kind": "email", "value": "e@x.example"}],
+        }
+        return {"d-1": [{"role": "sender", "role_label": "", "contact": person}]}
+
+    monkeypatch.setattr(app.state.handover, "linked_contacts", linked_contacts)
 
     target = _target(client, name="Bauamt xdomea", transport="xdomea", exchange_path="xd/ein")
     assert target["transport"] == "xdomea"
@@ -413,6 +426,9 @@ def test_xdomea_target_writes_an_abgabe_package(client, tmp_path):
         assert f"dokumente/{file_ref.dateiname}" in names
         assert file_ref.original_name == "antrag.docx"
         assert archive.read(f"dokumente/{file_ref.dateiname}") == b"%DOCX-Inhalt"
+        [kontakt] = record.kontakte
+        assert (kontakt.rolle, kontakt.familienname) == ("Absender", "Mustermann")
+        assert kontakt.erreichbarkeiten == [("01", "e@x.example")]
 
 
 def test_stored_secrets_move_to_a_new_key(client, receiver, monkeypatch):

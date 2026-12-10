@@ -120,6 +120,8 @@ vi.mock("@/lib/api", () => ({
   getTenantMode: vi.fn().mockResolvedValue({ tenant: null }),
   isGuest: () => false,
   getObjectPermissions: vi.fn().mockResolvedValue([]),
+  // Beteiligte in the metadata panel (P108-S5b): none linked.
+  listContactLinks: vi.fn().mockResolvedValue([]),
   // Incoming-signature badges and section (P92-S3): no results by default.
   getIncomingSignatureSummaries: (...args: unknown[]) => getIncomingSignatureSummariesMock(...args),
   getIncomingSignatures: (_token: string, documentId: string) =>

@@ -166,6 +166,44 @@ class FileVersion:
     created_at: datetime | str | None = None
 
 
+# Kommunikationskanal (XÖV codelist urn:de:xoev:codeliste:erreichbarkeit,
+# version 3): 01 E-Mail, 02 Telefon Festnetz, 03 Telefon mobil, 04 Fax,
+# 05 Instant Messenger, 06 Pager, 07 Sonstiges, 08 De-Mail, 09 Web.
+ERREICHBARKEIT_LIST = "urn:de:xoev:codeliste:erreichbarkeit"
+ERREICHBARKEIT_LIST_VERSION = "3"
+
+
+@dataclass
+class Anschrift:
+    strasse: str = ""
+    hausnummer: str = ""
+    postfach: str = ""
+    postleitzahl: str = ""
+    ort: str = ""
+    zusatz: str = ""
+
+
+@dataclass
+class Kontakt:
+    """A Geschäftsprozessbeteiligter (`KontaktType`, P108-S5b, ADR 0292): a
+    person (Ansprechpartner) and/or an institution, with addresses,
+    `erreichbarkeiten` as `(kanal code, kennung)` and a free `rolle`
+    („Absender", „Empfänger", „Beteiligter: Antragsteller"). Written for
+    xdomea 4.0.0 on Akte, Vorgang (`Kontakt`) and Dokument
+    (`WeitererKontakt`)."""
+
+    rolle: str = ""
+    institution: str = ""
+    organisationseinheit: str = ""
+    anrede: str = ""
+    titel: str = ""
+    familienname: str = ""
+    vorname: str = ""
+    taetigkeit: str = ""
+    anschriften: list[Anschrift] = field(default_factory=list)
+    erreichbarkeiten: list[tuple[str, str]] = field(default_factory=list)
+
+
 @dataclass
 class Sgo:
     """A Schriftgutobjekt: `kind` is Akte, Teilakte, Vorgang, Teilvorgang
@@ -189,6 +227,8 @@ class Sgo:
     bewertungsvorschlag: str | None = None
     versions: list[FileVersion] = field(default_factory=list)
     children: list[Sgo] = field(default_factory=list)
+    # P108-S5b: the record's contacts (xdomea 4.0.0 only).
+    kontakte: list[Kontakt] = field(default_factory=list)
 
     def walk(self):
         yield self
@@ -407,6 +447,53 @@ class _Writer:
                     stamp = stamp.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S")
                 self.sub(primary, "DatumUhrzeit", stamp)
 
+    def contacts(self, parent, record: Sgo, element: str):
+        """`KontaktType` in its sequence: institution, unit, person, activity,
+        addresses, erreichbarkeiten, role. 3.1.0 has no place for them here."""
+        if not self.v4:
+            return
+        for contact in record.kontakte:
+            el = self.sub(parent, element)
+            if contact.institution:
+                self.sub(self.sub(el, "NameInstitution"), "Name", contact.institution)
+            if contact.organisationseinheit:
+                self.sub(
+                    self.sub(el, "NameOrganisationseinheit"), "Name", contact.organisationseinheit
+                )
+            if contact.familienname or contact.vorname:
+                person = self.sub(el, "NameAnsprechpartner")
+                if contact.anrede:
+                    self.sub(person, "Anrede", contact.anrede)
+                if contact.titel:
+                    self.sub(person, "Titel", contact.titel)
+                if contact.familienname:
+                    self.sub(self.sub(person, "Familienname"), "Name", contact.familienname)
+                if contact.vorname:
+                    self.sub(self.sub(person, "Vorname"), "Name", contact.vorname)
+            if contact.taetigkeit:
+                self.sub(el, "Taetigkeit", contact.taetigkeit)
+            for address in contact.anschriften:
+                a = self.sub(el, "Anschrift")
+                for name, value in (
+                    ("Strasse", address.strasse),
+                    ("Hausnummer", address.hausnummer),
+                    ("Postfach", address.postfach),
+                    ("Postleitzahl", address.postleitzahl),
+                    ("Ort", address.ort),
+                    ("Zusatz", address.zusatz),
+                ):
+                    if value:
+                        self.sub(a, name, value)
+            for code, kennung in contact.erreichbarkeiten:
+                reach = self.sub(el, "erreichbarkeit")
+                kanal = self.sub(reach, "kanal", qualified=False)
+                kanal.set("listURI", ERREICHBARKEIT_LIST)
+                kanal.set("listVersionID", ERREICHBARKEIT_LIST_VERSION)
+                self.sub(kanal, "code", code, qualified=False)
+                self.sub(reach, "kennung", kennung, qualified=False)
+            if contact.rolle:
+                self.sub(el, "Rolle", contact.rolle)
+
     def document(self, parent, record: Sgo, *, with_files: bool):
         holder = self.sub(parent, "DokumentOderDokumentMitSchriftstueck") if self.v4 else parent
         el = self.sub(holder, "Dokument")
@@ -414,6 +501,7 @@ class _Writer:
         self.general(el, record)
         if record.typ:
             self.sub(el, "Typ", record.typ)
+        self.contacts(el, record, "WeitererKontakt")
         if with_files:
             self.versions(el, record)
 
@@ -442,12 +530,14 @@ class _Writer:
                     self.container(body, child, with_files=with_files)
                 for child in teilakten:
                     self.container(body, child, with_files=with_files)
+            self.contacts(el, record, "Kontakt")
         else:
             if record.typ:
                 self.sub(el, "Typ", record.typ)
             self.runtime(el, record)
             for doc in documents:
                 self.document(el, doc, with_files=with_files)
+            self.contacts(el, record, "Kontakt")
             for child in record.children:
                 if child.kind == "Teilvorgang":
                     self.container(el, child, with_files=with_files)

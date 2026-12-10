@@ -527,7 +527,12 @@
     "includeFederated": "Auch föderierte Installationen durchsuchen",
     "federatedHeading": "Föderierte Installationen",
     "empty": "Keine Treffer.",
-    "searchError": "Suche fehlgeschlagen"
+    "searchError": "Suche fehlgeschlagen",
+    "tabsLabel": "Kontaktbereiche",
+    "tab": {
+      "book": "Adressbuch",
+      "staff": "Mitarbeitende"
+    }
   },
   "aussonderung": {
     "paneLabel": "Aussonderung",
@@ -1280,5 +1285,100 @@
     "none": "– bitte wählen –",
     "inactive": "deaktiviert",
     "loading": "Lade Auswahl…"
+  },
+  "contacts": {
+    "searchLabel": "Adressbuch durchsuchen",
+    "searchPlaceholder": "Name, Organisation, E-Mail, Ort …",
+    "searchError": "Suche im Adressbuch fehlgeschlagen",
+    "empty": "Keine Kontakte gefunden.",
+    "count": "{shown} von {total} Kontakten",
+    "resultsLabel": "Kontakte",
+    "new": "Neuer Kontakt",
+    "newHeading": "Neuer Kontakt",
+    "edit": "Bearbeiten",
+    "editHeading": "Kontakt bearbeiten",
+    "importVCard": "vCard importieren",
+    "importFile": "vCard-Datei (.vcf)",
+    "importPreview": "Vorschau des Imports",
+    "importDuplicates": "Auch Karten importieren, die schon im Adressbuch stehen",
+    "importRun": "{count} Karten importieren",
+    "importResult": "{created} angelegt, {skipped} als Dublette übersprungen.",
+    "importError": "vCard-Import fehlgeschlagen",
+    "duplicateOf": "schon vorhanden als {name}",
+    "cardError": "Karte {number}",
+    "exportResults": "Treffer als vCard",
+    "exportOne": "vCard herunterladen",
+    "exportError": "vCard-Export fehlgeschlagen",
+    "saveError": "Kontakt konnte nicht gespeichert werden",
+    "detailLabel": "Kontakt {name}",
+    "kindLabel": "Art",
+    "kind": {
+      "person": "Person",
+      "organisation": "Organisation"
+    },
+    "addresses": "Anschriften",
+    "channels": "Erreichbarkeit",
+    "addAddress": "Anschrift hinzufügen",
+    "removeAddress": "Anschrift entfernen",
+    "addChannel": "Erreichbarkeit hinzufügen",
+    "removeChannel": "Erreichbarkeit entfernen",
+    "addressKind": {
+      "work": "Dienstlich",
+      "home": "Privat",
+      "postal": "Postanschrift",
+      "other": "Sonstige"
+    },
+    "channelKind": {
+      "email": "E-Mail",
+      "phone": "Telefon",
+      "mobile": "Mobil",
+      "fax": "Fax",
+      "web": "Web",
+      "demail": "De-Mail",
+      "bebpo": "beBPo"
+    },
+    "field": {
+      "salutation": "Anrede",
+      "title": "Titel",
+      "givenName": "Vorname",
+      "familyName": "Nachname",
+      "organisation": "Organisation",
+      "department": "Organisationseinheit",
+      "function": "Funktion",
+      "addressKind": "Art der Anschrift",
+      "street": "Straße",
+      "houseNumber": "Nr.",
+      "postalCode": "PLZ",
+      "city": "Ort",
+      "channelKind": "Art",
+      "channelValue": "Adresse oder Nummer",
+      "note": "Notiz"
+    },
+    "pickerPlaceholder": "Mindestens 2 Zeichen …",
+    "pickerResults": "Gefundene Kontakte",
+    "loadingName": "Lade …",
+    "removeValue": "{name} entfernen",
+    "addValue": "Kontakt hinzufügen",
+    "chooseValue": "Kontakt wählen",
+    "requiredHint": "Bitte einen Kontakt wählen."
+  },
+  "participants": {
+    "heading": "Beteiligte",
+    "empty": "Noch keine Beteiligten.",
+    "loadError": "Beteiligte nicht lesbar",
+    "saveError": "Änderung an den Beteiligten fehlgeschlagen",
+    "remove": "{name} als Beteiligte entfernen",
+    "pick": "Kontakt hinzufügen",
+    "picked": "Ausgewählt",
+    "change": "ändern",
+    "roleLabel": "Rolle",
+    "freeLabel": "Bezeichnung (optional)",
+    "freeLabelPlaceholder": "z. B. Gutachter",
+    "add": "Verknüpfen",
+    "role": {
+      "sender": "Absender",
+      "recipient": "Empfänger",
+      "participant": "Beteiligter"
+    }
   }
 }

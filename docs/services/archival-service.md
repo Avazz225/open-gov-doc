@@ -185,6 +185,11 @@ Package `aussonderung/` (`service.py`, `api.py`); the messages come from `dms_xd
   - **Records:** an Akte becomes `Akte` → subfolders `Vorgang` → deeper `Teilvorgang`, with documents and
     every version. A single document in 4.0.0 goes into a context `Vorgang` of its folder; in 3.1.0 it
     stands on top. A case becomes a `Vorgang` with its referenced documents in their closing version.
+  - **Contacts (P108-S5b, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md)):**
+    in a 4.0.0 0503 every record carries the contacts linked to it (contact-service
+    `/internal/links/contacts`): `Kontakt` on an Akte or Vorgang, `WeitererKontakt` on a Dokument, with
+    name, organisation, addresses, `Erreichbarkeit` (codelist version 3) and the role as `Rolle`
+    („Absender", „Empfänger", „Beteiligter: <label>"). The 0501 offer and 3.1.0 carry none.
   - **The offer:** the run's first message is the 0501 (`full`) or the 0503 with every file
     (`simplified`). The Akte's object type gives the evaluation proposal (`aussonderung_proposal`).
 - **Answers** (`POST /aussonderung/inbox`, XML or ZIP; or the exchange folder):

@@ -35,6 +35,7 @@ from pathlib import Path
 import dms_xdomea
 import httpx
 from dms_xdomea import messages as xm
+from dms_xdomea.contacts import to_kontakt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -96,6 +97,8 @@ class Runtime:
     work_dir: Path
     exchange_dir: Path | None
     product_version: str | None = None
+    # P108-S5b: contacts for the 0503 (None: none travel).
+    contact_client: object | None = None
 
 
 def runtime_from_state(state) -> Runtime:
@@ -110,6 +113,7 @@ def runtime_from_state(state) -> Runtime:
         work_dir=Path(state.aussonderung_work_dir),
         exchange_dir=Path(exchange) if exchange else None,
         product_version=getattr(state, "product_version", None),
+        contact_client=getattr(state, "contact_client", None),
     )
 
 
@@ -226,6 +230,22 @@ class _Builder:
         self.with_files = with_files
         self.files: dict[str, tuple[str, int]] = {}  # package name → (document, version)
         self._types: dict[int, dict] = {}
+        # P108-S5b: (target kind, OG Doc id) → its record, for the contacts.
+        self.targets: list[tuple[str, str, xm.Sgo]] = []
+
+    async def attach_contacts(self) -> None:
+        """The linked contacts of every record built (xdomea 4.0.0 `Kontakt`
+        and `WeitererKontakt`). A contact-service that can't answer fails the
+        step, which is retried: the archive must not get a record without
+        its Beteiligte."""
+        if self.rt.contact_client is None or self.version != "4.0.0":
+            return
+        for kind in ("folder", "document", "case"):
+            ids = [object_id for k, object_id, _ in self.targets if k == kind]
+            linked = await self.rt.contact_client.linked(kind, ids)
+            for k, object_id, record in self.targets:
+                if k == kind and linked.get(object_id):
+                    record.kontakte = [to_kontakt(link) for link in linked[object_id]]
 
     async def _type(self, type_id: int | None) -> dict:
         if type_id is None:
@@ -256,7 +276,7 @@ class _Builder:
                         created_at=(v.get("created_at") or "")[:19] or None,
                     )
                 )
-        return xm.Sgo(
+        record = xm.Sgo(
             kind="Dokument",
             uuid=xm.deterministic_uuid("document", doc["id"]),
             betreff=doc.get("title"),
@@ -264,6 +284,8 @@ class _Builder:
             typ=object_type.get("name"),
             versions=versions,
         )
+        self.targets.append(("document", doc["id"], record))
+        return record
 
     async def folder(self, tree: dict, docs_by_folder: dict[str, list], depth: int = 0) -> xm.Sgo:
         object_type = await self._type(tree.get("object_type_id"))
@@ -283,6 +305,7 @@ class _Builder:
         if depth == 0:
             record.aufbewahrungsende = _date(tree.get("retention_until"))
             record.bewertungsvorschlag = object_type.get("aussonderung_proposal")
+        self.targets.append(("folder", tree["id"], record))
         return record
 
 
@@ -350,7 +373,7 @@ async def _item_tree(rt: Runtime, builder: _Builder, item: AussonderungItem) -> 
             children.append(
                 await builder.document(doc, only_version=ref.get("snapshot_version_number"))
             )
-    return xm.Sgo(
+    record = xm.Sgo(
         kind="Vorgang",
         uuid=xm.deterministic_uuid("case", item.object_id),
         betreff=case.get("name"),
@@ -359,6 +382,8 @@ async def _item_tree(rt: Runtime, builder: _Builder, item: AussonderungItem) -> 
         aufbewahrungsende=_date(case.get("retention_until")),
         children=children,
     )
+    builder.targets.append(("case", item.object_id, record))
+    return record
 
 
 # --- Messages -----------------------------------------------------------------
@@ -488,6 +513,7 @@ async def _transfer(
     """Builds and sends the 0503 for these items, with every file."""
     builder = _Builder(rt, run.version, with_files=True)
     records = [await _item_tree(rt, builder, item) for item in items]
+    await builder.attach_contacts()
     files: dict[str, bytes] = {}
     for name, (document_id, version_number) in builder.files.items():
         files[name] = await rt.document_client.download_version_content(document_id, version_number)

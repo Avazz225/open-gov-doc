@@ -87,6 +87,8 @@ class Record:
     # Pages of a `DokumentMitSchriftstueck`: the record is then a container
     # of `schriftstueck` children and has no versions of its own.
     with_pages: bool = False
+    # P108-S5b: `Kontakt` (Akte, Vorgang) and `WeitererKontakt` (Dokument).
+    kontakte: list = field(default_factory=list)
 
     @property
     def is_container(self) -> bool:
@@ -215,11 +217,54 @@ def _metadata(el: etree._Element, record: Record) -> None:
     record.kennzeichen = record.metadata.pop("Kennzeichen", None)
 
 
+def _kontakt(el: etree._Element):
+    from dms_xdomea.messages import Anschrift, Kontakt
+
+    def name_of(parent_name: str, *path: str) -> str:
+        node = _child(el, parent_name)
+        for step in path:
+            node = _child(node, step) if node is not None else None
+        return _text(node) or ""
+
+    contact = Kontakt(
+        rolle=_text(_child(el, "Rolle")) or "",
+        institution=name_of("NameInstitution", "Name"),
+        organisationseinheit=name_of("NameOrganisationseinheit", "Name"),
+        anrede=name_of("NameAnsprechpartner", "Anrede"),
+        titel=name_of("NameAnsprechpartner", "Titel"),
+        familienname=name_of("NameAnsprechpartner", "Familienname", "Name"),
+        vorname=name_of("NameAnsprechpartner", "Vorname", "Name"),
+        taetigkeit=_text(_child(el, "Taetigkeit")) or "",
+    )
+    for child in el:
+        name = _local(child)
+        if name == "Anschrift":
+            contact.anschriften.append(
+                Anschrift(
+                    strasse=_text(_child(child, "Strasse")) or "",
+                    hausnummer=_text(_child(child, "Hausnummer")) or "",
+                    postfach=_text(_child(child, "Postfach")) or "",
+                    postleitzahl=_text(_child(child, "Postleitzahl")) or "",
+                    ort=_text(_child(child, "Ort")) or "",
+                    zusatz=_text(_child(child, "Zusatz")) or "",
+                )
+            )
+        elif name == "erreichbarkeit":
+            kanal = _child(child, "kanal")
+            code = _text(_child(kanal, "code")) if kanal is not None else None
+            kennung = _text(_child(child, "kennung"))
+            if code and kennung:
+                contact.erreichbarkeiten.append((code, kennung))
+    return contact
+
+
 def _record(el: etree._Element, kind: str) -> Record:
     record = Record(kind=kind)
     _metadata(el, record)
     for child in el:
         name = _local(child)
+        if name in ("Kontakt", "WeitererKontakt"):
+            record.kontakte.append(_kontakt(child))
         if name == "Version":
             version = Version(nummer=_text(_child(child, "Nummer")) or "")
             for format_el in child:

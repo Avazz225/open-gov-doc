@@ -22,6 +22,8 @@ class FakeUpstream:
         self.validate_errors: dict[str, list[str]] = {}
         # P108-S3: value lists by name.
         self.value_lists: dict[str, dict] = {}
+        # P108-S5b: contacts handed to contact-service.
+        self.contact_imports: list[tuple] = []
         # P105-S3: permission-service and the user directory.
         self.roles_list = [
             {"id": 1, "name": "Lesen"},
@@ -106,6 +108,10 @@ class FakeUpstream:
 
     async def value_list(self, name):
         return self.value_lists.get(name)
+
+    async def import_contacts(self, target_kind, target_id, entries, actor):
+        self.contact_imports.append((target_kind, target_id, entries, actor))
+        return {"created": len(entries), "matched": 0, "linked": len(entries), "errors": []}
 
     async def validate(self, object_type_id, *, name, attributes, parent_object_type_id):
         return self.validate_errors.get(name, [])

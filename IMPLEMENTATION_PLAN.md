@@ -7265,6 +7265,10 @@ last.
       live: found by sender, rename followed, deletion refused while linked.
   - **P108-S5b** (split off 2026-12-10, user decision): xdomea `Kontakt` (Aussonderung, hand-over,
     import) and the user-ui (address book, Beteiligte of a document, contact field).
+    - ✅ **S5b result** (ADR 0292, "Built in P108-S5b"): xdomea `Kontakt`/`WeitererKontakt` (4.0.0) in
+      the 0503 and the xdomea hand-over, matched or created and linked on import; user-ui address book
+      (search, edit, vCard import/export), Beteiligte in the metadata panel, `ContactField`; live: import
+      and export of linked contacts, schema-valid message.
 - **P108-S6 — Paper items:** `medium` on documents, the file's derived medium, location, lending and
   return with reminders, xdomea `Medium`/`Standort`, every content path tested for a version-less
   document.

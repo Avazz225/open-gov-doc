@@ -44,6 +44,7 @@ from archival_service.aussonderung import service as aussonderung_service
 from archival_service.aussonderung.api import router as aussonderung_router
 from archival_service.clients import (
     CaseClient,
+    ContactClient,
     DocumentClient,
     FolderClient,
     ObjectTypeClient,
@@ -242,6 +243,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.archive_retrieval_role = settings.archive_retrieval_role
     # Aussonderung to the competent archive (P105-S14, ADR 0285).
     app.state.folder_client = FolderClient(settings.folder_service_base_url)
+    # P108-S5b (ADR 0292): the Beteiligte of a handed-over record.
+    app.state.contact_client = ContactClient(settings.contact_service_base_url)
     app.state.aussonderung_work_dir = settings.aussonderung_work_dir
     app.state.xdomea_exchange_dir = settings.xdomea_exchange_dir
     app.state.product_version = component_version("archival-service")
@@ -312,6 +315,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         "app.state.document_client.close", app.state.document_client.close()
     )
     await bounded_shutdown_step("app.state.folder_client.close", app.state.folder_client.close())
+    await bounded_shutdown_step("app.state.contact_client.close", app.state.contact_client.close())
     await bounded_shutdown_step(
         "app.state.rendering_client.close", app.state.rendering_client.close()
     )

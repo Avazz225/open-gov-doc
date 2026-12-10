@@ -168,3 +168,53 @@ def test_internal_endpoints_are_for_services(client):
         f"/internal/contacts/{contact['id']}/targets", headers=as_("search-service")
     ).json()
     assert targets == [{"target_kind": "document", "target_id": "doc-1"}]
+
+
+def test_export_and_import_of_linked_contacts(client):
+    """P108-S5b: the whole contacts of a record for an xdomea export, and
+    contacts received with an imported record matched or created, then
+    linked."""
+    contact = _contact(client, channels=[{"kind": "email", "value": "erika@example.org"}])
+    _link(client, contact["id"], role="participant", role_label="Gutachterin")
+    body = {"target_kind": "document", "target_ids": ["doc-1", "doc-9"]}
+    assert client.post("/internal/links/contacts", json=body, headers=as_(USER)).status_code == 403
+    exported = client.post(
+        "/internal/links/contacts", json=body, headers=as_("archival-service")
+    ).json()
+    assert list(exported) == ["doc-1"]
+    [entry] = exported["doc-1"]
+    assert (entry["role"], entry["role_label"]) == ("participant", "Gutachterin")
+    assert entry["contact"]["channels"][0]["value"] == "erika@example.org"
+
+    entries = [
+        {  # same e-mail address: matched, not created again
+            "role": "sender",
+            "contact": {
+                "kind": "person",
+                "family_name": "Mustermann",
+                "channels": [{"kind": "email", "value": "erika@example.org"}],
+            },
+        },
+        {"role": "recipient", "contact": {"kind": "organisation", "organisation_name": "Bauamt"}},
+        {"role": "recipient", "contact": {"kind": "person"}},  # no name: an error
+    ]
+    payload = {"target_kind": "folder", "target_id": "f-1", "actor": USER, "entries": entries}
+    refused = client.post("/internal/links/import", json=payload, headers=as_(USER))
+    assert refused.status_code == 403
+    imported = client.post("/internal/links/import", json=payload, headers=as_("import-service"))
+    assert imported.status_code == 200, imported.text
+    result = imported.json()
+    assert (result["created"], result["matched"], result["linked"]) == (1, 1, 2)
+    assert len(result["errors"]) == 1 and result["errors"][0].startswith("Kontakt 3")
+    # Importing the same record again links nothing twice.
+    again = client.post(
+        "/internal/links/import", json=payload, headers=as_("import-service")
+    ).json()
+    assert (again["created"], again["matched"], again["linked"]) == (0, 2, 2)
+    linked = client.get(
+        "/links", params={"target_kind": "folder", "target_id": "f-1"}, headers=as_(EDITOR)
+    ).json()
+    assert sorted((link["role"], link["contact"]["display_name"]) for link in linked) == [
+        ("recipient", "Bauamt"),
+        ("sender", "Erika Mustermann"),
+    ]

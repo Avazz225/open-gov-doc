@@ -13,6 +13,8 @@ class Settings(BaseServiceSettings):
     case_service_base_url: str = "http://localhost:8016"
     # Aussonderung to the competent archive (P105-S14, ADR 0285).
     folder_service_base_url: str = "http://localhost:8008"
+    # P108-S5b (ADR 0292): the linked contacts travel in the 0503.
+    contact_service_base_url: str = "http://localhost:8039"
     # Where the run's messages (0501, 0503 packages, the archive's answers)
     # are kept; a volume in compose.
     aussonderung_work_dir: str = "/tmp/archival-aussonderung"

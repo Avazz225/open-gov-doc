@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { KontaktePane } from "@/components/KontaktePane";
+import { StaffDirectory } from "@/components/KontaktePane";
 import { I18nProvider } from "@/i18n";
 
 const searchDirectoryMock = vi.fn();
@@ -21,12 +21,12 @@ vi.mock("@/lib/api", async () => {
 function renderPane() {
   return render(
     <I18nProvider>
-      <KontaktePane token="token-123" />
+      <StaffDirectory token="token-123" />
     </I18nProvider>
   );
 }
 
-describe("KontaktePane", () => {
+describe("StaffDirectory (KontaktePane tab)", () => {
   beforeEach(() => {
     searchDirectoryMock.mockReset();
     getDirectoryFederationStatusMock.mockReset();

@@ -422,14 +422,23 @@ def write_folder(
 
 
 def write_xdomea(
-    *, root: str, target, transfer, documents: list[dict], collected: Collected, sender_name: str
+    *,
+    root: str,
+    target,
+    transfer,
+    documents: list[dict],
+    collected: Collected,
+    sender_name: str,
+    contacts: dict[str, list[dict]] | None = None,
 ) -> SendResult:
     """The Abgabe package (0401): one `Dokument` per document with the
-    original (or, without it, the PDF version) as its file."""
+    original (or, without it, the PDF version) as its file. With metadata,
+    since P108-S5b its linked contacts as `WeitererKontakt`."""
     import io
     import zipfile
 
     from dms_xdomea import messages as xm
+    from dms_xdomea.contacts import to_kontakt
 
     by_document: dict[str, list[FilePart]] = {}
     for part in collected.files:
@@ -460,6 +469,9 @@ def write_xdomea(
                         content_type=media_type,
                     )
                 ],
+                kontakte=[to_kontakt(link) for link in (contacts or {}).get(document["id"], [])]
+                if transfer.include_metadata
+                else [],
             )
         )
         members.append((f"dokumente/{dateiname}", part.data))

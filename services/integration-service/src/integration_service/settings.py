@@ -31,6 +31,8 @@ class Settings(BaseServiceSettings):
     integration_secrets_keys: dict[str, str] = {}
     integration_secrets_keys_file: str | None = None
     integration_secrets_current_key: str | None = None
+    # P108-S5b (ADR 0292): the documents' contacts in an xdomea Abgabe.
+    contact_service_base_url: str = "http://localhost:8039"
     # Internal networks (CIDRs or exact host names) a webhook URL may point
     # to; public addresses always, link-local never (dms_common.outbound).
     integration_allowed_networks: list[str] = []

@@ -161,3 +161,25 @@ class LookupEntry(BaseModel):
 class TargetNamesIn(BaseModel):
     target_kind: TargetKind
     target_ids: list[str] = Field(max_length=1000)
+
+
+class ImportEntry(BaseModel):
+    role: LinkRole
+    role_label: str = Field(default="", max_length=128)
+    contact: ContactIn
+
+
+class LinksImportIn(BaseModel):
+    """Contacts received with a record (P108-S5b: xdomea `Kontakt`)."""
+
+    target_kind: TargetKind
+    target_id: str = Field(min_length=1, max_length=128)
+    actor: str = Field(min_length=1, max_length=255)
+    entries: list[ImportEntry] = Field(max_length=200)
+
+
+class LinksImportOut(BaseModel):
+    created: int
+    matched: int
+    linked: int
+    errors: list[str]

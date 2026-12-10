@@ -47,6 +47,8 @@ from contact_service.schemas import (
     ContactRef,
     LinkIn,
     LinkOut,
+    LinksImportIn,
+    LinksImportOut,
     LookupEntry,
     LookupIn,
     MergeIn,
@@ -672,3 +674,75 @@ async def contact_targets(
         {"target_kind": link.target_kind, "target_id": link.target_id}
         for link in await repository.links_of_contact(session, contact_id)
     ]
+
+
+@app.post("/internal/links/contacts")
+async def linked_contacts(
+    payload: TargetNamesIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, list[dict]]:
+    """Target id → its links with the whole contact, for an export
+    (P108-S5b: xdomea `Kontakt` in the Aussonderung and the hand-over)."""
+    _require_service(x_dms_principal)
+    result: dict[str, list[dict]] = {}
+    for link, contact in await repository.links_of_target(
+        session, payload.target_kind, payload.target_ids
+    ):
+        result.setdefault(link.target_id, []).append(
+            {
+                "role": link.role,
+                "role_label": link.role_label,
+                "contact": ContactOut.model_validate(contact).model_dump(mode="json"),
+            }
+        )
+    return result
+
+
+@app.post("/internal/links/import", response_model=LinksImportOut)
+async def import_links(
+    payload: LinksImportIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> LinksImportOut:
+    """Contacts received with an imported record (P108-S5b): each is matched
+    against the book (same e-mail address, or same name and kind) or created
+    as `actor`, then linked in its role. A link that exists already counts
+    as linked. The calling service has checked the record's rights."""
+    _require_service(x_dms_principal)
+    created = matched = linked = 0
+    errors: list[str] = []
+    for number, entry in enumerate(payload.entries, start=1):
+        values = entry.contact.model_dump()
+        probe = {**values, "display_name": ""}
+        try:
+            candidate = Contact(**values)
+            probe["display_name"] = repository.display_name(candidate)
+            found = await repository.duplicates(session, probe)
+            if found:
+                contact = found[0]
+                matched += 1
+            else:
+                contact = await repository.create(session, values, payload.actor)
+                created += 1
+            try:
+                link = await repository.add_link(
+                    session,
+                    {
+                        "contact_id": contact.id,
+                        "target_kind": payload.target_kind,
+                        "target_id": payload.target_id,
+                        "role": entry.role,
+                        "role_label": entry.role_label.strip(),
+                    },
+                    payload.actor,
+                )
+                await session.commit()
+                await _link_event("contact.linked", link, contact, payload.actor)
+            except repository.ContactError:
+                await session.rollback()  # linked in this role already
+            linked += 1
+        except (repository.ContactError, ValueError) as exc:
+            await session.rollback()
+            errors.append(f"Kontakt {number}: {exc}")
+    return LinksImportOut(created=created, matched=matched, linked=linked, errors=errors)

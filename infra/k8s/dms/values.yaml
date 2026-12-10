@@ -792,6 +792,8 @@ services:
       enabled: false
       minAvailable: 1
     dependsOnServices:
+      # P108-S5b (ADR 0292): contacts in xdomea.
+      - contact-service
       - permission-service
       - folder-service
       - document-service
@@ -877,6 +879,8 @@ services:
       enabled: false
       minAvailable: 1
     dependsOnServices:
+      # P108-S5b (ADR 0292): contacts in xdomea.
+      - contact-service
       - permission-service
       - document-service
       - folder-service
@@ -967,6 +971,8 @@ services:
       enabled: false
       minAvailable: 1
     dependsOnServices:
+      # P108-S5b (ADR 0292): contacts in xdomea.
+      - contact-service
       - document-service
       - rendering-service
       - storage-service

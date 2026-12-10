@@ -52,6 +52,7 @@ class Upstream:
         object_type_url: str,
         permission_url: str = "http://localhost:8004",
         auth_url: str = "http://localhost:8010",
+        contact_url: str = "http://localhost:8039",
         timeout: float = 120.0,
     ) -> None:
         self._folders = httpx.AsyncClient(base_url=folder_url, timeout=timeout)
@@ -59,6 +60,25 @@ class Upstream:
         self._types = httpx.AsyncClient(base_url=object_type_url, timeout=timeout)
         self._permissions = httpx.AsyncClient(base_url=permission_url, timeout=30.0)
         self._auth = httpx.AsyncClient(base_url=auth_url, timeout=30.0)
+        self._contacts = httpx.AsyncClient(base_url=contact_url, timeout=30.0)
+
+    async def import_contacts(
+        self, target_kind: str, target_id: str, entries: list[dict], actor: str
+    ) -> dict:
+        """xdomea contacts of an imported record (P108-S5b): matched or
+        created in the address book, and linked."""
+        return await self._call(
+            self._contacts,
+            "POST",
+            "/internal/links/import",
+            json={
+                "target_kind": target_kind,
+                "target_id": target_id,
+                "actor": actor,
+                "entries": entries,
+            },
+            headers={"X-DMS-Principal": SERVICE},
+        )
 
     async def close(self) -> None:
         for client in (
@@ -67,6 +87,7 @@ class Upstream:
             self._types,
             self._permissions,
             self._auth,
+            self._contacts,
         ):
             await client.aclose()
 

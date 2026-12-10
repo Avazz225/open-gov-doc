@@ -4,6 +4,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
 import { EmptyState } from "./EmptyStateIllustration";
 import { ChoiceField, type ChoiceValue } from "./ChoiceField";
+import { ContactField } from "./ContactField";
+import { ParticipantsSection } from "./ParticipantsSection";
 import {
   ApiError,
   type DocumentSummary,
@@ -270,6 +272,21 @@ export function MetadataPanel({
                   />
                 );
               }
+              if (attribute?.type === "contact") {
+                return (
+                  <ContactField
+                    token={accessToken}
+                    attribute={attribute}
+                    label={field.label}
+                    required={field.required}
+                    value={values[field.attribute]}
+                    onChange={(value) =>
+                      setValues((prev) => ({ ...prev, [field.attribute]: value }))
+                    }
+                    fieldInput={fieldInput}
+                  />
+                );
+              }
               if (attribute?.type === "choice") {
                 return (
                   <ChoiceField
@@ -317,6 +334,7 @@ export function MetadataPanel({
         </button>
       </form>
 
+      <ParticipantsSection token={accessToken} targetKind="document" targetId={activeDocument.id} />
       <ProvenancePanel document={activeDocument} />
       <EinvoicePanel document={activeDocument} />
       <SignaturesPanel document={activeDocument} onSigned={onSigned} />

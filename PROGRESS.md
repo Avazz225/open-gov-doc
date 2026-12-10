@@ -72,6 +72,42 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P108-S5b, contacts III
+([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S5b").
+**Next: P108-S6**, paper items (`medium` on documents, location, lending and return with reminders,
+xdomea `Medium`/`Standort`).
+
+**What changed:**
+- **dms-xdomea:** `Kontakt`/`Anschrift` in `messages.py` (4.0.0 only: Akte, Vorgang, `WeitererKontakt`
+  on a Dokument); the reader parses them; new `contacts.py` (`to_kontakt`, `from_kontakt`, role and
+  channel codes).
+- **contact-service:** `/internal/links/contacts`, `/internal/links/import` (schemas `LinksImportIn/Out`).
+- **archival-service:** `ContactClient`; the 0503 builder attaches each record's contacts.
+- **integration-service:** `linked_contacts`; xdomea hand-over with metadata carries them, fails with
+  „Kontakte nicht lesbar" otherwise.
+- **import-service:** `Upstream.import_contacts`; xdomea items carry `extra.xdomea.kontakte`; folders and
+  documents link them in production runs.
+- **Compose/Helm:** `DMS_CONTACT_SERVICE_BASE_URL` and `dependsOnServices` for archival, integration,
+  import.
+- **user-ui:**
+  - `AddressBook`, `ContactPicker`, `ContactField`, `ParticipantsSection`;
+  - KontaktePane tabs (address book, staff);
+  - contact API functions in `api.ts`; i18n de/en.
+- **Docs:**
+  - ADR 0292 („Built in P108-S5b");
+  - contact-, archival-, integration-, import-service, user-ui;
+  - `xdomea-conformity.md`, CHANGELOG, IMPLEMENTATION_PLAN.
+- **Versions:** none raised (`versions.py changed`: every changed component already raised since 1.0.1).
+
+**Checks:**
+- dms-xdomea 48; contact-service 12 (+1); archival `-k aussonderung` 21; integration `-k handover` 8;
+  import-service 103; user-ui vitest 427 (+11), tsc, eslint; ruff; `versions.py check`; chart tests.
+- **Live on Compose:**
+  - four images rebuilt one at a time with `ionice`; the user-ui image not rebuilt (disk writes);
+  - contacts imported for a probe folder (2 created, 2 linked), read back as archival-service and built
+    into a schema-valid 4.0.0 message with the same roles; a user principal refused (403);
+  - probe data removed by id.
+
 **Last completed:** P108-S5, contacts II
 ([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S5").
 **Next: P108-S5b**, contacts III (xdomea `Kontakt` in the Aussonderung, the hand-over and the import;

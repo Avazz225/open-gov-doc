@@ -257,3 +257,71 @@ def test_deterministic_ids_and_file_names():
 def test_3_0_0_answers_are_read_but_not_built():
     """Reading stays version-aware; building is 3.1.0/4.0.0 only."""
     assert "3.0.0" not in VERSIONS
+
+
+def test_contacts_travel_on_akte_vorgang_and_dokument_in_4_0_0():
+    """P108-S5b (ADR 0292): `Kontakt` on Akte and Vorgang, `WeitererKontakt`
+    on a Dokument, schema-valid in 4.0.0 and read back; 3.1.0 leaves them out."""
+    from dms_xdomea.messages import Anschrift, Kontakt
+
+    person = Kontakt(
+        rolle="Absender",
+        institution="Stadt Musterstadt",
+        organisationseinheit="Bauamt",
+        anrede="Frau",
+        titel="Dr.",
+        familienname="Mustermann",
+        vorname="Erika",
+        taetigkeit="Sachgebietsleitung",
+        anschriften=[Anschrift(strasse="Rathausplatz", hausnummer="1", postleitzahl="12345",
+                               ort="Musterstadt")],
+        erreichbarkeiten=[("01", "erika@musterstadt.example"), ("02", "+49 30 1234")],
+    )  # fmt: skip
+    record = akte()
+    record.kontakte = [Kontakt(rolle="Beteiligter: Antragsteller", institution="Bauherr GmbH")]
+    record.children[0].kontakte = [person]
+    data = messages.abgabe(env("4.0.0"), [record])
+    validate(data)
+    message = read_message(data)
+    [akte_record] = message.records
+    assert akte_record.kontakte[0].institution == "Bauherr GmbH"
+    document = next(r for r in akte_record.walk() if r.kind == "dokument")
+    [read] = document.kontakte
+    assert (read.vorname, read.familienname, read.titel, read.rolle) == (
+        "Erika", "Mustermann", "Dr.", "Absender",
+    )  # fmt: skip
+    assert read.anschriften[0].ort == "Musterstadt"
+    assert read.erreichbarkeiten == [("01", "erika@musterstadt.example"), ("02", "+49 30 1234")]
+    assert b"Kontakt" not in messages.abgabe(env("3.1.0"), [record])
+
+
+def test_contacts_round_trip_through_the_address_book_shape():
+    from dms_xdomea.contacts import from_kontakt, to_kontakt
+
+    link = {
+        "role": "participant",
+        "role_label": "Antragsteller",
+        "contact": {
+            "kind": "person", "salutation": "Frau", "title": "Dr.", "given_name": "Erika",
+            "family_name": "Mustermann", "organisation_name": "Bauherr GmbH", "department": "",
+            "function": "Geschäftsführerin",
+            "addresses": [{"kind": "work", "street": "Hauptstraße", "house_number": "5",
+                           "postal_code": "12345", "city": "Musterstadt"}],
+            "channels": [{"kind": "email", "value": "e@bauherr.example"},
+                         {"kind": "bebpo", "value": "safe-id"}],
+        },
+    }  # fmt: skip
+    kontakt = to_kontakt(link)
+    assert kontakt.rolle == "Beteiligter: Antragsteller"
+    assert kontakt.erreichbarkeiten == [("01", "e@bauherr.example"), ("07", "safe-id")]
+    role, label, contact = from_kontakt(kontakt)
+    assert (role, label) == ("participant", "Antragsteller")
+    assert (contact["kind"], contact["family_name"], contact["organisation_name"]) == (
+        "person", "Mustermann", "Bauherr GmbH",
+    )  # fmt: skip
+    assert contact["channels"] == [{"kind": "email", "value": "e@bauherr.example"}]
+    org = {"kind": "organisation", "organisation_name": "Landesamt"}
+    sender = to_kontakt({"role": "sender", "contact": org})
+    assert from_kontakt(sender)[:2] == ("sender", "")
+    unknown = from_kontakt(messages.Kontakt(rolle="Gutachter", institution="Büro X"))
+    assert unknown[:2] == ("participant", "Gutachter")

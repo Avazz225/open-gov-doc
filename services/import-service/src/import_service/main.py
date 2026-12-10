@@ -108,6 +108,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         object_type_url=settings.object_type_service_base_url,
         permission_url=settings.permission_service_base_url,
         auth_url=settings.auth_service_base_url,
+        contact_url=settings.contact_service_base_url,
         timeout=settings.upstream_timeout_seconds,
     )
 

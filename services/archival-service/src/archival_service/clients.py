@@ -432,3 +432,26 @@ class FolderClient:
 
     async def close(self) -> None:
         await self._client.aclose()
+
+
+class ContactClient:
+    """contact-service's internal links endpoint (P108-S5b, ADR 0292): the
+    contacts linked to the handed-over records, as archival-service."""
+
+    def __init__(self, base_url: str) -> None:
+        self._client = httpx.AsyncClient(
+            base_url=base_url, timeout=30.0, headers={"X-DMS-Principal": "archival-service"}
+        )
+
+    async def linked(self, target_kind: str, target_ids: list[str]) -> dict[str, list[dict]]:
+        if not target_ids:
+            return {}
+        response = await self._client.post(
+            "/internal/links/contacts",
+            json={"target_kind": target_kind, "target_ids": target_ids},
+        )
+        response.raise_for_status()
+        return response.json()
+
+    async def close(self) -> None:
+        await self._client.aclose()

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useI18n } from "@/i18n";
+import { AddressBook } from "./AddressBook";
 import {
   ApiError,
   getDirectoryFederationStatus,
@@ -11,16 +12,52 @@ import {
   type FederatedDirectoryEntry,
 } from "@/lib/api";
 
-// Contacts (2.5/4.4/7.4, P15-S4) - directory for finding other employees.
-// Unlike trash/quarantine/inbox, this special area is "local, always
-// available" per the concept - no role gate, neither here nor on the
-// IconRail entry.
+// Contacts (2.5/4.4/7.4, P15-S4). Since P108-S5b two tabs: the shared
+// address book of external persons and organisations (contact-service,
+// ADR 0292) and the staff directory for finding other employees. Unlike
+// trash/quarantine/inbox, this special area is "local, always available"
+// per the concept - no role gate, neither here nor on the IconRail entry.
 function displayName(entry: DirectoryEntry): string {
   const name = [entry.first_name, entry.last_name].filter(Boolean).join(" ");
   return name || entry.username;
 }
 
+type ContactsTab = "book" | "staff";
+
 export function KontaktePane({ token }: { token: string }) {
+  const { t } = useI18n();
+  const [tab, setTab] = useState<ContactsTab>("book");
+  const tabClass = (active: boolean) =>
+    `rounded-md border-0 px-3 py-1.5 text-sm ${
+      active ? "bg-accent-bg font-semibold text-fg" : "bg-transparent text-fg opacity-80"
+    }`;
+  return (
+    <section className="kontakte-pane" aria-label={t("kontakte.paneLabel")}>
+      <h2 className="m-0 mb-3 text-base">{t("kontakte.heading")}</h2>
+      <div role="tablist" aria-label={t("kontakte.tabsLabel")} className="mb-3 flex gap-1">
+        {(["book", "staff"] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            id={`kontakte-tab-${value}`}
+            aria-selected={tab === value}
+            aria-controls={`kontakte-panel-${value}`}
+            className={tabClass(tab === value)}
+            onClick={() => setTab(value)}
+          >
+            {t(`kontakte.tab.${value}`)}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`kontakte-panel-${tab}`} aria-labelledby={`kontakte-tab-${tab}`}>
+        {tab === "book" ? <AddressBook token={token} /> : <StaffDirectory token={token} />}
+      </div>
+    </section>
+  );
+}
+
+export function StaffDirectory({ token }: { token: string }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [localResults, setLocalResults] = useState<DirectoryEntry[] | null>(null);
@@ -64,8 +101,7 @@ export function KontaktePane({ token }: { token: string }) {
   const checkbox = "h-4 w-4 rounded border-border accent-accent";
 
   return (
-    <section className="kontakte-pane" aria-label={t("kontakte.paneLabel")}>
-      <h2 className="m-0 mb-3 text-base">{t("kontakte.heading")}</h2>
+    <div className="staff-directory">
       <p className="text-sm opacity-80">{t("kontakte.hint")}</p>
 
       <form onSubmit={runSearch}>
@@ -127,7 +163,8 @@ export function KontaktePane({ token }: { token: string }) {
                       <li className="entry-row" key={`${entry.installation_id}:${entry.id}`}>
                         <span className="entry-name">
                           {displayName(entry)}
-                          {entry.email ? ` — ${entry.email}` : ""} ({entry.installation_display_name})
+                          {entry.email ? ` — ${entry.email}` : ""} (
+                          {entry.installation_display_name})
                         </span>
                       </li>
                     ))}
@@ -138,6 +175,6 @@ export function KontaktePane({ token }: { token: string }) {
           )}
         </>
       )}
-    </section>
+    </div>
   );
 }
