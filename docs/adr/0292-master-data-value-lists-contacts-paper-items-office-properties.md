@@ -163,3 +163,37 @@ file → DMS.
   - personal or per-org-unit address books;
   - a cross-installation contact search over the federation (concept 2.5's optional part);
   - writing properties into PDF.
+
+## Built in P108-S2 — value lists I
+
+- **object-type-service:**
+  - tables `value_list`/`value_list_entry` (created by the migration runner);
+  - `value_lists.py`: CRUD, CSV parsing (German or English headers, `;` or `,`, UTF-8 or Windows-1252),
+    import by key, the check of `choice` definitions, and the resolution for validation;
+  - `/value-lists` endpoints;
+  - `previous_attributes` on `/validate`;
+  - four audit events on the `object_type` stream.
+- **Names and keys exclude `/`:** they are URL path segments (an addition to Decision 1).
+- **Constraint engine:**
+  - `choice` checks a key or, with `multiple`, a list of keys (no duplicates; an empty list is missing);
+  - an active key passes, and so does a deactivated one the record already holds;
+  - without resolved choices, only the shape is checked;
+  - expressions see a multiple choice as `ANY`.
+- **document- and folder-service:** their update paths send `previous_attributes`, so an entry
+  deactivated later doesn't block editing an old record.
+- **Clients:** admin-ui „Wertelisten" and the editor's type „Auswahl (Werteliste)"; CLI `dms value-list`.
+- **Tests:**
+  - object-type-service 154 (+4);
+  - constraint engine 43 (+2);
+  - folder-service 229 and document-service `-k update` 33, unchanged and green;
+  - CLI 497 (+3);
+  - admin-ui 525 (+3, axe included).
+- **Live on Compose** (object-type, document and folder images rebuilt):
+  - a list was imported from a Windows-1252 CSV (3 entries) and a multiple choice type created;
+  - validation passed two active keys and refused a deactivated one for a new value, but accepted it with
+    `previous_attributes`;
+  - deleting the list while used was refused with the type's name;
+  - created, entries_imported, updated and deleted reached the audit trail;
+  - type and list were deleted again.
+  - The admin-ui page wasn't checked in a browser (its image wasn't rebuilt); unit and axe tests cover it.
+

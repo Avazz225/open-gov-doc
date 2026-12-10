@@ -106,7 +106,8 @@
     "aussonderung": "Transfer to the archive",
     "accessibilitySettings": "Accessibility",
     "integrationClients": "Application connections",
-    "reorganisation": "Reorganisation"
+    "reorganisation": "Reorganisation",
+    "valueLists": "Value lists"
   },
   "components": {
     "pageTitle": "Components",
@@ -389,6 +390,9 @@
     "attributePattern": "Pattern (regex)",
     "attributeMin": "Minimum",
     "attributeMax": "Maximum",
+    "attributeValueList": "Value list",
+    "attributeValueListUnset": "– choose a value list –",
+    "attributeMultiple": "Several entries",
     "attributeReferenceTarget": "Reference target",
     "attributeReferenceTargetUnset": "Not set (format check only)",
     "attributeReferenceTargetDocument": "Document",
@@ -402,7 +406,8 @@
       "integer": "Integer",
       "boolean": "Boolean",
       "date": "Date",
-      "reference": "Reference"
+      "reference": "Reference",
+      "choice": "Choice (value list)"
     },
     "iconLabel": "Icon",
     "iconNone": "No icon",
@@ -2952,5 +2957,37 @@
     "state_running": "Running",
     "state_completed": "Done",
     "state_failed": "Failed"
+  },
+  "valueLists": {
+    "pageTitle": "Value lists",
+    "listsHeading": "Lists",
+    "intro": "Selection lists for attributes of type “choice”. The key is stored; an entry is deactivated rather than deleted, so stored values stay valid.",
+    "none": "No value lists yet.",
+    "counts": "{active} active of {total}",
+    "createHeading": "New value list",
+    "name": "Name",
+    "description": "Description",
+    "create": "Create",
+    "created": "Value list “{name}” created.",
+    "choose": "Choose a list on the left.",
+    "usedBy": "Used by: {types}",
+    "unused": "no object type",
+    "key": "Key",
+    "label": "Label",
+    "labelFor": "Label of {key}",
+    "state": "State",
+    "actions": "Actions",
+    "active": "active",
+    "inactive": "deactivated",
+    "deactivate": "Deactivate",
+    "activate": "Activate",
+    "entrySaved": "Entry {key} saved.",
+    "addHeading": "Add entry",
+    "addEntry": "Add",
+    "importLabel": "Import entries from CSV",
+    "importHint": "Header key,label, optionally description and active. Entries are updated by key, new ones added, nothing deleted.",
+    "imported": "Import: {created} new, {updated} changed, {unchanged} unchanged.",
+    "loadError": "Value lists could not be loaded.",
+    "saveError": "Saving failed."
   }
 }

@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class LayoutPurpose(StrEnum):
@@ -175,6 +175,10 @@ class ValidateRequest(BaseModel):
     # behavior to before this field existed.
     from_status: str | None = None
     to_status: str | None = None
+    # P108-S2 (ADR 0292): the record's attributes before this change, so a
+    # deactivated value-list key it already holds may stay. Unset for a new
+    # record.
+    previous_attributes: dict | None = None
 
 
 StructureEnforcement = Literal["off", "report", "enforce"]
@@ -289,3 +293,66 @@ class LayoutOut(LayoutIn):
     # False = generated smart layout (not persisted), True = deviation
     # explicitly saved via PUT (see ADR 0014).
     is_custom: bool
+
+
+# --- Value lists (P108-S2, ADR 0292 Decision 1) -------------------------------------------
+
+
+class ValueListEntryIn(BaseModel):
+    key: str = Field(min_length=1, max_length=128)
+    label: str = Field(default="", max_length=512)
+    description: str = Field(default="", max_length=1024)
+    sort_order: int | None = None
+    active: bool = True
+
+
+class ValueListEntryUpdate(BaseModel):
+    label: str | None = Field(default=None, max_length=512)
+    description: str | None = Field(default=None, max_length=1024)
+    sort_order: int | None = None
+    active: bool | None = None
+
+
+class ValueListEntryOut(BaseModel):
+    key: str
+    label: str
+    description: str
+    sort_order: int
+    active: bool
+
+    model_config = {"from_attributes": True}
+
+
+class ValueListCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    description: str = Field(default="", max_length=1024)
+    entries: list[ValueListEntryIn] = Field(default_factory=list, max_length=20000)
+
+
+class ValueListUpdate(BaseModel):
+    description: str | None = Field(default=None, max_length=1024)
+
+
+class ValueListSummary(BaseModel):
+    name: str
+    description: str
+    entries: int
+    active_entries: int
+    updated_at: datetime
+    updated_by: str | None
+
+
+class ValueListOut(BaseModel):
+    name: str
+    description: str
+    updated_at: datetime
+    updated_by: str | None
+    used_by: list[str] = []
+    entries: list[ValueListEntryOut]
+
+
+class ValueListImportResult(BaseModel):
+    created: int
+    updated: int
+    unchanged: int
+    errors: list[str]

@@ -72,6 +72,44 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P108-S2, value lists I
+([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S2").
+**Next: P108-S3**, value lists II (user-ui upload, detail and search forms; search-service key and label;
+import-service mapping; configuration-package category `value_lists`).
+
+**What changed:**
+- **object-type-service:**
+  - models `ValueList`/`ValueListEntry`; `value_lists.py`;
+  - `/value-lists` (open reading; changes with `admin.object_config`), CSV import;
+  - `choice` definitions checked at save time;
+  - `/validate` resolves choices and takes `previous_attributes`;
+  - events `object_type.value_list.created|updated|entries_imported|deleted`.
+- **dms-constraint-engine:** type `choice` (single/multiple, active/retired/kept keys; an empty list is
+  missing); `choice` in expressions (multiple → `ANY`).
+- **document-service / folder-service:** `previous_attributes` from the update paths (document: metadata
+  update, promote, renumbering; folder: `PATCH`, reorganisation check and reassign).
+- **admin-ui:** page „Wertelisten" (`ValueLists`, `/value-lists/`, sidebar), the editor's type „Auswahl
+  (Werteliste)" with list and „Mehrfachauswahl", API functions.
+- **CLI:** `dms value-list list|show|create [--csv]|set-entry|deactivate|activate|import|delete`.
+- **Docs:**
+  - ADR 0292 („Built in P108-S2"; names and keys without `/`);
+  - object-type-service, admin-ui;
+  - CHANGELOG, IMPLEMENTATION_PLAN.
+- **Versions:** dms-constraint-engine 1.0.0 → 1.1.0 (it was still at its release-1.0.1 version;
+  `versions.py changed` found it). Every other touched component had been raised already.
+
+**Checks:**
+- object-type-service 154 (+4); folder-service 229; document-service `-k update` 33; constraint
+  engine 43 (+2); CLI 497 (+3); admin-ui 525 (+3), tsc, eslint, Prettier.
+- ruff check and format; `versions.py check`.
+- **Live on Compose** (object-type, document and folder images rebuilt, one after another at low I/O
+  priority):
+  - CSV import from Windows-1252, a multiple choice type;
+  - validation of active and deactivated keys, the latter kept with `previous_attributes`;
+  - deletion of a used list refused;
+  - four audit events;
+  - probe data deleted.
+
 **Last completed:** P108-S1, master-data scoping
 ([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md)).
 **Next: P108-S2**, value lists I (catalogue and entries in object-type-service, attribute type

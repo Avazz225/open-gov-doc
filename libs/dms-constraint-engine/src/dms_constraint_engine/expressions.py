@@ -46,6 +46,8 @@ ATTRIBUTE_TYPES = {
     "date": DATE,
     "boolean": BOOLEAN,
     "reference": TEXT,
+    # P108-S2: the stored key; a multiple choice is a list (ANY, below).
+    "choice": TEXT,
 }
 
 
@@ -513,7 +515,7 @@ def _binary(op: str, left, right):
 
 def field_types_of(attribute_defs: list[dict]) -> dict[str, str]:
     return {
-        d["name"]: ATTRIBUTE_TYPES.get(d.get("type", "string"), ANY)
+        d["name"]: ANY if d.get("multiple") else ATTRIBUTE_TYPES.get(d.get("type", "string"), ANY)
         for d in attribute_defs or []
         if d.get("name")
     }

@@ -2950,6 +2950,7 @@ async def update_document(
             document.object_type_id,
             name=payload.title if payload.title is not None else document.title,
             attributes=effective_attributes,
+            previous_attributes=document.attributes,
             **placement_kwargs,
         )
         if checked["errors"]:
@@ -3106,6 +3107,7 @@ async def promote_document(
                 attributes=document.attributes,
                 parent_object_type_id=target_parent_folder["object_type_id"],
                 parent_is_root=target_folder_id == "root",
+                previous_attributes=document.attributes,
             )
             if errors:
                 raise HTTPException(status_code=400, detail={"errors": errors})
@@ -7179,7 +7181,10 @@ async def reorg_reassign_document(
     if attributes == (document.attributes or {}):
         return result
     checked = await app.state.object_type_client.validate_full(
-        document.object_type_id, name=document.title, attributes=attributes
+        document.object_type_id,
+        name=document.title,
+        attributes=attributes,
+        previous_attributes=document.attributes,
     )
     if checked["errors"]:
         raise HTTPException(status_code=400, detail={"errors": checked["errors"]})

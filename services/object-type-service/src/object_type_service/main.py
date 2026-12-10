@@ -27,10 +27,10 @@ from dms_metrics_client import (
 )
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
-from fastapi import Depends, FastAPI, Header, HTTPException, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from object_type_service import migrations, repository
+from object_type_service import migrations, repository, value_lists
 from object_type_service.layout import generate_smart_layout
 from object_type_service.models import ObjectType
 from object_type_service.schemas import (
@@ -55,6 +55,13 @@ from object_type_service.schemas import (
     StructureConfigOut,
     ValidateRequest,
     ValidateResult,
+    ValueListCreate,
+    ValueListEntryOut,
+    ValueListEntryUpdate,
+    ValueListImportResult,
+    ValueListOut,
+    ValueListSummary,
+    ValueListUpdate,
 )
 from object_type_service.settings import Settings
 
@@ -300,8 +307,13 @@ async def validate_against_object_type(
     else:
         parent_type_name = None
 
+    # Value lists (P108-S2, ADR 0292): each `choice` attribute gets its list's
+    # keys for the engine; deactivated ones the record already holds stay.
+    checked_attributes = await value_lists.resolve_for_validation(
+        session, object_type.attributes, payload.previous_attributes
+    )
     schema = {
-        "attributes": object_type.attributes,
+        "attributes": checked_attributes,
         "namingConstraints": object_type.naming_constraints,
         "conditions": object_type.conditions,
         "allowedParentTypes": object_type.allowed_parent_types,
@@ -552,3 +564,198 @@ async def reset_layout(
         {"purpose": purpose.value},
         x_dms_principal,
     )
+
+
+# --- Value lists (P108-S2, ADR 0292 Decision 1) -------------------------------------------
+
+
+def _value_list_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, value_lists.NotFoundError):
+        return HTTPException(status_code=404, detail=str(exc))
+    if isinstance(exc, value_lists.InUseError):
+        return HTTPException(status_code=409, detail=str(exc))
+    return HTTPException(status_code=422, detail=str(exc))
+
+
+async def _value_list_out(session: AsyncSession, value_list) -> ValueListOut:
+    return ValueListOut(
+        name=value_list.name,
+        description=value_list.description,
+        updated_at=value_list.updated_at,
+        updated_by=value_list.updated_by,
+        used_by=await value_lists.referencing_types(session, value_list.name),
+        entries=[
+            ValueListEntryOut.model_validate(e)
+            for e in await value_lists.entries(session, value_list)
+        ],
+    )
+
+
+@app.get("/value-lists", openapi_extra=BETA, response_model=list[ValueListSummary])
+async def list_value_lists(session: AsyncSession = Depends(get_session)) -> list[ValueListSummary]:
+    """Every value list with its entry counts. Ungated like `GET /object-types`:
+    forms read them."""
+    return [
+        ValueListSummary(
+            name=v.name,
+            description=v.description,
+            entries=total,
+            active_entries=active,
+            updated_at=v.updated_at,
+            updated_by=v.updated_by,
+        )
+        for v, total, active in await value_lists.list_all(session)
+    ]
+
+
+@app.get("/value-lists/{name}", openapi_extra=BETA, response_model=ValueListOut)
+async def get_value_list(
+    name: str, active_only: bool = False, session: AsyncSession = Depends(get_session)
+) -> ValueListOut:
+    """A list with its entries (`active_only` for a form's selection) and the
+    object types using it."""
+    try:
+        value_list = await value_lists.get(session, name)
+    except value_lists.NotFoundError as exc:
+        raise _value_list_error(exc) from exc
+    out = await _value_list_out(session, value_list)
+    if active_only:
+        out.entries = [e for e in out.entries if e.active]
+    return out
+
+
+@app.post("/value-lists", response_model=ValueListOut, status_code=status.HTTP_201_CREATED)
+async def create_value_list(
+    payload: ValueListCreate,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> ValueListOut:
+    await _require_object_config_permission(x_dms_principal)
+    try:
+        value_list = await value_lists.create(
+            session,
+            name=payload.name,
+            description=payload.description,
+            entries_in=[e.model_dump() for e in payload.entries],
+            actor=x_dms_principal,
+        )
+    except value_lists.ValueListError as exc:
+        raise _value_list_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "object_type.value_list.created",
+        value_list.name,
+        {"name": value_list.name, "entries": len(payload.entries)},
+        x_dms_principal,
+    )
+    return await _value_list_out(session, value_list)
+
+
+@app.put("/value-lists/{name}", response_model=ValueListOut)
+async def update_value_list(
+    name: str,
+    payload: ValueListUpdate,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> ValueListOut:
+    await _require_object_config_permission(x_dms_principal)
+    try:
+        value_list = await value_lists.get(session, name)
+        await value_lists.update(
+            session, value_list, description=payload.description, actor=x_dms_principal
+        )
+    except (value_lists.NotFoundError, value_lists.ValueListError) as exc:
+        raise _value_list_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "object_type.value_list.updated",
+        name,
+        {"name": name, "changed_fields": sorted(payload.model_fields_set)},
+        x_dms_principal,
+    )
+    return await _value_list_out(session, value_list)
+
+
+@app.put("/value-lists/{name}/entries/{key}", response_model=ValueListEntryOut)
+async def put_value_list_entry(
+    name: str,
+    key: str,
+    payload: ValueListEntryUpdate,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> ValueListEntryOut:
+    """Creates or changes one entry. An entry is deactivated (`active:
+    false`), never deleted."""
+    await _require_object_config_permission(x_dms_principal)
+    try:
+        value_list = await value_lists.get(session, name)
+        entry, created = await value_lists.upsert_entry(
+            session, value_list, key, payload.model_dump(exclude_unset=True), x_dms_principal
+        )
+    except (value_lists.NotFoundError, value_lists.ValueListError) as exc:
+        raise _value_list_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "object_type.value_list.updated",
+        name,
+        {
+            "name": name,
+            "entry": entry.key,
+            "created": created,
+            "changed_fields": sorted(payload.model_fields_set),
+        },
+        x_dms_principal,
+    )
+    return ValueListEntryOut.model_validate(entry)
+
+
+@app.post("/value-lists/{name}/import", response_model=ValueListImportResult)
+async def import_value_list(
+    name: str,
+    request: Request,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> ValueListImportResult:
+    """CSV (`key,label[,description[,active]]`, a header line, `;` or `,`):
+    entries are updated by key, new keys are added, nothing is deleted. A
+    bad line is reported and skipped."""
+    await _require_object_config_permission(x_dms_principal)
+    raw = await request.body()
+    if len(raw) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Höchstens 5 MB")
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")
+    try:
+        value_list = await value_lists.get(session, name)
+        rows = value_lists.parse_csv(text)
+        result = await value_lists.import_rows(session, value_list, rows, x_dms_principal)
+    except (value_lists.NotFoundError, value_lists.ValueListError) as exc:
+        raise _value_list_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "object_type.value_list.entries_imported",
+        name,
+        {"name": name, **{k: result[k] for k in ("created", "updated", "unchanged")},
+         "errors": len(result["errors"])},
+        x_dms_principal,
+    )  # fmt: skip
+    return ValueListImportResult(**result)
+
+
+@app.delete("/value-lists/{name}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_value_list(
+    name: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Only a list no object type uses (`409` naming them otherwise)."""
+    await _require_object_config_permission(x_dms_principal)
+    try:
+        value_list = await value_lists.get(session, name)
+        await value_lists.delete(session, value_list)
+    except (value_lists.NotFoundError, value_lists.InUseError) as exc:
+        raise _value_list_error(exc) from exc
+    await session.commit()
+    await publish_event("object_type.value_list.deleted", name, {"name": name}, x_dms_principal)

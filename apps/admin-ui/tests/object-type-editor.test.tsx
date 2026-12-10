@@ -17,6 +17,7 @@ const updateObjectTypeMock = vi.fn();
 const deleteObjectTypeMock = vi.fn();
 const putObjectTypeLayoutMock = vi.fn();
 const checkAttributeExpressionMock = vi.fn();
+const listValueListsMock = vi.fn();
 
 vi.mock("@/lib/api", () => ({
   ROOT_PARENT_TYPE: "$ROOT",
@@ -26,6 +27,7 @@ vi.mock("@/lib/api", () => ({
   deleteObjectType: (...args: unknown[]) => deleteObjectTypeMock(...args),
   putObjectTypeLayout: (...args: unknown[]) => putObjectTypeLayoutMock(...args),
   checkAttributeExpression: (...args: unknown[]) => checkAttributeExpressionMock(...args),
+  listValueLists: (...args: unknown[]) => listValueListsMock(...args),
   ApiError: class ApiError extends Error {
     status: number;
     constructor(status: number, message: string) {
@@ -96,6 +98,8 @@ describe("ObjectTypeEditor", () => {
     deleteObjectTypeMock.mockReset();
     putObjectTypeLayoutMock.mockReset();
     listObjectTypesMock.mockResolvedValue([RECHNUNG, PROJEKTORDNER]);
+    listValueListsMock.mockReset();
+    listValueListsMock.mockResolvedValue([]);
   });
 
   it("lists existing object types", async () => {
@@ -190,6 +194,51 @@ describe("ObjectTypeEditor", () => {
     const checkboxes = screen.getAllByLabelText("Personenbezogen (pseudonymisierbar)");
     expect((checkboxes[0] as HTMLInputElement).checked).toBe(false);
     expect((checkboxes[1] as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("creates an object type with a multiple choice from a value list (P108-S2)", async () => {
+    listValueListsMock.mockResolvedValue([
+      {
+        name: "Gemarkungen",
+        description: "",
+        entries: 3,
+        active_entries: 2,
+        updated_at: "2026-12-10T08:00:00Z",
+        updated_by: "admin",
+      },
+    ]);
+    createObjectTypeMock.mockResolvedValue({ ...RECHNUNG, id: 99 });
+    renderObjectTypeEditor();
+    await waitFor(() => expect(listValueListsMock).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Bauantrag" } });
+    fireEvent.click(screen.getByText("Attribut hinzufügen"));
+    fireEvent.change(screen.getByLabelText("Technischer Name"), {
+      target: { value: "Gemarkung" },
+    });
+    fireEvent.change(screen.getByLabelText("Typ"), { target: { value: "choice" } });
+    fireEvent.change(screen.getByLabelText("Werteliste"), { target: { value: "Gemarkungen" } });
+    fireEvent.click(screen.getByLabelText("Mehrfachauswahl"));
+    expect(screen.getByRole("option", { name: "Gemarkungen (2)" })).toBeInTheDocument();
+
+    fireEvent.submit(screen.getByRole("form", { name: "Objekttyp anlegen" }));
+
+    await waitFor(() =>
+      expect(createObjectTypeMock).toHaveBeenCalledWith(
+        "token-123",
+        expect.objectContaining({
+          attributes: [
+            {
+              name: "Gemarkung",
+              type: "choice",
+              required: false,
+              value_list: "Gemarkungen",
+              multiple: true,
+            },
+          ],
+        })
+      )
+    );
   });
 
   it("creates an object type with a reference attribute's target (ADR 0193, P71-S3)", async () => {
@@ -362,7 +411,9 @@ describe("ObjectTypeEditor", () => {
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Vertrag" } });
     fireEvent.click(screen.getByText("Attribut hinzufügen"));
     fireEvent.change(screen.getByLabelText("Technischer Name"), { target: { value: "Partner" } });
-    fireEvent.change(screen.getByLabelText("Anzeigename"), { target: { value: "Vertragspartner" } });
+    fireEvent.change(screen.getByLabelText("Anzeigename"), {
+      target: { value: "Vertragspartner" },
+    });
 
     fireEvent.submit(screen.getByRole("form", { name: "Objekttyp anlegen" }));
 
@@ -371,8 +422,18 @@ describe("ObjectTypeEditor", () => {
       rows: [{ columns: [{ attribute: "Partner", label: "Vertragspartner", required: false }] }],
       responsiveBreakpointPx: 600,
     });
-    expect(putObjectTypeLayoutMock).toHaveBeenCalledWith("token-123", 42, "search", expect.anything());
-    expect(putObjectTypeLayoutMock).toHaveBeenCalledWith("token-123", 42, "upload", expect.anything());
+    expect(putObjectTypeLayoutMock).toHaveBeenCalledWith(
+      "token-123",
+      42,
+      "search",
+      expect.anything()
+    );
+    expect(putObjectTypeLayoutMock).toHaveBeenCalledWith(
+      "token-123",
+      42,
+      "upload",
+      expect.anything()
+    );
   });
 
   it("shows an error and does not submit when an attribute has no technical name", async () => {
@@ -444,7 +505,9 @@ describe("ObjectTypeEditor", () => {
     expect(screen.getByLabelText("Icon")).toBeInTheDocument();
 
     const parentTypeGroup = container.querySelector(".checkbox-group") as HTMLElement;
-    expect(within(parentTypeGroup).getByText("Direkt unter der Wurzel ($ROOT)")).toBeInTheDocument();
+    expect(
+      within(parentTypeGroup).getByText("Direkt unter der Wurzel ($ROOT)")
+    ).toBeInTheDocument();
     expect(within(parentTypeGroup).getByText("Projektordner")).toBeInTheDocument();
   });
 
@@ -484,7 +547,11 @@ describe("ObjectTypeEditor", () => {
 
   it("loads an existing kennzeichen format/override into the form for editing", async () => {
     listObjectTypesMock.mockResolvedValue([
-      { ...RECHNUNG, kennzeichen_format: "{YYYY}-{Laufende_Nummer}", kennzeichen_display_override: false },
+      {
+        ...RECHNUNG,
+        kennzeichen_format: "{YYYY}-{Laufende_Nummer}",
+        kennzeichen_display_override: false,
+      },
       PROJEKTORDNER,
     ]);
     renderObjectTypeEditor();
@@ -493,7 +560,9 @@ describe("ObjectTypeEditor", () => {
     const row = screen.getByText("Rechnung").closest("tr")!;
     fireEvent.click(within(row).getByText("Bearbeiten"));
 
-    expect(await screen.findByLabelText("Kennzeichen-Format")).toHaveValue("{YYYY}-{Laufende_Nummer}");
+    expect(await screen.findByLabelText("Kennzeichen-Format")).toHaveValue(
+      "{YYYY}-{Laufende_Nummer}"
+    );
     expect(screen.getByLabelText("Kennzeichen-Anzeige")).toHaveValue("false");
   });
 
@@ -698,7 +767,10 @@ describe("ObjectTypeEditor", () => {
 
   it("loads and saves the TR-ESOR preservation mode (P104-S2, ADR 0279)", async () => {
     updateObjectTypeMock.mockResolvedValue({});
-    listObjectTypesMock.mockResolvedValue([{ ...RECHNUNG, preservation: "on_registration" }, PROJEKTORDNER]);
+    listObjectTypesMock.mockResolvedValue([
+      { ...RECHNUNG, preservation: "on_registration" },
+      PROJEKTORDNER,
+    ]);
     renderObjectTypeEditor();
     await screen.findByText("Rechnung");
     fireEvent.click(within(screen.getByText("Rechnung").closest("tr")!).getByText("Bearbeiten"));
@@ -746,7 +818,9 @@ describe("ObjectTypeEditor", () => {
       .getAllByRole("option")
       .map((o) => o.textContent);
     expect(targets).toEqual(["Bitte wählen", "Betreff", "Belegdatum"]);
-    fireEvent.change(within(second).getByLabelText("Attribut"), { target: { value: "Belegdatum" } });
+    fireEvent.change(within(second).getByLabelText("Attribut"), {
+      target: { value: "Belegdatum" },
+    });
     fireEvent.change(within(second).getByLabelText("Übernahme"), { target: { value: "always" } });
 
     fireEvent.submit(screen.getByRole("form", { name: "Objekttyp speichern" }));
@@ -773,7 +847,9 @@ describe("ObjectTypeEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Zuordnung hinzufügen" }));
 
     fireEvent.submit(screen.getByRole("form", { name: "Objekttyp anlegen" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Zuordnung 1: bitte ein Attribut wählen.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Zuordnung 1: bitte ein Attribut wählen."
+    );
 
     const rowOne = screen.getByRole("listitem", { name: "Zuordnung 1" });
     fireEvent.change(within(rowOne).getByLabelText("Attribut"), { target: { value: "Betreff" } });

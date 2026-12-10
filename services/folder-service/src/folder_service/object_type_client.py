@@ -18,6 +18,7 @@ class ObjectTypeClient:
         attributes: dict,
         parent_object_type_id: int | None = None,
         parent_is_root: bool = False,
+        previous_attributes: dict | None = None,
     ) -> list[str]:
         result = await self.validate_full(
             object_type_id,
@@ -25,6 +26,7 @@ class ObjectTypeClient:
             attributes=attributes,
             parent_object_type_id=parent_object_type_id,
             parent_is_root=parent_is_root,
+            previous_attributes=previous_attributes,
         )
         return result["errors"]
 
@@ -36,6 +38,7 @@ class ObjectTypeClient:
         attributes: dict,
         parent_object_type_id: int | None = None,
         parent_is_root: bool = False,
+        previous_attributes: dict | None = None,
     ) -> dict:
         """`errors` plus `attributes`, the values to store: computed
         attributes set from their expressions (P102-S4, ADR 0276)."""
@@ -46,6 +49,9 @@ class ObjectTypeClient:
                 "attributes": attributes,
                 "parent_object_type_id": parent_object_type_id,
                 "parent_is_root": parent_is_root,
+                # P108-S2: an update keeps deactivated value-list keys the
+                # record already holds.
+                "previous_attributes": previous_attributes,
             },
         )
         response.raise_for_status()

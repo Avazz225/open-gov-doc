@@ -47,6 +47,7 @@ from dms_cli.commands import (
     storage_encryption,
     storage_quotas,
     user,
+    value_list,
     vulnerabilities,
     webhook,
     workflow,
@@ -119,6 +120,8 @@ imports.register(app)
 integration_client.register(app)
 # P105-S33 (ADR 0287): webhook subscriptions.
 webhook.register(app)
+# P108-S2 (ADR 0292): value lists.
+value_list.register(app)
 # P107-S2 (ADR 0291): hand-over targets and transfers.
 handover.register(app)
 # P105-S45 (ADR 0288): the platform's tenants in fleet-management.

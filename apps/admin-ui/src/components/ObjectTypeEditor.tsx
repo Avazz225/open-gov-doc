@@ -8,6 +8,7 @@ import {
   createObjectType,
   deleteObjectType,
   listObjectTypes,
+  listValueLists,
   putObjectTypeLayout,
   updateObjectType,
   type AttributeType,
@@ -18,6 +19,7 @@ import {
   type ObjectTypeAttribute,
   type PreservationMode,
   type StructureFields,
+  type ValueListSummary,
 } from "@/lib/api";
 import { ObjectTypeStructureFields } from "@/components/structure/ObjectTypeStructureFields";
 import {
@@ -45,6 +47,7 @@ const ATTRIBUTE_TYPES: AttributeType[] = [
   "boolean",
   "date",
   "reference",
+  "choice",
 ];
 const CLASSIFICATION_LEVELS: ClassificationLevel[] = [
   "VS-NfD",
@@ -87,6 +90,9 @@ interface AttributeDraft {
   // Computed attribute (P102-S4, ADR 0276): on, with the expression.
   computed: boolean;
   expression: string;
+  // Value list (P108-S2, ADR 0292) - only for `type: "choice"`.
+  valueList: string;
+  multiple: boolean;
 }
 
 function emptyAttribute(): AttributeDraft {
@@ -102,6 +108,8 @@ function emptyAttribute(): AttributeDraft {
     referenceTarget: "",
     computed: false,
     expression: "",
+    valueList: "",
+    multiple: false,
   };
 }
 
@@ -130,6 +138,10 @@ function toBackendAttribute(draft: AttributeDraft): ObjectTypeAttribute {
   }
   if (draft.type === "reference" && draft.referenceTarget) {
     attribute.reference_target = draft.referenceTarget;
+  }
+  if (draft.type === "choice") {
+    attribute.value_list = draft.valueList;
+    attribute.multiple = draft.multiple;
   }
   return attribute;
 }
@@ -160,6 +172,7 @@ export function ObjectTypeEditor() {
   const { accessToken } = useAuth();
   const { t } = useI18n();
   const [objectTypes, setObjectTypes] = useState<ObjectType[]>([]);
+  const [valueLists, setValueLists] = useState<ValueListSummary[]>([]);
   // P91-S5: test and package types add up - filter by name.
   const typeFilter = useListFilter(objectTypes, objectTypeText);
   const [error, setError] = useState<string | null>(null);
@@ -214,6 +227,13 @@ export function ObjectTypeEditor() {
       setObjectTypes(await listObjectTypes(accessToken));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("common.loadError"));
+    }
+    // Value lists for `choice` attributes (P108-S2); the editor works
+    // without them, so a failure here only leaves the selection empty.
+    try {
+      setValueLists(await listValueLists(accessToken));
+    } catch {
+      setValueLists([]);
     }
   }, [accessToken, t]);
 
@@ -273,6 +293,8 @@ export function ObjectTypeEditor() {
         referenceTarget: a.reference_target ?? "",
         computed: a.computed !== undefined && a.computed !== null,
         expression: a.computed ?? "",
+        valueList: a.value_list ?? "",
+        multiple: Boolean(a.multiple),
       }))
     );
     setIcon(ot.icon ?? "");
@@ -341,7 +363,9 @@ export function ObjectTypeEditor() {
     }
     const withoutExpression = attributes.find((a) => a.computed && !a.expression.trim());
     if (withoutExpression) {
-      setError(t("objectTypes.computed.missingExpression", { name: withoutExpression.name.trim() }));
+      setError(
+        t("objectTypes.computed.missingExpression", { name: withoutExpression.name.trim() })
+      );
       return;
     }
     const ruleProblem = rulesError(
@@ -373,7 +397,8 @@ export function ObjectTypeEditor() {
     }
 
     const backendAttributes = attributes.map(toBackendAttribute);
-    const allowedParentTypesArray = allowedParentTypes.size > 0 ? Array.from(allowedParentTypes) : null;
+    const allowedParentTypesArray =
+      allowedParentTypes.size > 0 ? Array.from(allowedParentTypes) : null;
     const iconValue = appliesTo === "folder" && icon ? icon : null;
     // The reference number generator (2.2, P5e-S1/S3) is only valid for
     // document classes - forced to null analogous to iconValue above,
@@ -510,7 +535,9 @@ export function ObjectTypeEditor() {
       <section className="rounded-lg border border-border p-4 mb-6">
         <h2>{editingId === null ? t("objectTypes.newHeading") : t("objectTypes.editHeading")}</h2>
         <form
-          aria-label={editingId === null ? t("objectTypes.formLabel") : t("objectTypes.editFormLabel")}
+          aria-label={
+            editingId === null ? t("objectTypes.formLabel") : t("objectTypes.editFormLabel")
+          }
           onSubmit={handleSubmit}
         >
           <div className="form-grid">
@@ -539,7 +566,11 @@ export function ObjectTypeEditor() {
             {appliesTo === "folder" && (
               <label>
                 {t("objectTypes.iconLabel")}
-                <select value={icon} onChange={(e) => setIcon(e.target.value)} className={fieldInput}>
+                <select
+                  value={icon}
+                  onChange={(e) => setIcon(e.target.value)}
+                  className={fieldInput}
+                >
                   <option value="">{t("objectTypes.iconNone")}</option>
                   {ICON_OPTIONS.map((value) => (
                     <option key={value} value={value}>
@@ -569,7 +600,9 @@ export function ObjectTypeEditor() {
                     }
                     className={fieldInput}
                   >
-                    <option value="default">{t("objectTypes.kennzeichenDisplayOverrideDefault")}</option>
+                    <option value="default">
+                      {t("objectTypes.kennzeichenDisplayOverrideDefault")}
+                    </option>
                     <option value="true">{t("objectTypes.kennzeichenDisplayOverrideShow")}</option>
                     <option value="false">{t("objectTypes.kennzeichenDisplayOverrideHide")}</option>
                   </select>
@@ -617,9 +650,15 @@ export function ObjectTypeEditor() {
                 }
                 className={fieldInput}
               >
-                <option value="default">{t("objectTypes.deletionReasonRequiredOverrideDefault")}</option>
-                <option value="true">{t("objectTypes.deletionReasonRequiredOverrideRequired")}</option>
-                <option value="false">{t("objectTypes.deletionReasonRequiredOverrideOptional")}</option>
+                <option value="default">
+                  {t("objectTypes.deletionReasonRequiredOverrideDefault")}
+                </option>
+                <option value="true">
+                  {t("objectTypes.deletionReasonRequiredOverrideRequired")}
+                </option>
+                <option value="false">
+                  {t("objectTypes.deletionReasonRequiredOverrideOptional")}
+                </option>
               </select>
             </label>
             <label>
@@ -667,7 +706,9 @@ export function ObjectTypeEditor() {
           )}
 
           <h3>{t("objectTypes.attributesHeading")}</h3>
-          {attributes.length === 0 && <p className="italic opacity-70">{t("objectTypes.noAttributes")}</p>}
+          {attributes.length === 0 && (
+            <p className="italic opacity-70">{t("objectTypes.noAttributes")}</p>
+          )}
           {attributes.map((attribute, index) => (
             <div className="attribute-row" key={index}>
               <div className="form-grid">
@@ -695,7 +736,9 @@ export function ObjectTypeEditor() {
                   {t("objectTypes.attributeType")}
                   <select
                     value={attribute.type}
-                    onChange={(e) => updateAttribute(index, { type: e.target.value as AttributeType })}
+                    onChange={(e) =>
+                      updateAttribute(index, { type: e.target.value as AttributeType })
+                    }
                     className={fieldInput}
                   >
                     {ATTRIBUTE_TYPES.map((type) => (
@@ -762,6 +805,33 @@ export function ObjectTypeEditor() {
                         onChange={(e) => updateAttribute(index, { max: e.target.value })}
                         className={fieldInput}
                       />
+                    </label>
+                  </>
+                )}
+                {attribute.type === "choice" && (
+                  <>
+                    <label>
+                      {t("objectTypes.attributeValueList")}
+                      <select
+                        value={attribute.valueList}
+                        onChange={(e) => updateAttribute(index, { valueList: e.target.value })}
+                        className={fieldInput}
+                      >
+                        <option value="">{t("objectTypes.attributeValueListUnset")}</option>
+                        {valueLists.map((list) => (
+                          <option key={list.name} value={list.name}>
+                            {list.name} ({list.active_entries})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={attribute.multiple}
+                        onChange={(e) => updateAttribute(index, { multiple: e.target.checked })}
+                      />
+                      {t("objectTypes.attributeMultiple")}
                     </label>
                   </>
                 )}
@@ -921,7 +991,13 @@ export function ObjectTypeEditor() {
         </form>
       </section>
 
-      <BoundedList label={t("nav.objectTypes")} total={objectTypes.length} shown={typeFilter.filtered.length} query={typeFilter.query} onQueryChange={typeFilter.setQuery}>
+      <BoundedList
+        label={t("nav.objectTypes")}
+        total={objectTypes.length}
+        shown={typeFilter.filtered.length}
+        query={typeFilter.query}
+        onQueryChange={typeFilter.setQuery}
+      >
         <table className="data-table">
           <thead>
             <tr>
@@ -943,7 +1019,11 @@ export function ObjectTypeEditor() {
                   <button type="button" onClick={() => startEdit(ot)} className={secondaryBtn}>
                     {t("objectTypes.edit")}
                   </button>
-                  <button type="button" onClick={() => handleDelete(ot.id)} className={secondaryBtn}>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(ot.id)}
+                    className={secondaryBtn}
+                  >
                     {t("common.delete")}
                   </button>
                 </td>

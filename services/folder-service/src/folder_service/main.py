@@ -499,6 +499,7 @@ async def _validate_against_object_type(
     parent_object_type_id: int | None = None,
     parent_is_root: bool = False,
     x_dms_principal: str = "",
+    previous_attributes: dict | None = None,
 ) -> dict:
     """Returns the attributes to store: computed attributes set from their
     expressions (P102-S4, ADR 0276) - the values a client sent for them never
@@ -511,6 +512,7 @@ async def _validate_against_object_type(
         attributes=attributes,
         parent_object_type_id=parent_object_type_id,
         parent_is_root=parent_is_root,
+        previous_attributes=previous_attributes,
     )
     errors = result["errors"]
     if errors:
@@ -1212,6 +1214,7 @@ async def update_folder(
             session=session,
             name=payload.name if payload.name is not None else current.name,
             attributes=payload.attributes if payload.attributes is not None else current.attributes,
+            previous_attributes=current.attributes,
             x_dms_principal=x_dms_principal,
             **placement_kwargs,
         )
@@ -2747,6 +2750,7 @@ async def _move_refusal(
                 session=session,
                 name=current.name,
                 attributes=current.attributes,
+                previous_attributes=current.attributes,
                 parent_object_type_id=target.object_type_id,
                 parent_is_root=new_parent_id == ROOT_FOLDER_ID,
                 x_dms_principal=actor,
@@ -2874,6 +2878,7 @@ async def reorg_reassign_folder(
                 session=session,
                 name=current.name,
                 attributes=attributes,
+                previous_attributes=current.attributes,
                 x_dms_principal=actor,
                 **placement_kwargs,
             )

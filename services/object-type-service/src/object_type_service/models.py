@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from dms_db_base import make_declarative_base
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 Base = make_declarative_base("object_type")
@@ -188,3 +188,35 @@ class ObjectTypeLayout(Base):
     layout: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ValueList(Base):
+    """A value list (P108-S2, ADR 0292 Decision 1): a central, flat catalogue
+    that `choice` attributes of any type name by `name`."""
+
+    __tablename__ = "value_list"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(128), unique=True)
+    description: Mapped[str] = mapped_column(String(1024), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+
+class ValueListEntry(Base):
+    """One entry: the stored `key` and the shown `label`. Deactivated, never
+    deleted, so values stored before stay readable."""
+
+    __tablename__ = "value_list_entry"
+    __table_args__ = (UniqueConstraint("value_list_id", "key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    value_list_id: Mapped[int] = mapped_column(
+        ForeignKey("object_type.value_list.id", ondelete="CASCADE"), index=True
+    )
+    key: Mapped[str] = mapped_column(String(128))
+    label: Mapped[str] = mapped_column(String(512))
+    description: Mapped[str] = mapped_column(String(1024), default="")
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)

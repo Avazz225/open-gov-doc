@@ -106,7 +106,8 @@
     "aussonderung": "Aussonderung an das Archiv",
     "accessibilitySettings": "Barrierefreiheit",
     "integrationClients": "Fachverfahren-Anbindungen",
-    "reorganisation": "Reorganisation"
+    "reorganisation": "Reorganisation",
+    "valueLists": "Wertelisten"
   },
   "components": {
     "pageTitle": "Komponenten",
@@ -389,6 +390,9 @@
     "attributePattern": "Muster (Regex)",
     "attributeMin": "Minimum",
     "attributeMax": "Maximum",
+    "attributeValueList": "Werteliste",
+    "attributeValueListUnset": "– Werteliste wählen –",
+    "attributeMultiple": "Mehrfachauswahl",
     "attributeReferenceTarget": "Referenzziel",
     "attributeReferenceTargetUnset": "Nicht festgelegt (nur Formatprüfung)",
     "attributeReferenceTargetDocument": "Dokument",
@@ -402,7 +406,8 @@
       "integer": "Ganzzahl",
       "boolean": "Wahrheitswert",
       "date": "Datum",
-      "reference": "Referenz"
+      "reference": "Referenz",
+      "choice": "Auswahl (Werteliste)"
     },
     "iconLabel": "Icon",
     "iconNone": "Kein Icon",
@@ -2952,5 +2957,37 @@
     "state_running": "Läuft",
     "state_completed": "Fertig",
     "state_failed": "Fehlgeschlagen"
+  },
+  "valueLists": {
+    "pageTitle": "Wertelisten",
+    "listsHeading": "Listen",
+    "intro": "Auswahllisten für Attribute vom Typ „Auswahl“. Gespeichert wird der Schlüssel; ein Eintrag wird deaktiviert statt gelöscht, damit gespeicherte Werte gültig bleiben.",
+    "none": "Noch keine Wertelisten.",
+    "counts": "{active} aktiv von {total}",
+    "createHeading": "Neue Werteliste",
+    "name": "Name",
+    "description": "Beschreibung",
+    "create": "Anlegen",
+    "created": "Werteliste „{name}“ angelegt.",
+    "choose": "Eine Liste links auswählen.",
+    "usedBy": "Genutzt von: {types}",
+    "unused": "keinem Objekttyp",
+    "key": "Schlüssel",
+    "label": "Bezeichnung",
+    "labelFor": "Bezeichnung von {key}",
+    "state": "Status",
+    "actions": "Aktionen",
+    "active": "aktiv",
+    "inactive": "deaktiviert",
+    "deactivate": "Deaktivieren",
+    "activate": "Aktivieren",
+    "entrySaved": "Eintrag {key} gespeichert.",
+    "addHeading": "Eintrag hinzufügen",
+    "addEntry": "Hinzufügen",
+    "importLabel": "Einträge aus CSV importieren",
+    "importHint": "Kopfzeile key,label (oder Schlüssel;Bezeichnung), optional description und active. Einträge werden über den Schlüssel aktualisiert, neue ergänzt, nichts gelöscht.",
+    "imported": "Import: {created} neu, {updated} geändert, {unchanged} unverändert.",
+    "loadError": "Wertelisten konnten nicht geladen werden.",
+    "saveError": "Speichern fehlgeschlagen."
   }
 }

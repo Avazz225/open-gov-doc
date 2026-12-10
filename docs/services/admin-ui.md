@@ -1046,6 +1046,17 @@ Under „Sicherheit", gated by `admin.user_management`:
   (time, code and name, transport and file, client, status with objects carried out, answers sent), with a
   status filter. Test: `fvdaten-connections.test.tsx` (2, axe).
 
+## Value lists (P108-S2, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+- **„Wertelisten"** (configuration group, `admin.object_config`): the lists with their active and total
+  counts, a form to create one; for the chosen list its users, the entries with an editable label and
+  „Deaktivieren"/„Aktivieren", a form to add an entry, and a CSV import.
+  - The import sends the file's raw bytes, so a CSV saved as Windows-1252 arrives intact.
+  - The import's errors are shown line by line.
+- **Object-type editor:** the attribute type „Auswahl (Werteliste)" with the list (showing its active
+  count) and „Mehrfachauswahl", saved as `value_list`/`multiple`.
+- **Tests:** `value-lists.test.tsx` (2, with axe) and one `object-type-editor.test.tsx` case.
+
 ## Accessibility (P105-S18, [ADR 0286](../adr/0286-accessibility-en-301-549-wcag-21-aa-scoping.md))
 
 The patterns are in [`docs/accessibility/patterns.md`](../accessibility/patterns.md), the status per

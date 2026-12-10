@@ -59,6 +59,8 @@ async def _clean_tables():
         await conn.execute(text("TRUNCATE object_type.kennzeichen_config"))
         # Same for the filing-structure singleton (P91-S2a).
         await conn.execute(text("TRUNCATE object_type.structure_config"))
+        # Value lists (P108-S2) have no FK on `object_type` either.
+        await conn.execute(text("TRUNCATE object_type.value_list CASCADE"))
     await eng.dispose()
     yield
 

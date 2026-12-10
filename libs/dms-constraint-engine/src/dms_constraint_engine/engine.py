@@ -27,7 +27,7 @@ def _validate_attribute(attr_def: dict, attributes: dict[str, Any], errors: list
     value = attributes.get(name)
     required = attr_def.get("required", False)
 
-    if value is None or value == "":
+    if value is None or value == "" or value == []:
         if required:
             errors.append(f"Pflichtfeld '{name}' fehlt")
         return
@@ -59,6 +59,8 @@ def _validate_attribute(attr_def: dict, attributes: dict[str, Any], errors: list
             date.fromisoformat(str(value))
         except ValueError:
             errors.append(f"Attribut '{name}' ist kein gültiges ISO-Datum: {value!r}")
+    elif attr_type == "choice":
+        _validate_choice(attr_def, value, errors)
     elif attr_type == "reference":
         # Deliberate simplification: only format validation (non-empty string),
         # no existence check against the referenced service - would require a
@@ -66,6 +68,43 @@ def _validate_attribute(attr_def: dict, attributes: dict[str, Any], errors: list
         # doesn't exist yet. See docs/services/object-type-service.md.
         if not isinstance(value, str) or not value.strip():
             errors.append(f"Attribut '{name}' muss eine nicht-leere Referenz-ID sein")
+
+
+def _validate_choice(attr_def: dict, value: Any, errors: list[str]) -> None:
+    """A value-list key, or a list of keys with `multiple` (P108-S2, ADR
+    0292). object-type-service resolves the list into `choices` (active
+    keys), `retired_choices` (deactivated) and `kept_choices` (deactivated
+    keys the record already holds, which an update may keep). Without
+    `choices` (the engine used on its own) only the shape is checked."""
+    name = attr_def["name"]
+    multiple = bool(attr_def.get("multiple", False))
+    if isinstance(value, list):
+        if not multiple:
+            errors.append(f"Attribut '{name}' erlaubt nur einen Eintrag")
+            return
+        keys = value
+    else:
+        keys = [value]
+    if any(not isinstance(k, str) or not k.strip() for k in keys):
+        errors.append(f"Attribut '{name}' enthält einen leeren oder ungültigen Schlüssel")
+        return
+    if len(set(keys)) != len(keys):
+        errors.append(f"Attribut '{name}' enthält einen Eintrag doppelt")
+        return
+    if "choices" not in attr_def:
+        return
+    allowed = set(attr_def.get("choices") or []) | set(attr_def.get("kept_choices") or [])
+    retired = set(attr_def.get("retired_choices") or [])
+    for key in keys:
+        if key in allowed:
+            continue
+        if key in retired:
+            errors.append(f"Eintrag {key!r} von '{name}' ist deaktiviert")
+        else:
+            errors.append(
+                f"{key!r} ist kein Eintrag der Werteliste {attr_def.get('value_list')!r} "
+                f"(Attribut '{name}')"
+            )
 
 
 def _validate_naming(

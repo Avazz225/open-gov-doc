@@ -234,6 +234,7 @@ Every event carries the acting admin as `actor`, and names and changed fields, n
 | `object_type.layout.changed` / `.reset` | type id | `{purpose}` |
 | `object_type.kennzeichen_config.changed` | `kennzeichen-config` | `{show_before_filename}` |
 | `object_type.structure_config.changed` | `structure-config` | the root lists and the enforcement mode |
+| `object_type.value_list.created\|updated\|entries_imported\|deleted` | list name | `{name, …}`: entry count, the changed entry and fields, import counts (P108-S2) |
 
 The service starts without NATS and connects in the background (`DMS_NATS_URL`). Before P107-S3 it had
 no event bus at all.
@@ -252,6 +253,38 @@ no event bus at all.
   - without values it evaluates with sample values and returns them;
   - reads and stores nothing.
 - **Tests:** `test_computed.py` (4).
+
+## Value lists (P108-S2, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+- **Tables:** `value_list` (unique `name`, description) and `value_list_entry` (unique `key` per list,
+  `label`, description, `sort_order`, `active`). New tables only, made by the migration runner's
+  `create_all`.
+- **Rules:**
+  - names and keys have 1 to 128 characters without `/` (they are path segments);
+  - an entry is deactivated, never deleted;
+  - a list is deleted only when no object type uses it (`409` naming the types).
+- **Attribute type `choice`:** `{type: "choice", value_list: "<name>", multiple: false|true}`.
+  - At save time of the type, the list must exist, `multiple` is a boolean, and a choice can't be computed.
+  - The stored value is the key, or a list of keys with `multiple`.
+- **Validation (`POST /object-types/{id}/validate`):**
+  - `value_lists.resolve_for_validation` hands the engine each choice's active keys (`choices`), its
+    deactivated ones (`retired_choices`) and those the record already holds (`kept_choices`, from the
+    new request field `previous_attributes`);
+  - a new value must be active, and an update may keep a deactivated one;
+  - document-service (metadata update, promote, renumbering) and folder-service (`PATCH`, reorganisation)
+    send `previous_attributes`.
+- **API:**
+  - `GET /value-lists` and `GET /value-lists/{name}?active_only=` are open, because forms read them;
+  - `POST /value-lists`, `PUT /value-lists/{name}`, `PUT /value-lists/{name}/entries/{key}` (create or
+    change; `active: false` deactivates), `POST /value-lists/{name}/import` and
+    `DELETE /value-lists/{name}` need `admin.object_config`.
+- **CSV import:**
+  - a header line with `key,label[,description[,active]]` (German headers `Schlüssel;Bezeichnung;
+    Beschreibung;Aktiv` too), `;` or `,`, UTF-8 or Windows-1252, at most 5 MB and 20,000 rows;
+  - entries are updated by key and new ones added; nothing is deleted; a bad line is reported and skipped.
+- **Clients:** admin-ui „Wertelisten" and the object-type editor's type „Auswahl (Werteliste)";
+  CLI `dms value-list list|show|create|set-entry|deactivate|activate|import|delete`.
+- **Tests:** `test_value_lists.py` (4); the engine's `test_engine.py` (+2).
 
 ## Self-Registration (Concept 3.2a, since P4-S1)
 

@@ -1095,7 +1095,14 @@ export async function putApprovalConfig(
 
 // Available attribute types of the Constraint Engine (4.5) - see
 // libs/dms-constraint-engine.
-export type AttributeType = "string" | "decimal" | "integer" | "boolean" | "date" | "reference";
+export type AttributeType =
+  | "string"
+  | "decimal"
+  | "integer"
+  | "boolean"
+  | "date"
+  | "reference"
+  | "choice";
 
 export interface ObjectTypeAttribute {
   name: string;
@@ -1119,6 +1126,105 @@ export interface ObjectTypeAttribute {
   // Computed attribute (P102-S4, ADR 0276): the value follows from this
   // expression on every save; never required, read-only in forms.
   computed?: string;
+  // Value lists (P108-S2, ADR 0292): only for `type: "choice"` - the list's
+  // name and whether several entries may be chosen.
+  value_list?: string;
+  multiple?: boolean;
+}
+
+// --- Value lists (P108-S2, ADR 0292 Decision 1) ---------------------------------------
+
+export interface ValueListSummary {
+  name: string;
+  description: string;
+  entries: number;
+  active_entries: number;
+  updated_at: string;
+  updated_by: string | null;
+}
+
+export interface ValueListEntry {
+  key: string;
+  label: string;
+  description: string;
+  sort_order: number;
+  active: boolean;
+}
+
+export interface ValueList {
+  name: string;
+  description: string;
+  updated_at: string;
+  updated_by: string | null;
+  used_by: string[];
+  entries: ValueListEntry[];
+}
+
+export interface ValueListImportResult {
+  created: number;
+  updated: number;
+  unchanged: number;
+  errors: string[];
+}
+
+function valueListPath(name: string, ...rest: string[]): string {
+  return ["value-lists", encodeURIComponent(name), ...rest.map(encodeURIComponent)].join("/");
+}
+
+export async function listValueLists(token: string): Promise<ValueListSummary[]> {
+  const response = await request("object-type-service", "value-lists", {}, token);
+  return response.json();
+}
+
+export async function getValueList(token: string, name: string): Promise<ValueList> {
+  const response = await request("object-type-service", valueListPath(name), {}, token);
+  return response.json();
+}
+
+export async function createValueList(
+  token: string,
+  body: { name: string; description: string }
+): Promise<ValueList> {
+  const response = await request(
+    "object-type-service",
+    "value-lists",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    token
+  );
+  return response.json();
+}
+
+export async function putValueListEntry(
+  token: string,
+  name: string,
+  key: string,
+  body: Partial<Omit<ValueListEntry, "key">>
+): Promise<ValueListEntry> {
+  const response = await request(
+    "object-type-service",
+    valueListPath(name, "entries", key),
+    { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    token
+  );
+  return response.json();
+}
+
+export async function importValueList(
+  token: string,
+  name: string,
+  csv: string | ArrayBuffer
+): Promise<ValueListImportResult> {
+  const response = await request(
+    "object-type-service",
+    valueListPath(name, "import"),
+    { method: "POST", headers: { "Content-Type": "text/csv" }, body: csv },
+    token
+  );
+  return response.json();
+}
+
+export async function deleteValueList(token: string, name: string): Promise<void> {
+  await request("object-type-service", valueListPath(name), { method: "DELETE" }, token);
 }
 
 export interface ExpressionCheck {

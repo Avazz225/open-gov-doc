@@ -228,3 +228,46 @@ def test_status_transition_empty_string_attribute_counts_as_missing():
         schema, name="x", attributes={"Grund": ""}, from_status="open", to_status="closed"
     )
     assert any("Grund" in e for e in errors)
+
+
+def _choice_schema(**attribute):
+    return {
+        "attributes": [
+            {
+                "name": "Gemarkung",
+                "type": "choice",
+                "value_list": "Gemarkungen",
+                "choices": ["A", "B"],
+                "retired_choices": ["X"],
+                **attribute,
+            }
+        ]
+    }
+
+
+def test_choice_accepts_active_keys_only():
+    """P108-S2 (ADR 0292): a key of the list's active entries."""
+    assert validate(_choice_schema(), name="n", attributes={"Gemarkung": "A"}) == []
+    [unknown] = validate(_choice_schema(), name="n", attributes={"Gemarkung": "Z"})
+    assert "kein Eintrag der Werteliste 'Gemarkungen'" in unknown
+    [retired] = validate(_choice_schema(), name="n", attributes={"Gemarkung": "X"})
+    assert "deaktiviert" in retired
+    # ... unless the record already holds it (an update keeps it).
+    kept = _choice_schema(kept_choices=["X"])
+    assert validate(kept, name="n", attributes={"Gemarkung": "X"}) == []
+    [single] = validate(_choice_schema(), name="n", attributes={"Gemarkung": ["A", "B"]})
+    assert "nur einen Eintrag" in single
+
+
+def test_multiple_choice_and_required():
+    schema = _choice_schema(multiple=True, required=True)
+    assert validate(schema, name="n", attributes={"Gemarkung": ["A", "B"]}) == []
+    assert validate(schema, name="n", attributes={"Gemarkung": "A"}) == []
+    [missing] = validate(schema, name="n", attributes={"Gemarkung": []})
+    assert "Pflichtfeld" in missing
+    [twice] = validate(schema, name="n", attributes={"Gemarkung": ["A", "A"]})
+    assert "doppelt" in twice
+    # Without resolved choices (the engine alone) only the shape counts.
+    bare = {"attributes": [{"name": "G", "type": "choice", "multiple": True}]}
+    assert validate(bare, name="n", attributes={"G": ["irgendwas"]}) == []
+    assert validate(bare, name="n", attributes={"G": [""]})

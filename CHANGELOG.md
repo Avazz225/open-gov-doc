@@ -9,6 +9,12 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Value lists** (P108-S2, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
+  object-type-service, dms-constraint-engine, document-, folder-service, admin-ui, CLI): central selection
+  lists for a new attribute type „Auswahl" (single or multiple):
+  - maintained in admin-ui „Wertelisten" or with `dms value-list`, imported from CSV;
+  - entries are deactivated rather than deleted, so values stored before stay valid.
+
 - **Probe cases can be deleted** (P107-S5, [ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md);
   case-service): records disposal administration deletes a case without documents, never archived and
   without a running process (e.g. left by a load test), with a reason, a deletion-register entry and the

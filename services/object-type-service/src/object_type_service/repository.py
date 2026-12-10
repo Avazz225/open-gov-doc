@@ -18,6 +18,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from object_type_service import value_lists
 from object_type_service.models import (
     KennzeichenConfig,
     ObjectType,
@@ -341,6 +342,14 @@ def _validate_conditions(conditions: list[dict]) -> None:
 _REFERENCE_TARGETS = ("document", "folder")
 
 
+async def _validate_choice_attributes(session: AsyncSession, attributes: list[dict]) -> None:
+    """P108-S2 (ADR 0292): a `choice` attribute names an existing value list."""
+    try:
+        await value_lists.check_choice_attributes(session, attributes)
+    except value_lists.ValueListError as exc:
+        raise InvalidFieldError(str(exc)) from exc
+
+
 def _validate_reference_targets(attributes: list[dict]) -> None:
     """P64-S1 (4.5): a `type: "reference"` attribute may optionally carry
     `reference_target` naming WHAT it references - `"document"` or
@@ -478,6 +487,7 @@ async def create_object_type(session: AsyncSession, payload: ObjectTypeCreate) -
     _validate_naming_constraints(payload.naming_constraints)
     _validate_conditions(payload.conditions)
     _validate_reference_targets(payload.attributes)
+    await _validate_choice_attributes(session, payload.attributes)
     _validate_metadata_mappings(payload.applies_to, payload.attributes, payload.metadata_mappings)
     _validate_computed(payload.attributes, payload.metadata_mappings)
     _validate_einvoice_default(payload.applies_to, payload.einvoice_default)
@@ -573,6 +583,7 @@ async def update_object_type(
     _validate_naming_constraints(payload.naming_constraints)
     _validate_conditions(payload.conditions)
     _validate_reference_targets(payload.attributes)
+    await _validate_choice_attributes(session, payload.attributes)
     # `None` keeps the stored mappings; they are re-checked against the new
     # attribute list either way (removing an attribute a mapping targets is
     # an error, not a silent orphan).

@@ -7242,6 +7242,10 @@ last.
 - **P108-S2/S3 — Value lists:**
   - catalogue and entries in object-type-service, the type `choice` in the constraint engine, admin-ui,
     CLI, CSV import (S2);
+    - ✅ **S2 result** (ADR 0292, "Built in P108-S2"): `value_list`/`value_list_entry`, `/value-lists`
+      with CSV import, type `choice` (active keys; a deactivated key kept through
+      `previous_attributes`, sent by document- and folder-service), admin-ui „Wertelisten" and the
+      editor, CLI `dms value-list`; live: import, validation, refused deletion, audit events.
   - upload, detail and search forms in user-ui, search-service (key and label), import-service mapping,
     configuration-package category `value_lists` (S3).
 - **P108-S4/S5 — Contacts:**

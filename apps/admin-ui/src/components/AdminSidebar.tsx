@@ -46,6 +46,12 @@ export const GROUPS: NavGroup[] = [
         labelKey: "nav.objectTypes",
         requiresCapability: "admin.object_config",
       },
+      // P108-S2 (ADR 0292): catalogues for `choice` attributes.
+      {
+        href: "/value-lists/",
+        labelKey: "nav.valueLists",
+        requiresCapability: "admin.object_config",
+      },
       // P91-S3 (ADR 0255): structure mode, root lists, report, templates.
       {
         href: "/structure/",
