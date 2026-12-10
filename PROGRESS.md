@@ -72,6 +72,47 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P109-S4, routes II
+([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S4").
+**Next: P109-S4b**, routes III (the Zeichnungsleiste as a PDF page, eGov route presets, the signing
+rules and presets as configuration-package categories).
+
+**Decision:** the user split S4 into S4 and S4b. S4 covers the editor, the Zeichnungsleiste in user-ui
+and the notifications; S4b covers PDF, presets and package categories.
+
+**What changed:**
+- **workflow-service:**
+  - `RouteOut.closable` (`RouteClosableOut`, `_closable_steps`);
+  - `RouteClose.next_steps`;
+  - `repository.complete_task(route_closed=…)`, so a plain completion publishes `step_closed`;
+  - `_publish_step_closed` with `next_steps`, `notify_principals`, `completed`, `initiator`.
+- **notification-service:**
+  - `_handle_route_step_closed`, `_ROUTE_OUTCOME_LABELS`;
+  - durable `notification-service-route-step-closed`;
+  - template use case `workflow.route.step_closed`.
+- **user-ui:**
+  - `CirculationRoute.tsx`: positions, closing, Rücklauf, parallel adding, recall per step;
+  - new `SigningStrip.tsx`;
+  - api.ts: kinds, outcomes, step fields, `closeRouteStep`, groups/stepId/parallel/withCurrent;
+  - `CasesPane` passes the folder's documents;
+  - i18n `circulation.*`, `signingStrip.*`.
+- **Docs:** ADR 0293 („Built in P109-S4"); workflow-, notification-service, user-ui; CHANGELOG;
+  IMPLEMENTATION_PLAN (S4 result, new S4b line).
+- **Versions:** none raised (`versions.py changed`: every changed component already raised since 1.0.1).
+
+**Checks:**
+- **Tests:**
+  - workflow-service 302 (+1);
+  - notification-service 130 (+3);
+  - user-ui vitest 441 (+4), tsc and eslint green.
+- **Lint and contract:** ruff check/format, API contract, `versions.py check`.
+- **Live on Compose** (two images rebuilt with `ionice`). Two parallel co-signers, then a refusal with a
+  Votum and the Rücklauf laid before again, then the Schlusszeichnung, and the instance completed:
+  - `closable` was right;
+  - four in-app notices arrived as expected;
+  - Compose is stopped again.
+- **Not checked live:** the user-ui in the browser (image not rebuilt).
+
 **Last completed:** P109-S3, signing authority
 ([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S3").
 **Next: P109-S4**, routes II (user-ui route editor with positions and outcomes, the Zeichnungsleiste in

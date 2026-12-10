@@ -9,6 +9,16 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Working circulation routes in the user interface** (P109-S4, [ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md);
+  workflow-, notification-service, user-ui):
+  - the route editor shows parallel steps as one position. Steps can be added beside the current or
+    next step, and positions moved as a whole;
+  - your own open step is closed with its outcome and Votum, also as a deputy. A returned folder is
+    laid before again or ended;
+  - the Zeichnungsleiste lists every signature with „i.A."/„i.V.", outcome, Votum, date and the version
+    seen, per document with a warning when the document changed since;
+  - whoever has the folder next is notified, as is the initiator on a return and at completion.
+
 - **Signing authority on circulation routes** (P109-S3, [ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md);
   permission-, workflow-service, admin-ui, CLI):
   - a rule table says who may give the Schlusszeichnung and the Billigung per document type, by role

@@ -870,7 +870,8 @@
       "current": "With this step now",
       "pending": "Pending",
       "removed": "Struck – {reason}",
-      "recalled": "Recalled – {reason}"
+      "recalled": "Recalled – {reason}",
+      "doneOutcome": "{outcome} – {who}, {when}"
     },
     "finished": "The circulation is finished.",
     "reason": "Reason for the change",
@@ -904,7 +905,39 @@
     "addToRoute": "Add to route",
     "userNotFound": "User “{name}” not found.",
     "start": "Start circulation folder",
-    "createError": "The circulation folder could not be created."
+    "createError": "The circulation folder could not be created.",
+    "outcomes": {
+      "mitgezeichnet": "Co-signed",
+      "mitgezeichnet_mit_anmerkung": "Co-signed with a remark",
+      "verweigert": "Co-signature refused",
+      "gebilligt": "Approved",
+      "nicht_gebilligt": "Not approved",
+      "gezeichnet": "Signed",
+      "zurueckgegeben": "Returned",
+      "erledigt": "Done",
+      "erneut_vorlegen": "Lay before again",
+      "beenden": "End the circulation"
+    },
+    "parallelPosition": "{number}. In parallel ({count} steps)",
+    "parallelMark": "∥",
+    "parallelToPrevious": "In parallel with the previous step",
+    "parallelToNext": "In parallel with the next position",
+    "parallelToLast": "In parallel with the last position",
+    "addWithCurrent": "In parallel with the current step",
+    "closeStep": "Close …",
+    "closeFor": "Close for {name} …",
+    "decideReturn": "Decide on the return …",
+    "closeHeading": "Close step",
+    "asDeputy": "You act as deputy for {name} (i.V.).",
+    "outcome": "Outcome",
+    "votumRequired": "Votum (required)",
+    "votumOptional": "Votum (optional)",
+    "votumShown": "Votum: {votum}",
+    "refusalHint": "The route stops and goes back to {name} as a return.",
+    "closeSubmit": "Close",
+    "closed": "Step closed.",
+    "closedBack": "Step closed – the folder goes back to its author.",
+    "recallOf": "Recall {name} …"
   },
   "annotations": {
     "tools": "Annotation tools",
@@ -1420,5 +1453,22 @@
     "apply": "Take selected",
     "reject": "Discard",
     "error": "Taking the values failed"
+  },
+  "signingStrip": {
+    "heading": "Signature strip",
+    "document": "Document",
+    "wholeFolder": "Whole folder",
+    "kind": "Step",
+    "who": "Who",
+    "outcome": "Outcome",
+    "votum": "Votum",
+    "when": "When",
+    "seen": "Version seen",
+    "iA": "i.A. {who}",
+    "iV": "{who} i.V. for {for}",
+    "version": "Version {version}",
+    "paper": "Paper",
+    "notInFolder": "– (not in the folder then)",
+    "changedSince": "changed since (now version {version})"
   }
 }

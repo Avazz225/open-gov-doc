@@ -333,6 +333,11 @@ class RouteStepOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class RouteClosableOut(BaseModel):
+    step_id: str
+    on_behalf_of: str | None = None
+
+
 class RouteOut(BaseModel):
     instance_id: str
     instance_status: str
@@ -340,6 +345,9 @@ class RouteOut(BaseModel):
     created_by: str
     can_edit: bool
     steps: list[RouteStepOut]
+    # P109-S4: the open steps the caller may close - their own, a group's
+    # they belong to, or (`on_behalf_of`) one of someone they stand in for.
+    closable: list[RouteClosableOut] = []
 
 
 class RouteAddRequest(_InstanceOperationBase):

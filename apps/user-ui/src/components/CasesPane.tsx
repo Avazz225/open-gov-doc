@@ -868,7 +868,17 @@ function CaseDetail({
       <HandoverHistory caseId={activeCase.id} refreshKey={handoverRefresh} />
 
       {activeCase.process_instance_id && (
-        <CirculationRouteSection token={token} instanceId={activeCase.process_instance_id} />
+        <CirculationRouteSection
+          token={token}
+          instanceId={activeCase.process_instance_id}
+          documents={documents
+            .filter((ref) => !ref.removed_at && !ref.document_deleted_at)
+            .map((ref) => ({
+              id: ref.document_id,
+              title: documentTitles[ref.document_id] ?? ref.document_id,
+              currentVersion: ref.current_version_number,
+            }))}
+        />
       )}
 
       {canArchive && (

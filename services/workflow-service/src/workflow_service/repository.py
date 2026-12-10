@@ -651,7 +651,10 @@ async def complete_task(
     data: dict,
     versions: list[dict] | None = None,
     signing: dict | None = None,
+    route_closed: list | None = None,
 ) -> ProcessInstance:
+    """`route_closed` (P109-S4) receives the `RouteClose` of a circulation
+    step, so the caller can publish `workflow.route.step_closed`."""
     instance = await get_instance(session, instance_id)
     wf = spiff_adapter.deserialize(instance.workflow_state)
     task = spiff_adapter.find_ready_task(wf, task_id)
@@ -685,6 +688,9 @@ async def complete_task(
             signing=signing,
         )
         data = {**data, "dms_route_more": more}
+        result.next_steps = [s for s in steps + result.inserted if s.status == "current"]
+        if route_closed is not None:
+            route_closed.append(result)
 
     # completed_by is deliberately not merged into the process variables
     # (could collide with a BPMN process's own variables) - only used as
@@ -1077,6 +1083,8 @@ class RouteClose:
     returned: bool = False
     ended: bool = False
     inserted: list[CirculationStep] = field(default_factory=list)
+    # P109-S4: the steps open after the close (for the notifications).
+    next_steps: list[CirculationStep] = field(default_factory=list)
 
 
 def _check_outcome(step: CirculationStep, outcome: str | None, votum: str | None) -> str:
@@ -1248,6 +1256,7 @@ async def close_route_step(
     )
     if task is None:
         raise RouteChangeRefused("Der Umlauf hat keinen offenen Schritt in der Prozess-Engine")
+    result.next_steps = [s for s in steps + result.inserted if s.status == "current"]
     spiff_adapter.complete_task(task, {**(completion_data or {}), "dms_route_more": more})
     try:
         spiff_adapter.run_ready_steps(wf)

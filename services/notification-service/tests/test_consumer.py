@@ -771,6 +771,105 @@ async def test_route_edit_notifies_inserted_assignees(engine, settings, rate_lim
     assert all("Haushalt" in n.body for n in notifications)
 
 
+def _step_closed(payload: dict, actor: str = "bert") -> Event:
+    return Event(
+        event_type="workflow.route.step_closed",
+        service_name="workflow-service",
+        subject="instance-109",
+        actor=actor,
+        payload={"business_key": "case-109", "votum": None, **payload},
+    )
+
+
+async def test_route_step_closed_tells_the_next_position(engine, settings, rate_limiter):
+    """P109-S4: when a position is complete, the assignees of the next one
+    learn the folder is with them."""
+    configured = settings.model_copy(update={"user_ui_public_base_url": "http://localhost:3000"})
+
+    async def fake_publish(event_type, subject, payload, actor=None):
+        pass
+
+    handler = consumer.make_handler(
+        _session_factory(engine), configured, fake_publish, rate_limiter
+    )
+    event = _step_closed(
+        {
+            "kind": "mitzeichnen",
+            "outcome": "mitgezeichnet",
+            "position_complete": True,
+            "returned": False,
+            "completed": False,
+            "initiator": "alice",
+            "next_steps": [
+                {"kind": "schlusszeichnen", "assignee_type": "principal", "assignee": "dora"}
+            ],
+            "notify_principals": ["dora"],
+        }
+    )
+    await handler(event.to_bytes())
+    async with _session_factory(engine)() as session:
+        notifications = await repository.list_notifications(session)
+    assert [n.recipient for n in notifications] == ["dora"]
+    assert notifications[0].subject == "Umlaufmappe liegt bei Ihnen: Schlusszeichnung"
+    assert "http://localhost:3000/?case=case-109" in notifications[0].body
+
+
+async def test_route_step_closed_refusal_reaches_initiator_with_votum(
+    engine, settings, rate_limiter
+):
+    async def fake_publish(event_type, subject, payload, actor=None):
+        pass
+
+    handler = consumer.make_handler(_session_factory(engine), settings, fake_publish, rate_limiter)
+    event = _step_closed(
+        {
+            "kind": "mitzeichnen",
+            "outcome": "verweigert",
+            "votum": "Haushaltsmittel fehlen",
+            "position_complete": True,
+            "returned": True,
+            "completed": False,
+            "initiator": "alice",
+            "next_steps": [
+                {"kind": "ruecklauf", "assignee_type": "principal", "assignee": "alice"}
+            ],
+            "notify_principals": ["alice"],
+        }
+    )
+    await handler(event.to_bytes())
+    async with _session_factory(engine)() as session:
+        notifications = await repository.list_notifications(session)
+    assert [n.recipient for n in notifications] == ["alice"]
+    assert notifications[0].subject == "Umlaufmappe zurück bei Ihnen: Mitzeichnung verweigert"
+    assert "Votum: Haushaltsmittel fehlen" in notifications[0].body
+
+
+async def test_route_step_closed_completion_and_open_siblings(engine, settings, rate_limiter):
+    """The initiator hears of a completed circulation; a step closed beside
+    others still open tells nobody."""
+
+    async def fake_publish(event_type, subject, payload, actor=None):
+        pass
+
+    handler = consumer.make_handler(_session_factory(engine), settings, fake_publish, rate_limiter)
+    sibling = _step_closed(
+        {"kind": "mitzeichnen", "outcome": "mitgezeichnet", "position_complete": False,
+         "returned": False, "completed": False, "initiator": "alice", "next_steps": [],
+         "notify_principals": []}
+    )  # fmt: skip
+    await handler(sibling.to_bytes())
+    done = _step_closed(
+        {"kind": "schlusszeichnen", "outcome": "gezeichnet", "position_complete": True,
+         "returned": False, "completed": True, "initiator": "alice", "next_steps": [],
+         "notify_principals": []},
+        actor="dora",
+    )  # fmt: skip
+    await handler(done.to_bytes())
+    async with _session_factory(engine)() as session:
+        notifications = await repository.list_notifications(session)
+    assert [(n.recipient, n.subject) for n in notifications] == [("alice", "Umlauf abgeschlossen")]
+
+
 async def test_instance_modified_without_claimants_sends_nothing(engine, settings, rate_limiter):
     async def fake_publish(event_type, subject, payload, actor=None):
         pass

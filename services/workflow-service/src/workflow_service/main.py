@@ -83,6 +83,7 @@ from workflow_service.schemas import (
     ReadyTaskOut,
     ReadyTaskWithInstanceOut,
     RouteAddRequest,
+    RouteClosableOut,
     RouteOut,
     RouteRecallRequest,
     RouteRemoveRequest,
@@ -2255,6 +2256,7 @@ async def complete_task(
                     else "Sie"
                 ),
             )
+        route_closed: list = []
         instance = await repository.complete_task(
             session,
             instance_id,
@@ -2267,6 +2269,7 @@ async def complete_task(
             # how a Schlusszeichnung/Billigung was given (P109-S3).
             versions=await _versions_seen(session, instance_id),
             signing=await _signing_for_task(session, instance_id, task_id, payload, identity.actor),
+            route_closed=route_closed,
         )
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -2297,6 +2300,9 @@ async def complete_task(
         actor=actor_completed_by,
         on_behalf_of=payload.on_behalf_of_principal_id,
     )
+    for closed in route_closed:
+        # A circulation step closed by a plain completion (P109-S4).
+        await _publish_step_closed(closed, actor_completed_by)
     if instance.status == "completed":
         await publish_event(
             "workflow.instance.completed",
@@ -2682,7 +2688,35 @@ async def get_route(
         created_by=instance.created_by,
         can_edit=instance.status == "running" and await _may_edit_route(instance, x_dms_principal),
         steps=[RouteStepOut.model_validate(step) for step in steps],
+        closable=await _closable_steps(instance, steps, x_dms_principal),
     )
+
+
+async def _closable_steps(instance, steps, principal: str) -> list[RouteClosableOut]:
+    """The open steps `principal` may close (P109-S4): their own and their
+    groups', then those of whoever they stand in for (an active self-service
+    delegation, P109-S3). Best effort - without permission-service the list
+    stays empty and closing still checks for itself."""
+    current = [s for s in steps if s.status == "current"]
+    if instance.status != "running" or not current or not principal:
+        return []
+    closable: list[RouteClosableOut] = []
+    try:
+        own = await _memberships(principal)
+        for step in current:
+            if _matches_binding(own, {step.assignee_type: step.assignee}, principal):
+                closable.append(RouteClosableOut(step_id=step.id))
+        rest = [s for s in current if s.id not in {c.step_id for c in closable}]
+        if rest:
+            for delegator in await app.state.permission_client.delegators_of(principal):
+                theirs = await _memberships(delegator)
+                for step in list(rest):
+                    if _matches_binding(theirs, {step.assignee_type: step.assignee}, delegator):
+                        closable.append(RouteClosableOut(step_id=step.id, on_behalf_of=delegator))
+                        rest.remove(step)
+    except Exception:
+        logger.warning("route_closable_failed", exc_info=True)
+    return closable
 
 
 async def _run_route_change(
@@ -3205,6 +3239,7 @@ async def _publish_step_closed(result, actor: str) -> None:
     outcome, the Votum and the versions seen, and whether the route went
     back to its initiator or ended."""
     step = result.step
+    next_steps = list(result.next_steps) if result.position_complete else []
     await publish_event(
         "workflow.route.step_closed",
         subject=result.instance.id,
@@ -3228,6 +3263,16 @@ async def _publish_step_closed(result, actor: str) -> None:
                 }
                 for s in result.inserted
             ],  # fmt: skip
+            # P109-S4: who learns of it - the assignees of the steps that are
+            # open now (the next position, or the Rücklauf to the initiator),
+            # and the initiator once the circulation is complete.
+            "next_steps": [
+                {"kind": s.kind, "assignee_type": s.assignee_type, "assignee": s.assignee}
+                for s in next_steps
+            ],
+            "notify_principals": [p for p in await _route_principals(next_steps) if p != actor],
+            "completed": result.instance.status == "completed",
+            "initiator": result.instance.created_by,
         },
         actor=actor,
     )

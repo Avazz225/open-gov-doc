@@ -73,6 +73,9 @@ class Settings(BaseServiceSettings):
         # (skip / send back / migrate) - notice to each affected claimant.
         # Own durable name, see `_SHARED_STREAM_DURABLE_OVERRIDES`.
         "workflow.instance.modified",
+        # P109-S4 (ADR 0293): closed circulation steps - who has the folder
+        # now. Own durable name, see `_SHARED_STREAM_DURABLE_OVERRIDES`.
+        "workflow.route.step_closed",
         # Virus-hit notification to the uploader (10.3, Post-Roadmap Phase
         # 44 Session 4) - `virus-scan-service` already published this
         # unconditionally (both "clean" and "infected") since it was

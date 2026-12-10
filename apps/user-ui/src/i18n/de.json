@@ -870,7 +870,8 @@
       "current": "Liegt gerade hier",
       "pending": "Ausstehend",
       "removed": "Gestrichen – {reason}",
-      "recalled": "Zurückgeholt – {reason}"
+      "recalled": "Zurückgeholt – {reason}",
+      "doneOutcome": "{outcome} – {who}, {when}"
     },
     "finished": "Der Umlauf ist abgeschlossen.",
     "reason": "Begründung der Änderung",
@@ -904,7 +905,39 @@
     "addToRoute": "Zum Laufweg hinzufügen",
     "userNotFound": "Benutzer „{name}“ nicht gefunden.",
     "start": "Umlaufmappe starten",
-    "createError": "Die Umlaufmappe konnte nicht angelegt werden."
+    "createError": "Die Umlaufmappe konnte nicht angelegt werden.",
+    "outcomes": {
+      "mitgezeichnet": "Mitgezeichnet",
+      "mitgezeichnet_mit_anmerkung": "Mitgezeichnet mit Anmerkung",
+      "verweigert": "Mitzeichnung verweigert",
+      "gebilligt": "Gebilligt",
+      "nicht_gebilligt": "Nicht gebilligt",
+      "gezeichnet": "Gezeichnet",
+      "zurueckgegeben": "Zurückgegeben",
+      "erledigt": "Erledigt",
+      "erneut_vorlegen": "Erneut vorlegen",
+      "beenden": "Umlauf beenden"
+    },
+    "parallelPosition": "{number}. Parallel ({count} Schritte)",
+    "parallelMark": "∥",
+    "parallelToPrevious": "Parallel zum vorherigen Schritt",
+    "parallelToNext": "Parallel zur nächsten Position",
+    "parallelToLast": "Parallel zur letzten Position",
+    "addWithCurrent": "Parallel zum aktuellen Schritt",
+    "closeStep": "Abschließen …",
+    "closeFor": "Abschließen für {name} …",
+    "decideReturn": "Rücklauf entscheiden …",
+    "closeHeading": "Schritt abschließen",
+    "asDeputy": "Sie handeln in Vertretung für {name} (i.V.).",
+    "outcome": "Ergebnis",
+    "votumRequired": "Votum (Pflichtfeld)",
+    "votumOptional": "Votum (optional)",
+    "votumShown": "Votum: {votum}",
+    "refusalHint": "Der Laufweg hält an und geht als Rücklauf an {name} zurück.",
+    "closeSubmit": "Abschließen",
+    "closed": "Schritt abgeschlossen.",
+    "closedBack": "Schritt abgeschlossen – die Mappe geht an den Verfasser zurück.",
+    "recallOf": "{name} zurückholen …"
   },
   "annotations": {
     "tools": "Werkzeuge für Anmerkungen",
@@ -1420,5 +1453,22 @@
     "apply": "Ausgewählte übernehmen",
     "reject": "Verwerfen",
     "error": "Übernahme fehlgeschlagen"
+  },
+  "signingStrip": {
+    "heading": "Zeichnungsleiste",
+    "document": "Dokument",
+    "wholeFolder": "Ganze Mappe",
+    "kind": "Schritt",
+    "who": "Wer",
+    "outcome": "Ergebnis",
+    "votum": "Votum",
+    "when": "Wann",
+    "seen": "Gesehene Fassung",
+    "iA": "i.A. {who}",
+    "iV": "{who} i.V. für {for}",
+    "version": "Version {version}",
+    "paper": "Papier",
+    "notInFolder": "– (damals nicht in der Mappe)",
+    "changedSince": "seitdem geändert (jetzt Version {version})"
   }
 }

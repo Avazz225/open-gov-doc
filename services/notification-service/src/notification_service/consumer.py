@@ -34,6 +34,8 @@ _SHARED_STREAM_DURABLE_OVERRIDES: dict[str, str] = {
     "workflow.task_claim.abandoned": "notification-service-task-claim-abandoned",
     # P93-S2 (ADR 0249 Part A c): administrative instance changes.
     "workflow.instance.modified": "notification-service-instance-modified",
+    # P109-S4 (ADR 0293): a closed circulation step, on the "workflow" stream.
+    "workflow.route.step_closed": "notification-service-route-step-closed",
     # P71-S1: third/fourth subjects on the "document" stream.
     "document.lock.force_released": "notification-service-lock-force-released",
     "document.force_unlock.failed": "notification-service-force-unlock-failed",
@@ -138,6 +140,11 @@ def make_handler(
             return
         if event.event_type == "workflow.instance.modified":
             await _handle_instance_modified(
+                session_factory, settings, publish_event, rate_limiter, event
+            )
+            return
+        if event.event_type == "workflow.route.step_closed":
+            await _handle_route_step_closed(
                 session_factory, settings, publish_event, rate_limiter, event
             )
             return
@@ -1172,6 +1179,103 @@ async def _notify_route_assignees(
                 kind=kind,
                 note=note,
                 reason=reason,
+                instance_id=event.subject,
+                business_key=business_key,
+                link=link or "",
+            )
+            notification = await repository.create_and_send(
+                session,
+                settings,
+                channel="in_app",
+                recipient=principal_id,
+                subject=subject,
+                body=body,
+                rate_limiter=rate_limiter,
+            )
+            await session.commit()
+            await publish_notification_result(publish_event, notification)
+
+
+_ROUTE_OUTCOME_LABELS = {
+    "mitgezeichnet": "mitgezeichnet",
+    "mitgezeichnet_mit_anmerkung": "mit Anmerkung mitgezeichnet",
+    "verweigert": "Mitzeichnung verweigert",
+    "gebilligt": "gebilligt",
+    "nicht_gebilligt": "nicht gebilligt",
+    "gezeichnet": "gezeichnet",
+    "zurueckgegeben": "zurückgegeben",
+    "erledigt": "erledigt",
+    "erneut_vorlegen": "erneut vorgelegt",
+    "beenden": "beendet",
+}
+
+
+async def _handle_route_step_closed(
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    publish_event: Callable[[str, str, dict], Awaitable[None]],
+    rate_limiter: RecipientRateLimiter,
+    event: Event,
+) -> None:
+    """A circulation step was closed (P109-S4, ADR 0293): the assignees of
+    the steps that are open now (`notify_principals`, groups already resolved
+    by workflow-service) learn the folder is with them - on a refusal the
+    initiator learns it came back with the Votum. When the circulation is
+    complete its initiator hears so. A step closed beside others still open
+    tells nobody."""
+    data = event.payload
+    outcome = data.get("outcome") or ""
+    outcome_label = _ROUTE_OUTCOME_LABELS.get(outcome, outcome)
+    closed_kind = _ROUTE_KIND_LABELS.get(data.get("kind"), data.get("kind", "?"))
+    votum = data.get("votum") or ""
+    business_key = data.get("business_key")
+    link = (
+        build_resource_link(settings.user_ui_public_base_url, "case", business_key)
+        if business_key
+        else build_resource_link(settings.reviewer_ui_public_base_url, "instance", event.subject)
+    )
+    next_steps = data.get("next_steps") or []
+    messages: list[tuple[str, str, str, str]] = []  # recipient, subject, body, kind
+    if data.get("returned"):
+        subject = f"Umlaufmappe zurück bei Ihnen: {outcome_label}"
+        intro = f"Ihre Umlaufmappe kommt zurück ({closed_kind}: {outcome_label})"
+        kind = _ROUTE_KIND_LABELS["ruecklauf"]
+    elif next_steps:
+        kind = _ROUTE_KIND_LABELS.get(next_steps[0].get("kind"), next_steps[0].get("kind", "?"))
+        subject = f"Umlaufmappe liegt bei Ihnen: {kind}"
+        intro = f"Eine Umlaufmappe wartet jetzt auf Sie ({kind})"
+    else:
+        kind, subject, intro = "", "", ""
+    if subject:
+        body = intro + "."
+        if votum:
+            body += f"\n\nVotum: {votum}"
+        for principal_id in data.get("notify_principals") or []:
+            messages.append((principal_id, subject, body, kind))
+    initiator = data.get("initiator")
+    if data.get("completed") and initiator and initiator != event.actor:
+        messages.append(
+            (
+                initiator,
+                "Umlauf abgeschlossen",
+                f"Ihre Umlaufmappe hat den Laufweg durchlaufen ({closed_kind}: {outcome_label}).",
+                closed_kind,
+            )
+        )
+    for principal_id, fallback_subject, fallback_body, kind in messages:
+        if link:
+            fallback_body += f"\n\nUmlaufmappe öffnen: {link}"
+        async with session_factory() as session:
+            subject, body = await _render_or_fallback(
+                session,
+                use_case="workflow.route.step_closed",
+                recipient=principal_id,
+                fallback_subject=fallback_subject,
+                fallback_body=fallback_body,
+                kind=kind,
+                closed_kind=closed_kind,
+                outcome=outcome_label,
+                votum=votum,
                 instance_id=event.subject,
                 business_key=business_key,
                 link=link or "",

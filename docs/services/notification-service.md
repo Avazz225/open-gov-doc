@@ -233,6 +233,16 @@ in einen Umlauf aufgenommen" for a new future step, "Umlaufmappe liegt bei Ihnen
 the kind, the note, the reason and a link to the case in user-ui (`?case=`). Template use case
 `workflow.circulation.assigned`. Test: `test_route_edit_notifies_inserted_assignees`.
 
+## Closed Circulation Steps (P109-S4, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md))
+
+`workflow.route.step_closed` (own durable `notification-service-route-step-closed`): when a position is
+complete, everyone in `notify_principals` gets an in-app notice - "Umlaufmappe liegt bei Ihnen: <kind>"
+for the next position, "Umlaufmappe zurück bei Ihnen: <outcome>" with the Votum for a refusal handed
+back to the initiator. When the circulation is complete its initiator (unless they closed the last step)
+gets "Umlauf abgeschlossen". A step closed beside others still open tells nobody. Template use case
+`workflow.route.step_closed` (placeholders `kind`, `closed_kind`, `outcome`, `votum`, `instance_id`,
+`business_key`, `link`). Tests: `test_route_step_closed_*` (3).
+
 ## Tests
 
 `uv run pytest services/notification-service/tests` (**100 tests since Phase 61 Session 1**, +4:

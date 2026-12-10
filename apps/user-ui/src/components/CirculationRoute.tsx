@@ -6,6 +6,7 @@ import { useI18n } from "@/i18n";
 import {
   addRouteStep,
   ApiError,
+  closeRouteStep,
   createCase,
   getCirculationRoute,
   listProcessDefinitions,
@@ -13,6 +14,9 @@ import {
   recallRouteStep,
   removeRouteStep,
   reorderRoute,
+  ROUTE_KIND_OUTCOMES,
+  ROUTE_REFUSALS,
+  ROUTE_VOTUM_REQUIRED,
   type CirculationRoute,
   type ProcessDefinition,
   type RouteEntry,
@@ -21,13 +25,28 @@ import {
 } from "@/lib/api";
 import { principalName, usePrincipalNames } from "@/lib/usePrincipalNames";
 import { UiIcon } from "@/lib/ui-icons";
+import { signedBy, SigningStrip, type StripDocument } from "./SigningStrip";
 
 // Circulation folders with an editable route (P93-S3, ADR 0249 Part A b):
 // the route editor in a case's detail, and "Neue Umlaufmappe" on the list.
 // The route is data in workflow-service - adding a co-signer, striking a
 // step or sending the folder back to the author never changes the model.
 
-const KINDS: RouteKind[] = ["mitzeichnen", "zeichnen", "kenntnis", "bearbeiten"];
+// P109-S4: the Geschäftsgang verbs (ADR 0293); `zeichnen` from older routes
+// reads as `schlusszeichnen`.
+const KINDS: RouteKind[] = [
+  "mitzeichnen",
+  "votum",
+  "kenntnis",
+  "bearbeiten",
+  "billigen",
+  "schlusszeichnen",
+];
+
+// The kinds to offer; a legacy kind already chosen stays selectable.
+function kindOptions(selected: RouteKind): RouteKind[] {
+  return KINDS.includes(selected) ? KINDS : [...KINDS, selected];
+}
 const MIN_REASON = 3;
 
 const primaryBtn =
@@ -89,7 +108,7 @@ function EntryFields({
           value={draft.kind}
           onChange={(e) => onChange({ ...draft, kind: e.target.value as RouteKind })}
         >
-          {KINDS.map((kind) => (
+          {kindOptions(draft.kind).map((kind) => (
             <option key={kind} value={kind}>
               {t(`circulation.kinds.${kind}`)}
             </option>
@@ -149,15 +168,47 @@ function useAssigneeLabel(token: string, ids: string[]) {
 // --- The route in a case's detail -----------------------------------------
 
 type Redirect = "author" | `step:${string}` | "other";
+type AddAt = "next" | "end" | "withCurrent";
+
+// A position of the route: its live steps (several = in parallel), or one
+// struck step shown where it was.
+interface PositionGroup {
+  key: string;
+  struck: boolean;
+  steps: RouteStep[];
+}
+
+function groupPositions(steps: RouteStep[]): PositionGroup[] {
+  const groups: PositionGroup[] = [];
+  const live = new Map<number, PositionGroup>();
+  for (const step of steps) {
+    if (step.status === "removed" || step.status === "recalled") {
+      groups.push({ key: step.id, struck: true, steps: [step] });
+      continue;
+    }
+    const group = live.get(step.position);
+    if (group) {
+      group.steps.push(step);
+    } else {
+      const created = { key: step.id, struck: false, steps: [step] };
+      live.set(step.position, created);
+      groups.push(created);
+    }
+  }
+  return groups;
+}
 
 export function CirculationRouteSection({
   token,
   instanceId,
   onChanged,
+  documents,
 }: {
   token: string;
   instanceId: string;
   onChanged?: () => void;
+  // The folder's documents, for the Zeichnungsleiste (P109-S4).
+  documents?: StripDocument[];
 }) {
   const { t, locale } = useI18n();
   const [route, setRoute] = useState<CirculationRoute | null>(null);
@@ -166,10 +217,14 @@ export function CirculationRouteSection({
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [addDraft, setAddDraft] = useState<EntryDraft>(emptyDraft());
-  const [addAt, setAddAt] = useState<"next" | "end">("next");
-  const [recallOpen, setRecallOpen] = useState(false);
+  const [addAt, setAddAt] = useState<AddAt>("next");
+  const [addParallel, setAddParallel] = useState(false);
+  const [recallStepId, setRecallStepId] = useState<string | null>(null);
   const [redirect, setRedirect] = useState<Redirect>("author");
   const [redirectDraft, setRedirectDraft] = useState<EntryDraft>(emptyDraft("bearbeiten"));
+  const [closeStepId, setCloseStepId] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState("");
+  const [votum, setVotum] = useState("");
 
   const reload = useCallback(async () => {
     try {
@@ -187,9 +242,11 @@ export function CirculationRouteSection({
   const ids = useMemo(
     () =>
       route
-        ? [route.created_by, ...route.steps.flatMap((s) => [s.assignee, s.closed_by ?? ""])].filter(
-            Boolean
-          )
+        ? [
+            route.created_by,
+            ...route.steps.flatMap((s) => [s.assignee, s.closed_by ?? "", s.acting_for ?? ""]),
+            ...(route.closable ?? []).map((c) => c.on_behalf_of ?? ""),
+          ].filter(Boolean)
         : [],
     [route]
   );
@@ -199,12 +256,17 @@ export function CirculationRouteSection({
   if (!route) return null;
 
   const steps = route.steps;
-  const pending = steps.filter((s) => s.status === "pending");
-  const current = steps.find((s) => s.status === "current");
-  const editable = route.can_edit && route.instance_status === "running";
+  const groups = groupPositions(steps);
+  const pendingGroups = groups.filter((g) => !g.struck && g.steps[0].status === "pending");
+  const current = steps.filter((s) => s.status === "current");
+  const recallStep = current.find((s) => s.id === recallStepId) ?? null;
+  const closable = new Map((route.closable ?? []).map((c) => [c.step_id, c.on_behalf_of]));
+  const closeStep = steps.find((s) => s.id === closeStepId && closable.has(s.id)) ?? null;
+  const running = route.instance_status === "running";
+  const editable = route.can_edit && running;
   const reasonOk = reason.trim().length >= MIN_REASON;
   const earlier = steps
-    .filter((s) => s.status === "done" && s.assignee !== route.created_by)
+    .filter((s) => s.status === "done" && s.assignee !== route.created_by && s.kind !== "ruecklauf")
     .filter((s, i, all) => all.findIndex((o) => o.assignee === s.assignee) === i);
 
   async function change(action: () => Promise<CirculationRoute>, done: string) {
@@ -226,14 +288,18 @@ export function CirculationRouteSection({
 
   const version = route.workflow_version;
 
-  function move(step: RouteStep, delta: -1 | 1) {
-    const order = pending.map((s) => s.id);
-    const from = order.indexOf(step.id);
+  function groupLabel(group: PositionGroup): string {
+    return group.steps.map((s) => label(s)).join(" + ");
+  }
+
+  function move(group: PositionGroup, delta: -1 | 1) {
+    const order = pendingGroups.map((g) => g.steps.map((s) => s.id));
+    const from = pendingGroups.indexOf(group);
     const to = from + delta;
     if (to < 0 || to >= order.length) return;
     [order[from], order[to]] = [order[to], order[from]];
     return change(
-      () => reorderRoute(token, instanceId, { stepIds: order, reason, expectedVersion: version }),
+      () => reorderRoute(token, instanceId, { groups: order, reason, expectedVersion: version }),
       t("circulation.reordered")
     );
   }
@@ -248,14 +314,18 @@ export function CirculationRouteSection({
         index: addAt === "next" ? 0 : null,
         reason,
         expectedVersion: version,
+        parallel: addAt !== "withCurrent" && addParallel,
+        withCurrent: addAt === "withCurrent",
       });
       setAddDraft(emptyDraft());
+      setAddParallel(false);
       return result;
     }, t("circulation.added"));
   }
 
   async function handleRecall(e: React.FormEvent) {
     e.preventDefault();
+    if (!recallStep) return;
     await change(async () => {
       let entry: RouteEntry;
       if (redirect === "author") {
@@ -280,19 +350,54 @@ export function CirculationRouteSection({
         redirect: entry,
         reason,
         expectedVersion: version,
+        stepId: current.length > 1 ? recallStep.id : null,
       });
-      setRecallOpen(false);
+      setRecallStepId(null);
       setRedirectDraft(emptyDraft("bearbeiten"));
       return result;
     }, t("circulation.recalled"));
   }
 
+  function openClose(step: RouteStep) {
+    setCloseStepId((open) => (open === step.id ? null : step.id));
+    setOutcome(ROUTE_KIND_OUTCOMES[step.kind]?.[0] ?? "erledigt");
+    setVotum("");
+  }
+
+  const votumRequired =
+    closeStep !== null && (ROUTE_VOTUM_REQUIRED.has(outcome) || closeStep.kind === "votum");
+
+  async function handleClose(e: React.FormEvent) {
+    e.preventDefault();
+    if (!closeStep || (votumRequired && !votum.trim())) return;
+    const onBehalfOf = closable.get(closeStep.id) ?? null;
+    await change(
+      async () => {
+        const result = await closeRouteStep(token, instanceId, closeStep.id, {
+          outcome,
+          votum: votum.trim() || null,
+          expectedVersion: version,
+          onBehalfOf,
+        });
+        setCloseStepId(null);
+        setVotum("");
+        return result;
+      },
+      t(ROUTE_REFUSALS.has(outcome) ? "circulation.closedBack" : "circulation.closed")
+    );
+  }
+
   function statusText(step: RouteStep): string {
     const when = step.closed_at ? new Date(step.closed_at).toLocaleString(locale) : "";
-    const who = principalName(names, step.closed_by);
     switch (step.status) {
       case "done":
-        return t("circulation.status.done", { who, when });
+        return step.outcome
+          ? t("circulation.status.doneOutcome", {
+              outcome: t(`circulation.outcomes.${step.outcome}`),
+              who: signedBy(step, names, t),
+              when,
+            })
+          : t("circulation.status.done", { who: signedBy(step, names, t), when });
       case "current":
         return t("circulation.status.current");
       case "pending":
@@ -304,92 +409,203 @@ export function CirculationRouteSection({
     }
   }
 
+  function stepRow(step: RouteStep, prefix: string | null, struck: boolean) {
+    const onBehalfOf = closable.get(step.id);
+    return (
+      <div
+        key={step.id}
+        data-status={step.status}
+        className="flex flex-wrap items-start justify-between gap-2"
+      >
+        <div className="flex min-w-0 flex-col">
+          <span className={struck ? "line-through" : undefined}>
+            {prefix ? `${prefix} ` : ""}
+            {t(`circulation.kinds.${step.kind}`)}: <strong>{label(step)}</strong>
+          </span>
+          {step.note && <span className="text-sm opacity-80">{step.note}</span>}
+          <span className="text-xs opacity-70">{statusText(step)}</span>
+          {step.votum && (
+            <span className="text-sm whitespace-pre-line">
+              {t("circulation.votumShown", { votum: step.votum })}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {running && onBehalfOf !== undefined && step.status === "current" && (
+            <button
+              type="button"
+              className={primaryBtn}
+              aria-expanded={closeStepId === step.id}
+              onClick={() => openClose(step)}
+            >
+              {step.kind === "ruecklauf"
+                ? t("circulation.decideReturn")
+                : onBehalfOf
+                  ? t("circulation.closeFor", { name: principalName(names, onBehalfOf) })
+                  : t("circulation.closeStep")}
+            </button>
+          )}
+          {editable && step.status === "current" && step.kind !== "ruecklauf" && (
+            <button
+              type="button"
+              className={secondaryBtn}
+              aria-expanded={recallStepId === step.id}
+              aria-label={
+                current.length > 1
+                  ? t("circulation.recallOf", { name: label(step) })
+                  : t("circulation.recall")
+              }
+              onClick={() => setRecallStepId((open) => (open === step.id ? null : step.id))}
+            >
+              {t("circulation.recall")}
+            </button>
+          )}
+          {editable && step.status === "pending" && (
+            <button
+              type="button"
+              className={iconBtn}
+              aria-label={t("circulation.remove", { name: label(step) })}
+              title={t("circulation.remove", { name: label(step) })}
+              disabled={busy || !reasonOk}
+              onClick={() =>
+                change(
+                  () =>
+                    removeRouteStep(token, instanceId, step.id, {
+                      reason,
+                      expectedVersion: version,
+                    }),
+                  t("circulation.removed")
+                )
+              }
+            >
+              <UiIcon icon={X} />
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   let number = 0;
   return (
     <section aria-label={t("circulation.heading")} className="flex flex-col gap-3">
       <h3 className="m-0">{t("circulation.heading")}</h3>
-      <ol className="m-0 flex list-none flex-col gap-2 p-0">
-        {steps.map((step) => {
-          const struck = step.status === "removed" || step.status === "recalled";
-          if (!struck) number += 1;
-          const pendingIndex = pending.findIndex((p) => p.id === step.id);
+      <ol aria-label={t("circulation.heading")} className="m-0 flex list-none flex-col gap-2 p-0">
+        {groups.map((group) => {
+          if (!group.struck) number += 1;
+          const status = group.steps.some((s) => s.status === "current")
+            ? "current"
+            : group.steps[0].status;
+          const pendingIndex = pendingGroups.indexOf(group);
+          const parallel = group.steps.length > 1;
           return (
             <li
-              key={step.id}
-              data-status={step.status}
-              className={`flex flex-wrap items-start justify-between gap-2 rounded-md border px-3 py-2 ${
-                step.status === "current" ? "border-accent bg-accent-bg" : "border-border"
-              } ${struck ? "opacity-60" : ""}`}
+              key={group.key}
+              data-status={status}
+              className={`flex flex-col gap-2 rounded-md border px-3 py-2 ${
+                status === "current" ? "border-accent bg-accent-bg" : "border-border"
+              } ${group.struck ? "opacity-60" : ""}`}
             >
-              <div className="flex min-w-0 flex-col">
-                <span className={struck ? "line-through" : undefined}>
-                  {struck ? "–" : `${number}.`} {t(`circulation.kinds.${step.kind}`)}:{" "}
-                  <strong>{label(step)}</strong>
+              {parallel && (
+                <span className="text-xs font-semibold opacity-80">
+                  {t("circulation.parallelPosition", { number, count: group.steps.length })}
                 </span>
-                {step.note && <span className="text-sm opacity-80">{step.note}</span>}
-                <span className="text-xs opacity-70">{statusText(step)}</span>
-              </div>
-              {editable && step.status === "pending" && (
+              )}
+              {group.steps.map((step) =>
+                stepRow(step, group.struck ? "–" : parallel ? "∥" : `${number}.`, group.struck)
+              )}
+              {editable && pendingIndex >= 0 && (
                 <div className="flex gap-1">
                   <button
                     type="button"
                     className={iconBtn}
-                    aria-label={t("circulation.moveUp", { name: label(step) })}
-                    title={t("circulation.moveUp", { name: label(step) })}
+                    aria-label={t("circulation.moveUp", { name: groupLabel(group) })}
+                    title={t("circulation.moveUp", { name: groupLabel(group) })}
                     disabled={busy || !reasonOk || pendingIndex === 0}
-                    onClick={() => move(step, -1)}
+                    onClick={() => move(group, -1)}
                   >
                     <UiIcon icon={ArrowUp} />
                   </button>
                   <button
                     type="button"
                     className={iconBtn}
-                    aria-label={t("circulation.moveDown", { name: label(step) })}
-                    title={t("circulation.moveDown", { name: label(step) })}
-                    disabled={busy || !reasonOk || pendingIndex === pending.length - 1}
-                    onClick={() => move(step, 1)}
+                    aria-label={t("circulation.moveDown", { name: groupLabel(group) })}
+                    title={t("circulation.moveDown", { name: groupLabel(group) })}
+                    disabled={busy || !reasonOk || pendingIndex === pendingGroups.length - 1}
+                    onClick={() => move(group, 1)}
                   >
                     <UiIcon icon={ArrowDown} />
                   </button>
-                  <button
-                    type="button"
-                    className={iconBtn}
-                    aria-label={t("circulation.remove", { name: label(step) })}
-                    title={t("circulation.remove", { name: label(step) })}
-                    disabled={busy || !reasonOk}
-                    onClick={() =>
-                      change(
-                        () =>
-                          removeRouteStep(token, instanceId, step.id, {
-                            reason,
-                            expectedVersion: version,
-                          }),
-                        t("circulation.removed")
-                      )
-                    }
-                  >
-                    <UiIcon icon={X} />
-                  </button>
                 </div>
-              )}
-              {editable && step.status === "current" && (
-                <button
-                  type="button"
-                  className={secondaryBtn}
-                  aria-expanded={recallOpen}
-                  onClick={() => setRecallOpen((open) => !open)}
-                >
-                  {t("circulation.recall")}
-                </button>
               )}
             </li>
           );
         })}
       </ol>
 
-      {route.instance_status !== "running" && (
-        <p className="m-0 text-sm italic opacity-70">{t("circulation.finished")}</p>
+      {closeStep && (
+        <form
+          aria-label={t("circulation.closeHeading")}
+          className="flex flex-col gap-2 rounded-md border border-accent p-3"
+          onSubmit={handleClose}
+        >
+          <h4 className="m-0 text-sm">
+            {t("circulation.closeHeading")}: {t(`circulation.kinds.${closeStep.kind}`)}
+          </h4>
+          {closable.get(closeStep.id) && (
+            <p className="m-0 text-sm">
+              {t("circulation.asDeputy", {
+                name: principalName(names, closable.get(closeStep.id) ?? null),
+              })}
+            </p>
+          )}
+          <label className="flex flex-col gap-1 text-sm" htmlFor="circulation-outcome">
+            {t("circulation.outcome")}
+            <select
+              id="circulation-outcome"
+              className={fieldInput}
+              value={outcome}
+              onChange={(e) => setOutcome(e.target.value)}
+            >
+              {(ROUTE_KIND_OUTCOMES[closeStep.kind] ?? ["erledigt"]).map((o) => (
+                <option key={o} value={o}>
+                  {t(`circulation.outcomes.${o}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm" htmlFor="circulation-votum">
+            {votumRequired ? t("circulation.votumRequired") : t("circulation.votumOptional")}
+            <textarea
+              id="circulation-votum"
+              className={fieldInput}
+              rows={3}
+              value={votum}
+              required={votumRequired}
+              onChange={(e) => setVotum(e.target.value)}
+            />
+          </label>
+          {ROUTE_REFUSALS.has(outcome) && (
+            <p className="m-0 text-sm" role="note">
+              {t("circulation.refusalHint", { name: principalName(names, route.created_by) })}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              className={primaryBtn}
+              disabled={busy || (votumRequired && !votum.trim())}
+            >
+              {t("circulation.closeSubmit")}
+            </button>
+            <button type="button" className={secondaryBtn} onClick={() => setCloseStepId(null)}>
+              {t("common.cancel")}
+            </button>
+          </div>
+        </form>
       )}
+
+      {!running && <p className="m-0 text-sm italic opacity-70">{t("circulation.finished")}</p>}
       {error && (
         <p className="m-0 text-sm text-danger" role="alert">
           {error}
@@ -400,6 +616,8 @@ export function CirculationRouteSection({
           {notice}
         </p>
       )}
+
+      <SigningStrip route={route} names={names} documents={documents} />
 
       {editable && (
         <div className="flex flex-col gap-3 rounded-md border border-border p-3">
@@ -420,13 +638,16 @@ export function CirculationRouteSection({
             </span>
           </div>
 
-          {recallOpen && current && (
+          {recallStep && (
             <form
               aria-label={t("circulation.recallHeading")}
               className="flex flex-col gap-2"
               onSubmit={handleRecall}
             >
-              <h4 className="m-0 text-sm">{t("circulation.recallHeading")}</h4>
+              <h4 className="m-0 text-sm">
+                {t("circulation.recallHeading")}
+                {current.length > 1 ? `: ${label(recallStep)}` : ""}
+              </h4>
               <label className="flex flex-col gap-1 text-sm" htmlFor="circulation-redirect">
                 {t("circulation.redirectTo")}
                 <select
@@ -436,7 +657,9 @@ export function CirculationRouteSection({
                   onChange={(e) => {
                     const value = e.target.value as Redirect;
                     setRedirect(value);
-                    setRedirectDraft(emptyDraft(value === "author" ? "bearbeiten" : current.kind));
+                    setRedirectDraft(
+                      emptyDraft(value === "author" ? "bearbeiten" : recallStep.kind)
+                    );
                   }}
                 >
                   <option value="author">
@@ -473,7 +696,7 @@ export function CirculationRouteSection({
                         setRedirectDraft({ ...redirectDraft, kind: e.target.value as RouteKind })
                       }
                     >
-                      {KINDS.map((kind) => (
+                      {kindOptions(redirectDraft.kind).map((kind) => (
                         <option key={kind} value={kind}>
                           {t(`circulation.kinds.${kind}`)}
                         </option>
@@ -522,12 +745,32 @@ export function CirculationRouteSection({
                   id="circulation-add-at"
                   className={fieldInput}
                   value={addAt}
-                  onChange={(e) => setAddAt(e.target.value as "next" | "end")}
+                  onChange={(e) => setAddAt(e.target.value as AddAt)}
                 >
                   <option value="next">{t("circulation.addNext")}</option>
                   <option value="end">{t("circulation.addEnd")}</option>
+                  {current.length > 0 && (
+                    <option value="withCurrent">{t("circulation.addWithCurrent")}</option>
+                  )}
                 </select>
               </label>
+              {addAt !== "withCurrent" && (
+                <label
+                  className="flex items-center gap-2 text-sm"
+                  htmlFor="circulation-add-parallel"
+                >
+                  <input
+                    id="circulation-add-parallel"
+                    type="checkbox"
+                    checked={addParallel}
+                    disabled={pendingGroups.length === 0}
+                    onChange={(e) => setAddParallel(e.target.checked)}
+                  />
+                  {addAt === "next"
+                    ? t("circulation.parallelToNext")
+                    : t("circulation.parallelToLast")}
+                </label>
+              )}
               <button
                 type="submit"
                 className={primaryBtn}
@@ -564,6 +807,7 @@ export function NewCirculationSection({
   const [name, setName] = useState("");
   const [planned, setPlanned] = useState<PlannedStep[]>([]);
   const [draft, setDraft] = useState<EntryDraft>(emptyDraft());
+  const [parallel, setParallel] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -594,8 +838,11 @@ export function NewCirculationSection({
         draft.assigneeType === "group"
           ? t("circulation.groupLabel", { name: entry.assignee })
           : draft.assignee.trim();
-      setPlanned((list) => [...list, { entry, display: who }]);
+      // P109-S4: beside the step before it (same position).
+      const placed = parallel && planned.length > 0 ? { ...entry, parallel: true } : entry;
+      setPlanned((list) => [...list, { entry: placed, display: who }]);
       setDraft(emptyDraft());
+      setParallel(false);
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 404
@@ -686,8 +933,8 @@ export function NewCirculationSection({
                   className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-1.5 text-sm"
                 >
                   <span>
-                    {index + 1}. {t(`circulation.kinds.${p.entry.kind}`)}:{" "}
-                    <strong>{p.display}</strong>
+                    {p.entry.parallel ? t("circulation.parallelMark") : `${index + 1}.`}{" "}
+                    {t(`circulation.kinds.${p.entry.kind}`)}: <strong>{p.display}</strong>
                     {p.entry.note ? ` – ${p.entry.note}` : ""}
                   </span>
                   <button
@@ -703,7 +950,17 @@ export function NewCirculationSection({
             </ol>
           )}
           <EntryFields draft={draft} onChange={setDraft} idPrefix="new-circulation-step" />
-          <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-sm" htmlFor="new-circulation-parallel">
+              <input
+                id="new-circulation-parallel"
+                type="checkbox"
+                checked={parallel}
+                disabled={planned.length === 0}
+                onChange={(e) => setParallel(e.target.checked)}
+              />
+              {t("circulation.parallelToPrevious")}
+            </label>
             <button
               type="button"
               className={secondaryBtn}

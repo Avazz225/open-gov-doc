@@ -488,9 +488,15 @@ instance that isn't `running` (`409`). A guard that refuses is `422` with the re
   step_id?}}` - `step_id` required when several steps are open.
 - **Event:** `workflow.route.step_closed` (`step_id`, `kind`, `assignee`, `outcome`, `votum`,
   `versions_seen`, `position_complete`, `returned`, `ended`, `inserted_steps`) for the audit trail.
+  Since P109-S4 also `next_steps` (the steps open now), `notify_principals` (their people, groups
+  resolved to members, without the actor), `completed` and `initiator` - for notification-service. A
+  step closed by a plain task completion publishes it too.
+- **`closable`** (P109-S4) in `GET …/route`: the open steps the caller may close - their own, their
+  groups', or (`on_behalf_of`) one of a person they stand in for through an active delegation. Best
+  effort: without permission-service the list is empty and closing checks for itself.
 - **Data:** `circulation_step.outcome`, `.votum`, `.versions_seen`, `.refers_to` (migration
   `workflow-0002`).
-- **Tests:** `test_route_verbs.py` (6).
+- **Tests:** `test_route_verbs.py` (7; since P109-S4 with `closable` and the notification fields).
 
 ## Events
 

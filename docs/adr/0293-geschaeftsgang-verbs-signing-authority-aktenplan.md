@@ -254,3 +254,42 @@ The plan (IMPLEMENTATION_PLAN Phase 109) is detailed as follows:
 - **Not checked live:** a restricting rule. Nobody holds the new role, and the probe doesn't grant itself
   an admin role; covered by the permission-service test against the real database.
 
+## Built in P109-S4 — routes II
+
+- **Split (user decision):** S4 is the user-ui route editor, the Zeichnungsleiste in user-ui and the
+  notifications. S4b gets the Zeichnungsleiste as a PDF page, the eGov route presets, and the signing
+  rules and presets as configuration-package categories.
+- **workflow-service:**
+  - `GET …/route` names the open steps the caller may close (`closable`): their own, their groups', or
+    one of a person they stand in for (`on_behalf_of`, an active delegation). It is best effort, and
+    closing still checks on its own;
+  - `workflow.route.step_closed` also carries `next_steps`, `notify_principals` (the people of the steps
+    open now, groups resolved, without the actor), `completed` and `initiator`;
+  - a step closed by a plain task completion publishes the event too.
+- **notification-service:** consumes `workflow.route.step_closed` (own durable name, template use case
+  `workflow.route.step_closed`):
+  - „Umlaufmappe liegt bei Ihnen" goes to the next position;
+  - „Umlaufmappe zurück bei Ihnen" goes to the initiator, with the Votum;
+  - „Umlauf abgeschlossen" goes to the initiator;
+  - a step closed beside open siblings tells nobody.
+- **user-ui:**
+  - **Route editor:** the new kinds; parallel positions as one numbered entry, and moving acts on whole
+    positions. A step can be added next or at the end, also in parallel, or beside the current step. With
+    several open steps each one is recalled on its own.
+  - **Closing:** „Abschließen …" (also „für X" as deputy, „Rücklauf entscheiden …") with the outcomes of
+    the kind and a Votum where one is required.
+  - **Zeichnungsleiste** (`SigningStrip.tsx`) on the folder and per document. For each signature it shows
+    the kind, the person with „i.A."/„i.V. für", outcome, Votum, date and the version seen, and flags a
+    document changed since.
+- **Tests:**
+  - workflow-service 302 (+1);
+  - notification-service 130 (+3);
+  - user-ui 441 vitest, of which `circulation-route.test.tsx` has 11 (+4, two with axe).
+- **Live on Compose** (workflow- and notification-service rebuilt with `ionice`). A circulation without a
+  case ran two parallel co-signers, then a Schlusszeichnung:
+  - `closable` named only the caller's own step;
+  - a refusal with a Votum went back to the initiator, who laid it before again, and it then completed;
+  - four in-app notices arrived: Rücklauf, the repeated co-signature, the Schlusszeichnung, the
+    completion.
+- **Not checked live:** the user-ui in the browser (the image was not rebuilt, to keep disk writes low).
+  Covered by vitest with axe.

@@ -7329,8 +7329,15 @@ last.
     on Schlusszeichnung and Billigung, on-behalf closing, `…/route/reserve`, deputies' tasks; admin UI,
     CLI, skill recipe 30; live: i.V. through a real delegation. Rules as a package category moved to S4.
 - **P109-S4 — Routes II:** the user-ui route editor with positions and outcomes; the Zeichnungsleiste in
-  user-ui and as a PDF page (rendering-service); eGov route presets; notifications; the signing rules as
-  a configuration-package category.
+  user-ui; notifications. (Split by user decision: the PDF page, presets and package categories → S4b.)
+  - ✅ **Result** (ADR 0293, "Built in P109-S4"): the route editor groups parallel positions, closes the
+    caller's own step with outcome and Votum (`closable`, also as deputy), decides a Rücklauf, adds
+    beside the current/next/last position and recalls one of several open steps; the Zeichnungsleiste
+    on the folder and per document (version seen, changed since); `workflow.route.step_closed` names
+    who has the folder now and notification-service tells them.
+- **P109-S4b — Routes III:** the Zeichnungsleiste as a PDF page (export and archive rendition,
+  rendering-service); eGov route presets; the signing rules and the presets as configuration-package
+  categories.
 - **P109-S5 — Aktenplan I:** the entity (object-type-service, `admin.aktenplan`) with versions, units,
   draft and release; API, configuration export; the admin UI tree; the CSV/XLSX import with mapping and
   preview.

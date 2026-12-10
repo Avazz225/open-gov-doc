@@ -272,3 +272,46 @@ def test_editing_positions(client, people):
                             "step_id": ids[p["ben"]]})  # fmt: skip
     current = sorted(s["assignee"] for s in route["steps"] if s["status"] == "current")
     assert current == sorted([p["bea"], p["ini"]])
+
+
+def test_closable_steps_and_who_hears_of_a_close(client, people, events):
+    """P109-S4: the route tells each caller which open steps they may close,
+    and `workflow.route.step_closed` names who has the folder now."""
+    p = people
+    instance_id = _start(
+        client,
+        p["ini"],
+        [
+            _step("mitzeichnen", p["bea"]),
+            _step("mitzeichnen", p["ben"], parallel=True),
+            _step("schlusszeichnen", p["cora"]),
+        ],
+    )
+    route = _route(client, instance_id, p["bea"])
+    bea_step = _step_of(route, p["bea"])
+    assert route["closable"] == [{"step_id": bea_step["id"], "on_behalf_of": None}]
+    assert _route(client, instance_id, p["cora"])["closable"] == []
+
+    _close(client, instance_id, bea_step["id"], p["bea"])
+    ben_step = _step_of(_route(client, instance_id, p["ben"]), p["ben"])
+    _close(client, instance_id, ben_step["id"], p["ben"], "verweigert", "Zu teuer.")
+    closed = [e.payload for e in events if e.event_type == "workflow.route.step_closed"]
+    # Bea's close left Ben open: nobody to tell.
+    assert closed[0]["notify_principals"] == [] and closed[0]["next_steps"] == []
+    # Ben's refusal hands the folder back to the initiator.
+    assert closed[1]["returned"] and closed[1]["notify_principals"] == [p["ini"]]
+    assert closed[1]["next_steps"][0]["kind"] == "ruecklauf"
+    assert closed[1]["initiator"] == p["ini"] and not closed[1]["completed"]
+
+    # Laid before again through a plain task completion: the event is
+    # published too, and names Ben for the repeated co-signature.
+    [task] = client.get(f"/instances/{instance_id}/tasks").json()
+    response = client.post(
+        f"/instances/{instance_id}/tasks/{task['id']}/complete",
+        json={"data": {"dms_outcome": "erneut_vorlegen"}},
+        headers=_as(p["ini"]),
+    )
+    assert response.status_code == 200, response.text
+    closed = [e.payload for e in events if e.event_type == "workflow.route.step_closed"]
+    assert closed[2]["outcome"] == "erneut_vorlegen"
+    assert closed[2]["notify_principals"] == [p["ben"]]

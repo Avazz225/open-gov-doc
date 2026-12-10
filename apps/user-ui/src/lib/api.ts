@@ -3589,14 +3589,48 @@ export async function downloadIncomingSignatureReport(token: string, runId: stri
 // Circulation folders with an editable route (P93-S3, ADR 0249 Part A b).
 // The route lives in workflow-service; a case created from a circulation
 // definition passes its first route as `initial_data.dms_route`.
-export type RouteKind = "mitzeichnen" | "zeichnen" | "kenntnis" | "bearbeiten";
+// P109-S2 (ADR 0293): the Geschäftsgang verbs; `zeichnen` is from before
+// and stored as `schlusszeichnen`, `ruecklauf` is the route's own step back
+// to the initiator after a refusal.
+export type RouteKind =
+  | "mitzeichnen"
+  | "votum"
+  | "kenntnis"
+  | "bearbeiten"
+  | "billigen"
+  | "schlusszeichnen"
+  | "zeichnen"
+  | "ruecklauf";
 export type AssigneeType = "principal" | "group";
+
+// The outcomes of each kind; the first is the plain "done".
+export const ROUTE_KIND_OUTCOMES: Record<RouteKind, string[]> = {
+  mitzeichnen: ["mitgezeichnet", "mitgezeichnet_mit_anmerkung", "verweigert"],
+  billigen: ["gebilligt", "nicht_gebilligt"],
+  schlusszeichnen: ["gezeichnet", "zurueckgegeben"],
+  zeichnen: ["gezeichnet", "zurueckgegeben"],
+  votum: ["erledigt"],
+  kenntnis: ["erledigt"],
+  bearbeiten: ["erledigt"],
+  ruecklauf: ["erneut_vorlegen", "beenden"],
+};
+// These need a Votum; so does every `votum` step.
+export const ROUTE_VOTUM_REQUIRED = new Set([
+  "verweigert",
+  "nicht_gebilligt",
+  "zurueckgegeben",
+  "mitgezeichnet_mit_anmerkung",
+]);
+// These stop the route and hand it back to the initiator.
+export const ROUTE_REFUSALS = new Set(["verweigert", "nicht_gebilligt", "zurueckgegeben"]);
 
 export interface RouteEntry {
   kind: RouteKind;
   assignee_type: AssigneeType;
   assignee: string;
   note: string | null;
+  // At the start: beside the entry before it (P109-S2).
+  parallel?: boolean;
 }
 
 export interface RouteStep extends RouteEntry {
@@ -3608,6 +3642,14 @@ export interface RouteStep extends RouteEntry {
   closed_by: string | null;
   closed_at: string | null;
   close_reason: string | null;
+  // P109-S2/S3: outcome, Votum, document versions seen, the refused steps a
+  // Rücklauf hands back, and „i.A."/„i.V." with the person stood in for.
+  outcome: string | null;
+  votum: string | null;
+  versions_seen: { document_id: string; version_number: number }[] | null;
+  refers_to: string[] | null;
+  signing_basis: string | null;
+  acting_for: string | null;
 }
 
 export interface CirculationRoute {
@@ -3617,6 +3659,8 @@ export interface CirculationRoute {
   created_by: string;
   can_edit: boolean;
   steps: RouteStep[];
+  // P109-S4: the open steps the caller may close (`on_behalf_of`: as deputy).
+  closable?: { step_id: string; on_behalf_of: string | null }[];
 }
 
 export async function createCase(
@@ -3660,7 +3704,15 @@ function routeChange(method: string, body: unknown): RequestInit {
 export async function addRouteStep(
   token: string,
   instanceId: string,
-  params: { step: RouteEntry; index: number | null; reason: string; expectedVersion: number | null }
+  params: {
+    step: RouteEntry;
+    index: number | null;
+    reason: string;
+    expectedVersion: number | null;
+    // Beside the future position at `index` / beside the open steps now.
+    parallel?: boolean;
+    withCurrent?: boolean;
+  }
 ): Promise<CirculationRoute> {
   const response = await request(
     "workflow-service",
@@ -3668,6 +3720,8 @@ export async function addRouteStep(
     routeChange("POST", {
       step: params.step,
       index: params.index,
+      parallel: params.parallel ?? false,
+      with_current: params.withCurrent ?? false,
       reason: params.reason,
       expected_version: params.expectedVersion,
     }),
@@ -3694,13 +3748,20 @@ export async function removeRouteStep(
 export async function reorderRoute(
   token: string,
   instanceId: string,
-  params: { stepIds: string[]; reason: string; expectedVersion: number | null }
+  params: {
+    stepIds?: string[];
+    // One list of step ids per position (parallel steps share one).
+    groups?: string[][];
+    reason: string;
+    expectedVersion: number | null;
+  }
 ): Promise<CirculationRoute> {
   const response = await request(
     "workflow-service",
     `instances/${encodeURIComponent(instanceId)}/route/order`,
     routeChange("PUT", {
-      step_ids: params.stepIds,
+      step_ids: params.stepIds ?? null,
+      groups: params.groups ?? null,
       reason: params.reason,
       expected_version: params.expectedVersion,
     }),
@@ -3712,7 +3773,13 @@ export async function reorderRoute(
 export async function recallRouteStep(
   token: string,
   instanceId: string,
-  params: { redirect: RouteEntry; reason: string; expectedVersion: number | null }
+  params: {
+    redirect: RouteEntry;
+    reason: string;
+    expectedVersion: number | null;
+    // Which open step, when several run in parallel.
+    stepId?: string | null;
+  }
 ): Promise<CirculationRoute> {
   const response = await request(
     "workflow-service",
@@ -3721,6 +3788,33 @@ export async function recallRouteStep(
       redirect: params.redirect,
       reason: params.reason,
       expected_version: params.expectedVersion,
+      step_id: params.stepId ?? null,
+    }),
+    token
+  );
+  return response.json();
+}
+
+// Closing one open step with its outcome and Votum (P109-S2/S4).
+export async function closeRouteStep(
+  token: string,
+  instanceId: string,
+  stepId: string,
+  params: {
+    outcome: string;
+    votum: string | null;
+    expectedVersion: number | null;
+    onBehalfOf?: string | null;
+  }
+): Promise<CirculationRoute> {
+  const response = await request(
+    "workflow-service",
+    `instances/${encodeURIComponent(instanceId)}/route/steps/${encodeURIComponent(stepId)}/close`,
+    routeChange("POST", {
+      outcome: params.outcome,
+      votum: params.votum,
+      expected_version: params.expectedVersion,
+      on_behalf_of_principal_id: params.onBehalfOf ?? null,
     }),
     token
   );

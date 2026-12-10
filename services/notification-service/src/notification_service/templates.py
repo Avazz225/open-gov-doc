@@ -123,6 +123,19 @@ EMAIL_TEMPLATE_USE_CASES: list[dict[str, object]] = [
         "placeholders": ["kind", "note", "reason", "instance_id", "business_key", "link"],
     },
     {
+        "use_case": "workflow.route.step_closed",
+        "description": "Umlaufmappe liegt bei Ihnen, kommt zurück oder ist abgeschlossen (P109-S4)",
+        "placeholders": [
+            "kind",
+            "closed_kind",
+            "outcome",
+            "votum",
+            "instance_id",
+            "business_key",
+            "link",
+        ],
+    },
+    {
         "use_case": "workflow.instance.modified",
         "description": "Vorgang administrativ geändert, Beanspruchung aufgehoben (seit P93-S2)",
         "placeholders": ["task_name", "instance_id", "business_key", "operation", "reason", "link"],

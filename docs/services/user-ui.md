@@ -576,6 +576,22 @@ New `IconRail` entry "Umlaufmappen" (🗃️, `WorkspaceView` extended by `"case
 - **Tests:** `circulation-route.test.tsx` (7); e2e `circulation.spec.ts` (start a folder, add a
   co-signer, strike a step, send back to the author; no overflow at 1400/768/390).
 
+### Geschäftsgang in the route editor and the Zeichnungsleiste (P109-S4, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md))
+
+- **Kinds:** Mitzeichnen, Votum, Zur Kenntnis, Bearbeiten, Billigen, Schlusszeichnen (older „Zeichnen"
+  steps still show); „Neue Umlaufmappe" can put a step „parallel zum vorherigen Schritt".
+- **Positions:** parallel steps share one numbered entry („1. Parallel (2 Schritte)"); moving acts on a
+  whole position (`reorderRoute` with `groups`); adding offers next/end with „parallel" or „parallel zum
+  aktuellen Schritt"; with several open steps each has its own „… zurückholen" (`stepId`).
+- **Closing:** for each step in the route's `closable` list „Abschließen …" (or „Abschließen für X …" as
+  deputy, „Rücklauf entscheiden …" for a Rücklauf) opens the outcome of its kind and the Votum - required
+  for a refusal, an Anmerkung and a Votum step; a refusal says the folder goes back to the author
+  (`closeRouteStep`). Needs no edit rights; the server checks again.
+- **Zeichnungsleiste** (`components/SigningStrip.tsx`) below the route: kind, who (with „i.A." or „i.V.
+  für"), outcome, Votum, when and the version of each document seen; choosing a document shows its
+  version per signature and „seitdem geändert" when it has a newer one. The PDF page follows in S4b.
+- **Tests:** `circulation-route.test.tsx` 11 (+4, two with axe).
+
 ## Hand-folder/work-tray overview (14.2, Post-Roadmap Phase 35 Session 4, [ADR 0146](../adr/0146-hand-folder-cross-index-and-work-tray-browsing.md))
 
 New `IconRail` entry "Hand-Ordner/Arbeitsvorrat" (🗂️, `WorkspaceView` extended by `"handFolders"`, ungated like "Umlaufmappen" — row-level permission filtering already happens server-side). Closes ADR 0118's own named gap: hand folders/work trays previously had NO installation-wide browsing surface, only per-folder (`HandFolderReferencesModal.tsx`).

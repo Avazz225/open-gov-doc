@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { axe } from "jest-axe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CirculationRouteSection, NewCirculationSection } from "@/components/CirculationRoute";
 import { I18nProvider } from "@/i18n";
@@ -10,6 +11,7 @@ const api = vi.hoisted(() => ({
   removeRouteStep: vi.fn(),
   reorderRoute: vi.fn(),
   recallRouteStep: vi.fn(),
+  closeRouteStep: vi.fn(),
   createCase: vi.fn(),
   listProcessDefinitions: vi.fn(),
   lookupUserByUsername: vi.fn(),
@@ -50,6 +52,12 @@ function step(id: string, assignee: string, status: RouteStep["status"], extra =
     closed_by: null,
     closed_at: null,
     close_reason: null,
+    outcome: null,
+    votum: null,
+    versions_seen: null,
+    refers_to: null,
+    signing_basis: null,
+    acting_for: null,
     ...extra,
   };
 }
@@ -62,15 +70,16 @@ const route: CirculationRoute = {
   can_edit: true,
   steps: [
     step("s1", "id-bob", "current"),
-    step("s2", "id-carol", "pending"),
-    step("s3", "Kasse", "pending", { assignee_type: "group", kind: "zeichnen" }),
+    step("s2", "id-carol", "pending", { position: 1 }),
+    step("s3", "Kasse", "pending", { position: 2, assignee_type: "group", kind: "zeichnen" }),
   ],
+  closable: [],
 };
 
-function renderSection() {
+function renderSection(documents?: { id: string; title: string; currentVersion: number }[]) {
   return render(
     <I18nProvider>
-      <CirculationRouteSection token="t" instanceId="inst-1" />
+      <CirculationRouteSection token="t" instanceId="inst-1" documents={documents} />
     </I18nProvider>
   );
 }
@@ -118,6 +127,8 @@ describe("CirculationRouteSection", () => {
       index: 0,
       reason: "Haushalt betroffen",
       expectedVersion: 7,
+      parallel: false,
+      withCurrent: false,
     });
   });
 
@@ -141,7 +152,7 @@ describe("CirculationRouteSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Gruppe Kasse nach vorn" }));
     await screen.findByText("Reihenfolge geändert.");
     expect(api.reorderRoute).toHaveBeenCalledWith("t", "inst-1", {
-      stepIds: ["s3", "s2"],
+      groups: [["s3"], ["s2"]],
       reason: "Zeichnung vorziehen",
       expectedVersion: 7,
     });
@@ -166,7 +177,133 @@ describe("CirculationRouteSection", () => {
       },
       reason: "Anlage fehlt",
       expectedVersion: 7,
+      stepId: null,
     });
+  });
+
+  it("groups parallel steps into one position and adds beside the current one", async () => {
+    api.lookupUserByUsername.mockResolvedValue({ id: "id-dora", username: "dora" });
+    api.addRouteStep.mockResolvedValue(route);
+    api.getCirculationRoute.mockResolvedValue({
+      ...route,
+      steps: [step("s1", "id-bob", "current"), step("s2", "id-carol", "current")],
+    });
+    renderSection();
+    const list = await screen.findByRole("list", { name: "Laufweg" });
+    const [position] = within(list).getAllByRole("listitem");
+    expect(position).toHaveTextContent("1. Parallel (2 Schritte)");
+    expect(position).toHaveTextContent("Bob");
+    expect(position).toHaveTextContent("Carol");
+    // Two open steps: each is recalled on its own.
+    expect(screen.getByRole("button", { name: "Carol zurückholen …" })).toBeInTheDocument();
+
+    await fillReason();
+    const form = screen.getByRole("form", { name: "Schritt hinzufügen" });
+    fireEvent.change(within(form).getByLabelText("Benutzername"), { target: { value: "dora" } });
+    fireEvent.change(within(form).getByLabelText("Position"), {
+      target: { value: "withCurrent" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Hinzufügen" }));
+    await screen.findByText("Schritt hinzugefügt.");
+    expect(api.addRouteStep).toHaveBeenCalledWith(
+      "t",
+      "inst-1",
+      expect.objectContaining({ index: null, parallel: false, withCurrent: true })
+    );
+  });
+
+  it("closes the caller's own step; a refusal needs a Votum", async () => {
+    api.getCirculationRoute.mockResolvedValue({
+      ...route,
+      can_edit: false,
+      closable: [{ step_id: "s1", on_behalf_of: null }],
+    });
+    api.closeRouteStep.mockResolvedValue(route);
+    const { container } = renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: "Abschließen …" }));
+    const form = screen.getByRole("form", { name: "Schritt abschließen" });
+    expect(within(form).getByLabelText("Ergebnis")).toHaveDisplayValue("Mitgezeichnet");
+    fireEvent.change(within(form).getByLabelText("Ergebnis"), {
+      target: { value: "verweigert" },
+    });
+    const submit = within(form).getByRole("button", { name: "Abschließen" });
+    expect(submit).toBeDisabled();
+    expect(within(form).getByRole("note")).toHaveTextContent("als Rücklauf an Alice");
+    fireEvent.change(within(form).getByLabelText("Votum (Pflichtfeld)"), {
+      target: { value: "Haushaltsmittel fehlen" },
+    });
+    expect(await axe(container)).toHaveNoViolations();
+    fireEvent.click(submit);
+    await screen.findByText("Schritt abgeschlossen – die Mappe geht an den Verfasser zurück.");
+    expect(api.closeRouteStep).toHaveBeenCalledWith("t", "inst-1", "s1", {
+      outcome: "verweigert",
+      votum: "Haushaltsmittel fehlen",
+      expectedVersion: 7,
+      onBehalfOf: null,
+    });
+  });
+
+  it("closes as deputy and decides a Rücklauf", async () => {
+    api.getCirculationRoute.mockResolvedValue({
+      ...route,
+      can_edit: false,
+      steps: [
+        step("s0", "id-bob", "done", { outcome: "verweigert", votum: "Zu teuer" }),
+        step("s1", "id-alice", "current", { position: 1, kind: "ruecklauf", refers_to: ["s0"] }),
+      ],
+      closable: [{ step_id: "s1", on_behalf_of: "id-alice" }],
+    });
+    api.closeRouteStep.mockResolvedValue(route);
+    renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: "Rücklauf entscheiden …" }));
+    const form = screen.getByRole("form", { name: "Schritt abschließen" });
+    expect(form).toHaveTextContent("Sie handeln in Vertretung für Alice (i.V.).");
+    expect(within(form).getByLabelText("Ergebnis")).toHaveDisplayValue("Erneut vorlegen");
+    fireEvent.click(within(form).getByRole("button", { name: "Abschließen" }));
+    await screen.findByText("Schritt abgeschlossen.");
+    expect(api.closeRouteStep).toHaveBeenCalledWith("t", "inst-1", "s1", {
+      outcome: "erneut_vorlegen",
+      votum: null,
+      expectedVersion: 7,
+      onBehalfOf: "id-alice",
+    });
+  });
+
+  it("shows the Zeichnungsleiste, per document with a changed version", async () => {
+    api.getCirculationRoute.mockResolvedValue({
+      ...route,
+      instance_status: "completed",
+      steps: [
+        step("s1", "id-bob", "done", {
+          outcome: "mitgezeichnet_mit_anmerkung",
+          votum: "Frist prüfen",
+          closed_by: "id-bob",
+          closed_at: "2026-12-01T09:00:00Z",
+          versions_seen: [{ document_id: "d1", version_number: 2 }],
+        }),
+        step("s2", "id-carol", "done", {
+          position: 1,
+          kind: "schlusszeichnen",
+          outcome: "gezeichnet",
+          closed_by: "id-carol",
+          closed_at: "2026-12-02T09:00:00Z",
+          signing_basis: "i.V.",
+          acting_for: "id-alice",
+          versions_seen: [{ document_id: "d1", version_number: 3 }],
+        }),
+      ],
+    });
+    const { container } = renderSection([{ id: "d1", title: "Vermerk", currentVersion: 3 }]);
+    const strip = await screen.findByRole("region", { name: "Zeichnungsleiste" });
+    const rows = within(strip).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("Mitgezeichnet mit Anmerkung");
+    expect(rows[1]).toHaveTextContent("Frist prüfen");
+    expect(rows[1]).toHaveTextContent("Vermerk v2");
+    expect(rows[2]).toHaveTextContent("Carol i.V. für Alice");
+    fireEvent.change(within(strip).getByLabelText("Dokument"), { target: { value: "d1" } });
+    expect(rows[1]).toHaveTextContent("Version 2 – seitdem geändert (jetzt Version 3)");
+    expect(within(strip).getAllByRole("row")[2]).toHaveTextContent(/Version 3$/);
+    expect(await axe(container)).toHaveNoViolations();
   });
 
   it("is read-only without edit rights", async () => {
@@ -174,6 +311,7 @@ describe("CirculationRouteSection", () => {
     renderSection();
     await screen.findByRole("list");
     expect(screen.queryByLabelText("Begründung der Änderung")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Abschließen …" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Zurückholen …" })).toBeNull();
   });
 });
