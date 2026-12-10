@@ -14,6 +14,12 @@ image tags.
     scripts/versions.py bump patch document-service user-ui …
     scripts/versions.py release 1.0.1 --notes "…"
     scripts/versions.py check
+    scripts/versions.py changed
+
+`changed` (P107-S5, ADR 0291) lists the components whose files - or the
+workspace libraries they use - changed since the latest release while their
+version is still the released one: candidates for `bump` before the next
+release. `check` prints the same as a note.
 
 `bump` changes only the version fields; the changelog entry
 (`CHANGELOG.md`) is written by hand, naming the closed CVE ids. Standard
@@ -24,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import date
@@ -164,6 +171,8 @@ def release(version: str, notes: str) -> None:
         "version": version,
         "date": date.today().isoformat(),
         "notes": notes,
+        # P107-S5: where the release stands, for `changed`.
+        "commit": _git("rev-parse", "HEAD"),
         "components": {c.name: {"kind": c.kind, "version": c.version} for c in found},
     }
     target.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -221,8 +230,111 @@ def check() -> int:
                     )
     for line in problems:
         print(line, file=sys.stderr)
+    # A note, not a problem: raising is due before the next release.
+    _, pending = changed_since_release()
+    if pending:
+        names = ", ".join(name for name, _, _ in pending)
+        print(f"Hinweis: seit dem Release geändert, nicht angehoben: {names} (versions.py changed)")
     print("Versionen stimmig" if not problems else f"{len(problems)} Probleme")
     return 1 if problems else 0
+
+
+# --- what changed since the release (P107-S5) -------------------------------------
+
+
+def _git(*args: str) -> str | None:
+    try:
+        out = subprocess.run(
+            ["git", *args], cwd=ROOT, capture_output=True, text=True, check=True
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return out or None
+
+
+def _release_commit(manifest_path: Path, manifest: dict) -> str | None:
+    """The manifest's `commit`, else the commit that added the manifest."""
+    if manifest.get("commit"):
+        return manifest["commit"]
+    added = _git(
+        "log", "--diff-filter=A", "--format=%H", "--", str(manifest_path.relative_to(ROOT))
+    )
+    return added.splitlines()[-1] if added else None
+
+
+_WORKSPACE_DEP = re.compile(r'^\s*"(dms-[a-z0-9-]+)', re.MULTILINE)
+
+
+def _workspace_deps(component: Component) -> set[str]:
+    """The workspace libraries a Python component names in its dependencies."""
+    if component.path.name != "pyproject.toml":
+        return set()
+    text = component.path.read_text(encoding="utf-8")
+    block = re.search(r"(?ms)^dependencies\s*=\s*\[(.*?)^\]", text)
+    return set(_WORKSPACE_DEP.findall(block.group(1))) if block else set()
+
+
+def changed_since_release() -> tuple[str | None, list[tuple[str, str, list[str]]]]:
+    """(release, [(component, version, reasons)]) for components changed since
+    the latest release whose version is still the released one."""
+    product = VERSION_FILE.read_text(encoding="utf-8").strip() if VERSION_FILE.exists() else None
+    if not product:
+        return None, []
+    manifest_path = RELEASES / f"{product}.json"
+    if not manifest_path.exists():
+        return product, []
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    commit = _release_commit(manifest_path, manifest)
+    if commit is None:
+        return product, []
+    # Committed since the release, plus what isn't committed yet.
+    paths = set((_git("diff", "--name-only", commit, "HEAD") or "").splitlines())
+    paths |= set((_git("diff", "--name-only", "HEAD") or "").splitlines())
+    paths |= set((_git("ls-files", "--others", "--exclude-standard") or "").splitlines())
+    paths = {p for p in paths if "/tests/" not in p and not p.endswith(".md")}
+    found = components()
+    by_name = {c.name: c for c in found}
+    directly: dict[str, list[str]] = {}
+    for c in found:
+        folder = str(c.path.parent.relative_to(ROOT)) + "/"
+        if c.kind == "addin":
+            # An add-in manifest shares its folder with the add-in's code
+            # (its own component); only the manifest file counts.
+            hits = [c.relative] if c.relative in paths else []
+        else:
+            hits = sorted(p for p in paths if p.startswith(folder))
+        if hits:
+            directly[c.name] = hits
+    released = manifest.get("components", {})
+    result = []
+    for c in found:
+        entry = released.get(c.name)
+        if entry is None or _key(c.version) > _key(entry["version"]):
+            continue  # new since the release, or already raised
+        reasons = []
+        if c.name in directly:
+            reasons.append(f"{len(directly[c.name])} Datei(en), z. B. {directly[c.name][0]}")
+        libs = sorted(d for d in _workspace_deps(c) if d in directly and d in by_name)
+        if libs:
+            reasons.append("nutzt geänderte Bibliotheken: " + ", ".join(libs))
+        if reasons:
+            result.append((c.name, c.version, reasons))
+    return product, result
+
+
+def changed() -> int:
+    product, result = changed_since_release()
+    if product is None:
+        print("Kein Release (VERSION fehlt)")
+        return 0
+    for name, version, reasons in result:
+        print(f"{name} {version}: " + "; ".join(reasons))
+    print(
+        f"{len(result)} Komponente(n) seit {product} geändert, aber nicht angehoben"
+        if result
+        else f"Seit {product} ist jede geänderte Komponente angehoben"
+    )
+    return 1 if result else 0
 
 
 def _key(version: str) -> tuple[int, int, int]:
@@ -243,6 +355,7 @@ def main(argv: list[str] | None = None) -> int:
     rel.add_argument("version")
     rel.add_argument("--notes", default="")
     sub.add_parser("check")
+    sub.add_parser("changed", help="seit dem Release geändert, aber nicht angehoben")
     args = parser.parse_args(argv)
 
     if args.command == "list":
@@ -270,6 +383,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "release":
         release(args.version, args.notes)
         return 0
+    if args.command == "changed":
+        return changed()
     return check()
 
 

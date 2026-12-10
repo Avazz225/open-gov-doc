@@ -94,8 +94,8 @@ async def delete_unstarted_case(session: AsyncSession, case_id: str) -> None:
     """P68-S1 (incidental fix, see main.py's `create_case`): rollback-only
     helper for the narrow window between committing a new `Case` row and
     successfully starting its workflow instance - NOT a general "delete a
-    case" capability (this codebase deliberately has none; cases are
-    otherwise never deleted). The row it removes was never returned to any
+    case" capability (a case otherwise goes only through destruction or,
+    since P107-S5, the admin's probe-case deletion). The row it removes was never returned to any
     caller and never externally observable as a real case, since the
     request that created it is about to fail with `400` before it returns
     anything."""
@@ -504,6 +504,7 @@ async def destroy_case(
     triggered_by: str | None,
     trigger: str = "retention_expiry",
     reason: str | None = None,
+    full: bool = False,
 ) -> CaseDeletionRegisterEntry:
     """Destroys a due case (P89-S1, ADR 0235): its document references and
     pseudonymized attribute values always go - they are the case's contents.
@@ -524,7 +525,7 @@ async def destroy_case(
     await session.execute(
         delete(PseudonymizedAttribute).where(PseudonymizedAttribute.case_id == case.id)
     )
-    if case.full_deletion:
+    if case.full_deletion or full:
         await session.delete(case)
         mode = "deleted"
     else:
@@ -545,6 +546,26 @@ async def destroy_case(
     session.add(entry)
     await session.flush()
     return entry
+
+
+def check_deletable_probe(case: Case, active_references: int) -> None:
+    """A probe case (P107-S5, ADR 0291) may be deleted by an admin when it
+    holds no documents, was never handed to an archive and runs no process.
+    Anything else is a real record and goes through retention and
+    destruction."""
+    if case.destroyed_at is not None:
+        raise CaseNotDueError(f"Umlaufmappe {case.id!r} ist bereits vernichtet")
+    if case.archived_at is not None:
+        raise CaseNotDueError(f"Umlaufmappe {case.id!r} ist ausgesondert - nur Vernichtung")
+    if active_references:
+        raise CaseNotDueError(
+            f"Umlaufmappe {case.id!r} enthält {active_references} Dokument(e) - kein Probevorgang"
+        )
+    if case.status == "open" and case.process_instance_id:
+        raise CaseNotDueError(
+            f"Umlaufmappe {case.id!r} hat einen laufenden Prozess - zuerst beenden "
+            f"(POST /instances/{case.process_instance_id}/terminate)"
+        )
 
 
 async def list_deletion_register(

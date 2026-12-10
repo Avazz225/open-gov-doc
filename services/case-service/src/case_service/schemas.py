@@ -154,6 +154,12 @@ class RevealedAttributeOut(BaseModel):
     pseudonymized_at: datetime
 
 
+class CaseDeleteIn(BaseModel):
+    """Deleting a probe case (P107-S5, ADR 0291): why, for the register."""
+
+    reason: str = Field(min_length=3, max_length=1024)
+
+
 class CaseDestroyedOut(BaseModel):
     """Result of `POST /cases/{id}/destroy` (P89-S1, ADR 0235) - what the
     deletion register (P89-S2) records about a case that no longer has a
@@ -174,7 +180,7 @@ class CaseDeletionRegisterEntryOut(BaseModel):
     id: str
     case_id: str
     vorgangsnummer: str | None
-    trigger: Literal["retention_expiry", "restore_reconciliation"]
+    trigger: Literal["retention_expiry", "restore_reconciliation", "admin_deletion"]
     mode: Literal["tombstone", "deleted"]
     document_reference_count: int
     reason: str | None

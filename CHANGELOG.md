@@ -9,6 +9,15 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Probe cases can be deleted** (P107-S5, [ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md);
+  case-service): records disposal administration deletes a case without documents, never archived and
+  without a running process (e.g. left by a load test), with a reason, a deletion-register entry and the
+  audit ledger.
+
+- **`versions.py changed`** (P107-S5): lists components changed since the last release - their files or
+  a workspace library they use - that weren't raised yet; `check` shows it as a note, and `release`
+  records the commit.
+
 - **Archive and integration keys can be rotated** (P107-S4, [ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md);
   dms-common, archival-, integration-service): add a key, name it current, and move the stored values
   onto it in batches (`POST /encryption/rewrap`, `POST /secrets/rewrap`). Encrypted archive copies,
@@ -609,6 +618,10 @@ versions per [SemVer](https://semver.org/).
 
 ### Fixed
 
+- **Debian packages are compared by their source version** (P107-S5, monitoring-service, dms-common):
+  a binary versioned apart from its source package (a binNMU `+b1`, or a separate binary version) was
+  compared by its own version against records that give source versions.
+
 - **config-service's default audit-service address** (P107-S3): port 8012 instead of 8002. Compose and
   Helm set the right address; only a run outside the containers was affected.
 
@@ -736,6 +749,11 @@ versions per [SemVer](https://semver.org/).
   moment; it now answers with the existing node — permission-service.
 
 ### Security
+
+- **Development tooling of the frontends** (P107-S5): vitest 5 with vite 7 and the non-breaking fixes in
+  all six apps close the `npm audit` findings of the build and test tools (none was in an image).
+  Playwright stays at 1.48.0, matching the cached browser build; its finding concerns only browser
+  downloads.
 
 - **Deletion registers and the installation's topology were readable by every signed-in user**
   (P106-S3, [ADR 0290](docs/adr/0290-fault-tolerance-and-kubernetes-hardening.md)): `GET
@@ -906,7 +924,7 @@ all without a fix in their distribution.
   132 medium, 24 low, 53 unrated. They
   are picked up by the next image build once Debian publishes fixes; the daily scan reports them.
 - Development-only findings of `npm audit` (vite, vitest, playwright as next's optional peer) are not in
-  any image; they are a follow-up.
+  any image; they are a follow-up. *(Closed in P107-S5 except Playwright.)*
 
 ## [1.0.0] — 2026-11-30
 

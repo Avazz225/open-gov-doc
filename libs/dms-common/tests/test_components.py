@@ -45,6 +45,28 @@ Version: 3.5.5-1~deb13u1
     props = {p["name"]: p["value"] for p in component["properties"]}
     assert props["dms:source"] == "openssl"
     assert props["dms:distro"] == "debian:13"
+    assert props["dms:source_version"] == "3.5.5-1~deb13u1"
+
+
+def test_debian_components_carry_the_source_version_when_it_differs():
+    """P107-S5 (ADR 0291): a binNMU or separately versioned binary names its
+    source version in parentheses; without them it is the binary's."""
+    text = """Package: libc6
+Status: install ok installed
+Source: glibc (2.41-12)
+Version: 2.41-12+b1
+
+Package: zlib1g
+Status: install ok installed
+Source: zlib
+Version: 1:1.3.dfsg+really1.3.1-1+b1
+"""
+    by_name = {
+        c["name"]: {p["name"]: p["value"] for p in c["properties"]}
+        for c in components._parse_dpkg_status(text, "debian:13")
+    }
+    assert by_name["libc6"]["dms:source_version"] == "2.41-12"
+    assert by_name["zlib1g"]["dms:source_version"] == "1:1.3.dfsg+really1.3.1-1+b1"
 
 
 def test_os_release_and_interpreter(tmp_path):

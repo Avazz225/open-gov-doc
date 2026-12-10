@@ -3,6 +3,7 @@ OSV ranges, and matching against the inventory - pure functions."""
 
 import pytest
 from monitoring_service import vulnerabilities as v
+from monitoring_service import vulnerability_scan as vs
 from monitoring_service.components_inventory import ServiceComponents
 
 
@@ -158,6 +159,62 @@ def test_debian_record_matches_by_source_package_and_release_only():
     assert finding.component == "libssl3t64"
     assert finding.ecosystem == "Debian:13"  # the Debian:12 entry doesn't apply to this image
     assert finding.affected is False  # 3.5.5 is past the fix 3.3.2
+
+
+def test_debian_compares_the_source_version_not_the_binary_one():
+    """P107-S5 (ADR 0291): records give source versions. A binary versioned
+    apart from its source (`libc-bin 2.41-13` from glibc `2.41-11`) is
+    compared by the source version; an older inventory without the property
+    drops the binNMU suffix (`+b1`)."""
+    record = {
+        "id": "DEBIAN-CVE-2025-0001",
+        "affected": [
+            {
+                "package": {"ecosystem": "Debian:13", "name": "glibc"},
+                "ranges": [
+                    {"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "2.41-12"}]}
+                ],
+            }
+        ],
+    }
+
+    def services(**props):
+        return {
+            "s": ServiceComponents(
+                service="s",
+                kind="service",
+                document={
+                    "components": [
+                        _component("libc6", "2.41-11+b1", "Debian", source="glibc",
+                                   distro="debian:13", **props)
+                    ]
+                },
+            )
+        }  # fmt: skip
+
+    [hit] = v.match([record], services(source_version="2.41-11"))
+    assert hit.affected is True and hit.version == "2.41-11"
+    # A binary versioned apart (`2.41-13`) built from the vulnerable source:
+    [apart] = v.match(
+        [record],
+        {
+            "s": ServiceComponents(
+                service="s",
+                kind="service",
+                document={
+                    "components": [
+                        _component("libc-bin", "2.41-13", "Debian", source="glibc",
+                                   source_version="2.41-11", distro="debian:13")
+                    ]
+                },
+            )
+        },
+    )  # fmt: skip
+    assert apart.affected is True
+    # An inventory from before: the binNMU suffix is dropped.
+    [old] = v.match([record], services())
+    assert old.version == "2.41-11"
+    assert vs.batch_queries(services(source_version="2.41-11"))[0]["version"] == "2.41-11"
 
 
 def test_alpine_record_and_unknown_ecosystems():

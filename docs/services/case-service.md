@@ -268,6 +268,17 @@ as `initial_data.dms_route`. When workflow-service refuses the start with `422` 
 group), `POST /cases` now answers `422` with that detail and removes the just-created row - before, the
 `422` surfaced as a `500` and left an unstarted case behind. Test: `test_circulation_case_needs_a_route`.
 
+## Deleting probe cases (P107-S5, [ADR 0291](../adr/0291-leftover-gaps-search-configuration-audit-keys.md))
+
+- `POST /cases/{id}/delete {reason}` (records disposal administration, `admin.deletion`) removes a case
+  left behind by a test or a load run.
+- **Only a probe case:** no active document reference, never archived, no running process. A process
+  still running is named with its terminate call (`POST /instances/{id}/terminate`); anything else
+  goes through retention and destruction. `409` with the reason otherwise.
+- **The trail:** the same as a destruction: a deletion-register entry with trigger `admin_deletion`, the
+  reason and the admin, and `case.destroyed` for audit-service's ledger. The row goes entirely
+  (`mode: deleted`), and its permission resource with it.
+
 ## Open Points
 
 - ~~**No destruction for cases**~~ (ADR 0235, never listed here before) — **built in P89-S1/S2**:

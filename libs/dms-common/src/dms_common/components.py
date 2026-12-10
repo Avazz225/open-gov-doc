@@ -94,10 +94,18 @@ def _parse_dpkg_status(text: str, distro: str | None = None) -> list[dict]:
         purl = f"pkg:deb/debian/{name}@{version}" + (f"?arch={arch}" if arch else "")
         # Security records name the source package (`openssl`), not the
         # binaries built from it (`libssl3t64`) - P100-S2.
-        source = (fields.get("Source") or name).split(" ", 1)[0]
+        source_field = fields.get("Source") or name
+        source = source_field.split(" ", 1)[0]
+        # ... and the source package's version (P107-S4/S5, ADR 0291): a
+        # binary rebuilt without a source change (binNMU, `+b1`) or versioned
+        # apart carries it in parentheses (`glibc (2.36-9+deb12u4)`).
+        source_version = version
+        if "(" in source_field and source_field.rstrip().endswith(")"):
+            source_version = source_field.rsplit("(", 1)[1].rstrip(") ").strip() or version
         properties = [
             {"name": "dms:ecosystem", "value": "Debian"},
             {"name": "dms:source", "value": source},
+            {"name": "dms:source_version", "value": source_version},
         ]
         if distro:
             properties.append({"name": "dms:distro", "value": distro})

@@ -46,6 +46,7 @@ from case_service.schemas import (
     CaseArchivalConfigOut,
     CaseArchiveStatusOut,
     CaseCreate,
+    CaseDeleteIn,
     CaseDeletionRegisterEntryOut,
     CaseDestroyedOut,
     CaseDocumentAdd,
@@ -986,6 +987,51 @@ async def destroy_case(
             detail=f"Dokumente in aktiver Quarantäne: {', '.join(sorted(quarantined))}",
         )
     entry = await repository.destroy_case(session, case, now=now, triggered_by=x_dms_principal)
+    await session.commit()
+    await _publish_case_destroyed(entry)
+    return CaseDestroyedOut(
+        case_id=case_id,
+        vorgangsnummer=entry.vorgangsnummer,
+        mode=entry.mode,
+        destroyed_at=now,
+        document_reference_count=entry.document_reference_count,
+    )
+
+
+@app.post("/cases/{case_id}/delete", response_model=CaseDestroyedOut)
+async def delete_probe_case(
+    case_id: str,
+    payload: CaseDeleteIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> CaseDestroyedOut:
+    """Deletes a probe case (P107-S5, ADR 0291): one without documents, never
+    archived, without a running process - e.g. left behind by a load test.
+    Records disposal administration (`admin.deletion`), a reason, and the
+    same trail as a destruction: the deletion register (`admin_deletion`)
+    and `case.destroyed` for audit-service's ledger. The row goes entirely."""
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    if not await app.state.permission_client.has_permission(x_dms_principal, "admin.deletion"):
+        raise HTTPException(
+            status_code=403, detail="Fehlende Domain-Admin-Rolle 'Löschadministration'"
+        )
+    case = await _get_case_or_404(session, case_id)
+    references = await repository.get_active_references(session, case_id)
+    try:
+        repository.check_deletable_probe(case, len(references))
+    except repository.CaseNotDueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    now = datetime.now(UTC)
+    entry = await repository.destroy_case(
+        session,
+        case,
+        now=now,
+        triggered_by=x_dms_principal,
+        trigger="admin_deletion",
+        reason=payload.reason.strip(),
+        full=True,
+    )
     await session.commit()
     await _publish_case_destroyed(entry)
     return CaseDestroyedOut(

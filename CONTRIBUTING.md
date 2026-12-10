@@ -15,6 +15,8 @@ This project is built across many individual work sessions (see [`IMPLEMENTATION
      release** (`python3 scripts/versions.py bump patch|minor|major <names>`: patch for fixes and
      dependency updates, minor for compatible new functions, major for breaking changes);
    - the change is noted under `## [Unreleased]` in `CHANGELOG.md` (security fixes with their CVE ids);
+   - `python3 scripts/versions.py changed` lists what changed since the last release (its files, or a
+     workspace library it uses) but wasn't raised yet (since P107-S5; `check` shows it as a note);
    - a release session runs `scripts/versions.py release <version>` and `check`;
    - **security fixes have deadlines** (since P105-S63,
      [`docs/security/schwachstellen-fristen.md`](docs/security/schwachstellen-fristen.md)): a release

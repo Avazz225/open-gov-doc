@@ -226,7 +226,7 @@ Package `aussonderung/` (`service.py`, `api.py`); the messages come from `dms_xd
   the archive simulator (below). An outgoing message lands in `ausgang/` only when the configuration's
   transport is `exchange` (S14 copied it for `manual` too). Answers 0403/0402 that come in through the
   inbox or the exchange folder go to the Abgabe records (next section).
-- **Not yet:** four-eyes on the configuration.
+- ~~**Not yet:** four-eyes on the configuration.~~ Since P107-S2 (see „Four-eyes option" above).
 
 ### Abgabe confirmations 0402/0403 (P105-S15, ADR 0285 Decision 5)
 

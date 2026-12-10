@@ -224,6 +224,19 @@ def _component_name(component: dict, eco: str) -> str:
     return _normalise(eco, component.get("name", ""))
 
 
+def _component_version(component: dict, eco: str) -> str:
+    """The version OSV records compare against: for Debian the source
+    package's (P107-S5, ADR 0291) - an inventory from before names none, then
+    the binary's without a binNMU suffix (`+b1`)."""
+    version = component.get("version", "") or ""
+    if eco != "Debian":
+        return version
+    for prop in component.get("properties") or []:
+        if prop.get("name") == "dms:source_version" and prop.get("value"):
+            return prop["value"]
+    return re.sub(r"\+b\d+$", "", version)
+
+
 def _release_matches(component: dict, eco: str, release: str) -> bool:
     """`Debian:13` vs `debian:13`; `Alpine:v3.21` vs `alpine:3.21.3`. No release
     on the record means any."""
@@ -298,7 +311,7 @@ def match(
             for service, component in index.get((eco, wanted), []):
                 if not _release_matches(component, eco, release):
                     continue
-                version = component.get("version", "")
+                version = _component_version(component, eco)
                 finding = Finding(
                     service=service.service,
                     kind=service.kind,

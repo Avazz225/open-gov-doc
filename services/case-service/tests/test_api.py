@@ -1249,3 +1249,90 @@ def test_the_deletion_register_needs_deletion_or_retention_administration(client
     assert client.get("/deletion-register", headers={"X-DMS-Principal": ""}).status_code == 401
     other = {"X-DMS-Principal": "case-service-test-nobody"}
     assert client.get("/deletion-register", headers=other).status_code == 403
+
+
+# --- Deleting probe cases (P107-S5, ADR 0291) ----------------------------------
+
+DELETION_ADMIN = "case-service-test-deletion-admin"
+
+
+async def _grant_deletion_admin() -> dict:
+    async with httpx.AsyncClient(base_url=PERMISSION_SERVICE_URL) as pc:
+        roles = (await pc.get("/roles")).json()
+        role_id = next(r["id"] for r in roles if r["name"] == "domain-admin-deletion")
+        existing = (
+            await pc.get("/role-assignments", params={"principal_id": DELETION_ADMIN})
+        ).json()
+        if not any(a["role_id"] == role_id for a in existing):
+            (
+                await pc.post(
+                    "/role-assignments",
+                    json={
+                        "principal_type": "user",
+                        "principal_id": DELETION_ADMIN,
+                        "role_id": role_id,
+                        "resource_id": "root",
+                    },
+                )
+            ).raise_for_status()
+    return {"X-DMS-Principal": DELETION_ADMIN}
+
+
+async def _probe_case(session, *, status="closed", process_instance_id=None, documents=()):
+    case = await repository.create_case(
+        session,
+        case_id=f"case-{uuid.uuid4()}",
+        name="Lasttest 17",
+        object_type_id=None,
+        attributes={},
+        process_definition_id=1,
+        process_instance_id=process_instance_id,
+        created_by="loadtest",
+    )
+    for document in documents:
+        await repository.add_document_reference(
+            session, case.id, document_id=document, added_by="loadtest"
+        )
+    if status == "closed":
+        await repository.close_case(session, case, snapshots={})
+    await session.commit()
+    return case
+
+
+async def test_an_admin_deletes_a_probe_case_with_a_trail(client, session, case_headers):
+    admin = await _grant_deletion_admin()
+    case = await _probe_case(session)
+    body = {"reason": "Lasttest-Rest"}
+    assert client.post(f"/cases/{case.id}/delete", json=body).status_code == 401
+    assert (
+        client.post(f"/cases/{case.id}/delete", json=body, headers=case_headers).status_code == 403
+    )
+    assert (
+        client.post(f"/cases/{case.id}/delete", json={"reason": ""}, headers=admin).status_code
+        == 422
+    )
+
+    deleted = client.post(f"/cases/{case.id}/delete", json=body, headers=admin)
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()["mode"] == "deleted"
+    [entry] = await repository.list_deletion_register(session, case_id=case.id)
+    assert (entry.trigger, entry.reason, entry.triggered_by) == (
+        "admin_deletion",
+        "Lasttest-Rest",
+        DELETION_ADMIN,
+    )
+    assert client.post(f"/cases/{case.id}/delete", json=body, headers=admin).status_code == 404
+
+
+async def test_only_probe_cases_can_be_deleted(client, session, document_id):
+    admin = await _grant_deletion_admin()
+    body = {"reason": "Lasttest-Rest"}
+    with_document = await _probe_case(session, documents=[document_id])
+    refused = client.post(f"/cases/{with_document.id}/delete", json=body, headers=admin)
+    assert refused.status_code == 409 and "kein Probevorgang" in refused.json()["detail"]
+    running = await _probe_case(session, status="open", process_instance_id="inst-1")
+    refused = client.post(f"/cases/{running.id}/delete", json=body, headers=admin)
+    assert refused.status_code == 409 and "/instances/inst-1/terminate" in refused.json()["detail"]
+    archived = await _archived_case(session)
+    refused = client.post(f"/cases/{archived.id}/delete", json=body, headers=admin)
+    assert refused.status_code == 409 and "ausgesondert" in refused.json()["detail"]

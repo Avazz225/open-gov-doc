@@ -95,10 +95,12 @@ User decisions this session:
 7. **What stays open is written down with its reason, not hidden:**
    - CVEs without a fix in the distribution (Debian „unfixed");
    - development-only findings of `npm audit` (vite/vitest/playwright), which aren't in the images;
-     they are a follow-up.
+     they are a follow-up. *Closed in P107-S5 (ADR 0291) except Playwright, which stays pinned to the
+     cached browser build (its finding concerns only the browser download).*
 8. **Verify:** scan again; the full regression runs at the round's close (P103-S5).
-9. **Release:** bump the changed components, write the changelog with the closed CVE ids, then
-   `versions.py release`.
+9. **Release:** bump the changed components (`versions.py changed` lists them since P107-S5: files
+   changed since the release commit, or a workspace library they use; tests and documents don't count),
+   write the changelog with the closed CVE ids, then `versions.py release`, which records the commit.
 
 ## Consequences
 
