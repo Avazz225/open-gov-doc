@@ -653,6 +653,15 @@ access to its document.
 Assigned to nobody by default; a hand-over target can narrow it further to named roles, which
 integration-service reads from `GET /principals/{id}/memberships`.
 
+## Seeded contact roles (P108-S4, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+- `contacts.read` is part of „Jeder" (everyone). Running installations get it once through the seed step
+  `p108-s4-contacts-read-for-everyone`.
+- `contacts-editors` „Kontakte pflegen": `contacts.read`, `contacts.write`.
+- `domain-admin-contacts` „Kontaktverwaltung": additionally `admin.contacts` (merge, anonymise, delete,
+  review, bulk import).
+- Neither role is assigned by default. See `docs/services/contact-service.md`.
+
 ## Open Points
 
 - ~~Real, custom group membership continues to go unresolved~~ — **admin-defined groups with real membership resolution added in Post-Roadmap Phase 22 Session 2**, see "Admin-Creatable Groups" above. **Reworded during Phase 65+'s gap-analysis round** (the "planned as a standalone Phase 24 Session 2" framing was stale — that phase shipped long ago and was extended twice more, ADR 0153/ADR 0171): AD group → internal **role** mapping is real and live (since **P24-S2**, [ADR 0093](../adr/0093-ad-group-role-mapping-simple-1to1-scope-cut.md), extended by ADR 0153/0171), but it maps straight to roles, bypassing this service's own `Group`/`GroupMembership` model entirely — an AD group membership change does NOT automatically populate/sync an admin-defined `Group`'s membership here. That narrower gap remains genuinely open, no concrete trigger identified.

@@ -762,6 +762,20 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
         "An Fachverfahren übergeben",
         ["integration.handover"],
     ),
+    # Contacts (P108-S4, ADR 0292 Decision 2): one shared address book. Every
+    # signed-in user reads it ("everyone" carries `contacts.read`); creating
+    # and changing contacts is this role's; merging, deleting, anonymising
+    # and bulk import the admin role's.
+    (
+        "contacts-editors",
+        "Kontakte pflegen",
+        ["contacts.read", "contacts.write"],
+    ),
+    (
+        "domain-admin-contacts",
+        "Kontaktverwaltung",
+        ["contacts.read", "contacts.write", "admin.contacts"],
+    ),
     # Phase 59 Session 5: `POST`/`DELETE /paired-installations` previously
     # had no permission check at all (only `license_gate`) - any licensed
     # caller could pair with an arbitrary, attacker-controlled installation.
@@ -1231,6 +1245,8 @@ EVERYONE_ROLE_PERMISSIONS: list[str] = [
     # P102-S2 (ADR 0275): annotations others can see go where document.write
     # is; running installations get it through SEED_STEPS.
     "document.annotate",
+    # P108-S4 (ADR 0292): the shared address book is readable by everyone.
+    "contacts.read",
 ]
 
 
@@ -1274,6 +1290,8 @@ SEED_STEPS: list[tuple[str, str, str] | tuple[str, str, str, str]] = [
     ("p102-s2-document-annotate-for-everyone", "add", "document.annotate"),
     # P105-S49 (ADR 0288): sharing with other tenants comes with full access.
     ("p105-s49-folder-share-for-vollzugriff", "add", "folder.share", "Vollzugriff"),
+    # P108-S4 (ADR 0292): the shared address book.
+    ("p108-s4-contacts-read-for-everyone", "add", "contacts.read"),
 ]
 
 

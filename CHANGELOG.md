@@ -9,6 +9,15 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **A shared address book** (P108-S4, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
+  new contact-service, permission-, audit-service):
+  - persons and organisations with addresses and communication;
+  - vCard import (with a duplicate check) and export; merging duplicates; anonymising on a deletion
+    request; a privacy review list;
+  - everyone reads it; the roles „Kontakte pflegen" and „Kontaktverwaltung" change it;
+  - every change goes to the audit trail.
+  A running installation creates the new database role once (see `docs/services/contact-service.md`).
+
 - **Value lists in forms, search, imports and packages** (P108-S3, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
   user-ui, search-, import-, config-service):
   - upload, metadata, bulk-edit and search forms offer a choice as a selection;

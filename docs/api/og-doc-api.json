@@ -486,6 +486,257 @@
         ]
       }
     },
+    "/api/contact-service/contacts": {
+      "get": {
+        "summary": "List Contacts",
+        "operationId": "contact-service.list_contacts_contacts_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(person|organisation)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "organisation_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Organisation Id"
+            }
+          },
+          {
+            "name": "include_inactive",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Inactive"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactService.ContactPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "contact-service"
+        ]
+      },
+      "post": {
+        "summary": "Create Contact",
+        "operationId": "contact-service.create_contact_contacts_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactService.ContactIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactService.ContactOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "contact-service"
+        ]
+      }
+    },
+    "/api/contact-service/contacts/{contact_id}": {
+      "get": {
+        "summary": "Get Contact",
+        "operationId": "contact-service.get_contact_contacts__contact_id__get",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Contact Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactService.ContactOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "contact-service"
+        ]
+      },
+      "patch": {
+        "summary": "Update Contact",
+        "operationId": "contact-service.update_contact_contacts__contact_id__patch",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Contact Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactService.ContactPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactService.ContactOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "contact-service"
+        ]
+      }
+    },
     "/api/document-service/documents": {
       "get": {
         "summary": "List Documents",
@@ -2407,6 +2658,85 @@
         ]
       }
     },
+    "/api/object-type-service/value-lists": {
+      "get": {
+        "summary": "List Value Lists",
+        "operationId": "object-type-service.list_value_lists_value_lists_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ObjectTypeService.ValueListSummary"
+                  },
+                  "title": "Response List Value Lists Value Lists Get"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "object-type-service"
+        ]
+      }
+    },
+    "/api/object-type-service/value-lists/{name}": {
+      "get": {
+        "summary": "Get Value List",
+        "operationId": "object-type-service.get_value_list_value_lists__name__get",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "active_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Active Only"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectTypeService.ValueListOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectTypeService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "object-type-service"
+        ]
+      }
+    },
     "/api/search-service/search": {
       "get": {
         "summary": "Search",
@@ -3102,6 +3432,609 @@
         "title": "HTTPValidationError"
       },
       "CaseService.ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "ContactService.Address": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "work",
+              "home",
+              "postal",
+              "other"
+            ],
+            "title": "Kind",
+            "default": "work"
+          },
+          "street": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Street",
+            "default": ""
+          },
+          "house_number": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "House Number",
+            "default": ""
+          },
+          "postal_code": {
+            "type": "string",
+            "maxLength": 16,
+            "title": "Postal Code",
+            "default": ""
+          },
+          "city": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "City",
+            "default": ""
+          },
+          "district": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "District",
+            "default": ""
+          },
+          "post_box": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Post Box",
+            "default": ""
+          },
+          "country": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Country",
+            "default": ""
+          },
+          "addition": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Addition",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "Address"
+      },
+      "ContactService.Channel": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "email",
+              "phone",
+              "mobile",
+              "fax",
+              "web",
+              "demail",
+              "bebpo"
+            ],
+            "title": "Kind"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Value"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Label",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "Channel"
+      },
+      "ContactService.ContactIn": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "organisation"
+            ],
+            "title": "Kind"
+          },
+          "salutation": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Salutation",
+            "default": ""
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Title",
+            "default": ""
+          },
+          "given_name": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Given Name",
+            "default": ""
+          },
+          "family_name": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Family Name",
+            "default": ""
+          },
+          "organisation_name": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Organisation Name",
+            "default": ""
+          },
+          "organisation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organisation Id"
+          },
+          "department": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Department",
+            "default": ""
+          },
+          "function": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Function",
+            "default": ""
+          },
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/ContactService.Address"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Addresses"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ContactService.Channel"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Channels"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Note",
+            "default": ""
+          },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "ContactIn"
+      },
+      "ContactService.ContactOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "organisation"
+            ],
+            "title": "Kind"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "salutation": {
+            "type": "string",
+            "title": "Salutation"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "given_name": {
+            "type": "string",
+            "title": "Given Name"
+          },
+          "family_name": {
+            "type": "string",
+            "title": "Family Name"
+          },
+          "organisation_name": {
+            "type": "string",
+            "title": "Organisation Name"
+          },
+          "organisation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organisation Id"
+          },
+          "department": {
+            "type": "string",
+            "title": "Department"
+          },
+          "function": {
+            "type": "string",
+            "title": "Function"
+          },
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/ContactService.Address"
+            },
+            "type": "array",
+            "title": "Addresses"
+          },
+          "channels": {
+            "items": {
+              "$ref": "#/components/schemas/ContactService.Channel"
+            },
+            "type": "array",
+            "title": "Channels"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "merged_into_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merged Into Id"
+          },
+          "anonymized_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anonymized At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "type": "string",
+            "title": "Updated By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "display_name",
+          "salutation",
+          "title",
+          "given_name",
+          "family_name",
+          "organisation_name",
+          "organisation_id",
+          "department",
+          "function",
+          "addresses",
+          "channels",
+          "note",
+          "external_id",
+          "active",
+          "merged_into_id",
+          "anonymized_at",
+          "created_at",
+          "created_by",
+          "updated_at",
+          "updated_by"
+        ],
+        "title": "ContactOut"
+      },
+      "ContactService.ContactPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContactService.ContactOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "ContactPage"
+      },
+      "ContactService.ContactPatch": {
+        "properties": {
+          "salutation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salutation"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "given_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Given Name"
+          },
+          "family_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Name"
+          },
+          "organisation_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organisation Name"
+          },
+          "organisation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organisation Id"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Department"
+          },
+          "function": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Function"
+          },
+          "addresses": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContactService.Address"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Addresses"
+          },
+          "channels": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ContactService.Channel"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channels"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "external_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Id"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          }
+        },
+        "type": "object",
+        "title": "ContactPatch"
+      },
+      "ContactService.HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ContactService.ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ContactService.ValidationError": {
         "properties": {
           "loc": {
             "items": {
@@ -5499,6 +6432,18 @@
               }
             ],
             "title": "To Status"
+          },
+          "previous_attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Attributes"
           }
         },
         "type": "object",
@@ -5581,6 +6526,137 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ObjectTypeService.ValueListEntryOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "description",
+          "sort_order",
+          "active"
+        ],
+        "title": "ValueListEntryOut"
+      },
+      "ObjectTypeService.ValueListOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          },
+          "used_by": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Used By",
+            "default": []
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectTypeService.ValueListEntryOut"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "updated_at",
+          "updated_by",
+          "entries"
+        ],
+        "title": "ValueListOut"
+      },
+      "ObjectTypeService.ValueListSummary": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "entries": {
+            "type": "integer",
+            "title": "Entries"
+          },
+          "active_entries": {
+            "type": "integer",
+            "title": "Active Entries"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "updated_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "entries",
+          "active_entries",
+          "updated_at",
+          "updated_by"
+        ],
+        "title": "ValueListSummary"
       },
       "SearchService.HTTPValidationError": {
         "properties": {

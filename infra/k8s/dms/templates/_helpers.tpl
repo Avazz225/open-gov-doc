@@ -200,6 +200,7 @@ Dienste in services/ ohne Postgres-Nutzung).
   "audit-service" "audit"
   "auth-service" "auth"
   "case-service" "case"
+  "contact-service" "contact"
   "document-service" "document"
   "favorite-service" "favorite"
   "federation-hub-service" "federation"

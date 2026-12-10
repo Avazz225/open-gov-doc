@@ -230,3 +230,42 @@ file → DMS.
   - The user-ui forms weren't checked in a browser: its image wasn't rebuilt, to keep the disk writes low.
     Unit and axe tests cover them.
 
+## Built in P108-S4 — contacts I
+
+- **contact-service** (new, 1.0.0; schema `contact`, role `svc_contact`, port 8039, stream `contact`):
+  - persons and organisations, addresses and communication as JSON lists, a derived `display_name` and
+    `search_text`;
+  - search by every word; merge (the sources stay as inactive pointers); anonymise (id kept, name
+    „gelöschter Kontakt"); delete with a reason; a privacy review list.
+  - **vCard** (standard library): 3.0/4.0 reading with folding, escapes and both `TYPE` spellings, a
+    preview with duplicates (same e-mail, or same name and kind), import that skips duplicates by
+    default, export as vCard 4.0.
+- **Rights:**
+  - `contacts.read` for everyone, also seeded into running installations;
+  - roles `contacts-editors` (`contacts.write`) and `domain-admin-contacts` (`admin.contacts`);
+  - a vCard import of more than 20 cards is a bulk import and needs the admin right (an addition to
+    Decision 2).
+- **Audit:** audit-service consumes `contact.>`. Events carry names and changed fields, never addresses
+  or communication.
+- **Infrastructure:**
+  - Compose service with its role password;
+  - `002-service-roles.sh` (schema list);
+  - `run-tests.sh` role mapping;
+  - Helm: service block, schema map, `servicePasswords.contact`.
+  - `run-tests.sh` now grants CONNECT as well as CREATE on the test database: PUBLIC had lost CONNECT
+    there, and a role added later couldn't connect.
+- **API contract** rebuilt: contact-service's BETA endpoints, and the value-list endpoints of P108-S2
+  that were missing.
+- **Tests:**
+  - contact-service 7 (new);
+  - permission-service 255, its seed test checking the new roles;
+  - chart and CLI unchanged.
+- **Live on Compose** (contact, permission and audit images built; the role created once with
+  `002-service-roles.sh` on the running Postgres):
+  - a vCard preview found an existing organisation as a duplicate, and the import created only the
+    person;
+  - an ordinary user found the contact by city and postal code but couldn't create one (403);
+  - vCard 4.0 export, anonymising and deletion worked;
+  - every step reached the audit trail;
+  - the probe contacts were deleted.
+

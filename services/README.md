@@ -10,5 +10,6 @@ One directory per microservice, populated according to the roadmap (`../IMPLEMEN
 - `document-service/` — documents: CRUD, durable versioning, edit lock including force-unlock/conflict copy (P3-S2, Concept 2.1/2.1a/4.2)
 - `object-type-service/` — object type definitions + constraint validation (P3-S3, Concept 2.2/4.5)
 - `folder-service/` — folder hierarchy including structure events for the Permission Service (P3-S3, Concept 2.1)
+- `contact-service/` — the shared address book: persons, organisations, vCard (P108-S4, Concept 2.5)
 
 Layout per service: see `../docs/service-template.md`.

@@ -7254,6 +7254,10 @@ last.
 - **P108-S4/S5 — Contacts:**
   - contact-service (persons, organisations, addresses, communication), vCard import and export,
     permissions (`contacts.read|write`, `domain-admin-contacts`), audit, privacy rules (S4);
+    - ✅ **S4 result** (ADR 0292, "Built in P108-S4"): new contact-service (port 8039) with search, merge,
+      anonymise, delete, review, vCard preview/import/export; `contacts.read` for everyone, roles
+      `contacts-editors` and `domain-admin-contacts`; audit `contact.>`; live: import with duplicate
+      check, rights, export, anonymise, delete.
   - role links on documents, files and cases, the attribute type `contact`, search, xdomea `Kontakt`,
     user-ui (S5).
 - **P108-S6 — Paper items:** `medium` on documents, the file's derived medium, location, lending and

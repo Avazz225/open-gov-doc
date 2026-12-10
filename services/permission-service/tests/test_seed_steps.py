@@ -45,6 +45,12 @@ async def test_new_installations_and_the_audit_role(session):
     assert "document.annotate" in everyone.permissions
     moderation = await repository.get_role_by_name(session, "domain-admin-annotations")
     assert moderation.permissions == ["annotation.moderate"]
+    # P108-S4 (ADR 0292): everyone reads the address book; two roles change it.
+    assert "contacts.read" in everyone.permissions
+    editors = await repository.get_role_by_name(session, "contacts-editors")
+    assert set(editors.permissions) == {"contacts.read", "contacts.write"}
+    contacts_admin = await repository.get_role_by_name(session, "domain-admin-contacts")
+    assert "admin.contacts" in contacts_admin.permissions
 
 
 async def test_document_annotate_is_added_to_everyone_once(session):

@@ -103,6 +103,8 @@ class Settings(BaseServiceSettings):
         "storage.>",
         "object_type.>",
         "config.>",
+        # P108-S4 (ADR 0292): contact-service's changes to the address book.
+        "contact.>",
     ]
 
     # Deletion register ledger (10.4, P11-S4): an append-only file on its

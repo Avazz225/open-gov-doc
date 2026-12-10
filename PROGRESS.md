@@ -72,6 +72,41 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P108-S4, contacts I
+([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S4").
+**Next: P108-S5**, contacts II (role links on documents, files and cases; attribute type `contact`;
+search; xdomea `Kontakt`; user-ui; deletion refused while linked).
+
+**What changed:**
+- **contact-service (new):**
+  - `models.py` (`Contact`), `repository.py` (create, update, search, duplicates, merge, anonymise,
+    delete, review), `vcard.py` (parse 3.0/4.0, render 4.0), `main.py` (API, rights, events);
+  - Dockerfile, migrations, settings, tests;
+  - docs `docs/services/contact-service.md`.
+- **permission-service:** roles `contacts-editors`, `domain-admin-contacts`; `contacts.read` in
+  everyone; seed step `p108-s4-contacts-read-for-everyone`.
+- **audit-service:** subject `contact.>`.
+- **Infrastructure:**
+  - Compose service and `POSTGRES_PASSWORD_CONTACT`;
+  - `002-service-roles.sh` schema `contact`;
+  - `run-tests.sh` role mapping, schema ownership, and CONNECT plus CREATE on `dms_test` for every role;
+  - Helm: service block, `dms.postgresServiceSchema`, `servicePasswords.contact`.
+- **API contract** rebuilt (contact-service, and P108-S2's value-list endpoints).
+- **Docs:**
+  - ADR 0292 („Built in P108-S4");
+  - contact-, permission-, audit-service; `services/README.md`;
+  - CHANGELOG, IMPLEMENTATION_PLAN.
+- **Versions:** contact-service starts at 1.0.0. Every other touched component was raised already.
+
+**Checks:**
+- contact-service 7; permission-service 255 (seed test extended).
+- API contract in order; ruff; `versions.py check`; chart tests.
+- **Live on Compose:** vCard preview and import with the duplicate check; reading for an ordinary user,
+  writing refused; export; anonymise; delete; audit events; probe data deleted.
+- **A slip in this session:** one bare `pytest` on contact-service's tests without `TEST_POSTGRES_DSN`.
+  It stopped at the session fixture (permission-service down) before any table was touched; nothing was
+  lost. All later runs went through `run-tests.sh`.
+
 **Last completed:** P108-S3, value lists II
 ([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S3").
 **Next: P108-S4**, contacts I (contact-service: persons, organisations, addresses, communication, vCard,
