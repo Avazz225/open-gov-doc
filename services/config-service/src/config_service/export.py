@@ -39,11 +39,27 @@ from config_service.schemas import (
     RoleExport,
     SensorConfigExport,
     StructureConfigExport,
+    ValueListEntryExport,
+    ValueListExport,
     WebhookSubscriptionExport,
     WorkflowExport,
 )
 
 _LAYOUT_PURPOSES = ("display", "search", "upload")
+
+
+async def export_value_lists(client: ObjectTypeServiceClient) -> list[ValueListExport]:
+    result = []
+    for summary in await client.list_value_lists():
+        value_list = await client.get_value_list(summary["name"])
+        result.append(
+            ValueListExport(
+                name=value_list["name"],
+                description=value_list["description"],
+                entries=[ValueListEntryExport(**e) for e in value_list["entries"]],
+            )
+        )
+    return result
 
 
 async def export_object_types(client: ObjectTypeServiceClient) -> list[ObjectTypeExport]:
@@ -372,6 +388,8 @@ async def build_export(
     audit_client: AuditServiceClient | None = None,
 ) -> ConfigDocument:
     doc = ConfigDocument(exported_at=datetime.now(UTC))
+    if "value_lists" in categories:
+        doc.value_lists = await export_value_lists(object_type_client)
     if "object_types" in categories:
         doc.object_types = await export_object_types(object_type_client)
     if "workflows" in categories:

@@ -128,6 +128,19 @@ plain-text documents uploaded before they got a search text.
   on from the cursor.
 - **Measured** on the development stack: 1714 documents in about four minutes.
 
+## Value lists (P108-S3, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+- **Full text:** `choice_text.attribute_text` puts the keys and labels of a document's `choice` values into
+  the search vector with weight C, so a search for „Altstadt" finds a document storing `001`.
+  - Object types and lists are read from object-type-service and kept for five minutes.
+  - When it can't be reached, the document is indexed without labels (logged) and gets them at its next
+    reindex.
+- **Filter:** repeated `attr.<choice>=<key>` parameters are one „any of" filter. It matches a single
+  stored key and a list holding the key (JSONB `@>`). The attribute parameters are read with
+  `multi_items()`.
+- A changed label reaches documents at their next reindex (P107-S1's job, or any change to them).
+- **Tests:** `test_choice_text.py` (2), two repository tests (filter, label search).
+
 ## Open Points
 
 - **Deep paging under heavy permission filtering is not pagination-stable**: the overfetch margin (fixed factor + hard upper bound) can, for a principal with very restricted folder permissions, make a late page appear emptier than the actually available number of hits — an SQL-side join with the Permission Service is not possible due to 3.1 (no cross-service database access); a fully stable solution would be overengineering for the current scope. `GET /folder-references` (ADR 0146) shares this same limitation, same reasoning.

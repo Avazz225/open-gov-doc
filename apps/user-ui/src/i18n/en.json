@@ -1275,5 +1275,10 @@
     "otherTenant": "another tenant",
     "pendingPerson": "waiting for the first sign-in",
     "createdPending": "Shared with {who} ({tenant}) – the share takes effect once the person signs in through the platform for the first time."
+  },
+  "choice": {
+    "none": "– please choose –",
+    "inactive": "deactivated",
+    "loading": "Loading choices…"
   }
 }

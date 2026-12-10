@@ -72,6 +72,41 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P108-S3, value lists II
+([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S3").
+**Next: P108-S4**, contacts I (contact-service: persons, organisations, addresses, communication, vCard,
+permissions, audit, privacy rules).
+
+**What changed:**
+- **user-ui:**
+  - `ChoiceField` (select, checkboxes, held deactivated entries marked) in `UploadForm`,
+    `MetadataPanel` (lists kept as lists), `BulkEditModal` and `SearchPane` („any of");
+  - `lib/valueLists.ts` (`useValueList`, `choiceLabel`); `getValueList`;
+  - `searchDocuments` sends lists as repeated parameters; upload attributes may be lists.
+- **search-service:** `choice_text.py` (keys and labels → `attribute_text`, weight C);
+  `upsert_document(attribute_text=)`; `AttrFilter.values` and the „any of" choice filter;
+  `multi_items()` for attribute parameters.
+- **import-service:** `ChoiceMap`, choice conversion in `convert_attributes`; `Context.value_lists`;
+  `Upstream.value_list`.
+- **config-service:** category `value_lists` (schemas, export, `apply_value_lists` before object types,
+  compare by name); client calls; skill table and `preview-package.sh`.
+- **Docs:**
+  - ADR 0292 („Built in P108-S3");
+  - search-, import-, config-service, user-ui;
+  - CHANGELOG, IMPLEMENTATION_PLAN.
+- **Versions:** none raised (`versions.py changed`: every changed component already raised).
+
+**Checks:**
+- search-service 87 (+4); import-service 102 (+2); config-service `-k value_lists` 1 (live stack);
+  user-ui 416 (+4), tsc, eslint (the three known `<img>` warnings), Prettier; CLI skill checks 310.
+- ruff check and format; `versions.py check`.
+- **Live on Compose** (search, import, config images rebuilt at low I/O priority):
+  - a document with a multiple choice was found by label and by an „any of" key filter, not by a key it
+    doesn't hold;
+  - an unknown key was refused on upload;
+  - probe data removed.
+- The user-ui forms weren't checked in a browser (image not rebuilt).
+
 **Last completed:** P108-S2, value lists I
 ([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S2").
 **Next: P108-S3**, value lists II (user-ui upload, detail and search forms; search-service key and label;

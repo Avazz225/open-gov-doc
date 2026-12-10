@@ -7248,6 +7248,9 @@ last.
       editor, CLI `dms value-list`; live: import, validation, refused deletion, audit events.
   - upload, detail and search forms in user-ui, search-service (key and label), import-service mapping,
     configuration-package category `value_lists` (S3).
+    - ✅ **S3 result** (ADR 0292, "Built in P108-S3"): `ChoiceField` in four user-ui forms; search by
+      label and „any of" key filter; import maps key or label; package category `value_lists` before
+      `object_types`; live: found by label and by filter, unknown key refused.
 - **P108-S4/S5 — Contacts:**
   - contact-service (persons, organisations, addresses, communication), vCard import and export,
     permissions (`contacts.read|write`, `domain-admin-contacts`), audit, privacy rules (S4);

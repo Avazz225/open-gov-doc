@@ -3,6 +3,7 @@
 import { useEffect, useState, type DragEvent, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
 import { ModalDialog } from "./ModalDialog";
+import { ChoiceField, type ChoiceValue } from "./ChoiceField";
 import {
   type BatchSplitMode,
   type LayoutData,
@@ -78,7 +79,7 @@ export function UploadForm({
   const [objectTypes, setObjectTypes] = useState<ObjectType[]>([]);
   const [objectTypeId, setObjectTypeId] = useState("");
   const [layout, setLayout] = useState<LayoutData | null>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, ChoiceValue>>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -424,6 +425,21 @@ export function UploadForm({
                   />
                 );
               }
+              if (attribute?.type === "choice") {
+                return (
+                  <ChoiceField
+                    token={token}
+                    attribute={attribute}
+                    label={field.label}
+                    required={field.required}
+                    value={values[field.attribute]}
+                    onChange={(value) =>
+                      setValues((prev) => ({ ...prev, [field.attribute]: value }))
+                    }
+                    fieldInput={fieldInput}
+                  />
+                );
+              }
               return (
                 <label>
                   {field.label}
@@ -431,7 +447,7 @@ export function UploadForm({
                   <input
                     type={attributeInputType(attribute?.type)}
                     className={fieldInput}
-                    value={values[field.attribute] ?? ""}
+                    value={String(values[field.attribute] ?? "")}
                     required={field.required}
                     onChange={(e) =>
                       setValues((prev) => ({ ...prev, [field.attribute]: e.target.value }))

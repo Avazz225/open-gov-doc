@@ -197,3 +197,36 @@ file → DMS.
   - type and list were deleted again.
   - The admin-ui page wasn't checked in a browser (its image wasn't rebuilt); unit and axe tests cover it.
 
+## Built in P108-S3 — value lists II
+
+- **user-ui:**
+  - `ChoiceField` in upload, metadata panel, bulk editing and search: a select for a single choice,
+    checkboxes for a multiple one and in the search;
+  - a held deactivated entry stays shown and selected;
+  - `useValueList` reads each list once per page load;
+  - search keys go as repeated parameters.
+- **search-service:**
+  - keys and labels of choice values in the search vector (weight C), read from object-type-service and
+    cached for five minutes; without it, indexing goes on without labels;
+  - a choice filter is „any of" over repeated `attr.` parameters, matching a key or a list holding it.
+- **import-service:** a source value maps to the key by key or label (case-insensitive); `;`/`|` split a
+  multiple choice; deactivated entries map, and the type's check decides.
+- **config-service:** category `value_lists`:
+  - applied before `object_types`; lists by name, entries by key; nothing deleted; an unchanged list is
+    `skipped`;
+  - exported with deactivated entries;
+  - the skill's table and `preview-package.sh` know it.
+- **Tests:**
+  - search-service 87 (+4);
+  - import-service 102 (+2);
+  - config-service +1 against the live stack;
+  - user-ui 416 (+4, axe included);
+  - CLI skill checks 310.
+- **Live on Compose** (search, import and config images rebuilt):
+  - a document with a multiple choice `["G01","G02"]` was found by the label „Probeneustadt";
+  - `attr.Gemarkung=G02&attr.Gemarkung=G03` found it, and `G03` alone did not;
+  - an upload with an unknown key was refused with the list's name;
+  - the probe folder was trashed, and the type and list deleted.
+  - The user-ui forms weren't checked in a browser: its image wasn't rebuilt, to keep the disk writes low.
+    Unit and axe tests cover them.
+

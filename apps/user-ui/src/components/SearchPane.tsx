@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
+import { ChoiceField, type ChoiceValue } from "./ChoiceField";
 import {
   ApiError,
   type DocumentSummary,
@@ -51,7 +52,7 @@ export function SearchPane({
   const [query, setQuery] = useState("");
   const [objectTypeId, setObjectTypeId] = useState<string>("");
   const [layout, setLayout] = useState<LayoutData | null>(null);
-  const [attrValues, setAttrValues] = useState<Record<string, string>>({});
+  const [attrValues, setAttrValues] = useState<Record<string, ChoiceValue>>({});
   const [attrRangeValues, setAttrRangeValues] = useState<
     Record<string, { gte: string; lte: string }>
   >({});
@@ -94,9 +95,10 @@ export function SearchPane({
     setError(null);
     setHasSearched(true);
     try {
-      const attrFilters: Record<string, string> = {};
+      const attrFilters: Record<string, string | string[]> = {};
       for (const [name, value] of Object.entries(attrValues)) {
-        if (value) attrFilters[`attr.${name}`] = value;
+        // A choice (P108-S3) sends its keys: any of them matches.
+        if (Array.isArray(value) ? value.length > 0 : value) attrFilters[`attr.${name}`] = value;
       }
       for (const [name, range] of Object.entries(attrRangeValues)) {
         if (range.gte) attrFilters[`attr.${name}.gte`] = range.gte;
@@ -157,6 +159,21 @@ export function SearchPane({
                 (a) => a.name === field.attribute
               );
               const type = attribute?.type ?? "string";
+              if (attribute && type === "choice") {
+                return (
+                  <ChoiceField
+                    token={token}
+                    attribute={attribute}
+                    label={field.label}
+                    value={attrValues[field.attribute]}
+                    onChange={(value) =>
+                      setAttrValues((prev) => ({ ...prev, [field.attribute]: value }))
+                    }
+                    fieldInput={fieldInput}
+                    anyOf
+                  />
+                );
+              }
               return RANGE_TYPES.has(type) ? (
                 <fieldset className="search-attr-range">
                   <legend>{field.label}</legend>
@@ -201,7 +218,7 @@ export function SearchPane({
                   <input
                     type="text"
                     className={fieldInput}
-                    value={attrValues[field.attribute] ?? ""}
+                    value={String(attrValues[field.attribute] ?? "")}
                     onChange={(event) =>
                       setAttrValues((prev) => ({ ...prev, [field.attribute]: event.target.value }))
                     }

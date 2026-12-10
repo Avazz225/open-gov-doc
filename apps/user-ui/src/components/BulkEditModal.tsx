@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@/i18n";
 import { ModalDialog } from "./ModalDialog";
+import { ChoiceField, type ChoiceValue } from "./ChoiceField";
 import {
   ApiError,
   getObjectType,
@@ -86,7 +87,7 @@ export function BulkEditModal({
   const [objectType, setObjectType] = useState<ObjectType | null>(null);
   const [layout, setLayout] = useState<LayoutData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, ChoiceValue>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [results, setResults] = useState<BulkEditResult[] | null>(null);
 
@@ -113,7 +114,10 @@ export function BulkEditModal({
   async function handleSubmit() {
     setIsSubmitting(true);
     const collected: BulkEditResult[] = [];
-    const touched = Object.entries(values).filter(([, v]) => v.trim() !== "");
+    // A blank field stays as it is; a choice counts once something is chosen.
+    const touched = Object.entries(values).filter(([, v]) =>
+      Array.isArray(v) ? v.length > 0 : v.trim() !== ""
+    );
     for (const item of items) {
       const mergedAttributes = { ...item.attributes };
       for (const [key, value] of touched) {
@@ -218,12 +222,26 @@ export function BulkEditModal({
                     />
                   );
                 }
+                if (attribute?.type === "choice") {
+                  return (
+                    <ChoiceField
+                      token={token}
+                      attribute={attribute}
+                      label={field.label}
+                      value={values[field.attribute]}
+                      onChange={(value) =>
+                        setValues((prev) => ({ ...prev, [field.attribute]: value }))
+                      }
+                      fieldInput={fieldInput}
+                    />
+                  );
+                }
                 return (
                   <label>
                     {field.label}
                     <input
                       type={attributeInputType(attribute?.type)}
-                      value={values[field.attribute] ?? ""}
+                      value={String(values[field.attribute] ?? "")}
                       placeholder={t("bulkEdit.leaveBlankPlaceholder")}
                       onChange={(e) =>
                         setValues((prev) => ({ ...prev, [field.attribute]: e.target.value }))

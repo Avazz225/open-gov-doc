@@ -1618,3 +1618,70 @@ def test_an_applied_import_reaches_the_audit_trail():
     assert event["payload"]["categories"] == {
         "alert_rules": {"created": 0, "updated": 0, "skipped": 0, "errors": 0}
     }
+
+
+def test_value_lists_travel_before_object_types():
+    """P108-S3 (ADR 0292): a package carries a list and a type whose choice
+    names it; the list is applied first. Entries go by key, nothing is
+    deleted, and an unchanged list is skipped."""
+    import os
+    import uuid
+
+    object_type_url = os.environ.get("TEST_OBJECT_TYPE_SERVICE_URL", "http://localhost:8007")
+    name = f"P108-Liste-{uuid.uuid4().hex[:6]}"
+    type_name = f"P108-Typ-{uuid.uuid4().hex[:6]}"
+    fleet = {"Authorization": "Bearer dev-fleet-agent-key"}
+    package = {
+        "schema_version": "1.0",
+        "exported_at": "2026-01-01T00:00:00Z",
+        "value_lists": [
+            {
+                "name": name,
+                "entries": [
+                    {"key": "001", "label": "Altstadt"},
+                    {"key": "002", "label": "Neustadt", "active": False},
+                ],
+            }
+        ],
+        "object_types": [
+            {
+                "name": type_name,
+                "applies_to": "document",
+                "attributes": [{"name": "Gemarkung", "type": "choice", "value_list": name}],
+            }
+        ],
+    }
+    admin = {"X-DMS-Principal": "config-service-tests"}
+    try:
+        with _client() as client:
+            first = client.post(
+                "/config/fleet-import",
+                params={"categories": ["value_lists", "object_types"]},
+                json=package,
+                headers=fleet,
+            )
+            assert first.status_code == 200, first.text
+            results = first.json()["results"]
+            assert results["value_lists"]["created"] == 1, results
+            assert results["object_types"]["created"] == 1, results
+
+            again = client.post(
+                "/config/fleet-import",
+                params={"categories": "value_lists"},
+                json=package,
+                headers=fleet,
+            ).json()["results"]["value_lists"]
+            assert (again["skipped"], again["errors"]) == (1, []), again
+
+            exported = client.get("/config/export", params={"categories": "value_lists"}).json()
+            mine = next(v for v in exported["value_lists"] if v["name"] == name)
+            assert [(e["key"], e["active"]) for e in mine["entries"]] == [
+                ("001", True),
+                ("002", False),
+            ]
+    finally:
+        types = httpx.get(f"{object_type_url}/object-types", timeout=30).json()
+        for found in types:
+            if found["name"] == type_name:
+                httpx.delete(f"{object_type_url}/object-types/{found['id']}", headers=admin)
+        httpx.delete(f"{object_type_url}/value-lists/{name}", headers=admin)

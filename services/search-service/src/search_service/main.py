@@ -182,7 +182,7 @@ def _snippet(full_text: str) -> str:
 async def _parse_attr_filters(
     request: Request, object_type_id: int | None, object_type_client: ObjectTypeServiceClient
 ) -> list[AttrFilter]:
-    attr_params = [(k, v) for k, v in request.query_params.items() if k.startswith("attr.")]
+    attr_params = [(k, v) for k, v in request.query_params.multi_items() if k.startswith("attr.")]
     if not attr_params:
         return []
     if object_type_id is None:
@@ -203,7 +203,20 @@ async def _parse_attr_filters(
             name, op = rest, "eq"
         attr_type = attr_types.get(name, "string")
         filters.append(AttrFilter(name=name, op=op, value=value, attr_type=attr_type))
-    return filters
+    # P108-S3: repeated `attr.<choice>=` parameters are one "any of" filter.
+    merged: list[AttrFilter] = []
+    choices: dict[str, AttrFilter] = {}
+    for item in filters:
+        if item.attr_type != "choice":
+            merged.append(item)
+            continue
+        if item.name in choices:
+            choices[item.name].values += (item.value,)
+        else:
+            item.values = (item.value,)
+            choices[item.name] = item
+            merged.append(item)
+    return merged
 
 
 @app.get("/search", openapi_extra=PUBLIC)

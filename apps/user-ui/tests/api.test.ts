@@ -5,6 +5,7 @@ import {
   getKennzeichenConfig,
   listChildFolders,
   login,
+  searchDocuments,
   updateDocumentMetadata,
 } from "@/lib/api";
 
@@ -40,6 +41,21 @@ describe("api client", () => {
       expect.objectContaining({ method: "POST" })
     );
     expect(result.access_token).toBe("a");
+  });
+
+  it("sends a choice filter's keys as repeated parameters (P108-S3)", async () => {
+    const fetchMock = mockFetchOnce({ results: [], total: 0 });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await searchDocuments("token-123", {
+      objectTypeId: 7,
+      attrFilters: { "attr.Gemarkung": ["001", "003"], "attr.Kunde": "Acme" },
+    });
+
+    const [url] = fetchMock.mock.calls[0];
+    const params = new URL(String(url)).searchParams;
+    expect(params.getAll("attr.Gemarkung")).toEqual(["001", "003"]);
+    expect(params.get("attr.Kunde")).toBe("Acme");
   });
 
   it("attaches the bearer token for authenticated calls", async () => {

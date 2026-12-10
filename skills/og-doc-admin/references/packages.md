@@ -40,6 +40,7 @@
 | `structure_config` | filing structure: root lists, enforcement | singleton |
 | `folder_templates` | folder structure templates | name |
 | `audit_retention` | audit retention periods per class and prefix rules | singleton |
+| `value_lists` | value lists (selection lists) with all entries, deactivated ones included; applied before `object_types`; entries by key, nothing deleted | name |
 | `handover_targets` | hand-over targets (transport, path or URL, restrictions) — never the signing secret; a new HTTP target needs `dms handover targets rotate-secret` | name |
 
 - **A fragment** (a small JSON with only the categories you change) is the usual way to make a change

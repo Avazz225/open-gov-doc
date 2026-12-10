@@ -58,6 +58,47 @@ _OBJECT_TYPE_REFERENCE_FIELDS = (
 )
 
 
+async def apply_value_lists(client: ObjectTypeServiceClient, entries: list) -> CategoryResult:
+    """By name, entries by key (P108-S3, ADR 0292): a missing list is created,
+    a missing entry added, a changed one updated; nothing is deleted. A list
+    without any change is `skipped`."""
+    result = CategoryResult()
+    existing = {v["name"] for v in await client.list_value_lists()}
+    for entry in entries:
+        try:
+            if entry.name not in existing:
+                await client.create_value_list(
+                    {
+                        "name": entry.name,
+                        "description": entry.description,
+                        "entries": [e.model_dump() for e in entry.entries],
+                    }
+                )
+                result.created += 1
+                continue
+            current = await client.get_value_list(entry.name)
+            changed = False
+            if current["description"] != entry.description:
+                await client.update_value_list(entry.name, entry.description)
+                changed = True
+            have = {e["key"]: e for e in current["entries"]}
+            for wanted in entry.entries:
+                values = wanted.model_dump()
+                key = values.pop("key")
+                old = have.get(key)
+                if old is not None and all(old.get(k) == v for k, v in values.items()):
+                    continue
+                await client.put_value_list_entry(entry.name, key, values)
+                changed = True
+            if changed:
+                result.updated += 1
+            else:
+                result.skipped += 1
+        except Exception as exc:  # noqa: BLE001 - one list must not block the rest
+            result.errors.append(f"{entry.name}: {_error_detail(exc)}")
+    return result
+
+
 async def apply_object_types(client: ObjectTypeServiceClient, entries: list) -> CategoryResult:
     result = CategoryResult()
     existing = {t["name"]: t["id"] for t in await client.list_object_types()}
@@ -666,6 +707,9 @@ async def apply_import(
     audit_client: AuditServiceClient | None = None,
 ) -> dict[str, CategoryResult]:
     results: dict[str, CategoryResult] = {}
+    # Value lists first (P108-S3): `choice` attributes of the types name them.
+    if "value_lists" in categories and doc.value_lists is not None:
+        results["value_lists"] = await apply_value_lists(object_type_client, doc.value_lists)
     if "object_types" in categories and doc.object_types is not None:
         results["object_types"] = await apply_object_types(object_type_client, doc.object_types)
     # `dmn_definitions` deliberately BEFORE `workflows`: a `businessRuleTask` with

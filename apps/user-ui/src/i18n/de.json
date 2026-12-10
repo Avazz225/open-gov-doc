@@ -1275,5 +1275,10 @@
     "otherTenant": "einem anderen Mandanten",
     "pendingPerson": "wartet auf die erste Anmeldung",
     "createdPending": "Mit {who} ({tenant}) geteilt – die Freigabe gilt, sobald sich die Person zum ersten Mal über die Plattform anmeldet."
+  },
+  "choice": {
+    "none": "– bitte wählen –",
+    "inactive": "deaktiviert",
+    "loading": "Lade Auswahl…"
   }
 }

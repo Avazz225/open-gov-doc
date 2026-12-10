@@ -35,6 +35,7 @@ _LIST_IDENTITY_FIELD = {
     "webhook_subscriptions": "url",
     "folder_templates": "name",
     "handover_targets": "name",
+    "value_lists": "name",
 }
 SINGLETON_CATEGORIES = (
     "sensor_config",

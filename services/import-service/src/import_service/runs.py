@@ -25,6 +25,7 @@ already made aren't made twice."""
 from __future__ import annotations
 
 import logging
+import re
 import shutil
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -440,10 +441,58 @@ class TypeCatalog:
         return self._by_key.get(key) or self._by_key.get(key.casefold())
 
 
-def convert_attributes(definition: dict, values: dict) -> tuple[dict, list[str]]:
+class ChoiceMap:
+    """A value list for the import (P108-S3, ADR 0292): a source value is a
+    key or a label (case-insensitive); deactivated entries count too, the
+    type's check decides about them."""
+
+    def __init__(self, value_list: dict) -> None:
+        self.keys = {e["key"] for e in value_list.get("entries", [])}
+        self.labels = {str(e["label"]).casefold(): e["key"] for e in value_list.get("entries", [])}
+
+    def key(self, value: str) -> str | None:
+        value = value.strip()
+        if value in self.keys:
+            return value
+        return self.labels.get(value.casefold())
+
+
+def _convert_choice(
+    name: str, value, definition_attr: dict, maps: dict[str, ChoiceMap], problems: list[str]
+):
+    choice_map = maps.get(definition_attr.get("value_list") or "")
+    if isinstance(value, list):
+        raw = [str(v) for v in value]
+    elif definition_attr.get("multiple"):
+        # Several values in one text: `;` or `|` separated.
+        raw = [part for part in re.split(r"[;|]", str(value)) if part.strip()]
+    else:
+        raw = [str(value)]
+    if choice_map is None:
+        problems.append(
+            f"Attribut {name!r}: Werteliste {definition_attr.get('value_list')!r} nicht lesbar"
+        )
+        return None
+    keys = []
+    for part in raw:
+        key = choice_map.key(part)
+        if key is None:
+            problems.append(
+                f"Attribut {name!r}: {part.strip()!r} ist kein Eintrag der Werteliste "
+                f"{definition_attr.get('value_list')!r}"
+            )
+            return None
+        keys.append(key)
+    return keys if definition_attr.get("multiple") else keys[0]
+
+
+def convert_attributes(
+    definition: dict, values: dict, value_lists: dict[str, ChoiceMap] | None = None
+) -> tuple[dict, list[str]]:
     """Manifest values are text; booleans and German dates are turned into
     what the type expects. Numbers stay text (the type's check reads
-    them)."""
+    them). Since P108-S3 a choice's key or label becomes its key."""
+    definitions = {a.get("name"): a for a in definition.get("attributes") or []}
     kinds = {a.get("name"): a.get("type", "string") for a in definition.get("attributes") or []}
     problems: list[str] = []
     converted: dict = {}
@@ -452,7 +501,11 @@ def convert_attributes(definition: dict, values: dict) -> tuple[dict, list[str]]
             problems.append(f"Attribut {name!r} gibt es im Typ {definition['name']!r} nicht")
             continue
         kind = kinds[name]
-        if kind == "boolean" and isinstance(value, str):
+        if kind == "choice" and value not in (None, ""):
+            value = _convert_choice(name, value, definitions[name], value_lists or {}, problems)
+            if value is None:
+                continue
+        elif kind == "boolean" and isinstance(value, str):
             lowered = value.strip().casefold()
             if lowered in _TRUE:
                 value = True
@@ -476,6 +529,8 @@ class Context:
     catalog: TypeCatalog
     resolver: mapping_rules.Resolver
     test: bool = False
+    # P108-S3: value lists of the types' choice attributes, by name.
+    value_lists: dict[str, ChoiceMap] = field(default_factory=dict)
 
     @classmethod
     async def build(cls, upstream: Upstream, run: ImportRun) -> Context:
@@ -483,11 +538,24 @@ class Context:
         roles, groups, users = await upstream.roles(), await upstream.groups(), None
         if body.principals or body.pass_through_users:
             users = await upstream.user_directory()
+        types = await upstream.object_types()
+        names = {
+            a.get("value_list")
+            for t in types
+            for a in t.get("attributes") or []
+            if a.get("type") == "choice" and a.get("value_list")
+        }
+        value_lists: dict[str, ChoiceMap] = {}
+        for name in sorted(names):
+            found = await upstream.value_list(name)
+            if found is not None:
+                value_lists[name] = ChoiceMap(found)
         return cls(
             mapping=body,
-            catalog=TypeCatalog(await upstream.object_types()),
+            catalog=TypeCatalog(types),
             resolver=mapping_rules.Resolver(body, roles=roles, groups=groups, users=users),
             test=run.mode == "test",
+            value_lists=value_lists,
         )
 
 
@@ -546,7 +614,9 @@ async def prepare(
             # An optional one the type doesn't have is left out, not a problem.
             for name in optional - known:
                 result.attributes.pop(name, None)
-            result.attributes, conversion = convert_attributes(definition, result.attributes)
+            result.attributes, conversion = convert_attributes(
+                definition, result.attributes, ctx.value_lists
+            )
             result.problems += conversion
             if not conversion and ask_type:
                 try:

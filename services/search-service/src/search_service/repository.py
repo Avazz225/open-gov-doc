@@ -5,7 +5,7 @@ from typing import Literal
 from search_service.models import FolderReference, SearchDocument
 from search_service.query_compiler import compile_query
 from search_service.query_language import parse_query
-from sqlalchemy import Date, Numeric, cast, delete, func, null, select, text
+from sqlalchemy import Date, Numeric, cast, delete, func, null, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -23,6 +23,9 @@ class AttrFilter:
     op: Literal["eq", "gte", "lte"]
     value: str
     attr_type: str
+    # P108-S3: a `choice` filter matches any of these keys, a single value or
+    # a list holding it.
+    values: tuple[str, ...] = ()
 
 
 async def upsert_document(
@@ -43,6 +46,7 @@ async def upsert_document(
     records_quarantine_active: bool = False,
     source_system: str | None = None,
     original_date: datetime | None = None,
+    attribute_text: str = "",
 ) -> SearchDocument:
     """Creates or updates an index entry (natural primary key
     `document_id`, makes re-indexing idempotent). `search_vector` is
@@ -76,10 +80,12 @@ async def upsert_document(
             "UPDATE search.search_document "
             "SET search_vector = "
             "setweight(to_tsvector('german', title), 'A') || "
-            "setweight(to_tsvector('german', coalesce(full_text, '')), 'B') "
+            "setweight(to_tsvector('german', coalesce(full_text, '')), 'B') || "
+            # P108-S3: keys and labels of value-list attributes.
+            "setweight(to_tsvector('german', :attribute_text), 'C') "
             "WHERE document_id = :document_id"
         ),
-        {"document_id": document_id},
+        {"document_id": document_id, "attribute_text": attribute_text},
     )
     await session.refresh(doc)
     return doc
@@ -143,6 +149,11 @@ def _apply_common_filters(
         stmt = stmt.where(SearchDocument.original_date <= original_before)
     for attr_filter in attr_filters:
         field = SearchDocument.attributes[attr_filter.name].astext
+        if attr_filter.attr_type == "choice":
+            keys = attr_filter.values or (attr_filter.value,)
+            element = SearchDocument.attributes[attr_filter.name]
+            stmt = stmt.where(or_(field.in_(keys), *(element.contains([k]) for k in keys)))
+            continue
         if attr_filter.attr_type in ("decimal", "integer"):
             casted = cast(field, Numeric)
             value = float(attr_filter.value)

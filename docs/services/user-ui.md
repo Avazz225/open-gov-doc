@@ -894,6 +894,19 @@ For a person who belongs to several tenants of the platform's shared realm, the 
 `GET /api/auth-service/me/tenants`). The link goes to that tenant's user-ui, where the person signs in
 with the same account. With one tenant or a standalone installation nothing is shown.
 
+## Value lists (P108-S3, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+- **`ChoiceField`:** a `choice` attribute in the upload form, the metadata panel, bulk editing and the
+  search.
+  - A single choice is a select; a multiple choice is a group of checkboxes, stored as a list of keys.
+  - Only active entries can be chosen. A deactivated one the record holds stays shown, marked
+    „deaktiviert", and selected.
+  - In the search it is always checkboxes, and the keys go as repeated `attr.` parameters (any of them).
+- **Loading:** `useValueList` (`lib/valueLists.ts`) reads a list once per page load with all entries
+  (`GET /value-lists/{name}`), shared by every form.
+- **Tests:** `choice-field.test.tsx` (3, with axe) and an `api.test.ts` case for the repeated search
+  parameters.
+
 ## Tests
 
 - `npm run typecheck` / `npm run lint` / `npm run build` — type checking, ESLint, production-ready static export.

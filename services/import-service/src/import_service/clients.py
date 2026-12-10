@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 from dms_common import acting_headers
@@ -224,6 +225,20 @@ class Upstream:
         return await self._call(
             self._types, "GET", "/object-types", headers=acting_headers(SERVICE)
         )
+
+    async def value_list(self, name: str) -> dict | None:
+        """A value list with all its entries (P108-S3), `None` when unknown."""
+        try:
+            return await self._call(
+                self._types,
+                "GET",
+                f"/value-lists/{quote(name, safe='')}",
+                headers=acting_headers(SERVICE),
+            )
+        except UpstreamError as exc:
+            if exc.status == 404:
+                return None
+            raise
 
     async def validate(
         self, object_type_id: int, *, name: str, attributes: dict, parent_object_type_id: int | None

@@ -827,3 +827,59 @@ async def test_search_filters_imported_records_by_provenance(session):
     ] == [old.document_id]
     assert await search(original_after=datetime(2010, 1, 1, tzinfo=UTC)) == []
     assert len(await search()) == 2
+
+
+async def _find(session, *, query=None, attr_filters=()):
+    rows = await repository.search(
+        session,
+        query=query,
+        folder_id=None,
+        object_type_id=None,
+        created_by=None,
+        created_after=None,
+        created_before=None,
+        attr_filters=list(attr_filters),
+        limit=50,
+        offset=0,
+        sort="relevance",
+    )
+    return {doc.document_id for doc, _rank in rows}
+
+
+async def test_choice_filter_matches_any_key_single_or_listed(session):
+    """P108-S3 (ADR 0292): repeated `attr.<choice>=` keys are "any of"; a
+    multiple choice stores a list."""
+    single = f"doc-{uuid.uuid4().hex[:8]}"
+    listed = f"doc-{uuid.uuid4().hex[:8]}"
+    other = f"doc-{uuid.uuid4().hex[:8]}"
+    await _index(session, document_id=single, attributes={"gemarkung": "001"})
+    await _index(session, document_id=listed, attributes={"gemarkung": ["002", "003"]})
+    await _index(session, document_id=other, attributes={"gemarkung": "009"})
+    await session.commit()
+    choice = AttrFilter(
+        name="gemarkung", op="eq", value="001", attr_type="choice", values=("001", "003")
+    )
+    found = await _find(session, attr_filters=[choice])
+    assert single in found and listed in found and other not in found
+
+
+async def test_choice_labels_are_searchable(session):
+    """The pipeline hands key and label as `attribute_text` (weight C)."""
+    document_id = f"doc-{uuid.uuid4().hex[:8]}"
+    await repository.upsert_document(
+        session,
+        document_id=document_id,
+        title="Bauantrag",
+        folder_id="f1",
+        folder_name="Bau",
+        object_type_id=1,
+        attributes={"gemarkung": "001"},
+        current_version_number=1,
+        full_text="",
+        created_by="alice",
+        created_at=_now(),
+        updated_at=_now(),
+        attribute_text="001 Altstadt",
+    )
+    await session.commit()
+    assert document_id in await _find(session, query="Altstadt")

@@ -3,6 +3,8 @@ imported (7.3) - config-service has no Postgres schema of its own,
 each category reads/writes directly at its respective owner service
 (domain owner principle, no duplicating another service's data)."""
 
+from urllib.parse import quote
+
 import httpx
 
 
@@ -79,6 +81,36 @@ class ObjectTypeServiceClient:
     async def put_structure_config(self, payload: dict) -> dict:
         response = await self._client.put("/structure-config", json=payload)
         response.raise_for_status()
+        return response.json()
+
+    # `value_lists` (P108-S3, ADR 0292) - catalogues for `choice` attributes.
+    async def list_value_lists(self) -> list[dict]:
+        response = await self._client.get("/value-lists")
+        response.raise_for_status()
+        return response.json()
+
+    async def get_value_list(self, name: str) -> dict:
+        response = await self._client.get(f"/value-lists/{quote(name, safe='')}")
+        response.raise_for_status()
+        return response.json()
+
+    async def create_value_list(self, payload: dict) -> dict:
+        response = await self._client.post("/value-lists", json=payload)
+        _raise_with_detail(response)
+        return response.json()
+
+    async def update_value_list(self, name: str, description: str) -> dict:
+        response = await self._client.put(
+            f"/value-lists/{quote(name, safe='')}", json={"description": description}
+        )
+        _raise_with_detail(response)
+        return response.json()
+
+    async def put_value_list_entry(self, name: str, key: str, payload: dict) -> dict:
+        response = await self._client.put(
+            f"/value-lists/{quote(name, safe='')}/entries/{quote(key, safe='')}", json=payload
+        )
+        _raise_with_detail(response)
         return response.json()
 
 

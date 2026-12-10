@@ -531,6 +531,18 @@ The loader works one item at a time; each document is one upload through virus s
 50,000 documents take about an hour and a half. That is enough for a migration over a weekend, and the
 ledger makes a run resumable. Several items at once would be the next step if a tender asks for more.
 
+## Value lists (P108-S3, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+- A source value for a `choice` attribute is mapped to the key: an exact key, or a label
+  (case-insensitive).
+- For a multiple choice, a text may carry several values separated by `;` or `|`, and a list is taken
+  as it is.
+- Deactivated entries map too; the type's check decides about them (a new record can't use them).
+- An unknown value, or a list that can't be read, is the item's problem.
+- `Context.build` reads every list the document types name, once per execution
+  (`Upstream.value_list`).
+- **Tests:** `test_choice_mapping.py` (2).
+
 ## Open points
 
 - ~~**Helm:** the chart has no volumes.~~ Since P106-S3 ([ADR 0290](../adr/0290-fault-tolerance-and-kubernetes-hardening.md)) ZIP and CLI uploads live on a claim

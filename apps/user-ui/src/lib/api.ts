@@ -589,6 +589,36 @@ export interface ObjectTypeAttribute {
   // Computed attribute (P102-S4, ADR 0276): the server sets the value from
   // this expression on every save - read-only in forms.
   computed?: string;
+  // Value list (P108-S3, ADR 0292) - only for `type: "choice"`: the stored
+  // value is the entry's key, a list of keys with `multiple`.
+  value_list?: string;
+  multiple?: boolean;
+}
+
+export interface ValueListEntry {
+  key: string;
+  label: string;
+  description: string;
+  sort_order: number;
+  active: boolean;
+}
+
+export interface ValueList {
+  name: string;
+  description: string;
+  entries: ValueListEntry[];
+}
+
+// All entries, deactivated ones included: a stored value must show its label
+// even after its entry was deactivated.
+export async function getValueList(token: string, name: string): Promise<ValueList> {
+  const response = await request(
+    "object-type-service",
+    `value-lists/${encodeURIComponent(name)}`,
+    {},
+    token
+  );
+  return response.json();
 }
 
 // Live preview of a type's computed attributes for the values entered so
@@ -770,7 +800,8 @@ export async function uploadDocument(
     title: string;
     folderId: string;
     objectTypeId?: number;
-    attributes?: Record<string, string>;
+    // A multiple choice (P108-S3) is a list of keys.
+    attributes?: Record<string, string | string[]>;
     // Draft / pre-registration lifecycle (post-roadmap phase 31 session 2,
     // ADR 0113) - defaults to false, matching the server-side default.
     draft?: boolean;
@@ -2053,7 +2084,8 @@ export interface SearchParams {
   registered?: boolean;
   // Keys already in the backend convention, e.g. "attr.kunde" or
   // "attr.betrag.gte" - see docs/services/search-service.md.
-  attrFilters?: Record<string, string>;
+  // A list (P108-S3, a choice) is sent as repeated parameters: any of them.
+  attrFilters?: Record<string, string | string[]>;
   limit?: number;
   offset?: number;
 }
@@ -2068,7 +2100,11 @@ export async function searchDocuments(token: string, params: SearchParams): Prom
   if (params.createdBefore) query.set("created_before", params.createdBefore);
   if (params.registered !== undefined) query.set("registered", String(params.registered));
   for (const [key, value] of Object.entries(params.attrFilters ?? {})) {
-    query.set(key, value);
+    if (Array.isArray(value)) {
+      for (const item of value) query.append(key, item);
+    } else {
+      query.set(key, value);
+    }
   }
   if (params.limit !== undefined) query.set("limit", String(params.limit));
   if (params.offset !== undefined) query.set("offset", String(params.offset));

@@ -34,6 +34,7 @@ CATEGORIES = (
     "folder_templates",
     "audit_retention",
     "handover_targets",
+    "value_lists",
 )
 
 
@@ -289,6 +290,25 @@ class WebhookSubscriptionExport(BaseModel):
     active: bool = True
 
 
+class ValueListEntryExport(BaseModel):
+    key: str
+    label: str
+    description: str = ""
+    sort_order: int = 0
+    active: bool = True
+
+
+class ValueListExport(BaseModel):
+    """A value list (P108-S3, ADR 0292) with all its entries, deactivated ones
+    included. On import, matched by name and entries by key; nothing is
+    deleted. Applied before `object_types`, whose `choice` attributes name
+    it."""
+
+    name: str
+    description: str = ""
+    entries: list[ValueListEntryExport] = []
+
+
 class AuditRetentionExport(BaseModel):
     """Audit retention singleton (P107-S2, ADR 0291): the period in days per
     class (`None` = kept for good; a class left out keeps its default) and
@@ -422,6 +442,7 @@ class ConfigDocument(BaseModel):
     folder_templates: list[FolderTemplateExport] | None = None
     audit_retention: AuditRetentionExport | None = None
     handover_targets: list[HandoverTargetExport] | None = None
+    value_lists: list[ValueListExport] | None = None
 
 
 class CategoryResult(BaseModel):

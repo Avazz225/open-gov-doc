@@ -2,7 +2,7 @@ import logging
 from datetime import UTC, datetime
 
 import httpx
-from search_service import metrics, repository
+from search_service import choice_text, metrics, repository
 from search_service.document_client import DocumentServiceClient
 from search_service.folder_client import FolderServiceClient
 from search_service.ocr_client import OcrServiceClient
@@ -109,6 +109,10 @@ async def _reindex_document(
         provenance = doc.get("provenance") or {}
         original = provenance.get("created_at") or provenance.get("modified_at")
         records_quarantine_active = await document_client.has_active_quarantine(document_id)
+        # Value lists (P108-S3): a choice's key and label are searchable.
+        attribute_text = await choice_text.attribute_text(
+            doc.get("object_type_id"), doc.get("attributes") or {}
+        )
 
         await repository.upsert_document(
             session,
@@ -127,6 +131,7 @@ async def _reindex_document(
             records_quarantine_active=records_quarantine_active,
             source_system=provenance.get("system"),
             original_date=_original_date(original),
+            attribute_text=attribute_text,
         )
         await session.commit()
 

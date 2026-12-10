@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "@/i18n";
 import { EmptyState } from "./EmptyStateIllustration";
+import { ChoiceField, type ChoiceValue } from "./ChoiceField";
 import {
   ApiError,
   type DocumentSummary,
@@ -63,7 +64,7 @@ export function MetadataPanel({
   const [objectType, setObjectType] = useState<ObjectType | null>(null);
   const [layout, setLayout] = useState<LayoutData | null>(null);
   const [title, setTitle] = useState("");
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, ChoiceValue>>({});
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isRegistering, setIsRegistering] = useState(false);
@@ -84,7 +85,11 @@ export function MetadataPanel({
     setTitle(activeDocument.title);
     setValues(
       Object.fromEntries(
-        Object.entries(activeDocument.attributes).map(([key, value]) => [key, String(value)])
+        // A multiple choice (P108-S3) stays a list of keys.
+        Object.entries(activeDocument.attributes).map(([key, value]) => [
+          key,
+          Array.isArray(value) ? value.map(String) : String(value),
+        ])
       )
     );
     if (activeDocument.object_type_id !== null && accessToken) {
@@ -138,10 +143,7 @@ export function MetadataPanel({
     setError(null);
     setIsRegistering(true);
     try {
-      const registered = await registerDocument(
-        accessToken,
-        activeDocument.id
-      );
+      const registered = await registerDocument(accessToken, activeDocument.id);
       onSaved(registered);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("metadata.registerError"));
@@ -234,7 +236,7 @@ export function MetadataPanel({
           <label>
             {t("metadata.kennzeichenLabel")}
             <input
-              value={values[KENNZEICHEN_ATTRIBUTE] ?? ""}
+              value={String(values[KENNZEICHEN_ATTRIBUTE] ?? "")}
               readOnly={!isKennzeichenAdmin}
               disabled={!isKennzeichenAdmin}
               onChange={(e) =>
@@ -268,13 +270,28 @@ export function MetadataPanel({
                   />
                 );
               }
+              if (attribute?.type === "choice") {
+                return (
+                  <ChoiceField
+                    token={accessToken}
+                    attribute={attribute}
+                    label={field.label}
+                    required={field.required}
+                    value={values[field.attribute]}
+                    onChange={(value) =>
+                      setValues((prev) => ({ ...prev, [field.attribute]: value }))
+                    }
+                    fieldInput={fieldInput}
+                  />
+                );
+              }
               return (
                 <label>
                   {field.label}
                   {field.required ? " *" : ""}
                   <input
                     type={attributeInputType(attribute?.type)}
-                    value={values[field.attribute] ?? ""}
+                    value={String(values[field.attribute] ?? "")}
                     required={field.required}
                     onChange={(e) =>
                       setValues((prev) => ({ ...prev, [field.attribute]: e.target.value }))

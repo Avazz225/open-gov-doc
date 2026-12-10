@@ -9,6 +9,13 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Value lists in forms, search, imports and packages** (P108-S3, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
+  user-ui, search-, import-, config-service):
+  - upload, metadata, bulk-edit and search forms offer a choice as a selection;
+  - a document is found by the chosen entry's label, and the search filters by any of several entries;
+  - imports map a source value by key or label;
+  - configuration packages carry value lists (`value_lists`).
+
 - **Value lists** (P108-S2, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
   object-type-service, dms-constraint-engine, document-, folder-service, admin-ui, CLI): central selection
   lists for a new attribute type „Auswahl" (single or multiple):
