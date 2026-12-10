@@ -96,6 +96,13 @@ class Settings(BaseServiceSettings):
         # "integration.>" since P105-S33 (ADR 0287): webhook subscriptions,
         # secret rotations, pauses and finally failed deliveries.
         "integration.>",
+        # P107-S3 (ADR 0291): storage-service's administrative changes
+        # (operational and guard settings, targets, encryption batches) and
+        # its replication alarms; object-type-service's configuration
+        # changes; config-service's applied configuration imports.
+        "storage.>",
+        "object_type.>",
+        "config.>",
     ]
 
     # Deletion register ledger (10.4, P11-S4): an append-only file on its

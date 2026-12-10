@@ -902,7 +902,7 @@ async def encryption_process_pending(
     if target is not None and target not in app.state.backends:
         raise HTTPException(status_code=404, detail=f"Unbekanntes Ziel: {target!r}")
     try:
-        return await rotation.process(
+        result = await rotation.process(
             session,
             backends=app.state.backends,
             provider=app.state.key_provider,
@@ -916,6 +916,10 @@ async def encryption_process_pending(
         )
     except encryption.EncryptionError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    # P107-S3 (ADR 0291): an admin's batch is audited; the CronJob's aren't.
+    if x_dms_principal not in _TRUSTED_STORAGE_CALLERS:
+        await _audit_encryption_batch("process_pending", result, target, x_dms_principal)
+    return result
 
 
 @app.post("/encryption/rewrap")
@@ -933,7 +937,7 @@ async def encryption_rewrap(
     operator command: `python -m storage_service.encryption_cli rewrap`."""
     await _require_storage_permission(x_dms_principal)
     try:
-        return await rotation.rewrap_pending(
+        result = await rotation.rewrap_pending(
             session,
             backends=app.state.backends,
             provider=app.state.key_provider,
@@ -943,6 +947,26 @@ async def encryption_rewrap(
         )
     except encryption.EncryptionError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    await _audit_encryption_batch("rewrap", result, None, x_dms_principal)
+    return result
+
+
+async def _audit_encryption_batch(kind: str, result: dict, target: str | None, actor: str) -> None:
+    """`storage.encryption.batch_run`: the counts of one batch an admin
+    started (P107-S3, ADR 0291) - never a key, only the current key's id."""
+    counts = {k: v for k, v in result.items() if isinstance(v, int) and not isinstance(v, bool)}
+    await publish_event(
+        "storage.encryption.batch_run",
+        "encryption",
+        {
+            "kind": kind,
+            "target": target,
+            "current_key": result.get("current_key"),
+            "more": bool(result.get("more")),
+            **counts,
+        },
+        actor,
+    )
 
 
 @app.get("/operational-config", response_model=OperationalConfigOut)
@@ -1001,6 +1025,12 @@ async def put_operational_config(
         max_replication_attempts=body.max_replication_attempts,
     )
     await session.commit()
+    await publish_event(
+        "storage.operational_config.changed",
+        "operational-config",
+        body.model_dump(),
+        x_dms_principal,
+    )
     return config
 
 
@@ -1020,6 +1050,13 @@ async def put_guard_config(
         session, allow_degraded_start=body.allow_degraded_start
     )
     await session.commit()
+    # P107-S3: allowing a degraded start weakens a protection - audited.
+    await publish_event(
+        "storage.guard.config_changed",
+        "guard-config",
+        {"allow_degraded_start": body.allow_degraded_start},
+        x_dms_principal,
+    )
     return config
 
 
@@ -1051,6 +1088,12 @@ async def reidentify_target(
         ) from exc
 
     await session.commit()
+    await publish_event(
+        "storage.target.reidentified",
+        target_id,
+        {"device_id": identity.device_id},
+        x_dms_principal,
+    )
     pending_counts = await repository.count_pending_copies_by_backend(session)
     configs = {t.id: t for t in app.state.target_configs}
     return GuardStatusEntry(
@@ -1201,6 +1244,15 @@ async def put_target_config(
         )
 
     await session.commit()
+    await publish_event(
+        "storage.target.config_changed",
+        target_id,
+        {
+            **body.model_dump(),
+            "was_decommissioned": was_decommissioned,
+        },
+        x_dms_principal,
+    )
 
     target_overrides = {o.target_id: o for o in await repository.list_target_overrides(session)}
     (

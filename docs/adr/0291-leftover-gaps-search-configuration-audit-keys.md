@@ -143,3 +143,44 @@ gaps of about one session each, found in ADRs 0270–0289 and the service docs.
   - the probe folders were put in the trash and the quota removed again.
   - The four-eyes path was not run live: switching it on needs an approval admin, and no role was
     granted for it. Its unit tests cover the request and the applying consumer.
+
+## Built in P107-S3 — audit trail
+
+- **New producers, consumed by audit-service** (`storage.>`, `object_type.>`, `config.>`). Every event
+  names the acting admin and carries names, settings and counts, never whole definitions, documents or
+  keys:
+  - **storage-service:**
+    - operational settings, the degraded-start guard, a target's settings (role, object lock,
+      decommissioned) and its re-identification;
+    - an admin's encryption batch (`process_pending`, `rewrap`) with its counts, not the CronJob's.
+    - Storage quotas already were audited (`document.storage_quota.*`).
+  - **object-type-service:**
+    - created, updated (with the changed fields), deleted;
+    - layout changed and reset;
+    - Kennzeichen and filing-structure settings.
+    - It gets its first event bus connection (stream `object_type`) and starts without NATS.
+  - **config-service:**
+    - `config.import.applied` after every applied import: its path (`import`, `fleet`, `approval`), the
+      package's name and version, and per category the counts and the number of errors;
+    - its first own stream (`config`) next to the approval consumer.
+- **Escalation e-mail:**
+  - workflow-service resolves the process datum `escalation_role` (a role name) to its members, like a
+    bound lane's;
+  - notification-service looks up lane and role members in auth-service's directory. Each gets the
+    in-app notice under their user name and the e-mail at their address, once even when in both lists;
+  - `escalation_email` still gets one copy, unless a member already has that address.
+- **Found and fixed:** config-service's default `audit_service_base_url` named port 8012 instead of
+  8002. Compose and Helm set the right address, so only a run outside the containers was affected.
+- **Tests:**
+  - storage-service 188 (+1);
+  - object-type-service 150 (+1);
+  - config-service +1, end to end: a fleet import reaches the audit trail with its counts;
+  - notification-service 126 (+1);
+  - workflow-service +1.
+- **Live on Compose** (only the six changed images rebuilt, one after another at low I/O priority):
+  - a guard-setting change and a probe object type's creation and deletion appeared in the audit trail
+    within two seconds, with the acting test principal;
+  - the guard kept its value (the same value set again), and the probe type is gone. Audit entries stay:
+    the chain is append-only.
+  - The escalation e-mail was checked by tests only: a live run would need a BPMN timer and a mail
+    account in the directory.

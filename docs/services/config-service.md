@@ -64,6 +64,11 @@ deliberately remains ungated — the automated fleet-agent provisioning path has
 human in the loop who could meaningfully confirm a later pending approval request
 ([ADR 0037](../adr/0037-fleet-management-service-agent-key-and-gateway-public-routes.md)).
 
+**Since P107-S3** ([ADR 0291](../adr/0291-leftover-gaps-search-configuration-audit-keys.md)) config-service also publishes (stream `config`): `config.import.applied` after
+every applied import — `source` (`import`, `fleet`, `approval`), the package's name and version when it
+has a manifest, and per category the counts and the number of errors; never the document. The actor is
+the admin, the approval's initiator, or `fleet-agent`. audit-service consumes `config.>`.
+
 Since `config-service` otherwise has no own event bus connection, the consumer requires
 `DMS_NATS_URL` (`infra/docker-compose.yml`: `nats://nats:4222`) — without this variable
 `BaseServiceSettings` falls back to `nats://localhost:4222`, which is unreachable in the container

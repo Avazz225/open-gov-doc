@@ -223,7 +223,20 @@ It is for the "Neuer Ordner"/upload forms (P91-S3). The rule logic is pure in `d
 
 ## Events
 
-None — a pure reference-data service, queried synchronously over HTTP, not consumed/published via events.
+**Since P107-S3** ([ADR 0291](../adr/0291-leftover-gaps-search-configuration-audit-keys.md)): a producer stream `object_type` for the audit trail; nothing is consumed.
+Every event carries the acting admin as `actor`, and names and changed fields, never whole definitions:
+
+| event_type | subject | payload |
+|---|---|---|
+| `object_type.created` | type id | `{name, applies_to}` |
+| `object_type.updated` | type id | `{name, changed_fields}` |
+| `object_type.deleted` | type id | `{name}` |
+| `object_type.layout.changed` / `.reset` | type id | `{purpose}` |
+| `object_type.kennzeichen_config.changed` | `kennzeichen-config` | `{show_before_filename}` |
+| `object_type.structure_config.changed` | `structure-config` | the root lists and the enforcement mode |
+
+The service starts without NATS and connects in the background (`DMS_NATS_URL`). Before P107-S3 it had
+no event bus at all.
 
 ## Computed Attributes (P102-S4, [ADR 0276](../adr/0276-computed-attributes.md))
 

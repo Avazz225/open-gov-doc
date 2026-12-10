@@ -1557,3 +1557,64 @@ def test_audit_retention_and_handover_targets_categories():
             headers=fleet,
         ).json()["results"]["handover_targets"]
     assert bad["created"] == 0 and bad["errors"][0].startswith("p107-ziel:"), bad
+
+
+def test_an_applied_import_reaches_the_audit_trail():
+    """P107-S3 (ADR 0291): `config.import.applied` names the path and per
+    category the counts - never the document - and audit-service records it."""
+    import os
+    import time
+
+    audit_url = os.environ.get("TEST_AUDIT_SERVICE_URL", "http://localhost:8002")
+    permission_url = os.environ.get("TEST_PERMISSION_SERVICE_URL", "http://localhost:8004")
+    reader = "config-service-tests-audit-reader"
+    roles = httpx.get(f"{permission_url}/roles", timeout=30).json()
+    role_id = next(r["id"] for r in roles if r["name"] == "domain-admin-audit")
+    existing = httpx.get(
+        f"{permission_url}/role-assignments", params={"principal_id": reader}, timeout=30
+    ).json()
+    if not any(a["role_id"] == role_id for a in existing):
+        httpx.post(
+            f"{permission_url}/role-assignments",
+            json={
+                "principal_type": "user",
+                "principal_id": reader,
+                "role_id": role_id,
+                "resource_id": "root",
+            },
+            timeout=30,
+        ).raise_for_status()
+
+    def applied_events():
+        return httpx.get(
+            f"{audit_url}/events",
+            params={"event_type": "config.import.applied"},
+            headers={"X-DMS-Principal": reader},
+            timeout=30,
+        ).json()
+
+    before = {e["id"] for e in applied_events()}
+    with _client() as client:
+        response = client.post(
+            "/config/fleet-import",
+            params={"categories": "alert_rules"},
+            json={
+                "schema_version": "1.0",
+                "exported_at": "2026-01-01T00:00:00Z",
+                "alert_rules": [],
+            },
+            headers={"Authorization": "Bearer dev-fleet-agent-key"},
+        )
+    assert response.status_code == 200, response.text
+    for _ in range(50):
+        new = [e for e in applied_events() if e["id"] not in before]
+        if new:
+            break
+        time.sleep(0.2)
+    assert new, "config.import.applied did not reach the audit trail"
+    event = new[0]
+    assert event["actor"] == "fleet-agent"
+    assert event["payload"]["source"] == "fleet"
+    assert event["payload"]["categories"] == {
+        "alert_rules": {"created": 0, "updated": 0, "skipped": 0, "errors": 0}
+    }

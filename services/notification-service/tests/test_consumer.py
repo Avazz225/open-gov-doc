@@ -1975,6 +1975,54 @@ async def test_escalation_in_a_bound_lane_notifies_each_member(engine, settings,
     assert sorted(n.recipient for n in notifications if n.channel == "in_app") == ["lars", "lena"]
 
 
+async def test_escalation_mails_the_members_of_the_lane_and_the_escalation_role(
+    engine, settings, rate_limiter, monkeypatch
+):
+    """P107-S3 (ADR 0291): lane and `escalation_role` members are resolved
+    through the directory - in-app under the user name, a mail to whoever has
+    an address; the opaque `escalation_email` still gets one copy, and a
+    person in both lists hears once."""
+    from notification_service.auth_client import AuthServiceClient
+
+    async def directory_by_id(self):
+        return {
+            "sub-lena": {"id": "sub-lena", "username": "lena", "email": "lena@dms.local"},
+            "sub-lea": {"id": "sub-lea", "username": "lea", "email": "lea@dms.local"},
+            "sub-lutz": {"id": "sub-lutz", "username": "lutz", "email": None},
+        }
+
+    monkeypatch.setattr(AuthServiceClient, "directory_by_id", directory_by_id)
+    handler = consumer.make_handler(_session_factory(engine), settings, _noop_publish, rate_limiter)
+    event = Event(
+        event_type="workflow.task.escalated",
+        service_name="workflow-service",
+        subject="instance-3",
+        payload={
+            "process_definition_id": 1,
+            "business_key": "AZ-1",
+            "task_name": "Prüfen",
+            "lane": "Sachbearbeitung",
+            "lane_members": ["sub-lena", "sub-lea"],
+            "escalation_role": "leitung",
+            "escalation_role_members": ["sub-lea", "sub-lutz", "sub-technik"],
+            "escalation_email": "lea@dms.local",
+        },
+    )
+    await handler(event.to_bytes())
+
+    async with _session_factory(engine)() as session:
+        notifications = await repository.list_notifications(session)
+    sent = sorted((n.channel, n.recipient) for n in notifications)
+    assert sent == [
+        ("email", "lea@dms.local"),
+        ("email", "lena@dms.local"),
+        ("in_app", "lea"),
+        ("in_app", "lena"),
+        ("in_app", "lutz"),
+        ("in_app", "sub-technik"),
+    ]
+
+
 async def test_an_annotation_reply_notifies_the_root_author_only(engine, settings, rate_limiter):
     """P102-S2 (ADR 0275): a reply by someone else tells the author of the
     annotation; a new root annotation and a reply to oneself tell nobody.

@@ -1031,3 +1031,42 @@ def test_aussonderung_exemption_and_proposal(client):
         },
     )
     assert refused.status_code == 422
+
+
+def test_configuration_changes_are_published_for_the_audit_trail(client, monkeypatch):
+    """P107-S3 (ADR 0291): created, updated (with the changed fields), layout
+    and deleted go to the audit trail with the acting admin - names, not
+    whole definitions."""
+    from object_type_service import main
+
+    events = []
+
+    async def record(event_type, subject, payload, actor):
+        events.append((event_type, subject, payload, actor))
+
+    monkeypatch.setattr(main, "publish_event", record)
+    created = client.post("/object-types", json=RECHNUNG_PAYLOAD).json()
+    type_id = str(created["id"])
+    update = {k: RECHNUNG_PAYLOAD[k] for k in ("attributes", "conditions")}
+    updated = client.put(f"/object-types/{type_id}", json={**update, "status_transitions": []})
+    assert updated.status_code == 200, updated.text
+    assert (
+        client.put(f"/object-types/{type_id}/layouts/display", json={"rows": []}).status_code == 200
+    )
+    client.put("/kennzeichen-config", json={"show_before_filename": True})
+    assert client.delete(f"/object-types/{type_id}").status_code == 204
+
+    assert [(e[0], e[1]) for e in events] == [
+        ("object_type.created", type_id),
+        ("object_type.updated", type_id),
+        ("object_type.layout.changed", type_id),
+        ("object_type.kennzeichen_config.changed", "kennzeichen-config"),
+        ("object_type.deleted", type_id),
+    ]
+    assert events[0][2] == {"name": "Rechnung", "applies_to": "document"}
+    assert events[1][2] == {
+        "name": "Rechnung",
+        "changed_fields": ["attributes", "conditions", "status_transitions"],
+    }
+    assert events[4][2] == {"name": "Rechnung"}
+    assert {e[3] for e in events} == {OBJECT_CONFIG_PRINCIPAL_ID}

@@ -2429,6 +2429,9 @@ services:
       # RBAC (Post-Roadmap Phase 38 Session 3) - object type/layout/
       # kennzeichen-config mutation now requires `admin.object_config`.
       DMS_PERMISSION_SERVICE_BASE_URL: http://permission-service:8000
+      # P107-S3 (ADR 0291): configuration changes as events (stream
+      # "object_type") for the audit trail.
+      DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
     ports:
       - "127.0.0.1:${OBJECT_TYPE_SERVICE_PORT:-8007}:8000"
     depends_on:

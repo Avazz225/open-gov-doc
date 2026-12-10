@@ -9,7 +9,7 @@ from dms_common import configure_logging
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
-from dms_eventbus_client import NatsEventBusClient
+from dms_eventbus_client import Event, NatsEventBusClient
 from dms_metrics_client import (
     SensorConfigClient,
     bootstrap_http_sensors,
@@ -189,6 +189,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     consumer_bus = NatsEventBusClient(settings.nats_url, ensure_stream=False)
     await consumer_bus.connect()
     app.state.consumer_bus = consumer_bus
+    # P107-S3 (ADR 0291): an applied import goes to the audit trail (stream
+    # "config"), so config-service now publishes too.
+    event_bus = NatsEventBusClient(settings.nats_url, stream="config")
+    await event_bus.connect()
+    app.state.event_bus = event_bus
     await consumer.start_consuming(consumer_bus, settings.approval_subjects, _apply_config_document)
 
     registration = await maybe_start_registration(
@@ -210,6 +215,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if registration:
         await bounded_shutdown_step("registration.stop", registration.stop())
     await bounded_shutdown_step("consumer_bus.close", consumer_bus.close())
+    await bounded_shutdown_step("event_bus.close", event_bus.close())
     await bounded_shutdown_step(
         "app.state.object_type_client.close", app.state.object_type_client.close()
     )
@@ -335,7 +341,9 @@ async def compare_config(
     )
 
 
-async def _apply_config_document(payload: dict, categories: list[str] | None) -> ImportResult:
+async def _apply_config_document(
+    payload: dict, categories: list[str] | None, *, actor: str = "", source: str = "import"
+) -> ImportResult:
     """`payload` is deliberately accepted as a raw `dict` (not directly
     as `ConfigDocument`), so that `migrations.upgrade_to_current()` can operate
     on the raw dict first, before the current schema version is validated.
@@ -372,7 +380,37 @@ async def _apply_config_document(payload: dict, categories: list[str] | None) ->
         integration_client=app.state.integration_client,
         audit_client=app.state.audit_client,
     )
+    await _publish_import(doc, results, actor=actor, source=source)
     return ImportResult(schema_version=doc.schema_version, results=results)
+
+
+async def _publish_import(doc: ConfigDocument, results: dict, *, actor: str, source: str) -> None:
+    """`config.import.applied` (P107-S3, ADR 0291): what an import changed, per
+    category the counts and the number of errors - never the document. The
+    source says which path: `import` (an admin), `fleet` (the fleet agent) or
+    `approval` (after four-eyes). A package names itself via its manifest."""
+    manifest = doc.manifest.model_dump(mode="json") if doc.manifest else None
+    event = Event(
+        event_type="config.import.applied",
+        service_name=settings.service_name,
+        subject="config-import",
+        payload={
+            "source": source,
+            "schema_version": doc.schema_version,
+            "package": {k: manifest.get(k) for k in ("name", "version")} if manifest else None,
+            "categories": {
+                name: {
+                    "created": r.created,
+                    "updated": r.updated,
+                    "skipped": r.skipped,
+                    "errors": len(r.errors),
+                }
+                for name, r in results.items()
+            },
+        },
+        actor=actor or ("fleet-agent" if source == "fleet" else None),
+    )
+    await app.state.event_bus.publish(event.event_type, event.to_bytes())
 
 
 @app.post("/config/import", response_model=ImportActionResult)
@@ -410,7 +448,7 @@ async def import_config(
         )
         return ImportActionResult(status="pending_approval", approval_request_id=request["id"])
 
-    result = await _apply_config_document(payload, categories)
+    result = await _apply_config_document(payload, categories, actor=x_dms_principal)
     return ImportActionResult(status="applied", result=result)
 
 
@@ -438,4 +476,4 @@ async def fleet_import_config(
     validated no bearer token for ANY call, and admin-ui callers could
     never be authorized."""
     await _require_fleet_agent(authorization)
-    return await _apply_config_document(payload, categories)
+    return await _apply_config_document(payload, categories, source="fleet")

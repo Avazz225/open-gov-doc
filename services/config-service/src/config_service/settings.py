@@ -17,7 +17,7 @@ class Settings(BaseServiceSettings):
     # P105-S33: owner of the `webhook_subscriptions` category.
     integration_service_base_url: str = "http://localhost:8036"
     # P107-S2: owner of the `audit_retention` category.
-    audit_service_base_url: str = "http://localhost:8012"
+    audit_service_base_url: str = "http://localhost:8002"
 
     # Gate for POST /config/import (7.3) - the same domain admin capability as
     # workflow-service's process definition upload (P6-S6 retrofit): a full

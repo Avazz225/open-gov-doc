@@ -18,6 +18,7 @@ from dms_constraint_engine import (
 )
 from dms_constraint_engine import validate as run_validation
 from dms_db_base import build_engine, make_session_factory
+from dms_eventbus_client import Event, NatsEventBusClient
 from dms_metrics_client import (
     SensorConfigClient,
     bootstrap_http_sensors,
@@ -80,6 +81,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     app.state.permission_client = PermissionServiceClient(settings.permission_service_base_url)
 
+    # P107-S3 (ADR 0291): configuration changes go to the audit trail
+    # (stream "object_type"). Starts without NATS and connects meanwhile.
+    event_bus = NatsEventBusClient(settings.nats_url, stream="object_type")
+    await event_bus.connect()
+    app.state.event_bus = event_bus
+
     registration = await maybe_start_registration(
         registry_service_base_url=settings.registry_service_base_url,
         self_address=settings.self_address,
@@ -101,6 +108,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await bounded_shutdown_step(
         "app.state.permission_client.close", app.state.permission_client.close()
     )
+    await bounded_shutdown_step("app.state.event_bus.close", app.state.event_bus.close())
     if registration:
         await bounded_shutdown_step("registration.stop", registration.stop())
     await bounded_shutdown_step("engine.dispose", engine.dispose())
@@ -118,6 +126,19 @@ setup_observability(app, settings)
 sensor_config_proxy, sensor_registry, _http_requests_sensor, _http_duration_sensor = (
     bootstrap_http_sensors(app, settings.service_name)
 )
+
+
+async def publish_event(event_type: str, subject: str, payload: dict, actor: str) -> None:
+    """An administrative change for the audit trail (P107-S3, ADR 0291):
+    names and changed fields, not whole definitions."""
+    event = Event(
+        event_type=event_type,
+        service_name=settings.service_name,
+        subject=subject,
+        payload=payload,
+        actor=actor,
+    )
+    await app.state.event_bus.publish(event_type, event.to_bytes())
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:
@@ -178,6 +199,12 @@ async def create_object_type(
     except repository.InvalidFieldError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     await session.commit()
+    await publish_event(
+        "object_type.created",
+        str(object_type.id),
+        {"name": object_type.name, "applies_to": object_type.applies_to},
+        x_dms_principal,
+    )
     return object_type
 
 
@@ -225,6 +252,12 @@ async def update_object_type(
     except repository.InvalidFieldError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     await session.commit()
+    await publish_event(
+        "object_type.updated",
+        str(object_type_id),
+        {"name": object_type.name, "changed_fields": sorted(payload.model_fields_set)},
+        x_dms_principal,
+    )
     return object_type
 
 
@@ -236,10 +269,12 @@ async def delete_object_type(
 ) -> None:
     await _require_object_config_permission(x_dms_principal)
     try:
+        name = (await repository.get_object_type(session, object_type_id)).name
         await repository.delete_object_type(session, object_type_id)
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     await session.commit()
+    await publish_event("object_type.deleted", str(object_type_id), {"name": name}, x_dms_principal)
 
 
 @app.post(
@@ -388,6 +423,12 @@ async def put_kennzeichen_config(
         session, show_before_filename=body.show_before_filename
     )
     await session.commit()
+    await publish_event(
+        "object_type.kennzeichen_config.changed",
+        "kennzeichen-config",
+        body.model_dump(),
+        x_dms_principal,
+    )
     return config
 
 
@@ -412,6 +453,12 @@ async def put_structure_config(
     except repository.InvalidFieldError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     await session.commit()
+    await publish_event(
+        "object_type.structure_config.changed",
+        "structure-config",
+        body.model_dump(mode="json"),
+        x_dms_principal,
+    )
     return config
 
 
@@ -474,6 +521,12 @@ async def put_layout(
     except repository.InvalidFieldError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     await session.commit()
+    await publish_event(
+        "object_type.layout.changed",
+        str(object_type_id),
+        {"purpose": purpose.value},
+        x_dms_principal,
+    )
     return LayoutOut(**layout_row.layout, is_custom=True)
 
 
@@ -493,3 +546,9 @@ async def reset_layout(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     await repository.delete_layout(session, object_type_id, purpose.value)
     await session.commit()
+    await publish_event(
+        "object_type.layout.reset",
+        str(object_type_id),
+        {"purpose": purpose.value},
+        x_dms_principal,
+    )

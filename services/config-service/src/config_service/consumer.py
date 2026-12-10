@@ -40,7 +40,13 @@ def make_handler(
             return
 
         try:
-            await apply_import(document, action_payload.get("categories"))
+            # P107-S3: the initiator is the actor of the audit event.
+            await apply_import(
+                document,
+                action_payload.get("categories"),
+                actor=event.payload.get("initiated_by") or "",
+                source="approval",
+            )
         except Exception:
             # Broader than the usual `(repository.NotFoundError, KeyError)`
             # of other consumers: `_apply_config_document` can, among other things,

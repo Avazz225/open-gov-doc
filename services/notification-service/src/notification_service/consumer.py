@@ -260,54 +260,72 @@ async def _handle_task_escalated(
         "link": link or "",
     }
 
-    async with session_factory() as session:
-        # A bound lane (P93-S1, ADR 0249) names its members: each gets the
-        # in-app notice. An unbound lane keeps the previous behaviour - one
-        # notice addressed to the lane name.
-        members = [m for m in (data.get("lane_members") or []) if isinstance(m, str)]
-        recipients = members or [data.get("lane") or "unassigned"]
-        for recipient in recipients:
-            subject, body = await _render_or_fallback(
-                session,
-                use_case="workflow.task.escalated",
-                recipient=recipient,
-                fallback_subject=fallback_subject,
-                fallback_body=fallback_body,
-                **placeholders,
-            )
-            in_app = await repository.create_and_send(
-                session,
-                settings,
-                channel="in_app",
-                recipient=recipient,
-                subject=subject,
-                body=body,
-                rate_limiter=rate_limiter,
-            )
-            await session.commit()
-            await publish_notification_result(publish_event, in_app)
+    # A bound lane (P93-S1, ADR 0249) and, since P107-S3 (ADR 0291), the
+    # process's `escalation_role` name their members (principal ids,
+    # resolved by workflow-service). Through auth-service's directory each
+    # gets the in-app notice under their user name and the e-mail at their
+    # address; an id with no directory entry keeps the in-app notice under
+    # the id. Without members, the previous behaviour: one in-app notice
+    # addressed to the lane name.
+    members = list(
+        dict.fromkeys(
+            m
+            for m in [
+                *(data.get("lane_members") or []),
+                *(data.get("escalation_role_members") or []),
+            ]
+            if isinstance(m, str) and m
+        )
+    )
+    targets: list[tuple[str, str]] = []
+    if members:
+        directory = await _directory(settings)
+        for principal_id in members:
+            entry = directory.get(principal_id) or {}
+            targets.append(("in_app", entry.get("username") or principal_id))
+            if entry.get("email"):
+                targets.append(("email", entry["email"]))
+    else:
+        targets.append(("in_app", data.get("lane") or "unassigned"))
+    # The opaque address of older processes still gets its copy, once.
+    escalation_email = data.get("escalation_email")
+    if escalation_email:
+        targets.append(("email", escalation_email))
 
-        escalation_email = data.get("escalation_email")
-        if escalation_email:
+    async with session_factory() as session:
+        for channel, recipient in dict.fromkeys(targets):
             subject, body = await _render_or_fallback(
                 session,
                 use_case="workflow.task.escalated",
-                recipient=escalation_email,
+                recipient=recipient,
                 fallback_subject=fallback_subject,
                 fallback_body=fallback_body,
                 **placeholders,
             )
-            email_notification = await repository.create_and_send(
+            notification = await repository.create_and_send(
                 session,
                 settings,
-                channel="email",
-                recipient=escalation_email,
+                channel=channel,
+                recipient=recipient,
                 subject=subject,
                 body=body,
                 rate_limiter=rate_limiter,
             )
             await session.commit()
-            await publish_notification_result(publish_event, email_notification)
+            await publish_notification_result(publish_event, notification)
+
+
+async def _directory(settings: Settings) -> dict:
+    """auth-service's user directory by principal id; empty when it can't
+    be reached (the in-app notices then go out under the ids, no mail)."""
+    auth_client = AuthServiceClient(settings.auth_service_base_url)
+    try:
+        return await auth_client.directory_by_id()
+    except Exception:  # noqa: BLE001 - escalation still goes out
+        logger.warning("escalation_recipient_lookup_failed", exc_info=True)
+        return {}
+    finally:
+        await auth_client.close()
 
 
 async def _handle_federation_inbound_received(

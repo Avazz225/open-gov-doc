@@ -72,6 +72,45 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P107-S3, audit trail
+([ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md), „Built in P107-S3").
+**Next: P107-S4**, key rotation (archival and integration keys get storage-service's keyring and rewrap
+pattern; key rotation through the HTTP endpoint run live once).
+
+**What changed:**
+- **audit-service:** subjects `storage.>`, `object_type.>`, `config.>`.
+- **storage-service:** `storage.operational_config.changed`, `storage.guard.config_changed`,
+  `storage.target.config_changed`, `storage.target.reidentified`, `storage.encryption.batch_run` (an
+  admin's batch only).
+- **object-type-service:**
+  - first event bus connection (stream `object_type`, `DMS_NATS_URL` in Compose, dependency
+    `dms-eventbus-client`);
+  - `object_type.created|updated|deleted`, `object_type.layout.changed|reset`,
+    `object_type.kennzeichen_config.changed`, `object_type.structure_config.changed`.
+- **config-service:**
+  - own stream `config`, `config.import.applied` (source, package, counts per category);
+  - `_apply_config_document(…, actor=, source=)`; the approval consumer passes the initiator;
+  - default `audit_service_base_url` corrected to port 8002.
+- **workflow-service:** `escalation_role` → `escalation_role_members` in `workflow.task.escalated`.
+- **notification-service:** escalation to lane and role members through auth-service's directory
+  (in-app under the user name, e-mail at their address, deduplicated; `escalation_email` once more).
+- **Docs:**
+  - ADR 0291 („Built in P107-S3");
+  - storage-, object-type-, config-, audit-, workflow-, notification-service;
+  - CHANGELOG, IMPLEMENTATION_PLAN.
+- **Versions:** none raised. Every touched component has been raised since release 1.0.1.
+
+**Checks:**
+- storage-service 188 (+1); object-type-service 150 (+1); notification-service 126 (+1);
+  workflow-service +1 (`-k escalation_role`); config-service +1 end to end (`-k audit_trail`) and its
+  consumer tests 4; audit-service `-k retention` 4.
+- ruff check and format; `versions.py check`.
+- **Live on Compose** (only six images rebuilt, one after another at low I/O priority):
+  - a guard change and a probe object type's creation and deletion appeared in the audit trail with the
+    acting test principal;
+  - the guard kept its value, and the probe type is deleted;
+  - the escalation e-mail is covered by tests only.
+
 **Last completed:** P107-S2, configuration and placement
 ([ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md), „Built in P107-S2").
 **Next: P107-S3**, audit trail (storage and configuration changes as events; the escalation e-mail

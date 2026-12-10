@@ -24,7 +24,7 @@ def _approved_event(*, action_type: str, payload: dict) -> Event:
 async def test_approved_config_import_calls_apply_import():
     calls = []
 
-    async def fake_apply_import(document, categories):
+    async def fake_apply_import(document, categories, **_):
         calls.append((document, categories))
 
     handler = consumer.make_handler(fake_apply_import)
@@ -41,7 +41,7 @@ async def test_approved_config_import_calls_apply_import():
 async def test_unrelated_action_type_is_ignored():
     calls = []
 
-    async def fake_apply_import(document, categories):
+    async def fake_apply_import(document, categories, **_):
         calls.append((document, categories))
 
     handler = consumer.make_handler(fake_apply_import)
@@ -55,7 +55,7 @@ async def test_unrelated_action_type_is_ignored():
 async def test_approved_config_import_without_document_is_ignored():
     calls = []
 
-    async def fake_apply_import(document, categories):
+    async def fake_apply_import(document, categories, **_):
         calls.append((document, categories))
 
     handler = consumer.make_handler(fake_apply_import)
@@ -71,7 +71,7 @@ async def test_apply_import_error_is_logged_not_raised():
     Owner-Service) dürfen die NATS-Nachricht nicht unbestätigt lassen -
     andernfalls endlose Neuzustellung (siehe Docstring in consumer.py)."""
 
-    async def failing_apply_import(document, categories):
+    async def failing_apply_import(document, categories, **_):
         raise RuntimeError("boom")
 
     handler = consumer.make_handler(failing_apply_import)

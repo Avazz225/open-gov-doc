@@ -9,6 +9,13 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Storage and configuration changes in the audit trail** (P107-S3, [ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md);
+  storage-, object-type-, config-, audit-, workflow-, notification-service):
+  - storage settings, targets and admin encryption batches, object types with their layouts and
+    settings, and applied configuration imports are recorded with the acting admin;
+  - an SLA escalation e-mails the members of the lane and of a role the process names
+    (`escalation_role`), at the addresses in the user directory.
+
 - **Configuration, hand-over and placement** (P107-S2, [ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md);
   config-, audit-, permission-, integration-, folder-, document-, archival-service, CLI, admin-ui):
   - the configuration export carries the audit retention (`audit_retention`) and the hand-over targets
@@ -595,6 +602,9 @@ versions per [SemVer](https://semver.org/).
   product attributes say „OG Doc".
 
 ### Fixed
+
+- **config-service's default audit-service address** (P107-S3): port 8012 instead of 8002. Compose and
+  Helm set the right address; only a run outside the containers was affected.
 
 - **A failed rendition was retried by the wrong renderer** (P107-S1, rendering-service): the retry took
   the first renderer of the type (Word), also for slides, spreadsheets and e-invoices.

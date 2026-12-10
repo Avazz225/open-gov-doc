@@ -929,3 +929,28 @@ def test_metrics_report_target_health_fill_level_and_permanent_failures(client):
     used = _extract_metric_value(body, 'storage_target_used_percent{target="local"}')
     assert 0.0 <= used <= 100.0
     assert _extract_metric_value(body, "storage_replication_failed_permanent") >= 0.0
+
+
+def test_administrative_changes_are_published_for_the_audit_trail(client, monkeypatch):
+    """P107-S3 (ADR 0291): guard and operational settings go to the audit
+    trail with the acting admin; a refused change publishes nothing."""
+    from storage_service import main
+
+    events = []
+
+    async def record(event_type, subject, payload, actor=None):
+        events.append((event_type, subject, payload, actor))
+
+    monkeypatch.setattr(main, "publish_event", record)
+    assert client.put("/guard-config", json={"allow_degraded_start": True}).status_code == 200
+    refused = client.put(
+        "/operational-config",
+        json={"write_strategy": "quorum", "quorum_count": 99, "max_replication_attempts": 5},
+    )
+    assert refused.status_code == 422
+    client.put("/guard-config", json={"allow_degraded_start": False})
+    assert [(e[0], e[2]) for e in events] == [
+        ("storage.guard.config_changed", {"allow_degraded_start": True}),
+        ("storage.guard.config_changed", {"allow_degraded_start": False}),
+    ]
+    assert events[0][3] and events[0][3] != "storage-service"

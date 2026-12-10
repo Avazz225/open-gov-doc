@@ -260,6 +260,17 @@ async def run_sla_tick(
                         members = await permission_client.lane_members(binding)
                     except Exception:  # noqa: BLE001 - escalation still goes out
                         logger.warning("lane_members_lookup_failed", exc_info=True)
+            # P107-S3 (ADR 0291): a process may name a role to escalate to
+            # (process datum `escalation_role`, a role name); its members are
+            # resolved here like a lane's, so the e-mail reaches people
+            # instead of one opaque address.
+            role = fired.data.get("escalation_role")
+            role_members: list[str] = []
+            if isinstance(role, str) and role.strip():
+                try:
+                    role_members = await permission_client.lane_members({"role": role.strip()})
+                except Exception:  # noqa: BLE001 - escalation still goes out
+                    logger.warning("escalation_role_lookup_failed", exc_info=True)
             await publish_event(
                 "workflow.task.escalated",
                 subject=result.instance.id,
@@ -271,6 +282,8 @@ async def run_sla_tick(
                     "lane_binding": binding,
                     "lane_members": members,
                     "escalation_email": fired.data.get("escalation_email"),
+                    "escalation_role": role if isinstance(role, str) else None,
+                    "escalation_role_members": role_members,
                 },
                 actor="system:sla-poll",
             )

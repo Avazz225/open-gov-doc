@@ -149,3 +149,39 @@ async def test_every_tick_picks_up_a_calendar_another_replica_wrote(replicas, pu
         await session.rollback()
     assert spiff_adapter._business_calendars["Bayern"] == {datetime(2026, 12, 8).date()}
     assert spiff_adapter._default_calendar_name == "Bayern"
+
+
+async def test_an_escalation_role_is_resolved_to_its_members(
+    replicas, boundary_timer_bpmn, monkeypatch
+):
+    """P107-S3 (ADR 0291): the process datum `escalation_role` names a role;
+    its members travel in the event, so the e-mail reaches people."""
+    payloads = []
+
+    async def fake_publish(event_type, subject, payload, *, actor=None):
+        payloads.append((event_type, payload))
+
+    monkeypatch.setattr(main, "publish_event", fake_publish)
+    first, _ = replicas
+    async with first() as session:
+        definition = await repository.create_process_definition(
+            session, name="EskalationRolle", bpmn_xml=boundary_timer_bpmn, process_id=None
+        )
+        await repository.start_instance(
+            session,
+            definition.id,
+            created_by="alice",
+            business_key=None,
+            initial_data={"escalation_role": "leitung"},
+        )
+        await session.commit()
+    await asyncio.sleep(0.1)
+
+    permissions = AsyncMock()
+    permissions.lane_members.return_value = ["sub-lea", "sub-lutz"]
+    await main.run_sla_tick(first, permissions)
+    [(event_type, payload)] = payloads
+    assert event_type == "workflow.task.escalated"
+    assert payload["escalation_role"] == "leitung"
+    assert payload["escalation_role_members"] == ["sub-lea", "sub-lutz"]
+    permissions.lane_members.assert_awaited_with({"role": "leitung"})

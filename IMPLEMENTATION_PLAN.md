@@ -7194,6 +7194,11 @@ last.
   - storage changes (targets, quotas, encryption, guard) and configuration changes (object types,
     configuration import) as events in the audit trail;
   - the escalation e-mail resolves lane and role members instead of one opaque address.
+  - ✅ **Result** (ADR 0291, "Built in P107-S3"): audit-service consumes `storage.>`, `object_type.>`,
+    `config.>`; storage-service audits operational, guard, target and admin encryption changes;
+    object-type-service (first event bus) audits types, layouts, Kennzeichen and structure settings;
+    config-service publishes `config.import.applied`; escalation e-mail to lane and `escalation_role`
+    members through the directory. Live: guard and object-type changes in the audit trail.
 - **P107-S4 — Key rotation:**
   - archival-service's encryption and integration-service's secret key get the keyring and rewrap
     pattern of storage-service (P105-S58): several key ids and resumable rotation;

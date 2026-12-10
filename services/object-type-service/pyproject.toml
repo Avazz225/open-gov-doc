@@ -13,6 +13,7 @@ dependencies = [
     "dms-registry-client",
     "dms-metrics-client",
     "dms-permission-client",
+    "dms-eventbus-client",
 ]
 
 [tool.uv.sources]
@@ -23,6 +24,7 @@ dms-einvoice = { workspace = true }
 dms-registry-client = { workspace = true }
 dms-metrics-client = { workspace = true }
 dms-permission-client = { workspace = true }
+dms-eventbus-client = { workspace = true }
 
 [dependency-groups]
 dev = ["httpx>=0.27"]

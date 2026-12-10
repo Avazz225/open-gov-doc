@@ -243,6 +243,19 @@ Two-tier protection against premature deletion during an active retention period
 | `storage.replication.failed_permanent` | `{object_key, backend_id, attempts, error}` | `replication.process_pending` - a catch-up copy exhausted `max_replication_attempts` |
 | `storage.object_verify.mismatch` | `{object_key, backend_ids}` | `replication.verify_pending` - the bulk fixity sweep found a checksum mismatch on at least one backend |
 
+**Since P107-S3** ([ADR 0291](../adr/0291-leftover-gaps-search-configuration-audit-keys.md)): administrative changes too, with the acting admin as `actor`; audit-service
+consumes `storage.>`:
+
+| event_type | subject | payload |
+|---|---|---|
+| `storage.operational_config.changed` | `operational-config` | `{write_strategy, quorum_count, max_replication_attempts}` |
+| `storage.guard.config_changed` | `guard-config` | `{allow_degraded_start}` |
+| `storage.target.config_changed` | target id | `{object_lock_mode, role, decommissioned, was_decommissioned}` |
+| `storage.target.reidentified` | target id | `{device_id}` |
+| `storage.encryption.batch_run` | `encryption` | `{kind: process_pending\|rewrap, target, current_key, more, …counts}` — an admin's batch only, not the CronJob's; never a key |
+
+Storage quotas are document-service's (`document.storage_quota.set|removed`, already audited).
+
 `publish_event` is threaded through both functions as an optional parameter (`None` in tests/call sites that don't care) - neither function's core retry/verification logic depends on it.
 
 ## Self-Registration (Concept 3.2a, since P4-S1)
