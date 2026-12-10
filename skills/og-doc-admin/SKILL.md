@@ -110,6 +110,10 @@ only if the admin wants one, then follow the workflow above.
 | Connect a Fachverfahren: client, rights, webhooks; "sieht nichts", "Webhooks kommen nicht an", FVDaten, hand-overs | `recipes/23-fachverfahren.md` |
 | Tenants of the platform (create, suspend, delete) and shares across tenants; "Gast sieht nichts", "Geteilt aus …" | `recipes/24-tenants.md` |
 | Reorganisation after an organisational change: move files, new Federführung, dry run, start, „Lauf fehlgeschlagen" | `recipes/25-reorganisation.md` |
+| Value lists for selection attributes: create, add entries, take one out; „Standorte" | `recipes/26-value-lists.md` |
+| Address book: import vCards, merge duplicates, deletion request (anonymise), privacy review | `recipes/27-contacts.md` |
+| Paper items: what is lent or overdue, move, lend, return; who gets the reminder | `recipes/28-paper-items.md` |
+| Office properties: which fields a downloaded Word/Excel file carries (DOCPROPERTY), „steht nicht drin" | `recipes/29-office-properties.md` |
 | "Warum sieht X den Ordner Y (nicht)?" | `recipes/d1-permission.md` |
 | "Was ist fehlgeschlagen?" | `recipes/d2-failures.md` |
 | "Welche Alarme sind aktiv?" | `recipes/d3-alerts.md` |

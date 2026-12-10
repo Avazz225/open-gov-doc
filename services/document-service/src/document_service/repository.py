@@ -617,6 +617,19 @@ async def list_overdue_lendings(
     return list(rows.scalars())
 
 
+async def list_lent(
+    session: AsyncSession, *, overdue_only: bool, today: date, limit: int
+) -> list[Document]:
+    """Lent paper items, the longest overdue first (P108-S8)."""
+    query = (
+        select(Document).where(Document.lent_to.is_not(None)).where(Document.deleted_at.is_(None))
+    )
+    if overdue_only:
+        query = query.where(Document.lent_due < today)
+    rows = await session.execute(query.order_by(Document.lent_due, Document.id).limit(limit))
+    return list(rows.scalars())
+
+
 async def media_by_folders(session: AsyncSession, folder_ids: list[str]) -> dict[str, int]:
     """How many live documents of each medium lie in the given folders (the
     file's derived medium, P108-S6)."""

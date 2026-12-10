@@ -57,7 +57,7 @@ fi
 # The schemas with their own role. Keep in sync with the services'
 # CREATE SCHEMA and with the Helm chart's dms.postgresServiceSchema map.
 SCHEMAS=(
-    archival audit auth case document favorite federation fleet import
+    archival audit auth case contact document favorite federation fleet import
     integration folder license mail_connector migration monitoring
     notification object_type ocr permission orchestration query registry reorg
     rendering reporting search signature storage teamspace virus_scan workflow

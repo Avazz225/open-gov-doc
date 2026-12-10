@@ -134,3 +134,8 @@ Addresses and communication never travel in an event.
   a merge moves links, and the review leaves linked contacts out; the internal endpoints.
 - `test_links.py` (+1, P108-S5b): export of linked contacts and import with match, create, error and a
   repeated import that links nothing twice.
+
+## Command line (P108-S8)
+
+`dms contact …` (search, show, links, review, merge, anonymize, delete, vCard import with `--dry-run` and
+export); see `docs/tools/cli.md` and the admin skill's recipe 27.

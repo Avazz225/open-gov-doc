@@ -64,7 +64,9 @@ def test_cloudnativepg_cluster_roles_and_schemas(tmp_path):
     assert cluster["instances"] == 3
     assert cluster["inheritedMetadata"]["labels"]["app.kubernetes.io/instance"] == "r"
     roles = {r["name"]: r for r in cluster["managed"]["roles"]}
-    assert len(roles) == 31 and roles["svc_document"]["login"] is True
+    # 32 since P108-S8: contact-service (P108-S4) was missing here.
+    assert len(roles) == 32 and roles["svc_document"]["login"] is True
+    assert roles["svc_contact"]["passwordSecret"]["name"].endswith("pg-role-contact")
     assert roles["svc_document"]["passwordSecret"]["name"] == "r-dms-pg-role-document"
     sql = cluster["bootstrap"]["initdb"]["postInitApplicationSQL"]
     assert 'CREATE SCHEMA IF NOT EXISTS "document" AUTHORIZATION "svc_document"' in sql

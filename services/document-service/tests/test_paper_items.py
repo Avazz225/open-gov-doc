@@ -243,3 +243,30 @@ def test_the_files_medium_is_derived_and_for_services_only(client):
         "medium": "electronic",
     }
     assert repository.file_medium({"electronic": 3}) == "electronic"
+
+
+def test_the_registry_lists_lent_and_overdue_items(client, events):
+    """P108-S8: `GET /paper/lent` - lent items the caller may read, overdue
+    first; `overdue_only` leaves the rest out."""
+    soon = _paper(client)["id"]
+    late = _paper(client)["id"]
+    due = (date.today() + timedelta(days=5)).isoformat()
+    for doc_id in (soon, late):
+        client.post(
+            f"/documents/{doc_id}/lend", json={"lent_to": "lena", "due": due}, headers=ALICE
+        )
+
+    async def overdue():
+        async with app.state.session_factory() as session:
+            document = await repository.get_document(session, late)
+            document.lent_due = date.today() - timedelta(days=3)
+            await session.commit()
+
+    client.portal.call(overdue)
+    every = [d["id"] for d in client.get("/paper/lent", headers=ALICE).json()]
+    assert every.index(late) < every.index(soon)
+    only = [
+        d["id"]
+        for d in client.get("/paper/lent", params={"overdue_only": True}, headers=ALICE).json()
+    ]
+    assert late in only and soon not in only

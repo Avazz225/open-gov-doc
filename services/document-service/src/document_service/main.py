@@ -2496,6 +2496,24 @@ async def return_paper_document(
     return document
 
 
+@app.get("/paper/lent", openapi_extra=BETA, response_model=list[DocumentOut])
+async def list_lent_paper(
+    overdue_only: bool = False,
+    limit: int = Query(default=200, ge=1, le=1000),
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> list[Document]:
+    """The lent paper items the caller may read, the longest overdue first -
+    the registry's overview (P108-S8)."""
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    rows = await repository.list_lent(
+        session, overdue_only=overdue_only, today=datetime.now(UTC).date(), limit=limit
+    )
+    readable = await _readable_documents(x_dms_principal, [d.id for d in rows]) if rows else {}
+    return [d for d in rows if readable.get(d.id)]
+
+
 @app.post("/documents/media-by-folders", response_model=MediaByFoldersOut)
 async def media_by_folders(
     payload: MediaByFoldersIn,

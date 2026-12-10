@@ -2039,6 +2039,66 @@
         ]
       }
     },
+    "/api/document-service/paper/lent": {
+      "get": {
+        "summary": "List Lent Paper",
+        "operationId": "document-service.list_lent_paper_paper_lent_get",
+        "parameters": [
+          {
+            "name": "overdue_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Overdue Only"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentService.DocumentOut"
+                  },
+                  "title": "Response List Lent Paper Paper Lent Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "document-service"
+        ]
+      }
+    },
     "/api/folder-service/folders": {
       "post": {
         "summary": "Create Folder",

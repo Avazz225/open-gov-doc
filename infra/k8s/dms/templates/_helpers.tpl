@@ -795,5 +795,5 @@ verify against that one. "true" when TLS to PostgreSQL is on there.
 {{/* The schema names of every service with its own (the values of
 dms.postgresServiceSchema), for the CloudNativePG bootstrap and roles. */}}
 {{- define "dms.postgresAllSchemas" -}}
-archival audit auth case document favorite federation fleet import integration folder license mail_connector migration monitoring notification object_type ocr permission orchestration query registry reorg rendering reporting search signature storage teamspace virus_scan workflow
+archival audit auth case contact document favorite federation fleet import integration folder license mail_connector migration monitoring notification object_type ocr permission orchestration query registry reorg rendering reporting search signature storage teamspace virus_scan workflow
 {{- end -}}

@@ -1090,3 +1090,8 @@ permission check here: integration-service checks each row for its caller. Shown
   - `POST …/reject` - not shown again for that version.
 - **Events:** `document.office_proposal.created`, `document.office_proposal.rejected`.
 - **Tests:** `test_office_properties.py` (+3).
+
+## Lent paper items (P108-S8, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+`GET /paper/lent [?overdue_only=true&limit=]` (beta): the lent paper items the caller may read, the
+longest overdue first - the registry's overview (`dms paper lent`). `test_paper_items.py` (+1).

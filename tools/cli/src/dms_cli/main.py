@@ -18,6 +18,7 @@ from dms_cli.commands import (
     batch_scan,
     components,
     config,
+    contact,
     deletion_register,
     directory,
     events,
@@ -32,6 +33,7 @@ from dms_cli.commands import (
     migration,
     monitoring,
     object_type,
+    paper,
     permission,
     platform,
     plugin_orchestration,
@@ -122,6 +124,8 @@ integration_client.register(app)
 webhook.register(app)
 # P108-S2 (ADR 0292): value lists.
 value_list.register(app)
+contact.register(app)
+paper.register(app)
 # P107-S2 (ADR 0291): hand-over targets and transfers.
 handover.register(app)
 # P105-S45 (ADR 0288): the platform's tenants in fleet-management.
