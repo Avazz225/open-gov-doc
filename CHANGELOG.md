@@ -9,6 +9,15 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Paper items** (P108-S6, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
+  document-, folder-, notification-, permission-service and the content services):
+  - a document can be registered without a file: it lies at a location from the value list „Standorte";
+  - it is lent to a person until a date and returned; past the date the borrower and the registry
+    („Registratur") are reminded, again every week;
+  - a scan added later makes it hybrid;
+  - a file shows whether it is electronic, paper or hybrid;
+  - previews, downloads, signing, WebDAV, CMIS and the hand-over say plainly that there is no file.
+
 - **Address book in the user interface; contacts in xdomea** (P108-S5b, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
   user-ui, contact-, archival-, integration-, import-service, dms-xdomea):
   - „Kontakte" opens on the address book: search, details, create and edit, vCard import and export;

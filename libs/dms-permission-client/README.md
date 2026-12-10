@@ -42,3 +42,8 @@ Purely at the unit level with `httpx.MockTransport` (no real `permission-service
 ```bash
 uv run pytest libs/dms-permission-client/tests
 ```
+
+## Role members (P108-S6)
+
+`role_members(role)` → principal ids holding a role by name, directly or through a group
+(`GET /lane-members?role=`); `[]` for an unknown role.

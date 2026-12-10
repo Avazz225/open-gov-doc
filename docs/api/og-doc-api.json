@@ -1022,6 +1022,48 @@
         ]
       }
     },
+    "/api/document-service/documents/paper": {
+      "post": {
+        "summary": "Create Paper Document",
+        "operationId": "document-service.create_paper_document_documents_paper_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentService.PaperDocumentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentService.DocumentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "document-service"
+        ]
+      }
+    },
     "/api/document-service/documents/{document_id}": {
       "get": {
         "summary": "Get Document",
@@ -1228,6 +1270,112 @@
         ]
       }
     },
+    "/api/document-service/documents/{document_id}/lend": {
+      "post": {
+        "summary": "Lend Paper Document",
+        "operationId": "document-service.lend_paper_document_documents__document_id__lend_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentService.PaperLendIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentService.DocumentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "document-service"
+        ]
+      }
+    },
+    "/api/document-service/documents/{document_id}/location": {
+      "put": {
+        "summary": "Move Paper Document",
+        "operationId": "document-service.move_paper_document_documents__document_id__location_put",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentService.PaperLocationIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentService.DocumentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "document-service"
+        ]
+      }
+    },
     "/api/document-service/documents/{document_id}/lock": {
       "get": {
         "summary": "Get Lock",
@@ -1412,6 +1560,49 @@
           }
         },
         "x-stability": "public",
+        "tags": [
+          "document-service"
+        ]
+      }
+    },
+    "/api/document-service/documents/{document_id}/return": {
+      "post": {
+        "summary": "Return Paper Document",
+        "operationId": "document-service.return_paper_document_documents__document_id__return_post",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentService.DocumentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
         "tags": [
           "document-service"
         ]
@@ -1895,6 +2086,51 @@
           }
         },
         "x-stability": "public",
+        "tags": [
+          "folder-service"
+        ]
+      }
+    },
+    "/api/folder-service/folders/{folder_id}/medium": {
+      "get": {
+        "summary": "Get Folder Medium",
+        "operationId": "folder-service.get_folder_medium_folders__folder_id__medium_get",
+        "parameters": [
+          {
+            "name": "folder_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Folder Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Folder Medium Folders  Folder Id  Medium Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
         "tags": [
           "folder-service"
         ]
@@ -4777,6 +5013,57 @@
               }
             ],
             "title": "Provenance"
+          },
+          "medium": {
+            "type": "string",
+            "title": "Medium",
+            "default": "electronic"
+          },
+          "location_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Key"
+          },
+          "lent_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lent To"
+          },
+          "lent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lent At"
+          },
+          "lent_due": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lent Due"
           }
         },
         "type": "object",
@@ -5040,6 +5327,116 @@
         "properties": {},
         "type": "object",
         "title": "LockReleaseRequest"
+      },
+      "DocumentService.PaperDocumentIn": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id"
+          },
+          "object_type_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Type Id"
+          },
+          "attributes": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Attributes"
+          },
+          "location_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Key"
+          },
+          "draft": {
+            "type": "boolean",
+            "title": "Draft",
+            "default": false
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "PaperDocumentIn"
+      },
+      "DocumentService.PaperLendIn": {
+        "properties": {
+          "lent_to": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Lent To"
+          },
+          "due": {
+            "type": "string",
+            "format": "date",
+            "title": "Due"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lent_to",
+          "due"
+        ],
+        "title": "PaperLendIn"
+      },
+      "DocumentService.PaperLocationIn": {
+        "properties": {
+          "location_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location Key"
+          }
+        },
+        "type": "object",
+        "title": "PaperLocationIn"
       },
       "DocumentService.TrashRequest": {
         "properties": {},

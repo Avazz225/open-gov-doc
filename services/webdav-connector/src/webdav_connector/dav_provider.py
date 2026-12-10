@@ -457,6 +457,8 @@ class DmsDavProvider(DAVProvider):
                 node = self.tree.get_document(by_id, x_dms_principal=actor)
             except PathNotFoundError:
                 return None
+            if not node.has_content:
+                return None  # a paper item without a scan isn't a file (P108-S6)
             return DmsDavDocument(
                 path, environ, folder_id=node.folder_id, filename=node.title, document=node
             )

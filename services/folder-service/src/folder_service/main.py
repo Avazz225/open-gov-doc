@@ -14,7 +14,7 @@ from dms_common import (
     configure_logging,
     require_acting_identity,
 )
-from dms_common.api_contract import PUBLIC
+from dms_common.api_contract import BETA, PUBLIC
 from dms_common.otel import setup_observability
 from dms_common.shutdown import bounded_shutdown_step
 from dms_common.version import component_version
@@ -1024,6 +1024,30 @@ async def get_folder_meta(
         "object_type_id": folder.object_type_id,
         "deleted": folder.deleted_at is not None,
     }
+
+
+@app.get("/folders/{folder_id}/medium", openapi_extra=BETA)
+async def get_folder_medium(
+    folder_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """The file's medium for xdomea and the user interface (P108-S6, ADR 0292
+    Decision 3): derived from the documents in the folder and every live
+    folder below it - `paper` when they are all paper items, `hybrid` when
+    paper lies beside content, otherwise `electronic`. With the counts."""
+    try:
+        await repository.get_folder(session, folder_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await _require_folder_permission(x_dms_principal, folder_id, access_type="read")
+    subtree_ids = await repository.list_active_subtree_ids(session, folder_id)
+    try:
+        return await app.state.document_client.media(subtree_ids)
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=503, detail="Dokumentdienst nicht erreichbar - Medium unbekannt"
+        ) from exc
 
 
 @app.get("/folders/{folder_id}/subtree-ids")

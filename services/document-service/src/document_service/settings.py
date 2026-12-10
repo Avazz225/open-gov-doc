@@ -62,6 +62,15 @@ class Settings(BaseServiceSettings):
     lock_reminder_threshold_seconds: float = 14400.0
     lock_reminder_poll_interval_seconds: float = 900.0
 
+    # Paper items (P108-S6, ADR 0292 Decision 3): the value list whose keys
+    # are the places a paper item can lie; the role told about an overdue
+    # lending besides the borrower (the registry); how often the overdue
+    # check runs and after how many days the reminder is repeated.
+    paper_location_value_list: str = "Standorte"
+    paper_overdue_role: str = "paper-registry"
+    paper_overdue_poll_interval_seconds: float = 3600.0
+    paper_overdue_repeat_days: int = 7
+
     # First genuine role check in the entire system (P5e-S2): only
     # principals whose `X-DMS-Roles` header injected by the gateway contains
     # this role may subsequently change an already assigned reference number

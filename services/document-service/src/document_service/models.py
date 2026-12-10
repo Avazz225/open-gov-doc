@@ -1,8 +1,18 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from dms_db_base import make_declarative_base
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, LargeBinary, String
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    String,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 Base = make_declarative_base("document")
@@ -147,6 +157,23 @@ class Document(Base):
     # `created_at`/`created_by`, never over them - those stay the time and
     # actor of the import. Only import-service may set it.
     provenance: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Paper items (P108-S6, ADR 0292 Decision 3): `electronic` (the default),
+    # `paper` (a document without a version - the item lies in a cabinet) or
+    # `hybrid` (a paper item whose scan was added as its first version).
+    medium: Mapped[str] = mapped_column(String(16), default="electronic")
+    # Where the paper lies: a key of the value list named by
+    # `paper_location_value_list` (rooms and shelves the registry maintains).
+    location_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Lending of the paper: who has it, since when, until when; the
+    # reminder is repeated every `paper_overdue_repeat_days` after the due
+    # date until the item is returned.
+    lent_to: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    lent_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lent_due: Mapped[date | None] = mapped_column(Date, nullable=True)
+    lending_reminded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_by: Mapped[str] = mapped_column(String(128))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

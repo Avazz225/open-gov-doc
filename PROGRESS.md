@@ -72,6 +72,43 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P108-S6, paper items I
+([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S6").
+**Next: P108-S6b**, paper items II (xdomea `Medium`/`Standort` in Aussonderung, hand-over and import;
+user-ui: create a paper item, location, lending, medium badges). Split off at the user's choice.
+
+**What changed:**
+- **document-service:** columns and migration `document-0002`; `/documents/paper`, `…/location`,
+  `…/lend`, `…/return`; `NoContentError` → `409 no_content`; scan → hybrid; overdue poll loop;
+  `/documents/media-by-folders`; settings `paper_*`; `ObjectTypeClient.value_list_entries`.
+- **folder-service:** `GET /folders/{id}/medium`; `DocumentClient.media`.
+- **permission-service:** role `paper-registry`. **dms-permission-client:** `role_members`.
+- **notification-service:** `document.paper.overdue` handler, template use case, subject.
+- **rendering-, ocr-service:** skip a paper item's `document.created`.
+- **archival-service:** preservation skips a registration without a version.
+- **integration-service:** hand-over lists a paper item as „Papierstück ohne Datei".
+- **signature-service:** `409` for a paper item.
+- **dms-connector-sdk:** `has_content`, `files_only`, `NoContentError`. **webdav-connector:**
+  `files_only=True`, by-id 404. **cmis-connector:** no content stream, `constraint` on content.
+  **migration-service:** fails visibly on a paper item.
+- **API contract** rebuilt (64 operations).
+- **Docs:** ADR 0292 („Built in P108-S6", S6/S6b); 12 service docs, two library READMEs; CHANGELOG,
+  IMPLEMENTATION_PLAN (new S6b).
+- **Versions:** none raised (`versions.py changed`: every changed component already raised since 1.0.1).
+
+**Checks:**
+- document-service 541 (+6), folder 230 (+1), notification 127 (+1), rendering 145 (+1), OCR 77 (+1),
+  signature 112 (+1), CMIS 46 (+1), migration 22 (+1), WebDAV 19, archival `-k preservation` 54 (+1),
+  integration `-k handover` 9 (+1), permission `-k seed` 10; connector SDK 23 (+2), permission client 20
+  (+1); ruff; API contract; `versions.py check`; chart tests.
+- **Live on Compose** (six images rebuilt one at a time with `ionice`):
+  - paper item `409 no_content`; folder medium paper → hybrid; scan → hybrid;
+  - a backdated lending produced `document.paper.overdue` and an in-app notice to the borrower;
+  - rendering/OCR logged no error for the item (only the known `MsgAlreadyAckdError` noise, which hits
+    every event);
+  - probe data removed (documents purged by the test deletion admin, folder, value list „Standorte",
+    the notice).
+
 **Last completed:** P108-S5b, contacts III
 ([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S5b").
 **Next: P108-S6**, paper items (`medium` on documents, location, lending and return with reminders,

@@ -96,6 +96,13 @@ def _copy_folder_recursive(
     # migration must copy everything or fail visibly, never skip silently.
     folders, documents = local.tree.list_children_complete(source_folder_id)
     for document in documents:
+        if not document.has_content:
+            # A paper item (P108-S6) has no file to push, and the peer API
+            # has no paper item yet: the transfer fails visibly, never skips.
+            raise StepError(
+                f"Papierstück {document.title!r} ({document.id}) ohne elektronischen Inhalt "
+                "kann nicht migriert werden"
+            )
         content = local.tree.read_document_content(document.id)
         pushed = peer.push_document(
             transfer_id,

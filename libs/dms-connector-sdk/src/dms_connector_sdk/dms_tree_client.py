@@ -33,6 +33,15 @@ class HiddenChildrenError(Exception):
         )
 
 
+class NoContentError(Exception):
+    """document-service answered `409 no_content`: a paper item without a
+    file (P108-S6)."""
+
+    def __init__(self, document_id: str) -> None:
+        super().__init__(f"Papierstück ohne elektronischen Inhalt: {document_id!r}")
+        self.document_id = document_id
+
+
 def _hidden_count(response: httpx.Response) -> int:
     try:
         return int(response.headers.get("X-DMS-Hidden-Count", "0"))
@@ -58,6 +67,14 @@ class AttributeValidationError(Exception):
     def __init__(self, errors: list[str]) -> None:
         self.errors = errors
         super().__init__("; ".join(errors))
+
+
+def _error_code(response: httpx.Response) -> str | None:
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    return body.get("error") if isinstance(body, dict) else None
 
 
 def _raise_for_bad_request(response: httpx.Response, missing_id: str) -> None:
@@ -121,6 +138,12 @@ class TreeDocument:
     attributes: dict = field(default_factory=dict, hash=False, compare=False)
     # In the trash (P105-S32): document-service still returns it by id.
     deleted: bool = False
+
+    @property
+    def has_content(self) -> bool:
+        """A paper item (P108-S6, ADR 0292) has no version until a scan is
+        checked in: it is a document, but not a file."""
+        return self.current_version_number > 0
 
 
 @dataclass(frozen=True)
@@ -193,6 +216,7 @@ class DmsTreeClient:
         folder_service_base_url: str,
         root_folder_id: str = "root",
         default_principal: str = "",
+        files_only: bool = False,
     ) -> None:
         """`default_principal` (Post-Roadmap Phase 38 Session 4, ADR 0149):
         folder-service's/document-service's core endpoints now require a
@@ -218,6 +242,11 @@ class DmsTreeClient:
             base_url=folder_service_base_url, timeout=30.0, headers=default_headers
         )
         self.root_folder_id = root_folder_id
+        # `files_only` (P108-S6): leave paper items without a scan out of
+        # listings and path resolution - a file system (WebDAV) has no place
+        # for a file without content, while CMIS knows documents without a
+        # content stream and migration copies them as what they are.
+        self.files_only = files_only
 
     def close(self) -> None:
         self._documents.close()
@@ -238,6 +267,8 @@ class DmsTreeClient:
         return response.json()
 
     def _to_tree_document_enriched(self, body: dict, *, x_dms_principal: str = "") -> TreeDocument:
+        if body["current_version_number"] < 1:
+            return _to_tree_document(body)  # a paper item: no version to read
         version = self._fetch_current_version(
             body["id"], body["current_version_number"], x_dms_principal=x_dms_principal
         )
@@ -298,7 +329,11 @@ class DmsTreeClient:
         # (deleted between the two calls above, or individually access-
         # restricted) falls back to `_to_tree_document`'s existing
         # `version=None` neutral defaults, same as before this session.
-        live_documents = [d for d in documents_response.json() if d["deleted_at"] is None]
+        live_documents = [
+            d
+            for d in documents_response.json()
+            if d["deleted_at"] is None and not (self.files_only and d["current_version_number"] < 1)
+        ]
         versions = self._fetch_current_versions_batch(
             [d["id"] for d in live_documents], x_dms_principal=x_dms_principal
         )
@@ -394,6 +429,8 @@ class DmsTreeClient:
         )
         if response.status_code == 404:
             raise PathNotFoundError(document_id)
+        if response.status_code == 409 and _error_code(response) == "no_content":
+            raise NoContentError(document_id)
         response.raise_for_status()
         return response.content
 

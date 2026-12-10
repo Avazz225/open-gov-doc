@@ -702,3 +702,9 @@ P32-S1 itself said was missing at the time.
   - Rules: initiator plus action type for the fixed test principals. A tracking opt-in
     (`auth.user_tracking_config.update`) counts only if its principal is no real user; with an
     unreadable user list it is left alone.
+
+## Seeded registry role (P108-S6, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+`paper-registry` („Registratur", permission `paper.notify`): its members are told about overdue paper
+items. Only a notification: lending, returning and moving need `document.write` on the item. Not
+assigned to anyone by default. Created on start like every default role.

@@ -211,6 +211,12 @@ async def collect_files(
     total = 0
     for document in documents:
         doc_id = document["id"]
+        if document.get("medium") == "paper":
+            # A paper item (P108-S6) lies in a cabinet: listed, not an error.
+            collected.missing.append(
+                {"document_id": doc_id, "kind": "original", "reason": "Papierstück ohne Datei"}
+            )
+            continue
         version = await sources.current_version(doc_id)
         if version is None:
             collected.missing.append(

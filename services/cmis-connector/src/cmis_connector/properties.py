@@ -78,6 +78,7 @@ def document_properties(
     latest = version is None or version["version_number"] == document.current_version_number
     number = version["version_number"] if version else document.current_version_number
     object_id = document.id if latest else version_object_id(document.id, number)
+    has_stream = version is not None or document.has_content
     created_at = datetime.fromisoformat(version["created_at"]) if version else document.updated_at
     return {
         "cmis:objectId": object_id,
@@ -91,11 +92,16 @@ def document_properties(
         "cmis:changeToken": None,
         "cmis:description": None,
         "cmis:secondaryObjectTypeIds": [],
-        "cmis:contentStreamLength": version["size_bytes"] if version else document.size_bytes,
+        # A paper item (P108-S6) has no content stream: the three stay unset.
+        "cmis:contentStreamLength": (
+            version["size_bytes"] if version else document.size_bytes if has_stream else None
+        ),
         "cmis:contentStreamMimeType": (
             version["content_type"] if version else document.content_type
         ),
-        "cmis:contentStreamFileName": (version["filename"] if version else document.title),
+        "cmis:contentStreamFileName": (
+            version["filename"] if version else document.title if has_stream else None
+        ),
         "cmis:contentStreamId": None,
         "cmis:versionSeriesId": document.id,
         "cmis:versionLabel": str(number),

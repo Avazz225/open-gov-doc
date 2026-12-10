@@ -473,3 +473,19 @@ def test_stored_secrets_move_to_a_new_key(client, receiver, monkeypatch):
     assert signing.verify(
         created["secret"], headers, request["body"], now=int(headers["webhook-timestamp"])
     )
+
+
+async def test_a_paper_item_is_listed_as_paper_not_fetched():
+    """P108-S6 (ADR 0292): a paper item has no file; the hand-over lists it
+    with its own reason and doesn't ask document-service for content."""
+    from integration_service import handover
+
+    sources = FakeSources()
+    paper = {**_doc("d-paper"), "medium": "paper"}
+    collected = await handover.collect_files(
+        sources, [paper, sources.docs["d-2"]], original=True, pdf=False, max_bytes=10**6
+    )
+    assert collected.missing == [
+        {"document_id": "d-paper", "kind": "original", "reason": "Papierstück ohne Datei"}
+    ]
+    assert [f.document_id for f in collected.files] == ["d-2"]

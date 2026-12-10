@@ -997,3 +997,36 @@ are a resolved `libs/dms-odata` tree, never SQL; it is compiled over a whitelist
 columns plus `attr:<name>` for the attribute JSON (cast only where the stored text fits the type). Sorted
 with the id last, `limit` ≤ 2,000; answers `{rows, more}`, `422` for keys outside the whitelist. No
 permission check here: integration-service checks each row for its caller. Shown only: not trashed, no active records quarantine (as a folder listing).
+
+## Paper items (P108-S6, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md) Decision 3)
+
+- **Model:** a document with `medium = "paper"` and no version (`current_version_number = 0`).
+  Title, object type, attributes, retention, rights and its place in a file work as for any document.
+  - New columns (migration `document-0002`): `medium` (`electronic` default, `paper`, `hybrid`),
+    `location_key`, `lent_to`, `lent_by`, `lent_at`, `lent_due`, `lending_reminded_at`.
+  - A scan checked in as the first version (`POST /documents/{id}/versions` with
+    `expected_base_version_number=0`) turns `paper` into `hybrid`; the paper keeps its location and lending.
+- **API** (beta, `document.write` on the item):
+  - `POST /documents/paper` (JSON: title, folder, type, attributes, `location_key`, `draft`; provenance for
+    import-service only). Same checks as an upload, without virus scan, storage and quota;
+  - `PUT /documents/{id}/location {location_key}` → `document.paper.moved` (`from`, `to`);
+  - `POST /documents/{id}/lend {lent_to, due}` → `document.paper.lent`; `409` when already lent or due
+    in the past;
+  - `POST /documents/{id}/return` → `document.paper.returned` (with the lending that ended);
+  - all three `409` for an electronic document.
+- **Location:** a key of the **active** entries of the value list `paper_location_value_list` (default
+  „Standorte", read from object-type-service); `422` otherwise, also when the list doesn't exist.
+- **No content:** every path that reads the current or a named version answers `409 {"detail":
+  "Papierstück ohne elektronischen Inhalt", "error": "no_content"}` (`repository.NoContentError`, raised
+  by `get_version`/`get_current_version`, one exception handler) - content, version content, pages,
+  redaction preview, export and the rest. Tested: content, version content, redaction preview. The
+  current-version batch leaves paper items out; a folder export skips them.
+- **Events:** `document.created` of a paper item carries `medium: "paper"` and no `version_number`,
+  `content_type` or `filename`, so content consumers skip it.
+- **Overdue reminder:** `_paper_overdue_poll_loop` (every `paper_overdue_poll_interval_seconds`, default
+  1 h). For each lent item past `lent_due` and not reminded within `paper_overdue_repeat_days` (7) it
+  publishes `document.paper.overdue` with the borrower and the members of `paper_overdue_role` (default
+  `paper-registry`, resolved via permission-service `/lane-members`). notification-service tells them.
+- **For folder-service:** `POST /documents/media-by-folders {folder_ids}` (services only) → counts per
+  medium and the file's medium (`paper` only paper items; `electronic` none with paper; else `hybrid`).
+- **Tests:** `test_paper_items.py` (6).

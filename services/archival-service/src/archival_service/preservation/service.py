@@ -904,6 +904,10 @@ async def handle_event(runtime: Runtime, event_type: str, subject: str, payload:
 
         if event_type == "document.registered":
             document = await runtime.document_client.get_document(subject)
+            # A paper item without a scan has nothing to preserve (P108-S6);
+            # its first scan is a version like any other.
+            if document.get("current_version_number", 0) < 1:
+                return
             if await _type_mode(runtime, document.get("object_type_id")) == "on_registration":
                 await enqueue(
                     session,

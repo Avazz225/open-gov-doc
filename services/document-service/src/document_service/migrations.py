@@ -248,7 +248,28 @@ async def _baseline(conn: AsyncConnection) -> None:
         await conn.execute(text(statement))
 
 
-STEPS = [Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54")]
+async def _paper_items(conn: AsyncConnection) -> None:
+    """Paper items (P108-S6, ADR 0292 Decision 3): medium, location and
+    lending on a document. Additive, with a default."""
+    for statement in (
+        "ALTER TABLE document.document "
+        "ADD COLUMN IF NOT EXISTS medium VARCHAR(16) DEFAULT 'electronic' NOT NULL",
+        "ALTER TABLE document.document ADD COLUMN IF NOT EXISTS location_key VARCHAR(128)",
+        "ALTER TABLE document.document ADD COLUMN IF NOT EXISTS lent_to VARCHAR(255)",
+        "ALTER TABLE document.document ADD COLUMN IF NOT EXISTS lent_by VARCHAR(128)",
+        "ALTER TABLE document.document ADD COLUMN IF NOT EXISTS lent_at TIMESTAMPTZ",
+        "ALTER TABLE document.document ADD COLUMN IF NOT EXISTS lent_due DATE",
+        "ALTER TABLE document.document ADD COLUMN IF NOT EXISTS lending_reminded_at TIMESTAMPTZ",
+        "CREATE INDEX IF NOT EXISTS ix_document_lent_due ON document.document (lent_due) "
+        "WHERE lent_due IS NOT NULL",
+    ):
+        await conn.execute(text(statement))
+
+
+STEPS = [
+    Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54"),
+    Step(f"{SCHEMA}-0002", _paper_items, description="paper items: medium, location, lending"),
+]
 
 
 def build_runner(engine: AsyncEngine) -> MigrationRunner:

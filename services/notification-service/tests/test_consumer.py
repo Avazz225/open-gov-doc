@@ -2023,6 +2023,48 @@ async def test_escalation_mails_the_members_of_the_lane_and_the_escalation_role(
     ]
 
 
+async def test_an_overdue_paper_item_tells_the_borrower_and_the_registry(
+    engine, settings, rate_limiter, monkeypatch
+):
+    """P108-S6 (ADR 0292): the borrower (a principal id or a user name) and
+    the registry's members; a person in both hears once."""
+    from notification_service.auth_client import AuthServiceClient
+
+    async def directory_by_id(self):
+        return {
+            "sub-lena": {"id": "sub-lena", "username": "lena", "email": "lena@dms.local"},
+            "sub-rita": {"id": "sub-rita", "username": "rita", "email": "rita@dms.local"},
+        }
+
+    monkeypatch.setattr(AuthServiceClient, "directory_by_id", directory_by_id)
+    handler = consumer.make_handler(_session_factory(engine), settings, _noop_publish, rate_limiter)
+    event = Event(
+        event_type="document.paper.overdue",
+        service_name="document-service",
+        subject="doc-paper",
+        payload={
+            "title": "Bauakte Hauptstraße 1",
+            "lent_to": "lena",
+            "due": "2026-12-01",
+            "registry_role": "paper-registry",
+            "registry_members": ["sub-rita", "sub-lena"],
+        },
+    )
+    await handler(event.to_bytes())
+
+    async with _session_factory(engine)() as session:
+        notifications = await repository.list_notifications(session)
+    sent = sorted((n.channel, n.recipient) for n in notifications)
+    assert sent == [
+        ("email", "lena@dms.local"),
+        ("email", "rita@dms.local"),
+        ("in_app", "lena"),
+        ("in_app", "rita"),
+    ]
+    assert all(n.subject == "Ausleihe überfällig: Bauakte Hauptstraße 1" for n in notifications)
+    assert "2026-12-01" in notifications[0].body
+
+
 async def test_an_annotation_reply_notifies_the_root_author_only(engine, settings, rate_limiter):
     """P102-S2 (ADR 0275): a reply by someone else tells the author of the
     annotation; a new root annotation and a reply to oneself tell nobody.

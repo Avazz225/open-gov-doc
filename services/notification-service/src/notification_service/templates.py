@@ -71,6 +71,13 @@ EMAIL_TEMPLATE_USE_CASES: list[dict[str, object]] = [
         "placeholders": ["title", "document_id", "locked_by", "link"],
     },
     {
+        "use_case": "document.paper.overdue",
+        "description": (
+            "Ausleihe eines Papierstücks überfällig (P108-S6): an Ausleihende und Registratur"
+        ),
+        "placeholders": ["title", "document_id", "lent_to", "due", "link"],
+    },
+    {
         "use_case": "document.annotation.reply",
         "description": "Antwort auf eine Anmerkung (P102-S2): an die Person, die sie verfasst hat",
         "placeholders": ["document_id", "replier", "page", "link"],

@@ -26,6 +26,8 @@ _SHARED_STREAM_DURABLE_OVERRIDES: dict[str, str] = {
     "license.expiring_soon": "notification-service-license-expiring-soon",
     "license.invalid": "notification-service-license-invalid",
     "document.lock.reminder": "notification-service-lock-reminder",
+    # P108-S6 (ADR 0292): overdue paper items, on the "document" stream.
+    "document.paper.overdue": "notification-service-paper-overdue",
     # Third subject on the "workflow" stream (after `workflow.task.escalated`
     # and `workflow.federation.inbound_received`), Post-Roadmap Phase 35
     # Session 3 (ADR 0145) - same reasoning as those two above.
@@ -116,6 +118,11 @@ def make_handler(
             return
         if event.event_type == "document.annotation.created":
             await _handle_annotation_reply(
+                session_factory, settings, publish_event, rate_limiter, event
+            )
+            return
+        if event.event_type == "document.paper.overdue":
+            await _handle_paper_overdue(
                 session_factory, settings, publish_event, rate_limiter, event
             )
             return
@@ -791,6 +798,74 @@ async def _handle_lock_reminder(
         )
         await session.commit()
         await publish_notification_result(publish_event, notification)
+
+
+async def _handle_paper_overdue(
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    publish_event: Callable[[str, str, dict], Awaitable[None]],
+    rate_limiter: RecipientRateLimiter,
+    event: Event,
+) -> None:
+    """A lent paper item past its due date (P108-S6, ADR 0292 Decision 3):
+    the borrower and the registry's members (resolved by document-service)
+    each get an in-app notice and, with an address in the directory, an
+    e-mail. document-service repeats the event every few days until the
+    item is returned."""
+    data = event.payload
+    title = data.get("title", "?")
+    lent_to = data.get("lent_to") or ""
+    due = data.get("due") or "?"
+    fallback_subject = f"Ausleihe überfällig: {title}"
+    fallback_body = (
+        f"Das Papierstück {title!r} (id={event.subject}) ist an {lent_to or '?'} ausgeliehen "
+        f"und sollte am {due} zurückgegeben werden."
+    )
+    link = build_resource_link(settings.user_ui_public_base_url, "document", event.subject)
+    if link:
+        fallback_body += f"\n\nDokument öffnen: {link}"
+
+    directory = await _directory(settings)
+    by_username = {
+        entry.get("username"): entry for entry in directory.values() if entry.get("username")
+    }
+    people = list(
+        dict.fromkeys(
+            p for p in [lent_to, *(data.get("registry_members") or [])] if isinstance(p, str) and p
+        )
+    )
+    targets: list[tuple[str, str]] = []
+    for person in people:
+        entry = directory.get(person) or by_username.get(person) or {}
+        targets.append(("in_app", entry.get("username") or person))
+        if entry.get("email"):
+            targets.append(("email", entry["email"]))
+
+    async with session_factory() as session:
+        for channel, recipient in dict.fromkeys(targets):
+            subject, body = await _render_or_fallback(
+                session,
+                use_case="document.paper.overdue",
+                recipient=recipient,
+                fallback_subject=fallback_subject,
+                fallback_body=fallback_body,
+                title=title,
+                document_id=event.subject,
+                lent_to=lent_to,
+                due=due,
+                link=link or "",
+            )
+            notification = await repository.create_and_send(
+                session,
+                settings,
+                channel=channel,
+                recipient=recipient,
+                subject=subject,
+                body=body,
+                rate_limiter=rate_limiter,
+            )
+            await session.commit()
+            await publish_notification_result(publish_event, notification)
 
 
 async def _handle_annotation_reply(

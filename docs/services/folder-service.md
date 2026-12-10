@@ -434,3 +434,10 @@ are a resolved `libs/dms-odata` tree, never SQL; it is compiled over a whitelist
 columns plus `attr:<name>` for the attribute JSON (cast only where the stored text fits the type). Sorted
 with the id last, `limit` ≤ 2,000; answers `{rows, more}`, `422` for keys outside the whitelist. No
 permission check here: integration-service checks each row for its caller. Shown only: not trashed, not the root.
+
+## A file's medium (P108-S6, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md) Decision 3)
+
+`GET /folders/{id}/medium` (beta, `folder.read`): `{counts, medium}` for the folder and every live folder
+below it, counted by document-service (`/documents/media-by-folders`). `paper` when it holds only paper
+items, `hybrid` when paper lies beside content (a hybrid item counts as both), otherwise `electronic`.
+`503` when document-service can't answer. xdomea `Medium` on a file (P108-S6b) uses it.

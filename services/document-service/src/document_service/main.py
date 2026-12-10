@@ -158,6 +158,11 @@ from document_service.schemas import (
     LockOut,
     LockReleaseRequest,
     MarkArchivedRequest,
+    MediaByFoldersIn,
+    MediaByFoldersOut,
+    PaperDocumentIn,
+    PaperLendIn,
+    PaperLocationIn,
     PreservationNoteIn,
     PseudonymizeAttributeRequest,
     PseudonymizedAttributeOut,
@@ -659,9 +664,14 @@ async def _run_folder_export_tick(
 
         try:
             async with session_factory() as session:
-                documents = await repository.list_documents_for_folder_export(session, folder_id)
+                documents = [
+                    # A paper item has nothing to print (P108-S6).
+                    d
+                    for d in await repository.list_documents_for_folder_export(session, folder_id)
+                    if d.current_version_number > 0
+                ]
                 if not documents:
-                    raise ValueError(f"Ordner {folder_id!r} enthält keine Dokumente")
+                    raise ValueError(f"Ordner {folder_id!r} enthält keine Dokumente mit Inhalt")
                 entries: list[tuple[str, bytes]] = []
                 member_of = (
                     await (permission_client or app.state.permission_client).group_ids(created_by)
@@ -933,6 +943,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     # Form-letter series (P102-S5, ADR 0277).
     form_letter_poll_task = asyncio.create_task(_form_letter_poll_loop(app.state.session_factory))
+    paper_overdue_poll_task = asyncio.create_task(
+        _paper_overdue_poll_loop(app.state.session_factory)
+    )
     # Storage quotas (P102-S7, ADR 0278).
     storage_quota_poll_task = asyncio.create_task(
         _storage_quota_poll_loop(app.state.session_factory)
@@ -955,6 +968,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         lock_reminder_poll_task,
         form_letter_poll_task,
         storage_quota_poll_task,
+        paper_overdue_poll_task,
         sensor_sampler_task,
     ):
         task.cancel()
@@ -990,6 +1004,16 @@ app = FastAPI(
 # Aussonderung hooks for archival-service (P105-S14, ADR 0285).
 app.include_router(aussonderung.router)
 setup_observability(app, settings)
+
+
+@app.exception_handler(repository.NoContentError)
+async def _no_content(request, exc: repository.NoContentError):
+    """A paper item has no file (P108-S6): every content path says so
+    explicitly instead of a 404 or 500."""
+    return JSONResponse(
+        status_code=409,
+        content={"detail": repository.NoContentError.MESSAGE, "error": "no_content"},
+    )
 
 
 @app.exception_handler(FolderAccessDeniedError)
@@ -2241,6 +2265,289 @@ async def create_document(
     if upload_started_at is not None:
         upload_sensor.observe(time.monotonic() - upload_started_at)
     return document
+
+
+# --- Paper items (P108-S6, ADR 0292 Decision 3) --------------------------------------------
+
+
+async def _check_location(location_key: str | None) -> None:
+    """A location is a key of the active entries of the value list named by
+    `paper_location_value_list`; `None` clears it."""
+    if location_key is None:
+        return
+    entries = await app.state.object_type_client.value_list_entries(
+        settings.paper_location_value_list
+    )
+    if entries is None:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Die Werteliste {settings.paper_location_value_list!r} für Standorte fehlt",
+        )
+    entry = entries.get(location_key)
+    if entry is None or not entry["active"]:
+        raise HTTPException(
+            status_code=422, detail=f"Standort {location_key!r} ist kein aktiver Eintrag"
+        )
+
+
+@app.post(
+    "/documents/paper",
+    openapi_extra=BETA,
+    response_model=DocumentOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_paper_document(
+    payload: PaperDocumentIn,
+    x_dms_principal: str = Header(default=""),
+    x_dms_maintenance_active: str = Header(default="false"),
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> DocumentOut:
+    """Registers a paper item: a document without a file, with a title, type,
+    attributes and a place in a file like any other. Its content paths
+    answer `409` until a scan is checked in as its first version."""
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    await _reject_during_maintenance(x_dms_maintenance_active)
+    if await app.state.license_limit_client.is_exceeded("documents"):
+        raise HTTPException(status_code=403, detail="Dokumentenlimit der Lizenz überschritten")
+    document_provenance = provenance_fields.parse(
+        json.dumps(payload.provenance) if payload.provenance is not None else None,
+        identity.principal,
+    )
+    (
+        parsed_attributes,
+        retention_until,
+        archive_after,
+        classification_level,
+        object_type_id,
+    ) = await _prepare_document_fields(
+        session,
+        title=payload.title,
+        folder_id=payload.folder_id,
+        object_type_id=payload.object_type_id,
+        attributes=json.dumps(payload.attributes),
+        derived_from_document_id=None,
+        derived_from_version_number=None,
+        x_dms_principal=x_dms_principal,
+        draft=payload.draft,
+        check_structure=identity.principal not in _STRUCTURE_EXEMPT_PRINCIPALS,
+        provenance=document_provenance,
+    )
+    await _require_document_permission(
+        x_dms_principal, payload.folder_id or "root", access_type="write"
+    )
+    await _check_location(payload.location_key)
+
+    document_id = str(uuid.uuid4())
+    document = await repository.create_paper_document(
+        session,
+        document_id=document_id,
+        title=payload.title,
+        folder_id=payload.folder_id,
+        object_type_id=object_type_id,
+        attributes=parsed_attributes,
+        created_by=identity.actor,
+        location_key=payload.location_key,
+        retention_until=retention_until,
+        archive_after=archive_after,
+        draft=payload.draft,
+        classification_level=classification_level,
+        provenance=document_provenance,
+    )
+    await session.commit()
+    await app.state.permission_client.create_resource_node(
+        resource_id=document_id, parent_id=payload.folder_id or "root", resource_type="document"
+    )
+    await publish_event(
+        "document.resource.created",
+        subject=document_id,
+        payload={
+            "resource_id": document_id,
+            "parent_id": payload.folder_id or "root",
+            "resource_type": "document",
+        },
+        actor=identity.actor,
+    )
+    # No version, content type or file name: the content consumers
+    # (rendering, OCR, signatures) skip a paper item.
+    event_payload = {
+        "title": payload.title,
+        "created_by": identity.actor,
+        "folder_id": payload.folder_id,
+        "draft": payload.draft,
+        "medium": "paper",
+        "location_key": payload.location_key,
+    }
+    if document_provenance is not None:
+        event_payload["provenance"] = document_provenance
+    await publish_event(
+        "document.created", subject=document_id, payload=event_payload, actor=identity.actor
+    )
+    return document
+
+
+async def _paper_document(session: AsyncSession, document_id: str, principal: str) -> Document:
+    try:
+        document = await repository.get_document(session, document_id)
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await _require_document_permission(principal, document.id, access_type="write")
+    return document
+
+
+def _paper_error(exc: repository.PaperError) -> HTTPException:
+    return HTTPException(status_code=409, detail=str(exc))
+
+
+@app.put("/documents/{document_id}/location", openapi_extra=BETA, response_model=DocumentOut)
+async def move_paper_document(
+    document_id: str,
+    payload: PaperLocationIn,
+    x_dms_principal: str = Header(default=""),
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> DocumentOut:
+    """Where the paper lies now (`document.paper.moved`)."""
+    await _paper_document(session, document_id, x_dms_principal)
+    await _check_location(payload.location_key)
+    try:
+        document, previous = await repository.move_paper(
+            session, document_id, location_key=payload.location_key
+        )
+    except repository.PaperError as exc:
+        raise _paper_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "document.paper.moved",
+        subject=document_id,
+        payload={"title": document.title, "from": previous, "to": payload.location_key},
+        actor=identity.actor,
+    )
+    return document
+
+
+@app.post("/documents/{document_id}/lend", openapi_extra=BETA, response_model=DocumentOut)
+async def lend_paper_document(
+    document_id: str,
+    payload: PaperLendIn,
+    x_dms_principal: str = Header(default=""),
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> DocumentOut:
+    """Lends the paper to a person until `due` (`document.paper.lent`).
+    Past that date the borrower and the registry are reminded."""
+    await _paper_document(session, document_id, x_dms_principal)
+    try:
+        document = await repository.lend_paper(
+            session,
+            document_id,
+            lent_to=payload.lent_to.strip(),
+            lent_by=identity.actor,
+            due=payload.due,
+        )
+    except repository.PaperError as exc:
+        raise _paper_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "document.paper.lent",
+        subject=document_id,
+        payload={
+            "title": document.title,
+            "lent_to": document.lent_to,
+            "due": payload.due.isoformat(),
+            "location_key": document.location_key,
+        },
+        actor=identity.actor,
+    )
+    return document
+
+
+@app.post("/documents/{document_id}/return", openapi_extra=BETA, response_model=DocumentOut)
+async def return_paper_document(
+    document_id: str,
+    x_dms_principal: str = Header(default=""),
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> DocumentOut:
+    """The paper is back (`document.paper.returned`)."""
+    await _paper_document(session, document_id, x_dms_principal)
+    try:
+        document, ended = await repository.return_paper(session, document_id)
+    except repository.PaperError as exc:
+        raise _paper_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "document.paper.returned",
+        subject=document_id,
+        payload={"title": document.title, **ended},
+        actor=identity.actor,
+    )
+    return document
+
+
+@app.post("/documents/media-by-folders", response_model=MediaByFoldersOut)
+async def media_by_folders(
+    payload: MediaByFoldersIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> MediaByFoldersOut:
+    """For folder-service: how many documents of each medium lie in a
+    file's folders, and the file's medium (P108-S6). Services only."""
+    if x_dms_principal not in SERVICE_PRINCIPALS:
+        raise HTTPException(status_code=403, detail="Nur für Dienste")
+    counts = await repository.media_by_folders(session, list(dict.fromkeys(payload.folder_ids)))
+    return MediaByFoldersOut(counts=counts, medium=repository.file_medium(counts))
+
+
+async def _paper_overdue_tick(session_factory, permission_client) -> int:
+    """One pass of the overdue reminder: each lent item past its due date,
+    not reminded within `paper_overdue_repeat_days`, gets one
+    `document.paper.overdue` event naming the borrower and the members of
+    `paper_overdue_role`. Returns how many were reminded."""
+    try:
+        registry = await permission_client.role_members(settings.paper_overdue_role)
+    except Exception:  # noqa: BLE001 - the borrower is still reminded
+        logger.warning("paper_overdue_role_lookup_failed", exc_info=True)
+        registry = []
+    reminded = 0
+    async with session_factory() as session:
+        for document in await repository.list_overdue_lendings(
+            session,
+            today=datetime.now(UTC).date(),
+            repeat_after=timedelta(days=settings.paper_overdue_repeat_days),
+        ):
+            document.lending_reminded_at = datetime.now(UTC)
+            await session.commit()
+            await publish_event(
+                "document.paper.overdue",
+                document.id,
+                {
+                    "title": document.title,
+                    "lent_to": document.lent_to,
+                    "lent_at": document.lent_at.isoformat() if document.lent_at else None,
+                    "due": document.lent_due.isoformat() if document.lent_due else None,
+                    "location_key": document.location_key,
+                    "registry_role": settings.paper_overdue_role,
+                    "registry_members": registry,
+                },
+                actor="system:paper-overdue-poll",
+            )
+            reminded += 1
+    return reminded
+
+
+async def _paper_overdue_poll_loop(session_factory) -> None:
+    """Same idiom as `_lock_reminder_poll_loop`."""
+    while True:
+        try:
+            if not await app.state.permission_client.is_maintenance_active():
+                await _paper_overdue_tick(session_factory, app.state.permission_client)
+        except Exception:
+            logger.exception(
+                "Ausleih-Erinnerung fehlgeschlagen - wird beim nächsten Tick erneut versucht."
+            )
+        await asyncio.sleep(settings.paper_overdue_poll_interval_seconds)
 
 
 @app.post(
@@ -4813,7 +5120,7 @@ async def get_current_versions_batch(
             continue
         try:
             versions[document_id] = await repository.get_current_version(session, document_id)
-        except repository.NotFoundError:
+        except (repository.NotFoundError, repository.NoContentError):
             continue
     return DocumentVersionsBatchResult(versions=versions)
 

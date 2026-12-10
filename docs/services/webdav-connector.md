@@ -102,3 +102,8 @@ document-service carried that name instead of the principal id. A person's own r
 and teamspaces therefore didn't apply, and a Fachverfahren client got „everyone"'s rights.
 `DmsAuthDomainController` now uses `dms_connector_sdk.LoginVerifier`: the token's `sub`, cached for
 60 s. The edit-token path already resolved to the principal id.
+
+## Paper items (P108-S6, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+A paper item without a scan isn't a file: the tree client runs with `files_only=True`, so listings and
+path resolution leave it out, and `by-id/<id>` answers 404 for it. Once scanned it appears like any file.

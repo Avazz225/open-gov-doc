@@ -503,3 +503,7 @@ right itself. Writes (retry) stay checked.
   spreadsheets, e-invoices, plain text). A retry now chooses by type and source format; before, it
   always took the Word renderer.
 
+## Paper items (P108-S6, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+`document.created` with `medium: "paper"` is skipped: there is no version. The first scan arrives as
+`document.version.created` and is rendered as usual.

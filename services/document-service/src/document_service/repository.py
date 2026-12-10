@@ -1,6 +1,6 @@
 import secrets
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from dms_retry import compute_backoff_seconds
 from sqlalchemy import exists, func, or_, select
@@ -38,6 +38,26 @@ _RESOURCE_BACKFILL_STATE_ID = 1
 
 class NotFoundError(Exception):
     pass
+
+
+class NoContentError(Exception):
+    """A paper item has no version (P108-S6, ADR 0292 Decision 3): every
+    path that needs content answers this explicitly - `409`, not a 404 or
+    a 500."""
+
+    MESSAGE = "Papierstück ohne elektronischen Inhalt"
+
+    def __init__(self, document_id: str) -> None:
+        super().__init__(f"{self.MESSAGE}: {document_id!r}")
+        self.document_id = document_id
+
+
+class PaperError(Exception):
+    """A paper step that doesn't fit the item (P108-S6): lending an
+    electronic document, returning one that isn't lent, …"""
+
+
+MEDIA = ("electronic", "paper", "hybrid")
 
 
 class LockConflictError(Exception):
@@ -480,6 +500,151 @@ async def create_document(
     return document
 
 
+async def create_paper_document(
+    session: AsyncSession,
+    *,
+    document_id: str,
+    title: str,
+    folder_id: str | None,
+    object_type_id: int | None,
+    attributes: dict,
+    created_by: str,
+    location_key: str | None,
+    retention_until: datetime | None = None,
+    archive_after: datetime | None = None,
+    draft: bool = False,
+    classification_level: str | None = None,
+    provenance: dict | None = None,
+) -> Document:
+    """A paper item (P108-S6, ADR 0292 Decision 3): a document without a
+    version. A scan checked in later becomes its version 1 (`hybrid`)."""
+    now = datetime.now(UTC)
+    document = Document(
+        id=document_id,
+        title=title,
+        folder_id=folder_id,
+        object_type_id=object_type_id,
+        attributes=attributes,
+        current_version_number=0,
+        medium="paper",
+        location_key=location_key,
+        created_by=created_by,
+        created_at=now,
+        updated_at=now,
+        retention_until=retention_until,
+        archive_after=archive_after,
+        registered_at=None if draft else now,
+        classification_level=classification_level,
+        provenance=provenance,
+    )
+    session.add(document)
+    await session.flush()
+    return document
+
+
+def _require_paper(document: Document) -> None:
+    if document.medium not in ("paper", "hybrid"):
+        raise PaperError("Nur ein Papierstück hat einen Standort und wird ausgeliehen")
+
+
+async def move_paper(
+    session: AsyncSession, document_id: str, *, location_key: str | None
+) -> tuple[Document, str | None]:
+    """Sets where the paper lies; returns the document and the previous key."""
+    document = await get_document(session, document_id)
+    _require_paper(document)
+    previous = document.location_key
+    document.location_key = location_key
+    document.updated_at = datetime.now(UTC)
+    await session.flush()
+    return document, previous
+
+
+async def lend_paper(
+    session: AsyncSession, document_id: str, *, lent_to: str, lent_by: str, due: date
+) -> Document:
+    document = await get_document(session, document_id)
+    _require_paper(document)
+    if document.lent_to is not None:
+        raise PaperError(f"Das Papierstück ist bereits an {document.lent_to} ausgeliehen")
+    now = datetime.now(UTC)
+    if due < now.date():
+        raise PaperError("Das Rückgabedatum liegt in der Vergangenheit")
+    document.lent_to = lent_to
+    document.lent_by = lent_by
+    document.lent_at = now
+    document.lent_due = due
+    document.lending_reminded_at = None
+    document.updated_at = now
+    await session.flush()
+    return document
+
+
+async def return_paper(session: AsyncSession, document_id: str) -> tuple[Document, dict]:
+    """Ends a lending; returns the document and the lending that ended."""
+    document = await get_document(session, document_id)
+    _require_paper(document)
+    if document.lent_to is None:
+        raise PaperError("Das Papierstück ist nicht ausgeliehen")
+    ended = {
+        "lent_to": document.lent_to,
+        "lent_at": document.lent_at.isoformat() if document.lent_at else None,
+        "lent_due": document.lent_due.isoformat() if document.lent_due else None,
+    }
+    document.lent_to = None
+    document.lent_by = None
+    document.lent_at = None
+    document.lent_due = None
+    document.lending_reminded_at = None
+    document.updated_at = datetime.now(UTC)
+    await session.flush()
+    return document, ended
+
+
+async def list_overdue_lendings(
+    session: AsyncSession, *, today: date, repeat_after: timedelta
+) -> list[Document]:
+    """Lent items past their due date, not reminded within `repeat_after`."""
+    cutoff = datetime.now(UTC) - repeat_after
+    rows = await session.execute(
+        select(Document)
+        .where(Document.lent_to.is_not(None))
+        .where(Document.lent_due < today)
+        .where(Document.deleted_at.is_(None))
+        .where(or_(Document.lending_reminded_at.is_(None), Document.lending_reminded_at < cutoff))
+        .order_by(Document.lent_due)
+    )
+    return list(rows.scalars())
+
+
+async def media_by_folders(session: AsyncSession, folder_ids: list[str]) -> dict[str, int]:
+    """How many live documents of each medium lie in the given folders (the
+    file's derived medium, P108-S6)."""
+    counts = dict.fromkeys(MEDIA, 0)
+    if not folder_ids:
+        return counts
+    rows = await session.execute(
+        select(Document.medium, func.count())
+        .where(Document.folder_id.in_(folder_ids))
+        .where(Document.deleted_at.is_(None))
+        .group_by(Document.medium)
+    )
+    for medium, count in rows.all():
+        counts[medium] = counts.get(medium, 0) + count
+    return counts
+
+
+def file_medium(counts: dict[str, int]) -> str:
+    """The medium of a file from its documents' counts (see
+    `MediaByFoldersOut`)."""
+    with_paper = counts.get("paper", 0) + counts.get("hybrid", 0)
+    if with_paper == 0:
+        return "electronic"
+    if counts.get("paper", 0) and not counts.get("hybrid", 0) and not counts.get("electronic", 0):
+        return "paper"
+    return "hybrid"
+
+
 async def update_document_metadata(
     session: AsyncSession,
     document_id: str,
@@ -816,12 +981,17 @@ async def get_version(
     )
     version = result.scalar_one_or_none()
     if version is None:
+        document = await session.get(Document, document_id)
+        if document is not None and document.current_version_number == 0:
+            raise NoContentError(document_id)
         raise NotFoundError(f"Version {version_number} von {document_id!r} unbekannt")
     return version
 
 
 async def get_current_version(session: AsyncSession, document_id: str) -> DocumentVersion:
     document = await get_document(session, document_id)
+    if document.current_version_number == 0:
+        raise NoContentError(document_id)
     return await get_version(session, document_id, document.current_version_number)
 
 
@@ -1002,6 +1172,10 @@ async def checkin_version(
     if not is_conflict:
         document.current_version_number = next_version_number
         document.updated_at = now
+        # A paper item's first scan (P108-S6): the paper stays, the content
+        # joins it - the item becomes hybrid.
+        if document.medium == "paper":
+            document.medium = "hybrid"
 
     # Check-in regularly ends one's own editing session (4.2) - even in the
     # conflict case, since the base version was outdated anyway and a

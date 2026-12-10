@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -44,8 +44,50 @@ class DocumentOut(BaseModel):
     derivation_type: str | None
     # Provenance of an imported record (P105-S2, ADR 0283).
     provenance: dict | None = None
+    # Paper items (P108-S6, ADR 0292 Decision 3).
+    medium: str = "electronic"
+    location_key: str | None = None
+    lent_to: str | None = None
+    lent_at: datetime | None = None
+    lent_due: date | None = None
 
     model_config = {"from_attributes": True}
+
+
+class PaperDocumentIn(BaseModel):
+    """A paper item (P108-S6): like an upload's form fields, without a file."""
+
+    title: str = Field(min_length=1, max_length=512)
+    folder_id: str | None = None
+    object_type_id: int | None = None
+    attributes: dict = Field(default_factory=dict)
+    location_key: str | None = Field(default=None, max_length=128)
+    draft: bool = False
+    # Provenance of an imported record (import-service only, P105-S2).
+    provenance: dict | None = None
+
+
+class PaperLocationIn(BaseModel):
+    location_key: str | None = Field(default=None, max_length=128)
+
+
+class PaperLendIn(BaseModel):
+    lent_to: str = Field(min_length=1, max_length=255)
+    due: date
+
+
+class MediaByFoldersIn(BaseModel):
+    folder_ids: list[str] = Field(max_length=10000)
+
+
+class MediaByFoldersOut(BaseModel):
+    """Live documents per medium in the given folders, and the medium a file
+    holding them has: `paper` when it holds only paper items, `electronic`
+    when it holds none with paper (an empty file too), otherwise `hybrid` -
+    a hybrid item carries both, so a file of hybrid items is hybrid."""
+
+    counts: dict[str, int]
+    medium: str
 
 
 class VersionListingOut(BaseModel):

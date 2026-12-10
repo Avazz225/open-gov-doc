@@ -519,6 +519,9 @@ def _get_content(resolved: ResolvedObject, version: dict | None, params, *, acto
         )
         # The version's stored type, as cmis:contentStreamMimeType says.
         return _raw(content, version.get("content_type") or media_type)
+    if not resolved.document.has_content:
+        # A paper item (P108-S6): a document without a content stream.
+        raise CmisError("constraint", "Das Dokument hat keinen Inhalt (Papierstück)")
     content = _tree.read_document_content(resolved.document.id, x_dms_principal=actor)
     return _raw(content, resolved.document.content_type or "application/octet-stream")
 

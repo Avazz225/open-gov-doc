@@ -498,6 +498,9 @@ async def create_signature(
         )
 
     source_version_number = payload.version_number or document["current_version_number"]
+    if source_version_number < 1:
+        # A paper item (P108-S6): signed on paper, if at all.
+        raise HTTPException(status_code=409, detail="Papierstück ohne elektronischen Inhalt")
     try:
         content_type, pdf_bytes = await app.state.document_client.get_version_content(
             payload.document_id, source_version_number

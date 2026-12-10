@@ -51,6 +51,9 @@ async def test_new_installations_and_the_audit_role(session):
     assert set(editors.permissions) == {"contacts.read", "contacts.write"}
     contacts_admin = await repository.get_role_by_name(session, "domain-admin-contacts")
     assert "admin.contacts" in contacts_admin.permissions
+    # P108-S6 (ADR 0292): the registry is told about overdue paper items.
+    registry = await repository.get_role_by_name(session, "paper-registry")
+    assert registry.permissions == ["paper.notify"]
 
 
 async def test_document_annotate_is_added_to_everyone_once(session):

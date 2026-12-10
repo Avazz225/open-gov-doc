@@ -303,6 +303,15 @@ async def test_registration_queues_the_current_version_only_for_on_registration_
     assert len(await _records(session_factory)) == 1
 
 
+async def test_a_registered_paper_item_without_a_scan_is_not_queued(setup, session_factory):
+    """P108-S6 (ADR 0292): a paper item has no version to preserve."""
+    setup.document_client.get_document.return_value = _document(
+        id="paper", current_version_number=0
+    )
+    await service.handle_event(setup, "document.registered", "paper", {}, None)
+    assert await _records(session_factory) == []
+
+
 async def test_events_are_not_caught_up_while_off(setup, session_factory):
     async with session_factory() as session:
         (await service.get_config(session)).enabled = False

@@ -228,3 +228,8 @@ Listings show only what the caller may read. The copy step uses the connector SD
 `list_children_complete`, which raises `HiddenChildrenError` when folder- or document-service report
 hidden entries (`X-DMS-Hidden-Count`, sent to service principals only). The transfer then fails with
 the reason instead of copying less.
+
+## Paper items (P108-S6, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+The peer API has no paper item yet, so a folder holding one fails the copy step with a message naming it
+(„Papierstück … kann nicht migriert werden") - never skipped silently.

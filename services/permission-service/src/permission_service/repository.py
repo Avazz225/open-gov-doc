@@ -776,6 +776,14 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
         "Kontaktverwaltung",
         ["contacts.read", "contacts.write", "admin.contacts"],
     ),
+    # Paper items (P108-S6, ADR 0292 Decision 3): the registry is told when a
+    # lent paper item is overdue (document-service's `paper_overdue_role`).
+    # Only notification: lending and moving need `document.write` on the item.
+    (
+        "paper-registry",
+        "Registratur",
+        ["paper.notify"],
+    ),
     # Phase 59 Session 5: `POST`/`DELETE /paired-installations` previously
     # had no permission check at all (only `license_gate`) - any licensed
     # caller could pair with an arbitrary, attacker-controlled installation.

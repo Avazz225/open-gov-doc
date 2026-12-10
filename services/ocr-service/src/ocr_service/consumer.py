@@ -31,6 +31,10 @@ def make_handler(
     async def handle(payload: bytes) -> None:
         event = Event.from_bytes(payload)
         if event.event_type == "document.created":
+            # A paper item (P108-S6, ADR 0292) has no version to process; its
+            # first scan arrives as `document.version.created`.
+            if (event.payload or {}).get("medium") == "paper":
+                return
             version_number = 1
         elif event.event_type == "document.version.created":
             version_number = event.payload["version_number"]

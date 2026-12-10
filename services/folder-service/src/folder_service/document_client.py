@@ -62,6 +62,17 @@ class DocumentClient:
         response.raise_for_status()
         return set(response.json()["folder_ids"])
 
+    async def media(self, folder_ids: list[str]) -> dict:
+        """Documents per medium in these folders and the file's medium
+        (paper items, P108-S6)."""
+        response = await self._client.post(
+            "/documents/media-by-folders",
+            json={"folder_ids": folder_ids},
+            headers={"X-DMS-Principal": "folder-service"},
+        )
+        response.raise_for_status()
+        return response.json()
+
     async def folder_move_quota(
         self,
         folder_ids: list[str],

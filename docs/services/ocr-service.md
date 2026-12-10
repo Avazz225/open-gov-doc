@@ -210,3 +210,8 @@ The review-workflow bootstrap at startup (self-granting `domain-admin-config` at
 that moment crashed the service, and with no restart policy it stayed down - found when a regression run
 had stopped permission-service exactly then. Verified by keeping permission-service down during a
 restart: five logged `ocr_review_bootstrap_retry`, then a normal start.
+
+## Paper items (P108-S6, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+`document.created` with `medium: "paper"` is skipped; the first scan (`document.version.created`) is
+processed as usual.

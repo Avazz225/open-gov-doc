@@ -50,6 +50,9 @@ class Settings(BaseServiceSettings):
         # durable name (see `_SHARED_STREAM_DURABLE_OVERRIDES`), same
         # reasoning as `workflow.federation.inbound_received` above.
         "document.lock.reminder",
+        # Overdue paper items (P108-S6, ADR 0292): the borrower and the
+        # registry. Own durable name, see `_SHARED_STREAM_DURABLE_OVERRIDES`.
+        "document.paper.overdue",
         # Deletion reminder for folders (5.2a, P7-S1b) - a dedicated "folder"
         # stream subject not previously consumed by this service. The first
         # subject of this service on the "folder" stream, so no second durable

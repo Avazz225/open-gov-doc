@@ -278,3 +278,7 @@ FVDaten: `SEARCH_SERVICE_BASE_URL` (0608), `FVDATEN_EXCHANGE_ROOT`, `FVDATEN_POL
   current key). The secrets themselves don't change, so receivers notice nothing.
 - Event `integration.secrets.rewrapped` (counts).
 
+## Paper items in a hand-over (P108-S6, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+A paper item has no file: the manifest lists it under `missing` with the reason „Papierstück ohne Datei",
+without asking document-service for content.

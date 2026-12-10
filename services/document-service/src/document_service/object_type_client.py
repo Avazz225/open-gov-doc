@@ -1,4 +1,5 @@
 import time
+from urllib.parse import quote
 
 import httpx
 
@@ -149,6 +150,18 @@ class ObjectTypeClient:
         response = await self._client.get("/structure-config")
         response.raise_for_status()
         return response.json()
+
+    async def value_list_entries(self, name: str) -> dict[str, dict] | None:
+        """A value list's entries by key (`{key: {label, active}}`), or None
+        when the list doesn't exist (paper item locations, P108-S6)."""
+        response = await self._client.get(f"/value-lists/{quote(name, safe='')}")
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return {
+            entry["key"]: {"label": entry["label"], "active": entry["active"]}
+            for entry in response.json()["entries"]
+        }
 
     async def close(self) -> None:
         await self._client.aclose()

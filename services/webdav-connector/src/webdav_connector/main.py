@@ -47,6 +47,8 @@ _tree = DmsTreeClient(
     document_service_base_url=settings.document_service_base_url,
     folder_service_base_url=settings.folder_service_base_url,
     root_folder_id=settings.webdav_root_folder_id,
+    # A paper item without a scan isn't a file (P108-S6).
+    files_only=True,
 )
 _license_client = LicenseStatusClient(
     settings.registry_service_base_url or "",

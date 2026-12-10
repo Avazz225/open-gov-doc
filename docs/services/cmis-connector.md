@@ -340,3 +340,8 @@ import-service's CMIS client reads this connector like any repository ([import-s
 ADR 0283). Live in P105-S5 it imported an OG Doc folder through it. What it gets follows from the scope
 above: the latest version only (no `versions` selector), no rights (no `acl`), no change-log deltas
 (`capabilityChanges: none`), so a delta walks and compares.
+
+## Paper items (P108-S6, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+A paper item is a `cmis:document` without a content stream: `cmis:contentStreamLength`, `…MimeType` and
+`…FileName` stay unset, and `getContentStream` answers the CMIS exception `constraint` (409).

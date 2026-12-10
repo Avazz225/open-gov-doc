@@ -78,3 +78,11 @@ take `object_type_id`/`attributes` on creation; `update_document_attributes`/`up
 set the complete attribute set (the services replace it). A 400 is now told apart: an unknown parent
 folder stays `PathNotFoundError`, invalid attributes raise `AttributeValidationError` (before, every
 400 on creation looked like a missing folder).
+
+## Paper items (P108-S6, ADR 0292)
+
+- `TreeDocument.has_content` is false for a document without a version (a paper item); the client reads
+  no version for it.
+- `DmsTreeClient(files_only=True)` leaves such documents out of `list_children` and `resolve_path`
+  (WebDAV).
+- `read_document_content` raises `NoContentError` on document-service's `409 no_content`.

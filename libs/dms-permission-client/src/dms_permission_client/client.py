@@ -118,6 +118,17 @@ class PermissionServiceClient:
         response.raise_for_status()
         return {group["id"] for group in response.json().get("groups") or []}
 
+    async def role_members(self, role: str, *, limit: int = 200) -> list[str]:
+        """Principal ids holding a role by name, directly or through a group
+        (`GET /lane-members?role=`); none for an unknown role. Used to tell a
+        role's people about something, e.g. the registry about an overdue
+        paper item (P108-S6)."""
+        response = await self._client.get("/lane-members", params={"role": role, "limit": limit})
+        if response.status_code == 404:
+            return []
+        response.raise_for_status()
+        return response.json()["principal_ids"]
+
     async def is_maintenance_active(self) -> bool:
         """Post-Roadmap Phase 44 Session 3 (ADR 0164) - extends this shared
         client with the one method `workflow-service`'s own, still-local

@@ -1443,3 +1443,29 @@ def test_a_move_into_a_full_filing_area_is_refused(client):
     moved = client.patch(f"/folders/{moving['id']}", json={"parent_id": target_area["id"]})
     assert moved.status_code == 200, moved.text
     assert [c.kwargs["apply"] for c in quota.await_args_list] == [False, True]
+
+
+def test_a_files_medium_comes_from_its_subtree(client):
+    """P108-S6 (ADR 0292): document-service counts the media of the folder
+    and every live folder below; a deleted subfolder doesn't count."""
+    akte = client.post("/folders", json={"name": "Bauakte", "created_by": "alice"}).json()
+    sub = client.post(
+        "/folders", json={"name": "Vorgang", "parent_id": akte["id"], "created_by": "alice"}
+    ).json()
+    gone = client.post(
+        "/folders", json={"name": "Alt", "parent_id": akte["id"], "created_by": "alice"}
+    ).json()
+    client.delete(f"/folders/{gone['id']}")
+    app.state.document_client.media.return_value = {
+        "counts": {"electronic": 2, "paper": 1, "hybrid": 0},
+        "medium": "hybrid",
+    }
+    response = client.get(f"/folders/{akte['id']}/medium")
+    assert response.status_code == 200, response.text
+    assert response.json()["medium"] == "hybrid"
+    [ids] = app.state.document_client.media.call_args.args
+    assert set(ids) == {akte["id"], sub["id"]}
+    assert client.get("/folders/unknown-folder/medium").status_code == 404
+
+    app.state.document_client.media.side_effect = httpx.ConnectError("down")
+    assert client.get(f"/folders/{akte['id']}/medium").status_code == 503

@@ -1,6 +1,11 @@
+import os
+
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from signature_service.main import app
+
+DOCUMENT_SERVICE_URL = os.environ.get("TEST_DOCUMENT_SERVICE_URL", "http://localhost:8006")
 
 # Muss mit conftest.py::SIGNATURE_CONFIG_ADMIN_PRINCIPAL_ID übereinstimmen
 # (dort per `_grant_signature_config_permission`-Fixture berechtigt) - kein
@@ -398,3 +403,24 @@ def test_verify_signature_without_principal_header_is_401(client, pdf_document, 
 
     response = client.get(f"/signatures/{created['id']}/verify", headers={"X-DMS-Principal": ""})
     assert response.status_code == 401
+
+
+def test_sign_refuses_a_paper_item(client, real_signer):
+    """P108-S6 (ADR 0292): a paper item has no PDF to sign - 409, not a 404."""
+    created = httpx.post(
+        f"{DOCUMENT_SERVICE_URL}/documents/paper",
+        json={"title": "Papierakte"},
+        headers={"X-DMS-Principal": "alice"},
+    )
+    assert created.status_code == 201, created.text
+    response = client.post(
+        "/signatures",
+        json={
+            "document_id": created.json()["id"],
+            "level": "ses",
+            "signer_principal_id": real_signer,
+        },
+        headers={"X-DMS-Username": real_signer},
+    )
+    assert response.status_code == 409
+    assert "Papierstück" in response.json()["detail"]

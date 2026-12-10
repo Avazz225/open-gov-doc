@@ -286,3 +286,11 @@ Post-Roadmap Phase 20 Session 3, [ADR 0079](../adr/0079-notification-service-ret
 - ~~**No rate limiting/spam protection**~~ — **resolved in Post-Roadmap Phase 38 Session 2** (per-recipient sliding-window limit, see "Authorization" above), for the HTTP endpoint. ~~A process with a very short, repeatedly firing cycle timer that calls `repository.create_and_send` directly (bypassing `POST /notifications`, not tested this session, see `docs/services/workflow-service.md` "Open Points") would still not be caught by this limiter.~~ — **closed in Post-Roadmap Phase 73 Session 2**: the rate-limiter check moved INTO `repository.create_and_send` itself (checked first, before any row is created), so it now also guards all ~18 internal NATS-consumer handlers in `consumer.py`, not just `POST /notifications` — a misconfigured/fast-cycling event producer can no longer flood a recipient without limit via that path.
 - ~~**`POST /notifications/{id}/retry` remains unauthenticated**~~ — **closed in Phase 61 Session 1** ([ADR 0186](../adr/0186-notification-service-retry-gate-and-webhook-ssrf-guard.md)), see "Authorization" above.
 - ~~**`channel="webhook"` in `POST /notifications` sends an outbound POST to `recipient` with zero validation**~~ — **closed in Phase 61 Session 1** ([ADR 0186](../adr/0186-notification-service-retry-gate-and-webhook-ssrf-guard.md)), see "Authorization" above.
+
+## Overdue paper items (P108-S6, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+`document.paper.overdue` (own durable `notification-service-paper-overdue`): the borrower (`lent_to`, a
+principal id or user name) and the registry's members (`registry_members`, resolved by document-service)
+each get an in-app notice and, with an address in the directory, an e-mail; a person named twice hears
+once. Template use case `document.paper.overdue` (`title`, `document_id`, `lent_to`, `due`, `link`).
+document-service repeats the event every 7 days until the item is returned.

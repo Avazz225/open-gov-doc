@@ -141,8 +141,8 @@ file → DMS.
 - **P108-S2/S3 — Value lists:** catalogue and type (S2); forms, search, import mapping, packages (S3).
 - **P108-S4/S5/S5b — Contacts:** service, vCard, permissions, audit (S4); links, attribute type, search
   (S5); xdomea and user-ui (S5b, split off at the user's choice on 2026-12-10).
-- **P108-S6 — Paper items:** medium, location, lending with reminders, the file's medium, xdomea, the
-  content paths.
+- **P108-S6/S6b — Paper items:** medium, location, lending with reminders, the file's medium, the
+  content paths (S6); xdomea and user-ui (S6b, split off at the user's choice on 2026-12-10).
 - **P108-S7 — Office properties, DMS → file:** five formats, per-type configuration, download and
   checkout.
 - **P108-S7b — Office properties, file → DMS:** reading on check-in, proposals with confirmation in
@@ -340,4 +340,55 @@ The session was split at the user's choice: links, the attribute type and the se
   - two contacts received for a folder were created and linked;
   - read back for export, they gave a schema-valid 4.0.0 message that reads back with the same roles;
   - a user principal was refused on the internal endpoint;
+  - probe data removed.
+
+## Built in P108-S6 — paper items I
+
+The session was split at the user's choice: model, lending, the file's medium and the content paths
+here; xdomea `Medium`/`Standort` and the user-ui in P108-S6b.
+
+- **document-service:**
+  - columns `medium`, `location_key` and the lending fields (migration `document-0002`);
+  - `POST /documents/paper`, `PUT …/location`, `POST …/lend`, `POST …/return`, with the events
+    `document.paper.moved|lent|returned`;
+  - a location must be an active key of the value list „Standorte" (setting `paper_location_value_list`);
+  - the first scan turns `paper` into `hybrid`;
+  - every version read of a document without a version raises `NoContentError` → `409 no_content`;
+  - the overdue loop publishes `document.paper.overdue` with the borrower and the members of
+    `paper-registry`, again every 7 days;
+  - `POST /documents/media-by-folders` for folder-service.
+- **The file's medium** (deviation, decided here): `paper` when the file holds only paper items,
+  `electronic` when it holds none with paper, otherwise `hybrid`. A hybrid item carries content, so a
+  file of hybrid items is hybrid, not `Papier` as the decision above literally says.
+- **folder-service:** `GET /folders/{id}/medium` over the live subtree.
+- **permission-service:** seeded role `paper-registry` („Registratur", `paper.notify`).
+- **dms-permission-client:** `role_members(role)`.
+- **notification-service:** `document.paper.overdue` to the borrower and the registry, in-app and e-mail.
+- **Content consumers:**
+  - rendering and OCR skip a paper item's `document.created`;
+  - preservation queues nothing for a registration without a version;
+  - signing answers `409`;
+  - the hand-over lists the item as „Papierstück ohne Datei";
+  - the connector SDK reads no version for it and raises `NoContentError`;
+  - WebDAV hides it (`files_only`), CMIS shows it without a content stream;
+  - migration fails visibly.
+- **Open:**
+  - a paper item of an `on_registration` type that is scanned later isn't queued for preservation;
+  - the peer API of migration has no paper item.
+- **Tests:**
+  - document-service 541 (+6);
+  - folder-service 230 (+1);
+  - notification-service 127 (+1);
+  - rendering 145 (+1), OCR 77 (+1);
+  - signature 112 (+1), CMIS 46 (+1), migration 22 (+1), WebDAV 19;
+  - archival `preservation` 54 (+1), integration `handover` 9 (+1), permission `seed` 10;
+  - connector SDK 23 (+2), permission client 20 (+1);
+  - API contract rebuilt (64 operations).
+- **Live on Compose** (document, permission, notification, folder, rendering and OCR rebuilt):
+  - a paper item with a location answered `409 no_content` for its content;
+  - the file's medium went from `paper` to `hybrid` with an electronic document beside it;
+  - a scan made the item hybrid;
+  - a lending backdated past its due date produced `document.paper.overdue` and an in-app notice to the
+    borrower;
+  - the audit trail held `document.paper.lent|overdue`; rendering and OCR logged no error for the item;
   - probe data removed.

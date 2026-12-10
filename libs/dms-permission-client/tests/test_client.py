@@ -241,6 +241,19 @@ async def test_group_ids_reads_the_principals_memberships():
     assert await _client(handler).group_ids("user-1") == {"g1", "g2"}
 
 
+async def test_role_members_by_name_and_none_for_an_unknown_role():
+    """P108-S6 (ADR 0292): the registry is told about an overdue paper item."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/lane-members"
+        if request.url.params["role"] == "paper-registry":
+            return httpx.Response(200, json={"principal_ids": ["u1", "u2"]})
+        return httpx.Response(404, json={"detail": "unbekannt"})
+
+    assert await _client(handler).role_members("paper-registry") == ["u1", "u2"]
+    assert await _client(handler).role_members("missing") == []
+
+
 def test_default_timeout_is_short_and_overridable():
     """P106-S1 (ADR 0290): a permission check guards a request, so it fails
     within seconds instead of 30 s; a caller may still pass its own."""

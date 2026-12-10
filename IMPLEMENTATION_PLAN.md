@@ -7272,6 +7272,11 @@ last.
 - **P108-S6 — Paper items:** `medium` on documents, the file's derived medium, location, lending and
   return with reminders, xdomea `Medium`/`Standort`, every content path tested for a version-less
   document.
+  - ✅ **S6 result** (ADR 0292, "Built in P108-S6"): paper item API, location from „Standorte", lending
+    with overdue reminder to borrower and `paper-registry`, scan → hybrid, `409 no_content` on every
+    version read, consumers skip, folder medium; live: reminder delivered, medium paper → hybrid.
+  - **P108-S6b** (split off 2026-12-10, user decision): xdomea `Medium`/`Standort` (Aussonderung,
+    hand-over, import creating paper items) and the user-ui (create, location, lending, badges).
 - **P108-S7 — Office properties, DMS → file:** `docProps/custom.xml` (docx, xlsx, pptx) and
   `meta:user-defined` (odt, ods, odp), per-type field list, on download and checkout, the stored version
   untouched, signed files unchanged.
