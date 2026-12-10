@@ -614,8 +614,15 @@ class RetentionIn(BaseModel):
 @app.get("/retention")
 async def get_retention(x_dms_principal: str = Header(default="")) -> dict:
     """Classes with their period (days, None = never) and floor, the default
-    assignment of event types, and this installation's own."""
-    await _require_audit_permission(x_dms_principal)
+    assignment of event types, and this installation's own. Readable with
+    `audit.read` or, since P107-S2, `audit.retention` alone (config-service's
+    export reads the retention without reading the trail)."""
+    try:
+        await _require_audit_permission(x_dms_principal)
+    except HTTPException as exc:
+        if exc.status_code != 403:
+            raise
+        await _require_audit_permission(x_dms_principal, "audit.retention")
     async with app.state.session_factory() as session:
         periods, _ = await archive.load_retention(session)
         config = await session.get(AuditRetentionConfig, 1)

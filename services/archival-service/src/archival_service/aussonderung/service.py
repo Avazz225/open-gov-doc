@@ -866,6 +866,30 @@ async def release_item(
 # --- The loop -------------------------------------------------------------------
 
 
+# P107-S2 (ADR 0291): with four-eyes on, a change waits for a second person.
+CONFIG_APPROVAL_ACTION = "archival.aussonderung.config_update"
+
+
+async def apply_config(rt: Runtime, session: AsyncSession, values: dict, actor: str):
+    """Stores the configuration, tells folder- and document-service, and
+    publishes the change - for `PUT /aussonderung/config` and for an approved
+    request alike. A neighbour that can't be reached rolls everything back."""
+    config = await get_config(session)
+    for field, value in values.items():
+        setattr(config, field, value)
+    config.updated_at = utcnow()
+    config.updated_by = actor
+    try:
+        await sync_mode(rt, bool(values.get("enabled", config.enabled)))
+    except Exception:
+        await session.rollback()
+        raise
+    await session.commit()
+    if rt.publish is not None:
+        await rt.publish("archival.aussonderung.config_changed", dict(values), actor=actor)
+    return config
+
+
 async def sync_mode(rt: Runtime, active: bool) -> None:
     """Tells folder- and document-service whether to hand due objects over."""
     for client in (rt.folder_client, rt.document_client):

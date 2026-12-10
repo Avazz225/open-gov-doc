@@ -16,7 +16,7 @@ templates in [`connectors/templates/`](../../connectors/templates/).
 | „An Fachverfahren übergeben" | people send documents, folders or cases to the Fachverfahren | [integration-service](../services/integration-service.md) |
 
 Everything is set up in the admin UI under „Verwaltung → Fachverfahren-Anbindungen" (role „Nutzer-/
-Rechteverwaltung", `admin.user_management`), or with the CLI (`dms integration-client …`, `dms webhook …`).
+Rechteverwaltung", `admin.user_management`), or with the CLI (`dms integration-client …`, `dms webhook …`, `dms handover …` since P107-S2).
 
 ## 1. What the operator provides
 
@@ -48,6 +48,9 @@ Rechteverwaltung", `admin.user_management`), or with the CLI (`dms integration-c
 5. **Hand-over targets** (optional): „Übergabeziele" → HTTP(S) (signed, secret shown once), exchange
    folder, or xdomea Abgabe (0401) into an exchange folder; restrict by object types, folders and roles.
    People need the role „An Fachverfahren übergeben" (`handover-users`), assigned to nobody by default.
+   CLI: `dms handover targets create --name … --transport http|folder|xdomea --url …|--path …
+   [--role …] [--object-type …] [--folder …]`; a target created by a configuration import
+   (`handover_targets`) needs `dms handover targets rotate-secret <id>` before the vendor gets a secret.
 6. **Tell the vendor:** gateway address, client id and secret, the folders it may use (ids), webhook
    secret, exchange folder path, CMIS and OData addresses. The templates' READMEs list what they expect.
 

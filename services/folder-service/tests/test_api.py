@@ -35,6 +35,10 @@ def client():
         # Hand folders (ADR 0118) - default "unknown document" (`None`),
         # overridden per test where a resolvable document is needed.
         fake_document_client.get.return_value = None
+        # P107-S2: a folder changing area finds room by default.
+        fake_document_client.folder_move_quota.return_value = httpx.Response(
+            200, json={"moved_bytes": 0}
+        )
         app.state.document_client = fake_document_client
         yield c
 
@@ -1404,3 +1408,38 @@ def test_all_document_references_are_for_services_only(client):
         "/document-references", params={"limit": 5}, headers={"X-DMS-Principal": "search-service"}
     )
     assert response.status_code == 200 and isinstance(response.json(), list)
+
+
+def test_a_move_into_a_full_filing_area_is_refused(client):
+    """P107-S2 (ADR 0291): a folder changing area asks document-service about
+    the target's storage quota first and reports the move after it; within
+    one area nothing is asked."""
+
+    def folder(name, parent=None):
+        body = {"name": name, "created_by": "alice", **({"parent_id": parent} if parent else {})}
+        return client.post("/folders", json=body, headers={"X-DMS-Principal": "alice"}).json()
+
+    source_area = folder(f"Quelle-{uuid.uuid4().hex[:6]}")
+    target_area = folder(f"Ziel-{uuid.uuid4().hex[:6]}")
+    moving = folder("Akte", source_area["id"])
+    sibling = folder("Neben", source_area["id"])
+    quota = app.state.document_client.folder_move_quota
+    quota.return_value = httpx.Response(507, json={"detail": "Der Bereich „Ziel“ ist voll"})
+
+    refused = client.patch(f"/folders/{moving['id']}", json={"parent_id": target_area["id"]})
+    assert refused.status_code == 507 and "ist voll" in refused.json()["detail"]
+    kwargs = quota.await_args.kwargs
+    assert (kwargs["source_area_id"], kwargs["target_area_id"]) == (
+        source_area["id"],
+        target_area["id"],
+    )
+    assert kwargs["apply"] is False and moving["id"] in quota.await_args.args[0]
+
+    quota.reset_mock()
+    within = client.patch(f"/folders/{moving['id']}", json={"parent_id": sibling["id"]})
+    assert within.status_code == 200 and quota.await_count == 0
+
+    quota.return_value = httpx.Response(200, json={"moved_bytes": 0})
+    moved = client.patch(f"/folders/{moving['id']}", json={"parent_id": target_area["id"]})
+    assert moved.status_code == 200, moved.text
+    assert [c.kwargs["apply"] for c in quota.await_args_list] == [False, True]

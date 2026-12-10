@@ -135,6 +135,8 @@ from document_service.schemas import (
     ExportConfigIn,
     ExportConfigOut,
     FolderExportJobOut,
+    FolderMoveQuotaIn,
+    FolderMoveQuotaOut,
     ForceReleaseResult,
     FormLetterCandidateOut,
     FormLetterFieldsOut,
@@ -6980,6 +6982,58 @@ async def refresh_storage_quotas(
         await _recompute_quota(session, quota)
     await session.commit()
     return [_quota_out(q) for q in rows]
+
+
+@app.post("/storage-quotas/folder-move", response_model=FolderMoveQuotaOut)
+async def storage_quota_folder_move(
+    payload: FolderMoveQuotaIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> FolderMoveQuotaOut:
+    """A folder moving to another filing area (P107-S2, ADR 0291) takes every
+    version below it along. Before the move (`apply=false`) a user's move
+    that would exceed the target's quota is refused (507, the same message as
+    an upload); after it (`apply=true`) the bytes leave the source quota and
+    count on the target's at once instead of at the next recount. Services
+    only: folder-service names the area ids and the acting user."""
+    if x_dms_principal not in SERVICE_PRINCIPALS:
+        raise HTTPException(status_code=403, detail="Nur für Dienste")
+    if payload.source_area_id == payload.target_area_id:
+        return FolderMoveQuotaOut(moved_bytes=0)
+    area_ids = [a for a in (payload.source_area_id, payload.target_area_id) if a]
+    found = (
+        await session.scalars(select(StorageQuota).where(StorageQuota.folder_id.in_(area_ids)))
+    ).all()
+    if not found:
+        return FolderMoveQuotaOut(moved_bytes=0)
+    quota_of = {q.folder_id: q for q in found}
+    moved = await quotas.usage(session, payload.folder_ids)
+    target = quota_of.get(payload.target_area_id or "")
+    if not payload.apply:
+        if (
+            target is not None
+            and not _is_system_principal(payload.actor)
+            and target.used_bytes + moved > target.limit_bytes
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_507_INSUFFICIENT_STORAGE,
+                detail=quotas.full_message(
+                    target.label, target.used_bytes, target.limit_bytes, moved
+                ),
+            )
+        return FolderMoveQuotaOut(moved_bytes=moved)
+    for quota, delta in (
+        (quota_of.get(payload.source_area_id or ""), -moved),
+        (target, moved),
+    ):
+        if quota is not None and moved:
+            await session.execute(
+                update(StorageQuota)
+                .where(StorageQuota.folder_id == quota.folder_id)
+                .values(used_bytes=func.greatest(StorageQuota.used_bytes + delta, 0))
+            )
+    await session.commit()
+    return FolderMoveQuotaOut(moved_bytes=moved)
 
 
 @app.get("/storage-quotas/for-folder/{folder_id}", response_model=StorageQuotaOut | None)

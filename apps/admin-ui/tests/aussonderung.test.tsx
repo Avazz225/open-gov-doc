@@ -177,6 +177,20 @@ describe("AussonderungView", () => {
     );
   });
 
+  it("says when a change waits for a second person's approval", async () => {
+    mocks.putAussonderungConfig.mockResolvedValue({
+      ...CONFIG,
+      pending_approval_request_id: "req-7",
+    });
+    renderView();
+    const name = await screen.findByLabelText("Zuständiges Archiv");
+    fireEvent.change(name, { target: { value: "Landesarchiv" } });
+    fireEvent.click(screen.getByRole("button", { name: "Speichern" }));
+    await screen.findByText(/zur Genehmigung vorgelegt/);
+    // The form keeps the requested value instead of falling back.
+    expect(screen.getByLabelText("Zuständiges Archiv")).toHaveValue("Landesarchiv");
+  });
+
   it("creates a run for the selected objects or for everything", async () => {
     mocks.createAussonderungRun.mockResolvedValue({ ...DETAIL, items: [DETAIL.items[0]] });
     renderView();

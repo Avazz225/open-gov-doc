@@ -160,6 +160,13 @@ Package `aussonderung/` (`service.py`, `api.py`); the messages come from `dms_xd
     folder- and document-service at once whether to hand due objects over (`PUT /aussonderung/mode` there,
     repeated every tick). Neither service depends on this one at run time; while unreachable they keep the
     last setting.
+  - **Four-eyes option (P107-S2, [ADR 0291](../adr/0291-leftover-gaps-search-configuration-audit-keys.md)):**
+    with the action type `archival.aussonderung.config_update` set to `requires_approval` (permission-service
+    `approval_config`), a user's `PUT` files an approval request with the whole form and answers `202` with
+    the unchanged configuration and `pending_approval_request_id`; nothing changes yet. A consumer on
+    `permission.approval.approved` (durable `archival-service-approvals`) applies it once a second person
+    agrees, as its initiator (`updated_by`), then tells folder- and document-service. An unreachable
+    permission-service refuses the save (`502`) instead of skipping the check.
 - **What is due** (`GET /aussonderung/due`):
   - the topmost folders past their retention from folder-service (`/aussonderung/due`), each with its
     whole subtree;

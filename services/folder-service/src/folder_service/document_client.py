@@ -62,6 +62,30 @@ class DocumentClient:
         response.raise_for_status()
         return set(response.json()["folder_ids"])
 
+    async def folder_move_quota(
+        self,
+        folder_ids: list[str],
+        *,
+        source_area_id: str | None,
+        target_area_id: str | None,
+        actor: str,
+        apply: bool,
+    ) -> httpx.Response:
+        """Storage quota of a folder changing filing area (P107-S2, ADR
+        0291): the check before the move (507 with the reason) and the count
+        after it. The caller reads the response."""
+        return await self._client.post(
+            "/storage-quotas/folder-move",
+            json={
+                "folder_ids": folder_ids,
+                "source_area_id": source_area_id,
+                "target_area_id": target_area_id,
+                "actor": actor,
+                "apply": apply,
+            },
+            headers={"X-DMS-Principal": "folder-service"},
+        )
+
     async def get(self, document_id: str, *, x_dms_principal: str = "") -> dict | None:
         """Hand folder reference resolution (14.2, post-roadmap phase 31
         session 7, ADR 0118) - exact mirror of case-service's own

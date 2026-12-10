@@ -24,6 +24,7 @@ from dms_cli.commands import (
     failures,
     form_letters,
     group,
+    handover,
     imports,
     integration_client,
     log_levels,
@@ -118,6 +119,8 @@ imports.register(app)
 integration_client.register(app)
 # P105-S33 (ADR 0287): webhook subscriptions.
 webhook.register(app)
+# P107-S2 (ADR 0291): hand-over targets and transfers.
+handover.register(app)
 # P105-S45 (ADR 0288): the platform's tenants in fleet-management.
 platform.register(app)
 # P105-S61 (ADR 0289 Decision 7): reorganisation runs.

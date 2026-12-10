@@ -140,7 +140,12 @@ export function AussonderungView() {
     event.preventDefault();
     if (!accessToken || !config) return;
     act(async () => {
-      setConfig(await putAussonderungConfig(accessToken, config));
+      const saved = await putAussonderungConfig(accessToken, config);
+      if (saved.pending_approval_request_id) {
+        // Four-eyes (P107-S2): the form keeps the requested values.
+        return t("aussonderung.configPendingApproval");
+      }
+      setConfig(saved);
       return t("aussonderung.configSaved");
     });
   }

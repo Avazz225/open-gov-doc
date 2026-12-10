@@ -5489,6 +5489,9 @@ export interface AussonderungConfig {
   last_collected_at?: string | null;
   updated_at?: string | null;
   updated_by?: string | null;
+  // P107-S2 (ADR 0291): with four-eyes on, the save answers 202 with the
+  // unchanged configuration and the approval request's id.
+  pending_approval_request_id?: string | null;
 }
 
 export type AussonderungKind = "folder" | "document" | "case";

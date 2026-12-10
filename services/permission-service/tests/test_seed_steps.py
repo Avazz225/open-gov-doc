@@ -39,6 +39,9 @@ async def test_new_installations_and_the_audit_role(session):
     assert "audit.read" not in everyone.permissions
     audit = await repository.get_role_by_name(session, "domain-admin-audit")
     assert set(audit.permissions) == {"audit.read", "audit.archive", "audit.retention"}
+    # P107-S2: retention alone, for config-service's `audit_retention` category.
+    retention = await repository.get_role_by_name(session, "domain-admin-audit-retention")
+    assert retention.permissions == ["audit.retention"]
     assert "document.annotate" in everyone.permissions
     moderation = await repository.get_role_by_name(session, "domain-admin-annotations")
     assert moderation.permissions == ["annotation.moderate"]

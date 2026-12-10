@@ -2145,8 +2145,10 @@ services:
       # `deletion_reason_catalogs` category (P80-S2).
       DMS_DOCUMENT_SERVICE_BASE_URL: http://document-service:8000
       DMS_FOLDER_SERVICE_BASE_URL: http://folder-service:8000
-      # `webhook_subscriptions` category (P105-S33).
+      # `webhook_subscriptions` category (P105-S33), `handover_targets` (P107-S2).
       DMS_INTEGRATION_SERVICE_BASE_URL: http://integration-service:8000
+      # `audit_retention` category (P107-S2).
+      DMS_AUDIT_SERVICE_BASE_URL: http://audit-service:8000
       # Fleet agent key (3a, P13-S2) - see license-service above,
       # same value (a fleet-management-service provisions both paths
       # via the same installation).

@@ -39,6 +39,8 @@
 | `export_config` | PDF export and output stamp | singleton |
 | `structure_config` | filing structure: root lists, enforcement | singleton |
 | `folder_templates` | folder structure templates | name |
+| `audit_retention` | audit retention periods per class and prefix rules | singleton |
+| `handover_targets` | hand-over targets (transport, path or URL, restrictions) — never the signing secret; a new HTTP target needs `dms handover targets rotate-secret` | name |
 
 - **A fragment** (a small JSON with only the categories you change) is the usual way to make a change
   reviewable. Build it from `dms -o json config export --category <c>`, change the entry, keep the

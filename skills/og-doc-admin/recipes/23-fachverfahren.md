@@ -22,8 +22,11 @@ Vendors get the templates in `connectors/templates/`.
 4. **Webhooks** (optional): `dms webhook create --owner <principal_id> --url https://… --event
    document.created --event document.version_created --folder <folder>`. The signing secret appears once,
    for the vendor. `dms webhook test <id>` checks the receiver.
-5. **FVDaten exchange folder and hand-over targets:** no `dms` command; in the admin UI under
-   „Fachverfahren-Anbindungen" („xdomea FVDaten", „Übergabeziele"). Say so and describe the fields.
+5. **Hand-over targets** (optional): `dms handover targets create --name Bauamt --transport http --url
+   https://… --role sachbearbeitung` (or `--transport folder|xdomea --path <relative path>`); an HTTP
+   target's signing secret appears once. `dms handover targets available --kind case --id <id>` shows
+   what the caller may pick. **FVDaten exchange folder:** no `dms` command; in the admin UI under
+   „Fachverfahren-Anbindungen" („xdomea FVDaten"). Say so and describe the fields.
 6. **Verify:** `dms integration-client show <client_id>`; `dms permission explain <principal_id> <folder>
    --permission folder.read` (granted); `dms webhook show <id>`.
 
@@ -36,8 +39,9 @@ Vendors get the templates in `connectors/templates/`.
 - „FVDaten abgelehnt": the admin UI's „Empfangene Nachrichten" lists status and codes; codes are
   explained in `docs/xdomea-conformity.md` („FVDaten-Rückmeldungen"). `0000004` in an object means
   missing rights on it.
-- „Übergabe fehlgeschlagen": the admin UI's „Übergaben" shows the error; the requester or an admin
-  retries.
+- „Übergabe fehlgeschlagen": `dms handover transfers list --status failed` and `dms handover transfers
+  show <id>` (error, HTTP status); the requester or an admin retries with `dms handover transfers retry
+  <id>` once the cause is fixed.
 
 **Don't:**
 - give a connection rights at the root or a broad admin role to "make it work";

@@ -176,3 +176,36 @@ def test_areas_list_and_removing_a_quota(client):
     )
     assert client.get(f"/storage-quotas/for-folder/{sub}").json() is None
     assert _upload(client, sub, 10_000).status_code == 201
+
+
+def test_a_folder_moving_areas_is_checked_and_counted(client):
+    """P107-S2 (ADR 0291): folder-service asks before a folder subtree changes
+    area and reports after it; only services may ask."""
+    full_area, _ = _area()
+    roomy_area, roomy_sub = _area()
+    _set(client, full_area, 100)
+    _set(client, roomy_area, 10_000)
+    _upload(client, roomy_sub, 400)
+    body = {"folder_ids": [roomy_sub], "source_area_id": roomy_area, "actor": "alice"}
+    service = {"X-DMS-Principal": "folder-service"}
+
+    assert client.post("/storage-quotas/folder-move", json=body).status_code == 403
+    refused = client.post(
+        "/storage-quotas/folder-move",
+        json={**body, "target_area_id": full_area},
+        headers=service,
+    )
+    assert refused.status_code == 507 and "nicht genug Platz" in refused.json()["detail"]
+    # A service's move goes through, as with versions.
+    as_service = client.post(
+        "/storage-quotas/folder-move",
+        json={**body, "target_area_id": full_area, "actor": "system:reorg"},
+        headers=service,
+    )
+    assert as_service.json() == {"moved_bytes": 400}
+
+    # Out to the root (a new area without a quota): allowed, and counted.
+    checked = client.post("/storage-quotas/folder-move", json=body, headers=service)
+    assert checked.json() == {"moved_bytes": 400}
+    client.post("/storage-quotas/folder-move", json={**body, "apply": True}, headers=service)
+    assert client.get(f"/storage-quotas/for-folder/{roomy_area}").json()["used_bytes"] == 0

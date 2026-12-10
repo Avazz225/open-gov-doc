@@ -32,6 +32,8 @@ CATEGORIES = (
     "export_config",
     "structure_config",
     "folder_templates",
+    "audit_retention",
+    "handover_targets",
 )
 
 
@@ -287,6 +289,32 @@ class WebhookSubscriptionExport(BaseModel):
     active: bool = True
 
 
+class AuditRetentionExport(BaseModel):
+    """Audit retention singleton (P107-S2, ADR 0291): the period in days per
+    class (`None` = kept for good; a class left out keeps its default) and
+    the event-type prefix rules. Floors and pinned event types are
+    audit-service's own and don't travel."""
+
+    periods: dict[str, int | None] = {}
+    rules: list[dict] = []
+
+
+class HandoverTargetExport(BaseModel):
+    """A hand-over target (P107-S2), never its signing secret: a new HTTP
+    target gets a fresh one the admin rotates to see. Object type and folder
+    ids are an installation's own ids, as with `webhook_subscriptions`."""
+
+    name: str
+    description: str = ""
+    transport: str
+    url: str | None = None
+    exchange_path: str | None = None
+    allowed_object_type_ids: list[int] = []
+    allowed_folder_ids: list[str] = []
+    allowed_roles: list[str] = []
+    active: bool = True
+
+
 class AdGroupMappingsExport(BaseModel):
     """AD/Keycloak group -> role mapping config (4.4/7.3, Post-Roadmap
     Phase 39 Session 3, ADR 0153) - the other named scope cut from ADR
@@ -392,6 +420,8 @@ class ConfigDocument(BaseModel):
     export_config: ExportConfigExport | None = None
     structure_config: StructureConfigExport | None = None
     folder_templates: list[FolderTemplateExport] | None = None
+    audit_retention: AuditRetentionExport | None = None
+    handover_targets: list[HandoverTargetExport] | None = None
 
 
 class CategoryResult(BaseModel):

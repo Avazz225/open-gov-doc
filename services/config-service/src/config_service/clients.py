@@ -448,6 +448,44 @@ class IntegrationServiceClient:
         response.raise_for_status()
         return response.json()
 
+    async def export_targets(self) -> list[dict]:
+        response = await self._client.get("/handover/targets/export")
+        response.raise_for_status()
+        return response.json()
+
+    async def import_targets(self, entries: list[dict]) -> dict:
+        response = await self._client.post("/handover/targets/import", json=entries)
+        response.raise_for_status()
+        return response.json()
+
+
+class AuditServiceClient:
+    """For the `audit_retention` category (P107-S2, ADR 0291): reads and
+    replaces the retention configuration as `config-service`, which holds
+    `domain-admin-audit-retention` (`audit.retention`) for it."""
+
+    _CONFIG_ADMIN_PRINCIPAL_ID = "config-service"
+
+    def __init__(self, base_url: str) -> None:
+        self._client = httpx.AsyncClient(
+            base_url=base_url,
+            timeout=30.0,
+            headers={"X-DMS-Principal": self._CONFIG_ADMIN_PRINCIPAL_ID},
+        )
+
+    async def close(self) -> None:
+        await self._client.aclose()
+
+    async def get_retention(self) -> dict:
+        response = await self._client.get("/retention")
+        response.raise_for_status()
+        return response.json()
+
+    async def put_retention(self, payload: dict) -> dict:
+        response = await self._client.put("/retention", json=payload)
+        _raise_with_detail(response)
+        return response.json()
+
 
 class MonitoringServiceClient:
     _CONFIG_ADMIN_PRINCIPAL_ID = "config-service"

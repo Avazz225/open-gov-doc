@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
+from dms_common import SERVICE_PRINCIPALS
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -56,6 +57,9 @@ class ConfigOut(ConfigIn):
     last_collected_at: datetime | None = None
     updated_at: datetime | None = None
     updated_by: str | None = None
+    # P107-S2: set (with status 202) when the change waits for a second
+    # person; the configuration shown is still the current one.
+    pending_approval_request_id: str | None = None
 
 
 class Selected(BaseModel):
@@ -132,6 +136,10 @@ async def _require(request: Request, principal: str) -> None:
         )
 
 
+def _is_service(principal: str) -> bool:
+    return principal in SERVICE_PRINCIPALS or principal.startswith("system:")
+
+
 def _rt(request: Request) -> service.Runtime:
     return service.runtime_from_state(request.app.state)
 
@@ -183,6 +191,7 @@ async def get_config(
 async def put_config(
     payload: ConfigIn,
     request: Request,
+    response: Response,
     x_dms_principal: str = Header(default=""),
     session: AsyncSession = Depends(_session),
 ) -> ConfigOut:
@@ -196,24 +205,35 @@ async def put_config(
             status_code=422,
             detail="Kein Austauschordner eingerichtet (DMS_XDOMEA_EXCHANGE_DIR)",
         )
-    config = await service.get_config(session)
-    for field, value in payload.model_dump().items():
-        setattr(config, field, value)
-    config.updated_at = service.utcnow()
-    config.updated_by = x_dms_principal
+    # Four-eyes option (P107-S2, ADR 0291): which archive receives the
+    # records and whether they go at all is worth a second person's look.
+    # An unreachable permission-service refuses rather than skipping it.
+    approvals = request.app.state.approval_client
     try:
-        await service.sync_mode(_rt(request), payload.enabled)
-    except httpx.HTTPError as exc:
-        await session.rollback()
-        raise _upstream(exc) from exc
-    await session.commit()
-    rt = _rt(request)
-    if rt.publish is not None:
-        await rt.publish(
-            "archival.aussonderung.config_changed",
-            {k: v for k, v in payload.model_dump().items()},
-            actor=x_dms_principal,
+        needs_approval = not _is_service(x_dms_principal) and await approvals.requires_approval(
+            service.CONFIG_APPROVAL_ACTION
         )
+        if needs_approval:
+            created = await approvals.create_request(
+                action_type=service.CONFIG_APPROVAL_ACTION,
+                initiated_by=x_dms_principal,
+                payload={"config": payload.model_dump()},
+            )
+    except httpx.HTTPError as exc:
+        raise _upstream(exc) from exc
+    if needs_approval:
+        config = await service.get_config(session)
+        await session.commit()
+        response.status_code = 202
+        out = _config_out(config, request)
+        out.pending_approval_request_id = created["id"]
+        return out
+    try:
+        config = await service.apply_config(
+            _rt(request), session, payload.model_dump(), x_dms_principal
+        )
+    except httpx.HTTPError as exc:
+        raise _upstream(exc) from exc
     return _config_out(config, request)
 
 

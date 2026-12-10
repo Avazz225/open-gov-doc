@@ -12,7 +12,7 @@ from datetime import datetime
 
 from dms_common import outbound
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import func, select
 
 from integration_service import handover, repository, signing
@@ -216,6 +216,84 @@ async def _load_target(request: Request, session, target_id: str) -> HandoverTar
     if target is None:
         raise HTTPException(status_code=404, detail="Übergabeziel nicht gefunden")
     return target
+
+
+_EXPORT_FIELDS = (
+    "name", "description", "transport", "url", "exchange_path", "allowed_object_type_ids",
+    "allowed_folder_ids", "allowed_roles", "active",
+)  # fmt: skip
+
+
+@router.get("/handover/targets/export")
+async def export_targets(request: Request, x_dms_principal: str = Header(default="")) -> list:
+    """For config-service's export (P107-S2, ADR 0291): every target without
+    its signing secret. Object type and folder ids are this installation's
+    own, as with the webhook subscriptions."""
+    await _require_admin(request, _principal(x_dms_principal))
+    async with request.app.state.session_factory() as session:
+        targets = (
+            await session.execute(select(HandoverTarget).order_by(HandoverTarget.name))
+        ).scalars()
+        return [{f: getattr(t, f) for f in _EXPORT_FIELDS} for t in targets]
+
+
+@router.post("/handover/targets/import")
+async def import_targets(
+    entries: list[dict], request: Request, x_dms_principal: str = Header(default="")
+) -> dict:
+    """For config-service's import (P107-S2): by name - an existing target
+    is updated (its transport stays: a changed transport is an error), a new
+    one is created, an HTTP target with a fresh secret the admin rotates to
+    see. Every entry is validated like an admin's own."""
+    principal = _principal(x_dms_principal)
+    await _require_admin(request, principal)
+    created = updated = 0
+    errors: list[str] = []
+    async with request.app.state.session_factory() as session:
+        existing = {t.name: t for t in (await session.execute(select(HandoverTarget))).scalars()}
+        for raw in entries:
+            # One broken entry is that entry's error, not the whole import's.
+            try:
+                entry = TargetIn.model_validate(raw)
+            except ValidationError as exc:
+                errors.append(f"{raw.get('name') or '?'}: {exc.errors()[0]['msg']}")
+                continue
+            try:
+                url, exchange_path = await _validate(
+                    entry.transport, entry.url, entry.exchange_path
+                )
+            except HTTPException as exc:
+                errors.append(f"{entry.name}: {exc.detail}")
+                continue
+            now = handover.now()
+            values = entry.model_dump(exclude={"url", "exchange_path"})
+            target = existing.get(entry.name)
+            if target is not None:
+                if target.transport != entry.transport:
+                    errors.append(f"{entry.name}: Transport {target.transport} bleibt")
+                    continue
+                for key, value in values.items():
+                    setattr(target, key, value)
+                target.url, target.exchange_path, target.updated_at = url, exchange_path, now
+                updated += 1
+            else:
+                secret = signing.new_secret() if entry.transport == "http" else None
+                session.add(HandoverTarget(
+                    **values, url=url, exchange_path=exchange_path,
+                    secret_encrypted=repository.encrypt(secret, settings.integration_secrets_key)
+                    if secret else None,
+                    created_by=principal, created_at=now, updated_at=now,
+                ))  # fmt: skip
+                created += 1
+        await session.commit()
+    if created or updated:
+        await _publish(request)(
+            "integration.handover.targets_imported",
+            "handover-targets",
+            {"created": created, "updated": updated},
+            principal,
+        )
+    return {"created": created, "updated": updated, "errors": errors}
 
 
 @router.get("/handover/targets/available", response_model=list[AvailableTarget])

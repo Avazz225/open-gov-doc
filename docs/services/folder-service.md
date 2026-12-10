@@ -347,6 +347,16 @@ Services only:
 
 document-service uses them to check and count storage quotas.
 
+**A folder moving to another area (P107-S2, [ADR 0291](../adr/0291-leftover-gaps-search-configuration-audit-keys.md)):**
+- `PATCH /folders/{id}` with a new parent and the reorganisation endpoints (`check-move`, `reassign`)
+  compare the source and target area (`_move_quota`).
+- When the area changes, the subtree with its trashed folders goes to document-service
+  (`POST /storage-quotas/folder-move`). A user's move that would exceed the target area's quota is refused
+  with `507` and the upload message; `reassign` answers `409` with the same reason.
+- After the move, the bytes leave the source quota and count on the target at once (`apply=true`).
+- A move within one area asks nothing. Moved to the root, the folder becomes an area of its own, without a
+  quota. A document-service that can't be reached doesn't block the move; the 5-minute recount catches up.
+
 integration-service (P105-S33) uses `subtree-ids` for webhook scopes, plus a third service-only lookup:
 - `GET /folders/{id}/meta`: id, parent, object type and whether it is trashed, without a permission check
   and without a `folder.viewed` trace; trashed folders are found too, so a `folder.deleted` webhook

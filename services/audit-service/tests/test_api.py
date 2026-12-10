@@ -155,3 +155,11 @@ def test_coverage_and_restore_requests(client):
     assert missing.status_code == 404
     assert client.post("/archive/restores", json={"month": "Januar"}).status_code == 422
     assert client.get("/archive/restores").json() == []
+
+
+def test_retention_alone_reads_the_retention_but_not_the_trail(client):
+    """P107-S2 (ADR 0291): config-service holds `domain-admin-audit-retention`
+    (`audit.retention` only) to export and import the retention."""
+    as_config = {"X-DMS-Principal": "config-service"}
+    assert client.get("/retention", headers=as_config).status_code == 200
+    assert client.get("/events", headers=as_config).status_code == 403

@@ -5,6 +5,7 @@ every time. Best-effort per entry: a single faulty entry does not abort
 the entire import (errors end up in `CategoryResult.errors`)."""
 
 from config_service.clients import (
+    AuditServiceClient,
     AuthServiceClient,
     IntegrationServiceClient,
     MonitoringServiceClient,
@@ -492,6 +493,32 @@ async def apply_webhook_subscriptions(
     return result
 
 
+async def apply_audit_retention(client: AuditServiceClient, entry) -> CategoryResult:
+    """Singleton (P107-S2), a full replace. audit-service's 422 (a period
+    below its floor, a permanent type moved) reaches `errors`."""
+    result = CategoryResult()
+    try:
+        await client.put_retention(entry.model_dump())
+        result.updated += 1
+    except Exception as exc:  # noqa: BLE001
+        result.errors.append(_error_detail(exc))
+    return result
+
+
+async def apply_handover_targets(client: IntegrationServiceClient, entries: list) -> CategoryResult:
+    """By name (P107-S2), validated by integration-service like an admin's
+    own; a new HTTP target gets a fresh secret the admin rotates to see."""
+    result = CategoryResult()
+    try:
+        outcome = await client.import_targets([e.model_dump() for e in entries])
+        result.created = outcome["created"]
+        result.updated = outcome["updated"]
+        result.errors.extend(outcome.get("errors", []))
+    except Exception as exc:  # noqa: BLE001
+        result.errors.append(str(exc))
+    return result
+
+
 async def apply_ad_group_mappings(client: AuthServiceClient, entry) -> CategoryResult:
     """For the `ad_group_mappings` category (4.4/7.3, Post-Roadmap Phase
     39 Session 3, ADR 0153) - a single bundle call, like
@@ -636,6 +663,7 @@ async def apply_import(
     document_client: RetentionConfigClient,
     folder_client: RetentionConfigClient,
     integration_client: IntegrationServiceClient | None = None,
+    audit_client: AuditServiceClient | None = None,
 ) -> dict[str, CategoryResult]:
     results: dict[str, CategoryResult] = {}
     if "object_types" in categories and doc.object_types is not None:
@@ -729,5 +757,16 @@ async def apply_import(
     if "alert_downtime_windows" in categories and doc.alert_downtime_windows is not None:
         results["alert_downtime_windows"] = await apply_alert_downtime_windows(
             monitoring_client, doc.alert_downtime_windows
+        )
+    if "audit_retention" in categories and doc.audit_retention is not None and audit_client:
+        results["audit_retention"] = await apply_audit_retention(audit_client, doc.audit_retention)
+    # Last: a target's restrictions name roles and object types.
+    if (
+        "handover_targets" in categories
+        and doc.handover_targets is not None
+        and integration_client is not None
+    ):
+        results["handover_targets"] = await apply_handover_targets(
+            integration_client, doc.handover_targets
         )
     return results

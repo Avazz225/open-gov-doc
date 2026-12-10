@@ -1110,6 +1110,58 @@ async def _check_move_placement(
     return target_parent
 
 
+async def _area_id(session: AsyncSession, folder_id: str) -> str | None:
+    """The filing area of a folder (its ancestor directly below the root;
+    ADR 0278), `None` for the root itself."""
+    if folder_id == ROOT_FOLDER_ID:
+        return None
+    chain = await repository.get_breadcrumb(session, folder_id)
+    return next((f.id for f in chain if f.parent_id == ROOT_FOLDER_ID), None)
+
+
+async def _move_quota(
+    session: AsyncSession, current: Folder, new_parent_id: str, actor: str
+) -> tuple | None:
+    """A folder moving into another filing area (P107-S2, ADR 0291) takes
+    every version below it along: document-service refuses a user's move
+    that would exceed the target area's quota (507, raised here). Returns
+    what `_count_move_quota` needs after the move, `None` when the area
+    doesn't change. Moved to the root, the folder becomes an area of its
+    own, without a quota. A document-service that can't be reached doesn't
+    block the move (as with uploads, ADR 0278); the recount catches up."""
+    source = await _area_id(session, current.id)
+    target = None if new_parent_id == ROOT_FOLDER_ID else await _area_id(session, new_parent_id)
+    if source == target:
+        return None
+    folder_ids = await repository.list_subtree_ids_with_deleted(session, current.id)
+    try:
+        response = await app.state.document_client.folder_move_quota(
+            folder_ids, source_area_id=source, target_area_id=target, actor=actor, apply=False
+        )
+    except httpx.HTTPError:
+        logger.warning("storage quota: move of %s not checked", current.id, exc_info=True)
+        return folder_ids, source, target
+    if response.status_code == 507:
+        raise HTTPException(status_code=507, detail=response.json().get("detail"))
+    if response.status_code >= 400:
+        logger.warning("storage quota: check of %s gave %s", current.id, response.status_code)
+    return folder_ids, source, target
+
+
+async def _count_move_quota(move: tuple | None, actor: str) -> None:
+    """After the move: the bytes leave the source quota and count on the
+    target's at once. Best effort - the 5-minute recount corrects a miss."""
+    if move is None:
+        return
+    folder_ids, source, target = move
+    try:
+        await app.state.document_client.folder_move_quota(
+            folder_ids, source_area_id=source, target_area_id=target, actor=actor, apply=True
+        )
+    except httpx.HTTPError:
+        logger.warning("storage quota: move not counted", exc_info=True)
+
+
 @app.patch("/folders/{folder_id}", openapi_extra=PUBLIC, response_model=FolderOut)
 async def update_folder(
     folder_id: str,
@@ -1144,8 +1196,10 @@ async def update_folder(
     # symmetric with documents: validates on every change, not just on move.
     is_move = payload.parent_id is not None and payload.parent_id != current.parent_id
     new_parent = None
+    quota_move = None
     if is_move:
         new_parent = await _check_move_placement(session, current, payload.parent_id)
+        quota_move = await _move_quota(session, current, payload.parent_id, x_dms_principal)
     if current.object_type_id is not None:
         placement_kwargs: dict = {}
         if new_parent is not None:
@@ -1178,6 +1232,7 @@ async def update_folder(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     await session.commit()
     if moved:
+        await _count_move_quota(quota_move, x_dms_principal)
         await publish_event(
             "folder.resource.moved",
             subject=folder.id,
@@ -2757,6 +2812,8 @@ async def reorg_check_move(
         try:
             await _require_folder_permission(actor, folder_id, access_type="write")
             await _require_folder_permission(actor, payload.new_parent_id, access_type="write")
+            # P107-S2: the target area's storage quota, as in `PATCH`.
+            await _move_quota(session, current, payload.new_parent_id, actor)
         except HTTPException as exc:
             reason = _refusal_reason(exc.detail)
     return ReorgCheckMoveResult(ok=reason is None, reason=reason)
@@ -2783,11 +2840,17 @@ async def reorg_reassign_folder(
 
     old_parent_id = current.parent_id
     is_move = payload.new_parent_id is not None and payload.new_parent_id != old_parent_id
+    quota_move = None
     if is_move:
         reason = await _move_refusal(session, current, payload.new_parent_id, actor)
         if reason is not None:
             raise HTTPException(status_code=409, detail=reason)
         await _require_folder_permission(actor, payload.new_parent_id, access_type="write")
+        # P107-S2: a full target area refuses the move like any other rule.
+        try:
+            quota_move = await _move_quota(session, current, payload.new_parent_id, actor)
+        except HTTPException as exc:
+            raise HTTPException(status_code=409, detail=_refusal_reason(exc.detail)) from exc
 
     attributes = dict(current.attributes or {})
     old_value = attributes.get(payload.attribute)
@@ -2831,6 +2894,7 @@ async def reorg_reassign_folder(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         await session.commit()
         if moved:
+            await _count_move_quota(quota_move, actor)
             await publish_event(
                 "folder.resource.moved",
                 subject=folder.id,

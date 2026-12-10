@@ -12,9 +12,11 @@ from unittest.mock import AsyncMock
 
 import dms_xdomea
 import pytest
+from archival_service.aussonderung import approvals as approvals_consumer
 from archival_service.aussonderung import service
 from archival_service.main import app
 from archival_service.models import AussonderungItem, AussonderungMessage
+from dms_eventbus_client import Event
 from dms_xdomea import messages as xm
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -505,6 +507,7 @@ def client(rt, monkeypatch, tmp_path):
             "document_client",
             "case_client",
             "object_type_client",
+            "approval_client",
         )
         originals = {name: getattr(app.state, name) for name in names}
         permissions = AsyncMock()
@@ -512,6 +515,9 @@ def client(rt, monkeypatch, tmp_path):
             principal == "loeschadmin"
         )
         app.state.permission_client = permissions
+        approvals = AsyncMock()
+        approvals.requires_approval.return_value = False
+        app.state.approval_client = approvals
         app.state.folder_client = rt.folder_client
         app.state.document_client = rt.document_client
         app.state.case_client = rt.case_client
@@ -742,3 +748,53 @@ def _zip_named(name: str, xml: bytes) -> bytes:
 def _zip_message(package: bytes) -> bytes:
     with zipfile.ZipFile(io.BytesIO(package)) as bundle:
         return bundle.read(dms_xdomea.find_message(bundle.namelist(), bundle.read))
+
+
+def test_with_four_eyes_a_config_change_waits_for_approval(client, rt):
+    """P107-S2 (ADR 0291): with the action type on, the change becomes an
+    approval request (202) and nothing changes yet."""
+    approvals = app.state.approval_client
+    approvals.requires_approval.return_value = True
+    approvals.create_request.return_value = {"id": "req-7"}
+    form = {"enabled": True, "archive_name": ARCHIV.name, "sender_name": AMT.name}
+    pending = client.put("/aussonderung/config", json=form, headers=ADMIN)
+    assert pending.status_code == 202, pending.text
+    body = pending.json()
+    assert body["pending_approval_request_id"] == "req-7" and body["enabled"] is False
+    kwargs = approvals.create_request.await_args.kwargs
+    assert kwargs["action_type"] == "archival.aussonderung.config_update"
+    assert kwargs["initiated_by"] == "loeschadmin" and kwargs["payload"]["config"]["enabled"]
+    assert not [c for c in rt.folder_client.calls if c[1] == "mode"]
+
+
+async def test_an_approved_config_change_is_applied_as_its_initiator(rt):
+    handler = approvals_consumer.make_handler(lambda: rt)
+    event = Event(
+        event_type="permission.approval.approved",
+        service_name="permission-service",
+        payload={
+            "request_id": "req-7",
+            "action_type": "archival.aussonderung.config_update",
+            "initiated_by": "loeschadmin",
+            "approved_by": "leitung",
+            "payload": {"config": {"enabled": True, "archive_name": ARCHIV.name,
+                                   "sender_name": AMT.name, "id": 99}},
+        },
+    )  # fmt: skip
+    await handler(event.to_bytes())
+    other = Event(
+        event_type="permission.approval.approved",
+        service_name="permission-service",
+        payload={"action_type": "folder.force_delete", "payload": {"folder_id": "x"}},
+    )
+    await handler(other.to_bytes())
+    async with rt.session_factory() as session:
+        config = await service.get_config(session)
+        assert (config.enabled, config.archive_name, config.updated_by) == (
+            True,
+            ARCHIV.name,
+            "loeschadmin",
+        )
+        assert config.id == 1
+    assert ("PUT", "mode", {"active": True}) in rt.folder_client.calls
+    assert "archival.aussonderung.config_changed" in rt.events

@@ -36,7 +36,9 @@ from archival_service import (
     repository,
     xdomea,
 )
+from archival_service.approval_client import ApprovalClient
 from archival_service.aussonderung import abgabe as aussonderung_abgabe
+from archival_service.aussonderung import approvals as aussonderung_approvals
 from archival_service.aussonderung import service as aussonderung_service
 from archival_service.aussonderung.api import router as aussonderung_router
 from archival_service.clients import (
@@ -225,6 +227,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.object_type_client = ObjectTypeClient(settings.object_type_service_base_url)
     app.state.case_client = CaseClient(settings.case_service_base_url)
     app.state.permission_client = PermissionServiceClient(settings.permission_service_base_url)
+    # Four-eyes option for the Aussonderung configuration (P107-S2, ADR 0291).
+    app.state.approval_client = ApprovalClient(settings.permission_service_base_url)
     app.state.keystore = EnvKeyStore(settings.archive_encryption_key)
     app.state.signature_client = SignatureClient(settings.signature_service_base_url)
     app.state.preservation_max_attempts = settings.preservation_max_attempts
@@ -251,6 +255,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await consumer_bus.connect()
         await preservation_consumer.start_consuming(
             consumer_bus, lambda: preservation_service.runtime_from_state(app.state)
+        )
+        await aussonderung_approvals.start_consuming(
+            consumer_bus, lambda: aussonderung_service.runtime_from_state(app.state)
         )
 
     sensor_config_client = SensorConfigClient(settings.monitoring_service_base_url)
@@ -285,6 +292,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await bounded_shutdown_step(f"{bus_name}.close", bus.close())
     await bounded_shutdown_step(
         "app.state.signature_client.close", app.state.signature_client.close()
+    )
+    await bounded_shutdown_step(
+        "app.state.approval_client.close", app.state.approval_client.close()
     )
     sensor_config_proxy.unbind()
     await bounded_shutdown_step(

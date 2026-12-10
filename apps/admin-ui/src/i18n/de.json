@@ -2392,6 +2392,7 @@
     "noExchangeDir": "Kein Austauschordner eingerichtet.",
     "lastCollected": "letzter automatischer Lauf {at}",
     "configSaved": "Einstellungen gespeichert.",
+    "configPendingApproval": "Die Änderung ist zur Genehmigung vorgelegt (Vier-Augen-Prinzip) und gilt, sobald eine zweite Person zustimmt.",
     "dueHeading": "Fällig",
     "dueHint": "Objekte, deren Aufbewahrungsfrist abgelaufen ist und die nicht von der Aussonderung ausgenommen sind. Ohne Auswahl wird alles Fällige angeboten.",
     "dueEmpty": "Zurzeit ist nichts fällig.",

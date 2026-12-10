@@ -34,6 +34,7 @@ _LIST_IDENTITY_FIELD = {
     # theory; the URL names the target an admin recognizes.
     "webhook_subscriptions": "url",
     "folder_templates": "name",
+    "handover_targets": "name",
 }
 SINGLETON_CATEGORIES = (
     "sensor_config",
@@ -43,6 +44,7 @@ SINGLETON_CATEGORIES = (
     "deletion_reason_catalogs",
     "export_config",
     "structure_config",
+    "audit_retention",
 )
 # `realm_roles` is a plain name list (`list[str]`, not a
 # `list[dict]` category like the others) - its own, simpler diff mode

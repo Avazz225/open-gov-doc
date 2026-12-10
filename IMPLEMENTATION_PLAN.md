@@ -7184,6 +7184,12 @@ last.
   - a hand-over CLI;
   - a quota check when a folder moves between filing areas;
   - a four-eyes option for the Aussonderung configuration.
+  - ✅ **Result** (ADR 0291, "Built in P107-S2"): categories `audit_retention` (new narrow role
+    `domain-admin-audit-retention`) and `handover_targets` (export/import by name, no secrets, each
+    entry validated on its own); `dms handover targets|transfers`; folder moves between areas checked
+    against the target's quota (`507`, counted at once after the move); four-eyes action type
+    `archival.aussonderung.config_update` (`202`, applied after approval). Live: a move into a full area
+    refused, after raising the limit moved and counted.
 - **P107-S3 — Audit trail:**
   - storage changes (targets, quotas, encryption, guard) and configuration changes (object types,
     configuration import) as events in the audit trail;

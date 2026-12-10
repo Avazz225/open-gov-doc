@@ -177,6 +177,31 @@ def test_target_management_and_validation(client, receiver):
     ]
 
 
+def test_target_export_and_import_by_name(client, receiver):
+    """P107-S2: config-service moves targets by name, never their secrets."""
+    _target(client, transport="http", url=receiver.url, exchange_path=None)
+    _target(client, name="Austausch", allowed_roles=["leitung"])
+    assert client.get("/handover/targets/export", headers=HEADERS_USER).status_code == 403
+    exported = client.get("/handover/targets/export", headers=HEADERS_ADMIN).json()
+    assert [t["name"] for t in exported] == ["Austausch", "Bauamt"]
+    assert all("secret" not in str(key) and "id" != key for t in exported for key in t)
+
+    exported[0]["allowed_roles"] = ["sachbearbeitung"]
+    exported[1]["transport"] = "folder"  # a changed transport is refused
+    new = {"name": "Archiv", "transport": "http", "url": receiver.url}
+    bad = {"name": "Kaputt", "transport": "folder", "exchange_path": "../x"}
+    short = {"name": "K", "transport": "folder", "exchange_path": "k"}
+    result = client.post(
+        "/handover/targets/import", json=[*exported, new, bad, short], headers=HEADERS_ADMIN
+    ).json()
+    assert (result["created"], result["updated"]) == (1, 1)
+    assert [e.split(":")[0] for e in result["errors"]] == ["Bauamt", "Kaputt", "K"]
+    targets = {t["name"]: t for t in client.get("/handover/targets", headers=HEADERS_ADMIN).json()}
+    assert targets["Austausch"]["allowed_roles"] == ["sachbearbeitung"]
+    assert targets["Archiv"]["signed"] is True and targets["Bauamt"]["transport"] == "http"
+    assert client.post("/handover/targets/import", json=[], headers=HEADERS_USER).status_code == 403
+
+
 def test_available_targets_follow_capability_roles_and_restrictions(client):
     open_target = _target(client, name="Offen")
     _target(client, name="Nur Leitung", allowed_roles=["leitung"])

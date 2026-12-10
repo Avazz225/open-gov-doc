@@ -862,6 +862,21 @@ class StorageQuotaIn(BaseModel):
     warn_percent: int = Field(default=80, ge=50, le=99)
 
 
+class FolderMoveQuotaIn(BaseModel):
+    """A folder subtree changing filing area (P107-S2, ADR 0291): checked
+    before folder-service moves it, counted (`apply`) after."""
+
+    folder_ids: list[str] = Field(max_length=100_000)
+    source_area_id: str | None = None
+    target_area_id: str | None = None
+    actor: str = ""
+    apply: bool = False
+
+
+class FolderMoveQuotaOut(BaseModel):
+    moved_bytes: int
+
+
 class StorageQuotaOut(BaseModel):
     folder_id: str
     label: str

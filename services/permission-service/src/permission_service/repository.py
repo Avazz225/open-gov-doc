@@ -842,6 +842,14 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
         "Audit-Trail und Audit-Archiv",
         ["audit.read", "audit.archive", "audit.retention"],
     ),
+    # P107-S2 (ADR 0291): the audit retention alone, without reading the
+    # trail - config-service carries it in the configuration export and
+    # import, and must not read every event for that.
+    (
+        "domain-admin-audit-retention",
+        "Audit-Aufbewahrung festlegen",
+        ["audit.retention"],
+    ),
     # P102-S2 (ADR 0275): deleting shared annotations of others (only the
     # author edits).
     (

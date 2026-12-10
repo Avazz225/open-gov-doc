@@ -147,9 +147,11 @@ user-ui (`HandoverModal`, `HandoverHistory`) and admin-ui (`HandoverTargets`).
   `handover_stale_minutes` after a restart is marked failed. Retry is manual (requester or admin).
 - **API:** `GET/POST /handover/targets`, `GET/PATCH/DELETE /handover/targets/{id}`,
   `POST /handover/targets/{id}/secret` (admin); `GET /handover/targets/available?kind=&id=`;
+  `GET /handover/targets/export` and `POST /handover/targets/import` (admin, by name, no secrets: a new
+  HTTP target gets a fresh one the admin rotates to see; a changed transport is an error; P107-S2);
   `POST /handover/transfers` (`202`); `GET /handover/transfers?document_id=|case_id=|mine=true` (else
   admin), `GET /handover/transfers/{id}` and `POST …/retry` (requester or admin).
-- **Events:** `integration.handover.target_created|updated|deleted|target_secret_rotated`,
+- **Events:** `integration.handover.target_created|updated|deleted|target_secret_rotated|targets_imported`,
   `integration.handover.requested|sent|acknowledged|failed|retried`, and
   `integration.handover.responsibility_changed` with the case as subject.
 - **Sensor:** `integration.handover.transfers_failed_24h` (health).

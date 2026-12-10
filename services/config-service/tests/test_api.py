@@ -1505,3 +1505,55 @@ def test_webhook_subscriptions_travel_by_client_id_without_secret():
     result = response.json()["results"]["webhook_subscriptions"]
     assert result["created"] == 0
     assert "fv-gibt-es-nicht" in result["errors"][0]
+
+
+def test_audit_retention_and_handover_targets_categories():
+    """P107-S2 (ADR 0291): the audit retention travels as a singleton (an
+    unchanged re-import is a no-op replace, a period below its floor is
+    refused by audit-service); hand-over targets travel by name, without
+    secrets, and integration-service validates each entry."""
+    fleet = {"Authorization": "Bearer dev-fleet-agent-key"}
+    with _client() as client:
+        exported = client.get(
+            "/config/export", params={"categories": ["audit_retention", "handover_targets"]}
+        )
+        assert exported.status_code == 200, exported.text
+        body = exported.json()
+        retention = body["audit_retention"]
+        assert retention is not None and retention["periods"]
+        assert body["handover_targets"] is not None
+        assert all("secret" not in str(sorted(t)) for t in body["handover_targets"])
+
+        doc = {"schema_version": "1.0", "exported_at": "2026-01-01T00:00:00Z"}
+        same = client.post(
+            "/config/fleet-import",
+            params={"categories": "audit_retention"},
+            json={**doc, "audit_retention": retention},
+            headers=fleet,
+        )
+        assert same.status_code == 200, same.text
+        result = same.json()["results"]["audit_retention"]
+        assert (result["updated"], result["errors"]) == (1, []), result
+
+        name = next(n for n, d in retention["periods"].items() if d is not None)
+        too_short = {**retention, "periods": {**retention["periods"], name: 1}}
+        refused = client.post(
+            "/config/fleet-import",
+            params={"categories": "audit_retention"},
+            json={**doc, "audit_retention": too_short},
+            headers=fleet,
+        ).json()["results"]["audit_retention"]
+        assert refused["updated"] == 0 and refused["errors"], refused
+
+        bad = client.post(
+            "/config/fleet-import",
+            params={"categories": "handover_targets"},
+            json={
+                **doc,
+                "handover_targets": [
+                    {"name": "p107-ziel", "transport": "folder", "exchange_path": "../x"}
+                ],
+            },
+            headers=fleet,
+        ).json()["results"]["handover_targets"]
+    assert bad["created"] == 0 and bad["errors"][0].startswith("p107-ziel:"), bad

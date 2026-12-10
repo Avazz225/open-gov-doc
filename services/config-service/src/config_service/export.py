@@ -4,6 +4,7 @@ owner services - config-service has no copy of this data of its own."""
 from datetime import UTC, datetime
 
 from config_service.clients import (
+    AuditServiceClient,
     AuthServiceClient,
     IntegrationServiceClient,
     MonitoringServiceClient,
@@ -19,6 +20,7 @@ from config_service.schemas import (
     AlertDowntimeWindowExport,
     AlertRuleExport,
     ApprovalConfigExport,
+    AuditRetentionExport,
     BrandingConfigExport,
     BusinessCalendarExport,
     ConfigDocument,
@@ -28,6 +30,7 @@ from config_service.schemas import (
     FederationConfigExport,
     FolderTemplateExport,
     FolderTemplateNodeExport,
+    HandoverTargetExport,
     IntegrationClientExport,
     ObjectTypeExport,
     ObjectTypeLayoutExport,
@@ -279,6 +282,21 @@ async def export_webhook_subscriptions(
     return result
 
 
+async def export_audit_retention(client: AuditServiceClient) -> AuditRetentionExport:
+    """Every class's current period (the permanent class has none) and the
+    installation's own rules - a full picture, so the import is a replace."""
+    config = await client.get_retention()
+    return AuditRetentionExport(
+        # audit-service ignores the permanent class's entry on the way back.
+        periods={c["name"]: c["days"] for c in config["classes"]},
+        rules=config["rules"],
+    )
+
+
+async def export_handover_targets(client: IntegrationServiceClient) -> list[HandoverTargetExport]:
+    return [HandoverTargetExport(**t) for t in await client.export_targets()]
+
+
 async def export_ad_group_mappings(client: AuthServiceClient) -> AdGroupMappingsExport:
     bundle = await client.get_ad_group_mapping_config()
     return AdGroupMappingsExport(
@@ -351,6 +369,7 @@ async def build_export(
     document_client: RetentionConfigClient,
     folder_client: RetentionConfigClient,
     integration_client: IntegrationServiceClient | None = None,
+    audit_client: AuditServiceClient | None = None,
 ) -> ConfigDocument:
     doc = ConfigDocument(exported_at=datetime.now(UTC))
     if "object_types" in categories:
@@ -401,4 +420,8 @@ async def build_export(
         doc.structure_config = await export_structure_config(object_type_client)
     if "folder_templates" in categories:
         doc.folder_templates = await export_folder_templates(folder_client, object_type_client)
+    if "audit_retention" in categories and audit_client is not None:
+        doc.audit_retention = await export_audit_retention(audit_client)
+    if "handover_targets" in categories and integration_client is not None:
+        doc.handover_targets = await export_handover_targets(integration_client)
     return doc

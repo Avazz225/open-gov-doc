@@ -9,6 +9,16 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Configuration, hand-over and placement** (P107-S2, [ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md);
+  config-, audit-, permission-, integration-, folder-, document-, archival-service, CLI, admin-ui):
+  - the configuration export carries the audit retention (`audit_retention`) and the hand-over targets
+    (`handover_targets`, without their signing secrets);
+  - `dms handover` manages hand-over targets and transfers from the command line;
+  - moving a folder into another filing area checks the target's storage quota, like an upload, and
+    counts the move at once;
+  - changes to the Aussonderung configuration can require a second person's approval (action type
+    `archival.aussonderung.config_update`).
+
 - **Plain text is searchable, and the search index can be rebuilt** (P107-S1, [ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md);
   rendering-, search-, folder-service, admin-ui, CLI):
   - `.txt`, `.csv`, `.md` and `.log` documents are found by their content;

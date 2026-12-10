@@ -1210,10 +1210,12 @@ services:
       - permission-service
       - auth-service
       # `deletion_reason_catalogs`/`export_config` (P80-S2) and
-      # `webhook_subscriptions` (P105-S33).
+      # `webhook_subscriptions` (P105-S33), `handover_targets` (P107-S2).
       - document-service
       - folder-service
       - integration-service
+      # `audit_retention` (P107-S2).
+      - audit-service
     env:
       # See license-service above, same value/same rationale.
       DMS_FLEET_AGENT_API_KEY: "dev-fleet-agent-key"

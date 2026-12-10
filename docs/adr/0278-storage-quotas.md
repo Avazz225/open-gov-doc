@@ -82,8 +82,9 @@ User decisions this session:
   - quotas on deeper folders;
   - per-user quotas;
   - counting renditions and archive copies;
-  - a folder moved in folder-service from one area to another isn't checked against the target's quota
-    (the recount shows it within 5 minutes, and further uploads are then refused).
+  - ~~a folder moved in folder-service from one area to another isn't checked against the target's quota
+    (the recount shows it within 5 minutes, and further uploads are then refused).~~ Closed in P107-S2
+    (ADR 0291): folder-service asks document-service before such a move and reports it after.
 - **Next to the licence:** the licence's global limit stays; a quota only narrows within it.
 - **Cost:** one folder-service call per user write while quotas exist, and a recount of all quotas every
   5 minutes, one sum per area.

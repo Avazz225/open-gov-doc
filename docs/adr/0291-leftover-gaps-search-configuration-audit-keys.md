@@ -88,3 +88,58 @@ gaps of about one session each, found in ADRs 0270–0289 and the service docs.
   - a second start meanwhile got 409.
   - No development account holds `admin.monitoring`, so the reindex was started at search-service's
     internal port with the registry tests' monitoring test principal; no role was granted for it.
+
+## Built in P107-S2 — configuration and placement
+
+- **Configuration export** (config-service, two new categories):
+  - `audit_retention` (singleton): every class's period in days and the installation's own prefix
+    rules, a full replace via audit-service's `PUT /retention`. Floors and pinned event types are
+    audit-service's own and don't travel; a period below its floor lands in `errors`.
+    - The new role `domain-admin-audit-retention` (`audit.retention` only) lets config-service read and
+      replace the retention without reading the trail. `GET /retention` now accepts `audit.read` or
+      `audit.retention`.
+  - `handover_targets` (by name): integration-service `GET /handover/targets/export` (no secrets) and
+    `POST /handover/targets/import`.
+    - Each entry is validated on its own, like an admin's save: a broken entry is that entry's error,
+      not the whole import's.
+    - A changed transport is an error. A new HTTP target gets a fresh secret the admin rotates to see.
+    - Applied last, after the roles and object types its restrictions name.
+  - The skill's category table and `preview-package.sh` know both.
+- **Hand-over CLI** `dms handover`:
+  - `targets list|show|available|create|update|rotate-secret|delete`, with `--role`, `--object-type`,
+    `--folder` and `--clear-restrictions`;
+  - `transfers list|show|start|retry`.
+- **Quota check on folder moves** (closes ADR 0278's open point):
+  - folder-service compares the source and target area on `PATCH /folders/{id}` and on the
+    reorganisation endpoints (`_move_quota`);
+  - document-service `POST /storage-quotas/folder-move` (services only) sums the subtree's versions,
+    trash included, and refuses a user's move with `507` and the upload message. `reassign` answers
+    `409` with the same reason;
+  - after the move, the bytes leave the source quota and count on the target at once;
+  - a move within one area asks nothing, and a move to the root makes an area without a quota;
+  - an unreachable document-service doesn't block the move (as with uploads); the recount catches up.
+- **Four-eyes for the Aussonderung configuration:**
+  - the action type `archival.aussonderung.config_update`: with `requires_approval` on, a user's
+    `PUT /aussonderung/config` files an approval request with the whole form. It answers `202` with
+    the unchanged configuration and `pending_approval_request_id`;
+  - a consumer on `permission.approval.approved` (durable `archival-service-approvals`, new messages
+    only) applies the change as its initiator;
+  - an unreachable permission-service refuses the save (`502`) instead of skipping the check;
+  - admin-ui says the change awaits approval and keeps the requested values in the form.
+- **Tests:**
+  - integration-service +1 (`-k handover` 7);
+  - config-service 80 (+1, against the live stack);
+  - document-service storage quotas 6 (+1);
+  - folder-service 229 (+1);
+  - archival-service +2 (`-k aussonderung` 20);
+  - audit-service +1;
+  - permission-service: the seed test checks the new role;
+  - CLI 494 (+3);
+  - admin-ui +1.
+- **Live on Compose** (only the seven changed images rebuilt, one after another at low I/O priority):
+  - a folder holding a 400-byte document, moved into an area with a 100-byte quota: `507` with the
+    reason;
+  - after the limit was raised, the move went through, and the target counted 400 B at once;
+  - the probe folders were put in the trash and the quota removed again.
+  - The four-eyes path was not run live: switching it on needs an approval admin, and no role was
+    granted for it. Its unit tests cover the request and the applying consumer.

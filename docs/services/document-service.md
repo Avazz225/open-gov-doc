@@ -520,10 +520,12 @@ rewritten — same boundary already drawn for raises above.
   versions pass and count. `_count_quota` raises/lowers the counter at once.
 - **Recount:** `_storage_quota_poll_loop` every `storage_quota_refresh_seconds` (300).
 - **Endpoints:** `GET /storage-quotas`, `GET /storage-quotas/areas`, `PUT|DELETE /storage-quotas/{folder_id}`
-  (`admin.storage`), `POST /storage-quotas/refresh`, `GET /storage-quotas/for-folder/{id}` (any reader).
+  (`admin.storage`), `POST /storage-quotas/refresh`, `GET /storage-quotas/for-folder/{id}` (any reader),
+  `POST /storage-quotas/folder-move` (services; P107-S2: folder-service checks a folder changing area
+  against the target's quota, `507` for a user, and counts the move after it).
 - **Sensors:** `storage.quota.used_percent{area}`, `storage.quota.level{area}` (0/1/2).
 - **Events:** `document.storage_quota.set|removed`.
-- **Tests:** `test_storage_quotas.py` (5).
+- **Tests:** `test_storage_quotas.py` (6).
 
 ## Document Redaction (14.2, Post-Roadmap Phase 31 Session 4, [ADR 0115](../adr/0115-document-redaction-genuine-content-removal.md))
 

@@ -72,6 +72,59 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P107-S2, configuration and placement
+([ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md), „Built in P107-S2").
+**Next: P107-S3**, audit trail (storage and configuration changes as events; the escalation e-mail
+resolves lane and role members).
+
+**What changed:**
+- **Configuration export** (config-service):
+  - new category `audit_retention` (singleton, full replace via audit-service `PUT /retention`);
+  - new category `handover_targets` (by name, no secrets, applied last);
+  - `AuditServiceClient` (`DMS_AUDIT_SERVICE_BASE_URL`, Compose; Helm `dependsOnServices`), the
+    `IntegrationServiceClient` target calls;
+  - `_REQUIRED_ROLE_NAMES` += `domain-admin-audit-retention`.
+- **permission-service:** role `domain-admin-audit-retention` (`audit.retention` only).
+- **audit-service:** `GET /retention` with `audit.read` or `audit.retention`.
+- **integration-service:**
+  - `GET /handover/targets/export` and `POST /handover/targets/import` (admin);
+  - each entry validated on its own; a changed transport is an error;
+  - event `integration.handover.targets_imported`.
+- **CLI:** `dms handover targets list|show|available|create|update|rotate-secret|delete`,
+  `dms handover transfers list|show|start|retry`.
+- **Quota on folder moves:**
+  - folder-service `_move_quota`/`_count_move_quota` in `PATCH /folders/{id}`, `reorg check-move` and
+    `reassign` (409 there);
+  - document-service `POST /storage-quotas/folder-move` (services only: check `507`, `apply` counts).
+- **Four-eyes for the Aussonderung configuration** (archival-service):
+  - action type `archival.aussonderung.config_update`;
+  - `PUT /aussonderung/config` answers `202` with `pending_approval_request_id`;
+  - `ApprovalClient`; consumer `aussonderung/approvals.py` (durable `archival-service-approvals`);
+  - `service.apply_config` shared with the direct save.
+- **admin-ui:** the Aussonderung form says when a change awaits approval and keeps the requested
+  values.
+- **Docs:**
+  - ADR 0291 („Built in P107-S2"), ADR 0278's open point struck;
+  - config-, integration-, folder-, document-, archival-service;
+  - operations `fachverfahren.md`;
+  - skill: packages, four-eyes, recipe 23 and `preview-package.sh`;
+  - CHANGELOG, IMPLEMENTATION_PLAN.
+- **Versions:** none raised. integration-service is newer than release 1.0.1; every other touched
+  component has been raised since.
+
+**Checks:**
+- integration-service `-k handover` 7 (+1); config-service 80 (+1, against the live stack);
+  document-service storage quotas 6 (+1); folder-service 229 (+1); archival-service `-k aussonderung`
+  20 (+2); audit-service `-k retention` 4 (+1); permission-service seed test (role checked).
+- CLI 494 (+3; the skill's category check updated); admin-ui vitest +1, tsc, Prettier.
+- ruff check and format; `versions.py check`; API contract in order.
+- **Live on Compose** (only the seven changed images rebuilt, one after another at low I/O priority):
+  - a folder with a 400-byte document, moved into an area with a 100-byte quota → `507` with the reason;
+  - after raising the limit the move went through, and the target counted 400 B at once;
+  - probe folders trashed and the quota removed;
+  - the four-eyes path is covered by tests only: switching it on needs an approval admin, and no role
+    was granted for it.
+
 **Last completed:** P107-S1, search
 ([ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md), „Built in P107-S1").
 **Next: P107-S2**, configuration and placement (audit retention and hand-over targets in the

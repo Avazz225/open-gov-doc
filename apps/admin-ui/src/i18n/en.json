@@ -2392,6 +2392,7 @@
     "noExchangeDir": "No exchange folder configured.",
     "lastCollected": "last automatic run {at}",
     "configSaved": "Settings saved.",
+    "configPendingApproval": "The change awaits approval (four-eyes principle) and takes effect once a second person agrees.",
     "dueHeading": "Due",
     "dueHint": "Objects whose retention period has expired and that are not exempt. Without a selection everything due is offered.",
     "dueEmpty": "Nothing is due at the moment.",

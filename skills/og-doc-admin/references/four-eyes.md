@@ -12,6 +12,7 @@
   - `auth.superuser.activate`;
   - `document.classification.declassify`;
   - `migration.transfer.start`;
+  - `archival.aussonderung.config_update` (the Aussonderung's archive and procedure, since P107-S2);
   - AD group mappings, scope locks.
 - **Commands:**
   - `dms approvals list [--status pending|approved|rejected|all] [--action-type …]`;
