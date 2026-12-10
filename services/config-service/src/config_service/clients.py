@@ -55,6 +55,17 @@ class ObjectTypeServiceClient:
         response.raise_for_status()
         return response.json()
 
+    # `aktenplan` (P109-S5, ADR 0293).
+    async def released_aktenplan_units(self) -> list[dict]:
+        response = await self._client.get("/aktenplan/released/units")
+        response.raise_for_status()
+        return response.json()
+
+    async def import_aktenplan_units(self, units: list[dict]) -> dict:
+        response = await self._client.post("/aktenplan/draft/package-import", json={"units": units})
+        _raise_with_detail(response)
+        return response.json()
+
     async def create_object_type(self, payload: dict) -> dict:
         response = await self._client.post("/object-types", json=payload)
         _raise_with_detail(response)

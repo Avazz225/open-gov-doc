@@ -57,6 +57,9 @@ async def test_new_installations_and_the_audit_role(session):
     # P109-S3 (ADR 0293): who keeps the signing-authority rules.
     signing = await repository.get_role_by_name(session, "domain-admin-signing-authority")
     assert signing.permissions == ["admin.signing_authority"]
+    # P109-S5 (ADR 0293): who drafts and releases the Aktenplan.
+    aktenplan = await repository.get_role_by_name(session, "domain-admin-aktenplan")
+    assert aktenplan.permissions == ["admin.aktenplan"]
 
 
 async def test_document_annotate_is_added_to_everyone_once(session):

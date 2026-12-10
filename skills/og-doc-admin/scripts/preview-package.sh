@@ -13,7 +13,7 @@ known = {"object_types","workflows","dmn_definitions","business_calendars","role
          "accessibility_config","integration_clients","webhook_subscriptions","deletion_reason_catalogs","org_units","org_unit_role_links","alert_rules",
          "alert_downtime_windows","export_config","structure_config","folder_templates",
          "audit_retention","handover_targets","value_lists","route_presets",
-         "signing_authority_rules"}
+         "signing_authority_rules","aktenplan"}
 doc = json.load(open(sys.argv[1]))
 print(" ".join(f"--category {c}" for c in doc if c in known))
 ' "$file")

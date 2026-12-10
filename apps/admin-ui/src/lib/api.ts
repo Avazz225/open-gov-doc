@@ -6575,3 +6575,173 @@ export async function deleteSigningRule(token: string, ruleId: string): Promise<
     token
   );
 }
+
+// --- Aktenplan (P109-S5, ADR 0293 Decisions 4 and 6): object-type-service ---------------
+
+export interface AktenplanVersion {
+  id: number;
+  number: number;
+  status: "draft" | "released" | "superseded";
+  note: string;
+  created_by: string;
+  created_at: string;
+  released_by: string | null;
+  released_at: string | null;
+  units: number;
+}
+
+export interface AktenplanState {
+  released: AktenplanVersion | null;
+  draft: AktenplanVersion | null;
+  versions: AktenplanVersion[];
+}
+
+export type Aussonderungsart = "A" | "B" | "V";
+
+export interface AktenplanUnit {
+  unit_id: string;
+  parent_unit_id: string | null;
+  kennzeichen: string;
+  title: string;
+  description: string;
+  aussonderungsart: Aussonderungsart | null;
+  retention_years: number | null;
+  default_folder_type_id: number | null;
+  stillgelegt: boolean;
+  leaf: boolean;
+}
+
+export type AktenplanUnitInput = Omit<AktenplanUnit, "unit_id" | "leaf">;
+
+export interface AktenplanDiff {
+  new: AktenplanUnit[];
+  changed: { unit: AktenplanUnit; fields: string[] }[];
+  stillgelegt: AktenplanUnit[];
+  removed: AktenplanUnit[];
+}
+
+export const AKTENPLAN_IMPORT_FIELDS = [
+  "kennzeichen",
+  "title",
+  "parent",
+  "level",
+  "aussonderungsart",
+  "retention_years",
+  "description",
+] as const;
+export type AktenplanImportField = (typeof AKTENPLAN_IMPORT_FIELDS)[number];
+
+export interface AktenplanImportRow {
+  row: number;
+  kennzeichen: string;
+  title: string;
+  status: "new" | "changed" | "unchanged" | "invalid";
+  parent_kennzeichen: string | null;
+  changes: string[];
+  error: string | null;
+}
+
+export interface AktenplanImportResult {
+  columns: string[];
+  mapping: Partial<Record<AktenplanImportField, string>>;
+  rows: AktenplanImportRow[];
+  counts: Record<string, number>;
+  applied: boolean;
+}
+
+export async function getAktenplan(token: string): Promise<AktenplanState> {
+  const response = await request("object-type-service", "aktenplan", {}, token);
+  return response.json();
+}
+
+export async function listAktenplanUnits(
+  token: string,
+  versionId: number
+): Promise<AktenplanUnit[]> {
+  const response = await request(
+    "object-type-service",
+    `aktenplan/versions/${versionId}/units`,
+    {},
+    token
+  );
+  return response.json();
+}
+
+export async function createAktenplanDraft(token: string, note = ""): Promise<AktenplanVersion> {
+  const response = await request("object-type-service", "aktenplan/draft", jsonInit({ note }), token);
+  return response.json();
+}
+
+export async function discardAktenplanDraft(token: string): Promise<void> {
+  await request("object-type-service", "aktenplan/draft", { method: "DELETE" }, token);
+}
+
+export async function addAktenplanUnit(
+  token: string,
+  unit: AktenplanUnitInput
+): Promise<AktenplanUnit> {
+  const response = await request(
+    "object-type-service",
+    "aktenplan/draft/units",
+    jsonInit(unit),
+    token
+  );
+  return response.json();
+}
+
+export async function updateAktenplanUnit(
+  token: string,
+  unitId: string,
+  changes: Partial<AktenplanUnitInput>
+): Promise<AktenplanUnit> {
+  const response = await request(
+    "object-type-service",
+    `aktenplan/draft/units/${encodeURIComponent(unitId)}`,
+    { ...jsonInit(changes), method: "PUT" },
+    token
+  );
+  return response.json();
+}
+
+export async function deleteAktenplanUnit(token: string, unitId: string): Promise<void> {
+  await request(
+    "object-type-service",
+    `aktenplan/draft/units/${encodeURIComponent(unitId)}`,
+    { method: "DELETE" },
+    token
+  );
+}
+
+export async function getAktenplanDiff(token: string): Promise<AktenplanDiff> {
+  const response = await request("object-type-service", "aktenplan/draft/diff", {}, token);
+  return response.json();
+}
+
+export async function releaseAktenplan(token: string): Promise<AktenplanVersion> {
+  const response = await request(
+    "object-type-service",
+    "aktenplan/draft/release",
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}
+
+// The table import: without `mapping` the columns and a guessed assignment;
+// `apply` writes the valid rows into the draft.
+export async function importAktenplanTable(
+  token: string,
+  file: File,
+  mapping: Partial<Record<AktenplanImportField, string>> | null,
+  apply: boolean
+): Promise<AktenplanImportResult> {
+  const params = new URLSearchParams({ filename: file.name });
+  if (mapping) params.set("mapping", JSON.stringify(mapping));
+  const response = await request(
+    "object-type-service",
+    `aktenplan/draft/import${apply ? "" : "/preview"}?${params}`,
+    { method: "POST", body: file },
+    token
+  );
+  return response.json();
+}

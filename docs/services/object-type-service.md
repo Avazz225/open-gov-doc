@@ -345,3 +345,42 @@ None yet — follows in Phase 11.
 `OGDoc.<label>` (`OGDoc.Kennzeichen`, `OGDoc.<attribute>`). Checked: document types only, at most 50,
 known fields, unique names without control characters, at most 255 characters. An update without the
 field keeps the list; removing a written attribute is refused. document-service writes them on download.
+
+## Aktenplan (P109-S5, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md) Decisions 4 and 6)
+
+`aktenplan.py`. One plan per installation, in versions (`aktenplan_version`): one `released`, at most one
+`draft`, older ones `superseded`. Units (`aktenplan_unit`) per version:
+- **Unit fields:** Kennzeichen, title, description, Aussonderungsart A/B/V, retention in years, default
+  folder type (a folder type) and `stillgelegt`.
+- **Identity:** `unit_id` is stable across versions, because a draft starts as a copy of the released
+  version.
+- **Leaf units:** a unit without children is a leaf unit (`leaf`), where files are created (P109-S6).
+
+**Checks:**
+- Kennzeichen are unique, every parent exists, and there is no cycle.
+- A released unit is never deleted from a draft (`409`, stilllegen instead).
+- Release needs a non-empty draft that still holds every released unit.
+
+**Endpoints:**
+- **Open:** `GET /aktenplan` (versions with unit counts), `GET /aktenplan/versions/{id}/units` and
+  `GET /aktenplan/released/units`.
+- **`admin.aktenplan`** (seeded role `domain-admin-aktenplan` „Aktenplan verwalten"):
+  - `POST|DELETE /aktenplan/draft`;
+  - `POST /aktenplan/draft/units`, `PUT|DELETE /aktenplan/draft/units/{unit_id}` (PUT also moves with
+    `parent_unit_id`);
+  - `GET /aktenplan/draft/diff` (new, changed with the fields, newly stillgelegt, missing);
+  - `POST /aktenplan/draft/release`.
+- **Table import (Decision 6):** `POST /aktenplan/draft/import/preview` and `/import`.
+  - The CSV or XLSX goes in the body, with `filename` and `mapping` (JSON, field → column).
+  - Without a mapping the response gives the columns and a guess from the header words.
+  - With one, every row comes back as new, changed (with fields), unchanged or invalid (with the reason).
+  - The hierarchy comes from a `parent` column, a `level` column or the Kennzeichen's structure (the
+    longest other Kennzeichen that is a prefix).
+  - Aussonderungsart accepts A/B/V or „archivieren/bewerten/vernichten". Retention accepts „10 Jahre".
+  - CSV: `;`, `,` or tab, in UTF-8 or Windows-1252. XLSX: the first sheet is read with the standard
+    library, no new dependency.
+- **`POST /aktenplan/draft/package-import`** (config-service's `aktenplan` category): units by
+  Kennzeichen. It starts a draft if there is none and never releases.
+- **Events:** `object_type.aktenplan.draft_created|draft_discarded|unit_added|unit_changed|unit_deleted|imported|released`.
+
+**Tests:** `test_aktenplan.py` (5).

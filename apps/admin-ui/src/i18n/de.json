@@ -108,7 +108,8 @@
     "integrationClients": "Fachverfahren-Anbindungen",
     "reorganisation": "Reorganisation",
     "valueLists": "Wertelisten",
-    "signingAuthority": "Zeichnungsbefugnisse"
+    "signingAuthority": "Zeichnungsbefugnisse",
+    "aktenplan": "Aktenplan"
   },
   "components": {
     "pageTitle": "Komponenten",
@@ -3043,5 +3044,92 @@
     "yes": "ja",
     "loadError": "Zeichnungsregeln nicht lesbar",
     "saveError": "Änderung fehlgeschlagen"
+  },
+  "aktenplan": {
+    "pageTitle": "Aktenplan",
+    "intro": "Der Aktenplan ordnet die Akten nach Aufgaben. Sie bearbeiten einen Entwurf – Einheit für Einheit oder per Tabellen-Import – und geben ihn nach dem Vergleich als Ganzes frei. Freigegebene Einheiten werden stillgelegt, nicht gelöscht.",
+    "versions": "Versionen",
+    "releasedStatus": "Freigegeben: Version {number} mit {units} Einheiten ({when}).",
+    "noReleased": "Noch keine freigegebene Version.",
+    "draftStatus": "Entwurf: Version {number} mit {units} Einheiten.",
+    "noDraft": "Kein Entwurf.",
+    "show": "Anzeigen",
+    "view": {
+      "released": "Freigegebene Fassung",
+      "draft": "Entwurf"
+    },
+    "createDraft": "Entwurf anlegen",
+    "draftCreated": "Entwurf angelegt.",
+    "compare": "Änderungen prüfen",
+    "discard": "Entwurf verwerfen",
+    "discardConfirm": "Den Entwurf mit allen Änderungen verwerfen?",
+    "discarded": "Entwurf verworfen.",
+    "diffHeading": "Änderungen gegenüber der freigegebenen Fassung",
+    "diff": {
+      "new": "Neu",
+      "changed": "Geändert",
+      "stillgelegt": "Stillgelegt",
+      "removed": "Fehlt im Entwurf"
+    },
+    "release": "Entwurf freigeben",
+    "releaseConfirm": "Den Entwurf als neue Fassung des Aktenplans freigeben?",
+    "released": "Aktenplan freigegeben.",
+    "empty": "Keine Einheiten.",
+    "addTop": "Einheit auf oberster Ebene",
+    "addHeading": "Neue Einheit",
+    "addUnder": "Neue Einheit unter {kennzeichen}",
+    "editHeading": "Einheit bearbeiten",
+    "edit": "Bearbeiten",
+    "editUnit": "{kennzeichen} bearbeiten",
+    "addChild": "Untereinheit",
+    "addChildOf": "Untereinheit unter {kennzeichen}",
+    "delete": "Löschen",
+    "deleteUnit": "{kennzeichen} löschen",
+    "deleted": "Einheit gelöscht.",
+    "saved": "Einheit gespeichert.",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "none": "– keine –",
+    "leaf": "Betreffseinheit",
+    "stillgelegt": "stillgelegt",
+    "years": "{years} Jahre",
+    "art": {
+      "A": "A – archivwürdig",
+      "B": "B – bewerten",
+      "V": "V – vernichten"
+    },
+    "field": {
+      "kennzeichen": "Aktenplankennzeichen",
+      "title": "Titel",
+      "parent": "Übergeordnetes Kennzeichen",
+      "parent_unit_id": "Übergeordnete Einheit",
+      "level": "Ebene",
+      "aussonderungsart": "Aussonderungsart",
+      "retention_years": "Aufbewahrung (Jahre)",
+      "description": "Beschreibung",
+      "default_folder_type_id": "Vorgabe-Aktentyp",
+      "stillgelegt": "Stillgelegt (keine neuen Akten)"
+    },
+    "importHeading": "Aus Tabelle importieren",
+    "importIntro": "CSV oder XLSX, eine Zeile je Einheit. Ordnen Sie die Spalten zu; die Hierarchie kommt aus einer Spalte mit dem übergeordneten Kennzeichen, einer Ebenen-Spalte oder dem Aufbau der Kennzeichen (01 → 01.2 → 01.23). Die Vorschau schreibt noch nichts.",
+    "importFile": "Datei",
+    "notAssigned": "– nicht zugeordnet –",
+    "preview": "Vorschau",
+    "apply": "In den Entwurf übernehmen",
+    "previewed": "Vorschau:",
+    "imported": "Übernommen:",
+    "row": "Zeile",
+    "result": "Ergebnis",
+    "status": {
+      "new": "neu",
+      "changed": "geändert",
+      "unchanged": "unverändert",
+      "invalid": "nicht lesbar",
+      "created": "angelegt",
+      "updated": "geändert"
+    },
+    "loadError": "Der Aktenplan konnte nicht geladen werden.",
+    "saveError": "Die Änderung konnte nicht gespeichert werden.",
+    "importError": "Die Tabelle konnte nicht gelesen werden."
   }
 }

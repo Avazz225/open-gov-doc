@@ -39,6 +39,7 @@ _LIST_IDENTITY_FIELD = {
     "route_presets": "name",
     # The derived label `<type> / <role|group>:<name>` (P109-S4b).
     "signing_authority_rules": "name",
+    "aktenplan": "kennzeichen",
 }
 SINGLETON_CATEGORIES = (
     "sensor_config",

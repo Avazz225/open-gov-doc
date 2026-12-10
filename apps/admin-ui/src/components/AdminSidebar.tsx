@@ -52,6 +52,12 @@ export const GROUPS: NavGroup[] = [
         labelKey: "nav.valueLists",
         requiresCapability: "admin.object_config",
       },
+      // P109-S5 (ADR 0293): the installation's Aktenplan.
+      {
+        href: "/aktenplan/",
+        labelKey: "nav.aktenplan",
+        requiresCapability: "admin.aktenplan",
+      },
       // P91-S3 (ADR 0255): structure mode, root lists, report, templates.
       {
         href: "/structure/",

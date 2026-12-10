@@ -337,3 +337,52 @@ The plan (IMPLEMENTATION_PLAN Phase 109) is detailed as follows:
 - **Not checked live:** the export through document-service itself, since no test principal holds
   `document.export.read` and the probe grants none (covered by the service test); a real archival
   transfer (covered by the pipeline tests); user-ui in the browser.
+
+## Built in P109-S5 — Aktenplan I
+
+- **Model** (object-type-service):
+  - tables `aktenplan_version` (number, `draft|released|superseded`, note, who and when) and
+    `aktenplan_unit`;
+  - a unit has a stable `unit_id`, a parent, Kennzeichen, title, description, Aussonderungsart,
+    retention, default folder type and `stillgelegt`;
+  - a leaf unit is one without children, and is marked as such.
+- **Rules:**
+  - Kennzeichen unique, parents present, no cycle;
+  - a draft is a copy of the released version, so unit ids stay;
+  - a released unit is stilllegt, not deleted (`409`);
+  - a release needs every released unit in the draft and supersedes the old version as a whole.
+- **Rights:** role „Aktenplan verwalten" (`admin.aktenplan`, permission-service seed). Reading is open,
+  like object types.
+- **Table import:**
+  - CSV (`;`/`,`/tab, UTF-8 or Windows-1252) or XLSX (first sheet, read with the standard library: no new
+    dependency);
+  - columns guessed from the header and corrected by the admin;
+  - a preview per row (new, changed with the fields, unchanged, invalid with the reason) before anything
+    is written;
+  - hierarchy from a parent column, a level column or the Kennzeichen's structure;
+  - „archivieren/bewerten/vernichten" and „10 Jahre" are understood.
+- **Configuration export (decided here):**
+  - the category `aktenplan` exports the **released** plan, by Kennzeichen, with the folder type by name;
+  - an import writes into the **draft** and **never releases**: a package can't change the live plan
+    without the admin's comparison and release.
+- **admin-ui** „Aktenplan": versions, tree (released or draft), unit editor, comparison and release,
+  table import with column assignment and preview.
+- **CLI** `dms aktenplan show|draft|discard|import|diff|release`; skill recipe 31, scenario T30.
+- **Tests:**
+  - object-type-service 161 (+5);
+  - config-service 88 (+2);
+  - permission-service seed test;
+  - admin-ui 533 (+3, two with axe);
+  - CLI 543 (+1), skill test 357.
+- **Live on Compose** (permission-, object-type- and config-service rebuilt with `ionice`):
+  - a Windows-1252 CSV with 8 rows: the guess assigned all four columns, and the preview showed 7 new
+    and 1 unreadable row (no Kennzeichen) with the hierarchy from the Kennzeichen;
+  - after the import and the release (`403` for alice), version 1 had 7 units with A/B/V, retentions and
+    leaf units;
+  - a second draft: deleting a released unit gave `409`; stilllegen, renaming and adding a unit showed up
+    in the comparison as 1 new, 1 changed, 1 stillgelegt;
+  - the config export carried the released units with their parents;
+  - the second draft was discarded.
+- **Not checked live:** the admin UI in the browser (image not rebuilt).
+- **Left in the dev stack:** the probe plan as released version 1. A released version can't be deleted,
+  and the object-type-service tests empty the tables anyway.

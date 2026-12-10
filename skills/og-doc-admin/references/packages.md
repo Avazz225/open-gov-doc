@@ -42,6 +42,7 @@
 | `audit_retention` | audit retention periods per class and prefix rules | singleton |
 | `value_lists` | value lists (selection lists) with all entries, deactivated ones included; applied before `object_types`; entries by key, nothing deleted | name |
 | `route_presets` | circulation route presets; a step's person or group may stay open for the initiator | name |
+| `aktenplan` | the released Aktenplan's units (parent by Kennzeichen, folder type by name); an import fills the draft, releasing stays the admin's step | kennzeichen |
 | `signing_authority_rules` | who may give the Schlusszeichnung/Billigung, document type by name; a changed rule is replaced, an unknown type is an error | type / role-or-group:name |
 | `handover_targets` | hand-over targets (transport, path or URL, restrictions) — never the signing secret; a new HTTP target needs `dms handover targets rotate-secret` | name |
 

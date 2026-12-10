@@ -9,6 +9,16 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Aktenplan** (P109-S5, [ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md);
+  object-type-, permission-, config-service, admin-ui, CLI):
+  - the installation's file plan as a tree of units with Kennzeichen, title, Aussonderungsart A/B/V,
+    retention and a default file type;
+  - changes go into a draft and are released as a whole after a comparison. Released units are
+    stillgelegt, never deleted;
+  - a CSV or Excel table can be imported, with the columns assigned and a preview before anything is
+    written;
+  - the plan travels in configuration packages, and an import fills the draft.
+
 - **Signatures in PDFs, route presets, signing rules in packages** (P109-S4b, [ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md);
   workflow-, rendering-, document-, archival-, config-service, user-ui, eGov package 1.6.0):
   - a document's PDF export lists who co-signed, approved or signed it in its circulations, with Votum

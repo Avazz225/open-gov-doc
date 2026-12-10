@@ -7345,6 +7345,10 @@ last.
 - **P109-S5 — Aktenplan I:** the entity (object-type-service, `admin.aktenplan`) with versions, units,
   draft and release; API, configuration export; the admin UI tree; the CSV/XLSX import with mapping and
   preview.
+  - ✅ **Result** (ADR 0293, "Built in P109-S5"): versions and units with stable ids, draft, comparison
+    and release; role „Aktenplan verwalten"; CSV/XLSX import with guessed column assignment and
+    preview; config category `aktenplan` (released plan out, into the draft on import, never
+    released); admin-ui „Aktenplan", CLI `dms aktenplan`, skill recipe 31.
 - **P109-S6 — Aktenplan II:** files at units; folder Kennzeichen with `{Aktenplankennzeichen}`;
   inherited retention and Aussonderungsart; the Aussonderung using units; xdomea 0301/0302 (schemas
   vendored).

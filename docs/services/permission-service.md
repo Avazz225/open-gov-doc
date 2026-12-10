@@ -720,6 +720,8 @@ assigned to anyone by default. Created on start like every default role.
   - `POST` and `DELETE /signing-authority/rules[/{id}]` (`admin.signing_authority`, seeded role
     `domain-admin-signing-authority` „Zeichnungsbefugnisse verwalten"; events
     `permission.signing_rule.created|deleted`, audited).
+- **P109-S5:** seeded role `domain-admin-aktenplan` „Aktenplan verwalten" (`admin.aktenplan`) for
+  object-type-service's Aktenplan; config-service bootstraps it for the `aktenplan` category.
 - **Check:** `GET /signing-authority/check?principal_id=&kind=&object_type_id=…[&any_type=true]` →
   `{allowed, restricted, missing, reserved}`:
   - per type the rules naming it or every type; where some are reserved, only those;

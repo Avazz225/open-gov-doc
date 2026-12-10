@@ -108,7 +108,8 @@
     "integrationClients": "Application connections",
     "reorganisation": "Reorganisation",
     "valueLists": "Value lists",
-    "signingAuthority": "Signing authority"
+    "signingAuthority": "Signing authority",
+    "aktenplan": "Aktenplan (file plan)"
   },
   "components": {
     "pageTitle": "Components",
@@ -3043,5 +3044,92 @@
     "yes": "yes",
     "loadError": "Signing rules could not be read",
     "saveError": "The change failed"
+  },
+  "aktenplan": {
+    "pageTitle": "Aktenplan",
+    "intro": "The Aktenplan (file plan) orders files by task. You edit a draft – unit by unit or by table import – and release it as a whole after comparing. Released units are stillgelegt (closed), not deleted.",
+    "versions": "Versions",
+    "releasedStatus": "Released: version {number} with {units} units ({when}).",
+    "noReleased": "No released version yet.",
+    "draftStatus": "Draft: version {number} with {units} units.",
+    "noDraft": "No draft.",
+    "show": "Show",
+    "view": {
+      "released": "Released version",
+      "draft": "Draft"
+    },
+    "createDraft": "Create draft",
+    "draftCreated": "Draft created.",
+    "compare": "Review changes",
+    "discard": "Discard draft",
+    "discardConfirm": "Discard the draft with all its changes?",
+    "discarded": "Draft discarded.",
+    "diffHeading": "Changes against the released version",
+    "diff": {
+      "new": "New",
+      "changed": "Changed",
+      "stillgelegt": "Closed",
+      "removed": "Missing in the draft"
+    },
+    "release": "Release draft",
+    "releaseConfirm": "Release the draft as the new version of the Aktenplan?",
+    "released": "Aktenplan released.",
+    "empty": "No units.",
+    "addTop": "Top-level unit",
+    "addHeading": "New unit",
+    "addUnder": "New unit under {kennzeichen}",
+    "editHeading": "Edit unit",
+    "edit": "Edit",
+    "editUnit": "Edit {kennzeichen}",
+    "addChild": "Sub-unit",
+    "addChildOf": "Sub-unit under {kennzeichen}",
+    "delete": "Delete",
+    "deleteUnit": "Delete {kennzeichen}",
+    "deleted": "Unit deleted.",
+    "saved": "Unit saved.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "none": "– none –",
+    "leaf": "Subject unit",
+    "stillgelegt": "closed",
+    "years": "{years} years",
+    "art": {
+      "A": "A – archive",
+      "B": "B – evaluate",
+      "V": "V – destroy"
+    },
+    "field": {
+      "kennzeichen": "File plan code",
+      "title": "Title",
+      "parent": "Parent code",
+      "parent_unit_id": "Parent unit",
+      "level": "Level",
+      "aussonderungsart": "Disposal type",
+      "retention_years": "Retention (years)",
+      "description": "Description",
+      "default_folder_type_id": "Default file type",
+      "stillgelegt": "Closed (no new files)"
+    },
+    "importHeading": "Import from a table",
+    "importIntro": "CSV or XLSX, one row per unit. Assign the columns; the hierarchy comes from a parent-code column, a level column or the codes' structure (01 → 01.2 → 01.23). The preview writes nothing yet.",
+    "importFile": "File",
+    "notAssigned": "– not assigned –",
+    "preview": "Preview",
+    "apply": "Apply to the draft",
+    "previewed": "Preview:",
+    "imported": "Applied:",
+    "row": "Row",
+    "result": "Result",
+    "status": {
+      "new": "new",
+      "changed": "changed",
+      "unchanged": "unchanged",
+      "invalid": "unreadable",
+      "created": "created",
+      "updated": "changed"
+    },
+    "loadError": "The Aktenplan could not be loaded.",
+    "saveError": "The change could not be saved.",
+    "importError": "The table could not be read."
   }
 }

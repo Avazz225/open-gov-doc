@@ -1807,3 +1807,86 @@ def test_route_presets_and_signing_rules_travel_by_name():
                     f"{object_type_url}/object-types/{found['id']}",
                     headers={"X-DMS-Principal": "config-service-tests"},
                 )
+
+
+def test_aktenplan_package_fills_the_draft():
+    """P109-S5 (ADR 0293): the units go into the draft by Kennzeichen; an
+    unknown folder type is an error for its unit; nothing is released."""
+    import os
+    import uuid
+
+    object_type_url = os.environ.get("TEST_OBJECT_TYPE_SERVICE_URL", "http://localhost:8007")
+    service = {"X-DMS-Principal": "config-service"}
+    suffix = uuid.uuid4().hex[:6]
+    top = f"P109-{suffix}"
+    package = {
+        "schema_version": "1.0",
+        "exported_at": "2026-01-01T00:00:00Z",
+        "aktenplan": [
+            {"kennzeichen": top, "title": "Probe"},
+            {"kennzeichen": f"{top}.1", "title": "Probe-Einheit", "parent_kennzeichen": top,
+             "aussonderungsart": "B", "retention_years": 6},
+            {"kennzeichen": f"{top}.2", "title": "Falscher Typ", "parent_kennzeichen": top,
+             "default_folder_type": f"Gibt-es-nicht-{suffix}"},
+        ],
+    }  # fmt: skip
+    had_draft = httpx.get(f"{object_type_url}/aktenplan", timeout=30).json()["draft"] is not None
+    released_before = httpx.get(f"{object_type_url}/aktenplan", timeout=30).json()["released"]
+    try:
+        with _client() as client:
+            response = client.post(
+                "/config/fleet-import",
+                params={"categories": "aktenplan"},
+                json=package,
+                headers={"Authorization": "Bearer dev-fleet-agent-key"},
+            )
+            assert response.status_code == 200, response.text
+            result = response.json()["results"]["aktenplan"]
+            assert result["created"] == 2 and len(result["errors"]) == 1, result
+            assert "Gibt-es-nicht" in result["errors"][0]
+        state = httpx.get(f"{object_type_url}/aktenplan", timeout=30).json()
+        assert state["released"] == released_before  # nothing released
+        units = httpx.get(
+            f"{object_type_url}/aktenplan/versions/{state['draft']['id']}/units", timeout=30
+        ).json()
+        mine = {u["kennzeichen"]: u for u in units if u["kennzeichen"].startswith(top)}
+        assert mine[f"{top}.1"]["parent_unit_id"] == mine[top]["unit_id"]
+        assert mine[f"{top}.1"]["aussonderungsart"] == "B"
+    finally:
+        if not had_draft:
+            httpx.delete(f"{object_type_url}/aktenplan/draft", headers=service, timeout=30)
+        else:
+            state = httpx.get(f"{object_type_url}/aktenplan", timeout=30).json()
+            units = httpx.get(
+                f"{object_type_url}/aktenplan/versions/{state['draft']['id']}/units", timeout=30
+            ).json()
+            for unit in sorted(units, key=lambda u: -len(u["kennzeichen"])):
+                if unit["kennzeichen"].startswith(top):
+                    httpx.delete(
+                        f"{object_type_url}/aktenplan/draft/units/{unit['unit_id']}",
+                        headers=service, timeout=30,
+                    )  # fmt: skip
+
+
+async def test_aktenplan_export_names_parents_and_folder_types():
+    from config_service.export import export_aktenplan
+
+    class Fake:
+        async def released_aktenplan_units(self):
+            return [
+                {"unit_id": "u1", "parent_unit_id": None, "kennzeichen": "01", "title": "A",
+                 "description": "", "aussonderungsart": None, "retention_years": None,
+                 "default_folder_type_id": None, "stillgelegt": False},
+                {"unit_id": "u2", "parent_unit_id": "u1", "kennzeichen": "01.1", "title": "B",
+                 "description": "x", "aussonderungsart": "V", "retention_years": 5,
+                 "default_folder_type_id": 7, "stillgelegt": True},
+            ]  # fmt: skip
+
+        async def list_object_types(self):
+            return [{"id": 7, "name": "Sachakte"}]
+
+    units = await export_aktenplan(Fake())
+    assert [(u.kennzeichen, u.parent_kennzeichen, u.default_folder_type) for u in units] == [
+        ("01", None, None), ("01.1", "01", "Sachakte"),
+    ]  # fmt: skip
+    assert units[1].stillgelegt and units[1].retention_years == 5

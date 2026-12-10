@@ -72,6 +72,44 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P109-S5, Aktenplan I
+([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S5").
+**Next: P109-S6**, Aktenplan II (files at units, folder Kennzeichen with `{Aktenplankennzeichen}`,
+inherited retention and Aussonderungsart, the Aussonderung using units, xdomea 0301/0302).
+
+**Decision (this session):** the `aktenplan` configuration category exports the released plan, and an
+import writes only into the draft - never released by a package.
+
+**What changed:**
+- **object-type-service:**
+  - models `AktenplanVersion`, `AktenplanUnit`;
+  - module `aktenplan.py` (versions, draft, units, tree checks, diff, release, CSV/XLSX reading, column
+    guess, row planning, apply, package rows);
+  - 13 endpoints under `/aktenplan`; test cleanup includes the tables.
+- **permission-service:** seeded role `domain-admin-aktenplan` (`admin.aktenplan`).
+- **config-service:** category `aktenplan` (schema, client, export, import into the draft, compare by
+  Kennzeichen); bootstrap role `domain-admin-aktenplan`.
+- **admin-ui:** page `/aktenplan`, `components/Aktenplan.tsx`, nav entry, API functions, i18n.
+- **CLI:** `dms aktenplan`. **Skill:** recipe 31, scenario T30, package category.
+- **API contract:** rebuilt (71 operations; the Aktenplan reads are BETA).
+- **Docs:** ADR 0293; object-type-, permission-, config-service, admin-ui, CLI; CHANGELOG;
+  IMPLEMENTATION_PLAN.
+- **Versions:** none raised (`versions.py changed`: every changed component already raised since 1.0.1).
+
+**Checks:**
+- **Tests:**
+  - object-type-service 161 (+5), config-service 88 (+2), permission-service seed tests;
+  - admin-ui vitest 533 (+3), tsc and eslint green;
+  - CLI 543 (+1), skill test 357.
+- **Lint, contract, versions:** ruff check/format, API contract, `versions.py check`.
+- **Live on Compose** (three images rebuilt with `ionice`):
+  - CSV import with guess, preview and apply; release (alice `403`);
+  - a second draft: deleting a released unit gave `409`; the comparison listed the stilllegung, the
+    renaming and the new unit;
+  - the config export carried the plan; Compose is stopped again.
+- **Not checked live:** admin UI in the browser.
+- **Left in the dev stack:** the probe plan as released version 1 (7 units).
+
 **Last completed:** P109-S4b, routes III
 ([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S4b").
 **Next: P109-S5**, Aktenplan I (the entity with versions, units, draft and release; API, configuration

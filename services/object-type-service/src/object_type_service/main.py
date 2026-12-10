@@ -1,3 +1,4 @@
+import json
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -30,10 +31,21 @@ from dms_registry_client import maybe_start_registration
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from object_type_service import contacts, migrations, repository, value_lists
+from object_type_service import aktenplan, contacts, migrations, repository, value_lists
 from object_type_service.layout import generate_smart_layout
 from object_type_service.models import ObjectType
 from object_type_service.schemas import (
+    AktenplanChangedUnit,
+    AktenplanDiffOut,
+    AktenplanDraftCreate,
+    AktenplanImportOut,
+    AktenplanImportRow,
+    AktenplanOut,
+    AktenplanPackageImport,
+    AktenplanUnitIn,
+    AktenplanUnitOut,
+    AktenplanUnitUpdate,
+    AktenplanVersionOut,
     AllowedChildrenOut,
     ComputeRequest,
     ComputeResult,
@@ -766,3 +778,357 @@ async def delete_value_list(
         raise _value_list_error(exc) from exc
     await session.commit()
     await publish_event("object_type.value_list.deleted", name, {"name": name}, x_dms_principal)
+
+
+# --- Aktenplan (P109-S5, ADR 0293 Decisions 4 and 6) ------------------------------------
+
+
+async def _require_aktenplan_permission(x_dms_principal: str) -> None:
+    """`admin.aktenplan` (role „Aktenplan verwalten"): drafting, importing and
+    releasing. Reading stays open like `GET /object-types`: forms show it."""
+    if not x_dms_principal:
+        raise HTTPException(status_code=401, detail="Fehlender X-DMS-Principal-Header")
+    if not await app.state.permission_client.has_permission(x_dms_principal, "admin.aktenplan"):
+        raise HTTPException(status_code=403, detail="Fehlende Rolle 'Aktenplan verwalten'")
+
+
+def _aktenplan_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, aktenplan.NotFoundError):
+        return HTTPException(status_code=404, detail=str(exc))
+    if isinstance(exc, aktenplan.ConflictError):
+        return HTTPException(status_code=409, detail=str(exc))
+    return HTTPException(status_code=422, detail=str(exc))
+
+
+_AKTENPLAN_ERRORS = (aktenplan.NotFoundError, aktenplan.ConflictError, aktenplan.AktenplanError)
+
+
+def _unit_out(unit, leaves: set[str]) -> AktenplanUnitOut:
+    out = AktenplanUnitOut.model_validate(unit)
+    out.leaf = unit.unit_id in leaves
+    return out
+
+
+async def _units_out(session: AsyncSession, version) -> list[AktenplanUnitOut]:
+    all_units = await aktenplan.units(session, version)
+    leaves = aktenplan.leaf_ids(all_units)
+    return [_unit_out(u, leaves) for u in all_units]
+
+
+@app.get("/aktenplan", openapi_extra=BETA, response_model=AktenplanOut)
+async def get_aktenplan(session: AsyncSession = Depends(get_session)) -> AktenplanOut:
+    """The plan's versions: the released one, the draft, all with unit counts."""
+    counts = await aktenplan.unit_counts(session)
+    versions = []
+    for version in await aktenplan.versions(session):
+        out = AktenplanVersionOut.model_validate(version)
+        out.units = counts.get(version.id, 0)
+        versions.append(out)
+    return AktenplanOut(
+        released=next((v for v in versions if v.status == "released"), None),
+        draft=next((v for v in versions if v.status == "draft"), None),
+        versions=versions,
+    )
+
+
+@app.get(
+    "/aktenplan/versions/{version_id}/units",
+    openapi_extra=BETA,
+    response_model=list[AktenplanUnitOut],
+)
+async def get_aktenplan_units(
+    version_id: int, session: AsyncSession = Depends(get_session)
+) -> list[AktenplanUnitOut]:
+    """A version's units in Kennzeichen order, each with `leaf`."""
+    try:
+        version = await aktenplan.get_version(session, version_id)
+    except aktenplan.NotFoundError as exc:
+        raise _aktenplan_error(exc) from exc
+    return await _units_out(session, version)
+
+
+@app.get("/aktenplan/released/units", openapi_extra=BETA, response_model=list[AktenplanUnitOut])
+async def get_released_aktenplan_units(
+    session: AsyncSession = Depends(get_session),
+) -> list[AktenplanUnitOut]:
+    """The released plan's units (empty before the first release)."""
+    released = await aktenplan.version_by_status(session, "released")
+    return await _units_out(session, released) if released else []
+
+
+@app.post(
+    "/aktenplan/draft", response_model=AktenplanVersionOut, status_code=status.HTTP_201_CREATED
+)
+async def create_aktenplan_draft(
+    payload: AktenplanDraftCreate,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> AktenplanVersionOut:
+    """A draft as a copy of the released version (or empty); `409` while one
+    exists."""
+    await _require_aktenplan_permission(x_dms_principal)
+    try:
+        version = await aktenplan.create_draft(session, actor=x_dms_principal, note=payload.note)
+    except _AKTENPLAN_ERRORS as exc:
+        raise _aktenplan_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "object_type.aktenplan.draft_created", str(version.number),
+        {"number": version.number}, x_dms_principal,
+    )  # fmt: skip
+    out = AktenplanVersionOut.model_validate(version)
+    out.units = (await aktenplan.unit_counts(session)).get(version.id, 0)
+    return out
+
+
+@app.delete("/aktenplan/draft", status_code=status.HTTP_204_NO_CONTENT)
+async def discard_aktenplan_draft(
+    x_dms_principal: str = Header(default=""), session: AsyncSession = Depends(get_session)
+) -> None:
+    await _require_aktenplan_permission(x_dms_principal)
+    try:
+        version = await aktenplan.draft(session)
+        number = version.number
+        await aktenplan.discard_draft(session)
+    except _AKTENPLAN_ERRORS as exc:
+        raise _aktenplan_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "object_type.aktenplan.draft_discarded", str(number), {"number": number}, x_dms_principal
+    )
+
+
+@app.post(
+    "/aktenplan/draft/units",
+    response_model=AktenplanUnitOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_aktenplan_unit(
+    payload: AktenplanUnitIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> AktenplanUnitOut:
+    await _require_aktenplan_permission(x_dms_principal)
+    try:
+        version = await aktenplan.draft(session)
+        unit = await aktenplan.add_unit(
+            session, version, payload.model_dump(exclude={"parent_unit_id"}),
+            parent_unit_id=payload.parent_unit_id,
+        )  # fmt: skip
+    except _AKTENPLAN_ERRORS as exc:
+        raise _aktenplan_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "object_type.aktenplan.unit_added", unit.unit_id,
+        {"kennzeichen": unit.kennzeichen, "draft": version.number}, x_dms_principal,
+    )  # fmt: skip
+    return _unit_out(unit, {unit.unit_id})
+
+
+@app.put("/aktenplan/draft/units/{unit_id}", response_model=AktenplanUnitOut)
+async def update_aktenplan_unit(
+    unit_id: str,
+    payload: AktenplanUnitUpdate,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> AktenplanUnitOut:
+    await _require_aktenplan_permission(x_dms_principal)
+    values = payload.model_dump(include=payload.model_fields_set)
+    try:
+        version = await aktenplan.draft(session)
+        unit = await aktenplan.update_unit(session, version, unit_id, values)
+        leaves = aktenplan.leaf_ids(await aktenplan.units(session, version))
+    except _AKTENPLAN_ERRORS as exc:
+        await session.rollback()
+        raise _aktenplan_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "object_type.aktenplan.unit_changed", unit_id,
+        {"kennzeichen": unit.kennzeichen, "changed_fields": sorted(values)}, x_dms_principal,
+    )  # fmt: skip
+    return _unit_out(unit, leaves)
+
+
+@app.delete("/aktenplan/draft/units/{unit_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_aktenplan_unit(
+    unit_id: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    """Only a unit added in this draft, without children (`409` otherwise -
+    a released unit is stillgelegt instead)."""
+    await _require_aktenplan_permission(x_dms_principal)
+    try:
+        await aktenplan.delete_unit(session, await aktenplan.draft(session), unit_id)
+    except _AKTENPLAN_ERRORS as exc:
+        raise _aktenplan_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "object_type.aktenplan.unit_deleted", unit_id, {"unit_id": unit_id}, x_dms_principal
+    )
+
+
+@app.get("/aktenplan/draft/diff", response_model=AktenplanDiffOut)
+async def aktenplan_draft_diff(
+    x_dms_principal: str = Header(default=""), session: AsyncSession = Depends(get_session)
+) -> AktenplanDiffOut:
+    """What releasing the draft would change: new, changed (with the fields),
+    newly stillgelegt and missing units."""
+    await _require_aktenplan_permission(x_dms_principal)
+    try:
+        version = await aktenplan.draft(session)
+        result = await aktenplan.diff(session, version)
+        leaves = aktenplan.leaf_ids(await aktenplan.units(session, version))
+    except _AKTENPLAN_ERRORS as exc:
+        raise _aktenplan_error(exc) from exc
+    return AktenplanDiffOut(
+        new=[_unit_out(u, leaves) for u in result.new],
+        changed=[
+            AktenplanChangedUnit(unit=_unit_out(u, leaves), fields=f) for u, f in result.changed
+        ],
+        stillgelegt=[_unit_out(u, leaves) for u in result.stillgelegt],
+        removed=[_unit_out(u, set()) for u in result.removed],
+    )
+
+
+@app.post("/aktenplan/draft/release", response_model=AktenplanVersionOut)
+async def release_aktenplan_draft(
+    x_dms_principal: str = Header(default=""), session: AsyncSession = Depends(get_session)
+) -> AktenplanVersionOut:
+    """Releases the draft as a whole; the version released before is
+    superseded."""
+    await _require_aktenplan_permission(x_dms_principal)
+    try:
+        version = await aktenplan.draft(session)
+        changes = await aktenplan.diff(session, version)
+        version = await aktenplan.release(session, actor=x_dms_principal)
+    except _AKTENPLAN_ERRORS as exc:
+        await session.rollback()
+        raise _aktenplan_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "object_type.aktenplan.released", str(version.number),
+        {"number": version.number, "new": len(changes.new), "changed": len(changes.changed),
+         "stillgelegt": len(changes.stillgelegt)},
+        x_dms_principal,
+    )  # fmt: skip
+    out = AktenplanVersionOut.model_validate(version)
+    out.units = (await aktenplan.unit_counts(session)).get(version.id, 0)
+    return out
+
+
+def _parse_mapping(mapping: str | None) -> dict[str, str] | None:
+    if not mapping:
+        return None
+    try:
+        parsed = json.loads(mapping)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=422, detail="mapping ist kein JSON") from exc
+    if not isinstance(parsed, dict) or any(k not in aktenplan.MAPPABLE for k in parsed):
+        raise HTTPException(
+            status_code=422, detail=f"mapping: erlaubt sind {', '.join(aktenplan.MAPPABLE)}"
+        )
+    return {k: str(v) for k, v in parsed.items() if v}
+
+
+async def _import_table(
+    request: Request, filename: str, mapping: str | None, session: AsyncSession, *, apply: bool
+) -> AktenplanImportOut:
+    raw = await request.body()
+    if len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Höchstens 10 MB")
+    try:
+        version = await aktenplan.draft(session)
+        header, body = aktenplan.read_table(raw, filename)
+        used = _parse_mapping(mapping) or aktenplan.guess_mapping(header)
+        if not apply and not ("kennzeichen" in used and "title" in used):
+            # Nothing to plan yet: the columns and a first guess for the dialog.
+            return AktenplanImportOut(columns=header, mapping=used, rows=[], counts={})
+        planned = aktenplan.plan_rows(header, body, used, await aktenplan.units(session, version))
+        counts: dict[str, int] = {}
+        for item in planned:
+            counts[item.status] = counts.get(item.status, 0) + 1
+        if apply:
+            counts = await aktenplan.apply_rows(session, version, planned)
+    except _AKTENPLAN_ERRORS as exc:
+        await session.rollback()
+        raise _aktenplan_error(exc) from exc
+    return AktenplanImportOut(
+        columns=header,
+        mapping=used,
+        rows=[
+            AktenplanImportRow(**{k: getattr(i, k) for k in AktenplanImportRow.model_fields})
+            for i in planned
+        ],  # fmt: skip
+        counts=counts,
+        applied=apply,
+    )
+
+
+@app.post("/aktenplan/draft/import/preview", response_model=AktenplanImportOut)
+async def preview_aktenplan_import(
+    request: Request,
+    filename: str = "aktenplan.csv",
+    mapping: str | None = None,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> AktenplanImportOut:
+    """A CSV or XLSX (the body; `filename` tells which) against the draft:
+    without `mapping` (JSON, unit field → column) the columns and a guessed
+    assignment; with it, every row as new, changed, unchanged or invalid.
+    Nothing is written."""
+    await _require_aktenplan_permission(x_dms_principal)
+    return await _import_table(request, filename, mapping, session, apply=False)
+
+
+@app.post("/aktenplan/draft/import", response_model=AktenplanImportOut)
+async def import_aktenplan_table(
+    request: Request,
+    filename: str = "aktenplan.csv",
+    mapping: str | None = None,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> AktenplanImportOut:
+    """Writes the valid rows into the draft (invalid ones are skipped and
+    counted)."""
+    await _require_aktenplan_permission(x_dms_principal)
+    result = await _import_table(request, filename, mapping, session, apply=True)
+    await session.commit()
+    await publish_event(
+        "object_type.aktenplan.imported", filename, {"filename": filename, **result.counts},
+        x_dms_principal,
+    )  # fmt: skip
+    return result
+
+
+@app.post("/aktenplan/draft/package-import", response_model=AktenplanImportOut)
+async def import_aktenplan_package(
+    payload: AktenplanPackageImport,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> AktenplanImportOut:
+    """A configuration package's units into the draft, by Kennzeichen (a draft
+    is started when there is none). Releasing stays an admin's step."""
+    await _require_aktenplan_permission(x_dms_principal)
+    try:
+        version = await aktenplan.version_by_status(session, "draft")
+        if version is None:
+            version = await aktenplan.create_draft(
+                session, actor=x_dms_principal, note="Konfigurationspaket"
+            )
+        header, body, used = aktenplan.rows_from_entries([u.model_dump() for u in payload.units])
+        planned = aktenplan.plan_rows(header, body, used, await aktenplan.units(session, version))
+        counts = await aktenplan.apply_rows(session, version, planned)
+    except _AKTENPLAN_ERRORS as exc:
+        await session.rollback()
+        raise _aktenplan_error(exc) from exc
+    await session.commit()
+    await publish_event(
+        "object_type.aktenplan.imported", "package", {"source": "package", **counts},
+        x_dms_principal,
+    )  # fmt: skip
+    return AktenplanImportOut(
+        columns=header, mapping=used, counts=counts, applied=True,
+        rows=[AktenplanImportRow(**{k: getattr(i, k) for k in AktenplanImportRow.model_fields})
+              for i in planned if i.status == "invalid"],
+    )  # fmt: skip

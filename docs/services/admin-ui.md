@@ -1283,3 +1283,18 @@ attributes and duplicate names are named before saving, mirroring object-type-se
 - the rules with type, authority, role or org unit, Vorbehalt and note;
 - adding (document types only, every type as default) and removing.
 - `signing-authority.test.tsx` (3, with axe).
+
+## Aktenplan (P109-S5, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md))
+
+„Aktenplan" (`admin.aktenplan`, `components/Aktenplan.tsx`):
+- **Versions:** the released version and the draft with their counts. „Entwurf anlegen" and „Entwurf
+  verwerfen".
+- **Tree:** shown for the released version or the draft. A leaf unit shows „Betreffseinheit", and each
+  unit its Aussonderungsart, retention and „stillgelegt".
+- **Editing the draft:** edit a unit, add a sub-unit or a top-level unit, delete. A released unit is
+  refused with a message to stilllegen it instead.
+- **„Änderungen prüfen":** the new, changed (with the fields), stillgelegt and missing units, then
+  „Entwurf freigeben" after a confirmation.
+- **„Aus Tabelle importieren":** pick a file and the columns come back with a guessed assignment, which
+  can be corrected per field. „Vorschau" shows every row's result before „In den Entwurf übernehmen".
+- `aktenplan.test.tsx` (3, two with axe).

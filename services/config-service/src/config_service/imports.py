@@ -782,6 +782,44 @@ async def apply_signing_rules(
     return result
 
 
+async def apply_aktenplan(client: ObjectTypeServiceClient, entries: list) -> CategoryResult:
+    """P109-S5 (ADR 0293): the units go into the Aktenplan's draft, by
+    Kennzeichen (object-type-service starts a draft when there is none).
+    Nothing is released - the admin compares and releases. A folder type this
+    installation doesn't know is an error for that unit."""
+    result = CategoryResult()
+    type_ids = {
+        t["name"]: t["id"]
+        for t in await client.list_object_types()
+        if t.get("applies_to") == "folder"
+    }
+    units = []
+    for entry in entries:
+        unit = entry.model_dump(exclude={"default_folder_type"})
+        if entry.default_folder_type is not None:
+            if entry.default_folder_type not in type_ids:
+                missing = entry.default_folder_type
+                result.errors.append(
+                    f"{entry.kennzeichen}: Aktentyp {missing!r} gibt es hier nicht"
+                )
+                continue
+            unit["default_folder_type_id"] = type_ids[entry.default_folder_type]
+        units.append(unit)
+    if not units:
+        return result
+    try:
+        outcome = await client.import_aktenplan_units(units)
+    except Exception as exc:  # noqa: BLE001
+        result.errors.append(_error_detail(exc))
+        return result
+    counts = outcome["counts"]
+    result.created = counts.get("created", 0)
+    result.updated = counts.get("updated", 0)
+    result.skipped = counts.get("unchanged", 0)
+    result.errors += [f"{r['kennzeichen']}: {r['error']}" for r in outcome.get("rows", [])]
+    return result
+
+
 async def apply_import(
     doc: ConfigDocument,
     *,
@@ -904,6 +942,9 @@ async def apply_import(
         results["handover_targets"] = await apply_handover_targets(
             integration_client, doc.handover_targets
         )
+    # P109-S5: after `object_types`, whose folder types the units name.
+    if "aktenplan" in categories and doc.aktenplan is not None:
+        results["aktenplan"] = await apply_aktenplan(object_type_client, doc.aktenplan)
     # P109-S4b: after `object_types`, whose names the rules use.
     if "route_presets" in categories and doc.route_presets is not None:
         results["route_presets"] = await apply_route_presets(workflow_client, doc.route_presets)

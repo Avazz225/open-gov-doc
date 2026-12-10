@@ -226,3 +226,48 @@ class ValueListEntry(Base):
     description: Mapped[str] = mapped_column(String(1024), default="")
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class AktenplanVersion(Base):
+    """A version of the installation's Aktenplan (P109-S5, ADR 0293 Decision 4):
+    one `released`, at most one `draft`, older ones `superseded`. An admin
+    edits the draft and releases it as a whole."""
+
+    __tablename__ = "aktenplan_version"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    number: Mapped[int] = mapped_column(Integer, unique=True)
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    note: Mapped[str] = mapped_column(String(1024), default="")
+    created_by: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    released_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AktenplanUnit(Base):
+    """A unit of one Aktenplan version - a grouping level or, without
+    children, a leaf unit (Betreffseinheit) where files are created.
+    `unit_id` stays the same across versions, so files stay attached when a
+    new version is released. `stillgelegt`: no new files."""
+
+    __tablename__ = "aktenplan_unit"
+    __table_args__ = (
+        UniqueConstraint("version_id", "unit_id"),
+        UniqueConstraint("version_id", "kennzeichen"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    version_id: Mapped[int] = mapped_column(
+        ForeignKey("object_type.aktenplan_version.id", ondelete="CASCADE"), index=True
+    )
+    unit_id: Mapped[str] = mapped_column(String(36), index=True)
+    parent_unit_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    kennzeichen: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(512))
+    description: Mapped[str] = mapped_column(String(2048), default="")
+    # A archivwürdig, B bewerten, V vernichten (Aussonderungsart).
+    aussonderungsart: Mapped[str | None] = mapped_column(String(1), nullable=True)
+    retention_years: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    default_folder_type_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    stillgelegt: Mapped[bool] = mapped_column(Boolean, default=False)

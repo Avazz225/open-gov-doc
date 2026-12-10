@@ -17,6 +17,7 @@ from config_service.clients import (
 from config_service.schemas import (
     AccessibilityConfigExport,
     AdGroupMappingsExport,
+    AktenplanUnitExport,
     AlertDowntimeWindowExport,
     AlertRuleExport,
     ApprovalConfigExport,
@@ -405,6 +406,28 @@ async def export_signing_rules(
     ]
 
 
+async def export_aktenplan(client: ObjectTypeServiceClient) -> list[AktenplanUnitExport]:
+    """P109-S5: the released plan, parents by Kennzeichen, folder types by name."""
+    units = await client.released_aktenplan_units()
+    if not units:
+        return []
+    kennzeichen = {u["unit_id"]: u["kennzeichen"] for u in units}
+    type_names = {t["id"]: t["name"] for t in await client.list_object_types()}
+    return [
+        AktenplanUnitExport(
+            kennzeichen=u["kennzeichen"],
+            title=u["title"],
+            parent_kennzeichen=kennzeichen.get(u["parent_unit_id"]),
+            description=u.get("description") or "",
+            aussonderungsart=u.get("aussonderungsart"),
+            retention_years=u.get("retention_years"),
+            default_folder_type=type_names.get(u.get("default_folder_type_id")),
+            stillgelegt=u.get("stillgelegt", False),
+        )
+        for u in units
+    ]
+
+
 async def build_export(
     *,
     categories: set[str],
@@ -474,6 +497,8 @@ async def build_export(
         doc.audit_retention = await export_audit_retention(audit_client)
     if "handover_targets" in categories and integration_client is not None:
         doc.handover_targets = await export_handover_targets(integration_client)
+    if "aktenplan" in categories:
+        doc.aktenplan = await export_aktenplan(object_type_client)
     if "route_presets" in categories:
         doc.route_presets = await export_route_presets(workflow_client)
     if "signing_authority_rules" in categories:

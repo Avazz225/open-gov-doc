@@ -61,6 +61,8 @@ async def _clean_tables():
         await conn.execute(text("TRUNCATE object_type.structure_config"))
         # Value lists (P108-S2) have no FK on `object_type` either.
         await conn.execute(text("TRUNCATE object_type.value_list CASCADE"))
+        # The Aktenplan (P109-S5) neither.
+        await conn.execute(text("TRUNCATE object_type.aktenplan_version CASCADE"))
     await eng.dispose()
     yield
 

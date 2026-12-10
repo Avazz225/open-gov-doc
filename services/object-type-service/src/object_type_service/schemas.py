@@ -361,3 +361,119 @@ class ValueListImportResult(BaseModel):
     updated: int
     unchanged: int
     errors: list[str]
+
+
+# --- Aktenplan (P109-S5, ADR 0293 Decision 4) ------------------------------------
+
+
+class AktenplanVersionOut(BaseModel):
+    id: int
+    number: int
+    status: str
+    note: str
+    created_by: str
+    created_at: datetime
+    released_by: str | None
+    released_at: datetime | None
+    units: int = 0
+
+    model_config = {"from_attributes": True}
+
+
+class AktenplanOut(BaseModel):
+    released: AktenplanVersionOut | None
+    draft: AktenplanVersionOut | None
+    versions: list[AktenplanVersionOut]
+
+
+class AktenplanUnitOut(BaseModel):
+    unit_id: str
+    parent_unit_id: str | None
+    kennzeichen: str
+    title: str
+    description: str
+    aussonderungsart: str | None
+    retention_years: int | None
+    default_folder_type_id: int | None
+    stillgelegt: bool
+    # No child units: a Betreffseinheit, where files are created.
+    leaf: bool = False
+
+    model_config = {"from_attributes": True}
+
+
+class AktenplanDraftCreate(BaseModel):
+    note: str = Field(default="", max_length=1024)
+
+
+class AktenplanUnitIn(BaseModel):
+    kennzeichen: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=512)
+    description: str = Field(default="", max_length=2048)
+    aussonderungsart: Literal["A", "B", "V"] | None = None
+    retention_years: int | None = Field(default=None, ge=0, le=200)
+    default_folder_type_id: int | None = None
+    stillgelegt: bool = False
+    parent_unit_id: str | None = None
+
+
+class AktenplanUnitUpdate(BaseModel):
+    """Only the fields sent change; `parent_unit_id` moves the unit."""
+
+    kennzeichen: str | None = Field(default=None, min_length=1, max_length=64)
+    title: str | None = Field(default=None, min_length=1, max_length=512)
+    description: str | None = Field(default=None, max_length=2048)
+    aussonderungsart: Literal["A", "B", "V"] | None = None
+    retention_years: int | None = Field(default=None, ge=0, le=200)
+    default_folder_type_id: int | None = None
+    stillgelegt: bool | None = None
+    parent_unit_id: str | None = None
+
+
+class AktenplanChangedUnit(BaseModel):
+    unit: AktenplanUnitOut
+    fields: list[str]
+
+
+class AktenplanDiffOut(BaseModel):
+    new: list[AktenplanUnitOut]
+    changed: list[AktenplanChangedUnit]
+    stillgelegt: list[AktenplanUnitOut]
+    removed: list[AktenplanUnitOut]
+
+
+class AktenplanImportRow(BaseModel):
+    row: int
+    kennzeichen: str
+    title: str
+    status: str
+    parent_kennzeichen: str | None
+    changes: list[str]
+    error: str | None
+
+
+class AktenplanImportOut(BaseModel):
+    columns: list[str]
+    mapping: dict[str, str]
+    rows: list[AktenplanImportRow]
+    counts: dict[str, int]
+    applied: bool = False
+
+
+class AktenplanPackageUnit(BaseModel):
+    """One unit as a configuration package carries it (P109-S5): the parent
+    by Kennzeichen, the folder type already resolved to this installation's
+    id by config-service."""
+
+    kennzeichen: str
+    title: str
+    parent_kennzeichen: str | None = None
+    description: str = ""
+    aussonderungsart: str | None = None
+    retention_years: int | None = None
+    default_folder_type_id: int | None = None
+    stillgelegt: bool = False
+
+
+class AktenplanPackageImport(BaseModel):
+    units: list[AktenplanPackageUnit] = Field(max_length=20_000)

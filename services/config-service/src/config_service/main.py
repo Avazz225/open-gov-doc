@@ -65,6 +65,8 @@ _REQUIRED_ROLE_NAMES = (
     "domain-admin-audit-retention",
     # P109-S4b: the `signing_authority_rules` category.
     "domain-admin-signing-authority",
+    # P109-S5: the `aktenplan` category.
+    "domain-admin-aktenplan",
 )
 
 

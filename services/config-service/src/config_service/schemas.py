@@ -38,6 +38,8 @@ CATEGORIES = (
     # P109-S4b (ADR 0293): circulation route presets and signing authority.
     "route_presets",
     "signing_authority_rules",
+    # P109-S5 (ADR 0293): the Aktenplan's units.
+    "aktenplan",
 )
 
 
@@ -180,6 +182,22 @@ class SigningAuthorityRuleExport(BaseModel):
 
 def signing_rule_label(object_type: str | None, principal_type: str, principal_name: str) -> str:
     return f"{object_type or '*'} / {principal_type}:{principal_name}"
+
+
+class AktenplanUnitExport(BaseModel):
+    """One unit of the released Aktenplan (P109-S5, ADR 0293 Decision 4). The
+    parent and the default folder type travel by Kennzeichen and name; unit
+    ids are the installation's own. An import writes into the draft -
+    releasing stays an admin's step."""
+
+    kennzeichen: str
+    title: str
+    parent_kennzeichen: str | None = None
+    description: str = ""
+    aussonderungsart: str | None = None
+    retention_years: int | None = None
+    default_folder_type: str | None = None
+    stillgelegt: bool = False
 
 
 class AlertRuleExport(BaseModel):
@@ -489,6 +507,7 @@ class ConfigDocument(BaseModel):
     value_lists: list[ValueListExport] | None = None
     route_presets: list[RoutePresetExport] | None = None
     signing_authority_rules: list[SigningAuthorityRuleExport] | None = None
+    aktenplan: list[AktenplanUnitExport] | None = None
 
 
 class CategoryResult(BaseModel):

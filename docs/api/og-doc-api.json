@@ -3014,6 +3014,101 @@
         ]
       }
     },
+    "/api/object-type-service/aktenplan": {
+      "get": {
+        "summary": "Get Aktenplan",
+        "operationId": "object-type-service.get_aktenplan_aktenplan_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectTypeService.AktenplanOut"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "object-type-service"
+        ]
+      }
+    },
+    "/api/object-type-service/aktenplan/released/units": {
+      "get": {
+        "summary": "Get Released Aktenplan Units",
+        "operationId": "object-type-service.get_released_aktenplan_units_aktenplan_released_units_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ObjectTypeService.AktenplanUnitOut"
+                  },
+                  "type": "array",
+                  "title": "Response Get Released Aktenplan Units Aktenplan Released Units Get"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "object-type-service"
+        ]
+      }
+    },
+    "/api/object-type-service/aktenplan/versions/{version_id}/units": {
+      "get": {
+        "summary": "Get Aktenplan Units",
+        "operationId": "object-type-service.get_aktenplan_units_aktenplan_versions__version_id__units_get",
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ObjectTypeService.AktenplanUnitOut"
+                  },
+                  "title": "Response Get Aktenplan Units Aktenplan Versions  Version Id  Units Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectTypeService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "object-type-service"
+        ]
+      }
+    },
     "/api/object-type-service/object-types": {
       "get": {
         "summary": "List Object Types",
@@ -7042,6 +7137,199 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ObjectTypeService.AktenplanOut": {
+        "properties": {
+          "released": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectTypeService.AktenplanVersionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectTypeService.AktenplanVersionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectTypeService.AktenplanVersionOut"
+            },
+            "type": "array",
+            "title": "Versions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "released",
+          "draft",
+          "versions"
+        ],
+        "title": "AktenplanOut"
+      },
+      "ObjectTypeService.AktenplanUnitOut": {
+        "properties": {
+          "unit_id": {
+            "type": "string",
+            "title": "Unit Id"
+          },
+          "parent_unit_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Unit Id"
+          },
+          "kennzeichen": {
+            "type": "string",
+            "title": "Kennzeichen"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "aussonderungsart": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aussonderungsart"
+          },
+          "retention_years": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Years"
+          },
+          "default_folder_type_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Folder Type Id"
+          },
+          "stillgelegt": {
+            "type": "boolean",
+            "title": "Stillgelegt"
+          },
+          "leaf": {
+            "type": "boolean",
+            "title": "Leaf",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_id",
+          "parent_unit_id",
+          "kennzeichen",
+          "title",
+          "description",
+          "aussonderungsart",
+          "retention_years",
+          "default_folder_type_id",
+          "stillgelegt"
+        ],
+        "title": "AktenplanUnitOut"
+      },
+      "ObjectTypeService.AktenplanVersionOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "released_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released By"
+          },
+          "released_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released At"
+          },
+          "units": {
+            "type": "integer",
+            "title": "Units",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "status",
+          "note",
+          "created_by",
+          "created_at",
+          "released_by",
+          "released_at"
+        ],
+        "title": "AktenplanVersionOut"
       },
       "ObjectTypeService.HTTPValidationError": {
         "properties": {

@@ -792,6 +792,13 @@ DOMAIN_ADMIN_ROLES: list[tuple[str, str, list[str]]] = [
         "Zeichnungsbefugnisse verwalten",
         ["admin.signing_authority"],
     ),
+    # The Aktenplan (P109-S5, ADR 0293 Decision 4): drafting, importing and
+    # releasing the installation's plan in object-type-service.
+    (
+        "domain-admin-aktenplan",
+        "Aktenplan verwalten",
+        ["admin.aktenplan"],
+    ),
     # Phase 59 Session 5: `POST`/`DELETE /paired-installations` previously
     # had no permission check at all (only `license_gate`) - any licensed
     # caller could pair with an arbitrary, attacker-controlled installation.
