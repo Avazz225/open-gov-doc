@@ -1,0 +1,165 @@
+# 0292 — Master data: value lists, contacts, paper items, Office properties
+
+**Status:** accepted (P108-S1, user decisions 2026-12-10); built from P108-S2
+**Context:** Phase 108. The planning round of 2026-12-07 (IMPLEMENTATION_PLAN „Phase 106+") found four
+master-data gaps that the E-Akte processes of phases 109 and 110 build on:
+
+- **Value lists:**
+  - attributes are `string`, `integer`, `decimal`, `date`, `boolean` or `reference`, so a selection
+    exists only as a free `string` with a pattern;
+  - the same list (Gemarkung, Rechtsgrundlage, Sachgebiet) must be repeated on every type.
+- **Contacts:**
+  - the concept names a special area „Contacts" (2.5), and Beteiligte are a xdomea element
+    (`Kontakt`, `KontaktType`);
+  - OG Doc only has the small address book of a teamspace (`teamspace_contact`: name, e-mail, phone, note)
+    and auth-service's user directory;
+  - sender, recipient and Beteiligte of a letter or a case can't be recorded as structured data.
+- **Paper items:**
+  - a hybrid file - part electronic, part paper in a cabinet - can't be represented;
+  - xdomea carries `Medium` (`Papier`, `Elektronisch`, `Hybrid`) on every Schriftgutobjekt and a
+    `Standort` on a file, and OG Doc's export writes neither.
+- **Office properties:**
+  - a downloaded Word or Excel file knows nothing of its Kennzeichen, Aktenzeichen or attributes;
+  - a letter template can't show the case number as a field.
+
+An external reference confirmed the shape: single and multi-valued lists, contacts with vCard import, a
+contact as an attribute type.
+
+## Decision 1 — Value lists: central, flat catalogues
+
+- **Where:** object-type-service, a new table `value_list` (name, description, active) with
+  `value_list_entry`:
+  - key, label, an optional description, sort order, active;
+  - unique key per list;
+  - an entry is deactivated, never deleted, so stored values stay valid and readable.
+- **Attribute type `choice`:** `{type: "choice", value_list: "<name>", multiple: false|true}`.
+  - The stored value is the key (a list of keys when `multiple`).
+  - The constraint engine checks every key against the list's active entries. On update, a key that is
+    already stored and was deactivated since passes, so old records stay saveable.
+  - Expressions see a single choice as text and a multiple one as a list.
+- **Flat:** no hierarchy and no dependent lists (user decision); can be added later without a break.
+- **Maintenance:**
+  - `admin.object_config`;
+  - admin-ui „Wertelisten";
+  - CLI `dms value-list …`;
+  - CSV import (key, label, description; update by key, no deletion);
+  - a configuration-package category `value_lists`, applied before `object_types`.
+- **Forms and search:**
+  - user-ui upload, detail and search forms render a selection (search: any of several keys);
+  - search-service indexes the key and the label, so a search finds both;
+  - import-service maps source values onto keys (by key or by label).
+- **Audit:** `object_type.value_list.created|updated|entries_imported` (P107-S3's stream).
+
+## Decision 2 — Contacts: a new contact-service, one shared address book
+
+- **Service:** `contact-service`, its own schema `contact`, port 8039. Teamspace contacts stay as they are
+  (user decision): a team's private notebook, not master data.
+- **Data:**
+  - a contact is a `person` or an `organisation`: names, title, an organisation link for a person,
+    function/department, postal addresses (typed, after xdomea `AnschriftType`), communication entries
+    (e-mail, phone, fax, De-Mail/BeBPo address);
+  - a free note, an external id (for synchronisation), active.
+- **Visibility:** one shared address book (user decision):
+  - `contacts.read` to see (the default role „Jeder" gets it), `contacts.write` to create and change;
+  - `admin.contacts` (new role `domain-admin-contacts`) to merge duplicates, delete and import in bulk.
+- **vCard:** import (3.0 and 4.0, one or many cards per file, a preview with duplicates by e-mail and name)
+  and export of one contact or a selection.
+- **Links (user decision: role links plus an attribute type):**
+  - `contact_link` holds contact, target kind (`document`, `folder`, `case`), target id and role:
+    `sender`, `recipient` or `participant`, plus an optional role label (e.g. „Antragsteller");
+  - a link needs write access to the target, checked through its owner service;
+  - attribute type `contact` (`{type: "contact", multiple: …}`): the value is a contact id, checked to
+    exist by contact-service;
+  - the xdomea export writes linked contacts as `Kontakt` of the Beteiligte, and the import reads them
+    (matched by external id or e-mail, else created).
+- **Search:** contact-service searches its own contacts (name, organisation, e-mail, address).
+  search-service indexes the names of a document's linked contacts, so a document is found by its sender.
+- **Privacy:** a contact is personal data.
+  - Every change is audited (`contact.created|updated|merged|deleted|linked|unlinked`).
+  - A deletion on request is refused while links exist; the admin unlinks or anonymises first
+    („gelöschter Kontakt" keeps the link's role).
+  - A contact without links and without changes for a configurable time is listed for review.
+
+## Decision 3 — Paper items: a document without a file
+
+- **Model:** a document with `medium = "paper"` and no version (user decision).
+  - It has a title, an object type, attributes, retention, rights and a place in the file like any
+    document.
+  - A scan can be added later as its first version, and the medium then becomes `hybrid`.
+  - New columns on `document`: `medium` (`electronic`, `paper`, `hybrid`; default `electronic`),
+    `location_key`, `lending` fields.
+- **The file's medium** is derived: `Hybrid` once it holds a paper or hybrid item, `Papier` when it holds
+  only those, otherwise `Elektronisch`. folder-service asks document-service, as for storage quotas.
+- **Location:** a key from a value list named in the settings (`paper_location_value_list`, default
+  „Standorte"), so the registry maintains rooms and shelves there (user decision).
+- **Lending (user decision: with a reminder):**
+  - lend to a person with a due date, and return; each step is an event
+    (`document.paper.lent|returned|moved`) in the audit trail;
+  - past the due date, notification-service tells the borrower and the role named in the settings
+    (Registratur), then again every 7 days until the item is returned;
+  - a lent item shows who has it and since when.
+- **xdomea:** `Medium` on every exported document and file, `Standort` on the file; the import creates
+  paper items from `Medium=Papier` without content.
+- **What needs care:** every path that expects content - preview, download, rendering, OCR, virus scan,
+  signatures, the hand-over - must treat a version-less document as „no content" (an explicit answer,
+  not a 404 or 500). The events of a paper item carry no version, and the content consumers skip it.
+
+## Decision 4 — Office properties: both directions, five formats
+
+- **Formats (user decision: Word, Excel, PowerPoint and OpenDocument):**
+  - `.docx`, `.xlsx`, `.pptx` through custom properties (`docProps/custom.xml`, the content type and
+    relationship added when missing);
+  - `.odt`, `.ods`, `.odp` through `meta:user-defined` in `meta.xml`.
+- **Which fields:** per object type, a list of properties (`office_properties`) naming a DMS field and a
+  property name:
+  - the fields are the system fields (title, Kennzeichen, Aktenzeichen of the file, Vorgangsnummer,
+    version, author, status) and the type's attributes;
+  - a choice writes its label, and a contact its display name;
+  - names are prefixed (`OGDoc.`) unless configured otherwise.
+- **DMS → file:**
+  - on download and on checkout, rendering a copy; the stored version is never changed, so checksums,
+    signatures and archive copies stay as they were;
+  - a signed file (PAdES, XAdES or an Office signature) and a file in an archive or under a records
+    quarantine are delivered unchanged;
+  - in Word the properties are usable as `DOCPROPERTY` fields, and a template shows the current
+    Kennzeichen after „Felder aktualisieren".
+- **File → DMS (user decision: both directions, with confirmation):**
+  - on check-in, document-service reads the configured properties of the new version. Values that differ
+    from the metadata become a proposal - shown in user-ui's check-in dialog and in the Office add-in;
+  - the proposal is applied only when the user confirms it, validated against the object type like any
+    edit. System fields are never taken from the file; only attributes are;
+  - nothing is applied automatically, and a rejected proposal is not shown again for the same version.
+- **Audit:** proposals applied go through the regular metadata-change event with
+  `source: "office_properties"`.
+
+## Sessions
+
+The plan (IMPLEMENTATION_PLAN Phase 108) changes as follows. Contacts move before paper items (paper
+items use value lists for their location). Office write-back gets a second session for the direction
+file → DMS.
+
+- **P108-S2/S3 — Value lists:** catalogue and type (S2); forms, search, import mapping, packages (S3).
+- **P108-S4/S5 — Contacts:** service, vCard, permissions, audit (S4); links, attribute type, search,
+  xdomea, user-ui (S5).
+- **P108-S6 — Paper items:** medium, location, lending with reminders, the file's medium, xdomea, the
+  content paths.
+- **P108-S7 — Office properties, DMS → file:** five formats, per-type configuration, download and
+  checkout.
+- **P108-S7b — Office properties, file → DMS:** reading on check-in, proposals with confirmation in
+  user-ui and the add-in.
+- **P108-S8 — Live verification and phase close:** skill recipes, operator docs, full regression.
+
+## Consequences
+
+- Phases 109 and 110 can use value lists (Geschäftsgang verbs, classification targets) and contacts
+  (OZG intake, invoice senders).
+- One new service (contact-service) needs Compose, chart, gateway route, registry and backup entries.
+  Contacts are data, not configuration, so no configuration-package category carries them.
+- A version-less document is a new state for every content consumer. S6 lists and tests each path.
+- Writing properties needs the file in memory once per download of a configured type; large files
+  (> 50 MB, configurable) are delivered unchanged.
+- **Not covered:**
+  - hierarchical or dependent value lists;
+  - personal or per-org-unit address books;
+  - a cross-installation contact search over the federation (concept 2.5's optional part);
+  - writing properties into PDF.

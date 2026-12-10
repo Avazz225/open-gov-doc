@@ -7229,22 +7229,35 @@ last.
   - Office write-back: which fields, on checkout or download, Word and Excel.
 
   The user decides the open points.
+  - ✅ **Result** ([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md)),
+    user decisions 2026-12-10:
+    - value lists: central, flat catalogues in object-type-service, attribute type `choice` with
+      `multiple`;
+    - contacts: a new contact-service, one shared address book, role links plus an attribute type
+      `contact`;
+    - paper items: a document without a file (`medium`), location from a value list, lending with
+      reminders;
+    - Office properties: Word, Excel, PowerPoint and OpenDocument; DMS → file on download and checkout,
+      file → DMS on check-in as a proposal with confirmation (an extra session, S7b).
 - **P108-S2/S3 — Value lists:**
-  - the type in object-type-service, with validation;
-  - catalogue maintenance and import in admin-ui and the CLI;
-  - upload and search forms in user-ui;
-  - import-service mapping;
-  - configuration packages.
+  - catalogue and entries in object-type-service, the type `choice` in the constraint engine, admin-ui,
+    CLI, CSV import (S2);
+  - upload, detail and search forms in user-ui, search-service (key and label), import-service mapping,
+    configuration-package category `value_lists` (S3).
 - **P108-S4/S5 — Contacts:**
-  - the address book with vCard import and export;
-  - links on cases and documents;
-  - search;
-  - user-ui;
-  - permissions and audit.
-- **P108-S6 — Paper items:** location, lending and return, in the file's list and its xdomea export.
-- **P108-S7 — Office write-back:** DMS fields as custom document properties (`docProps/custom.xml`),
-  written on download or checkout, and readable as Word fields.
-- **P108-S8 — Live verification and phase close:** skill recipe, operator docs, full regression.
+  - contact-service (persons, organisations, addresses, communication), vCard import and export,
+    permissions (`contacts.read|write`, `domain-admin-contacts`), audit, privacy rules (S4);
+  - role links on documents, files and cases, the attribute type `contact`, search, xdomea `Kontakt`,
+    user-ui (S5).
+- **P108-S6 — Paper items:** `medium` on documents, the file's derived medium, location, lending and
+  return with reminders, xdomea `Medium`/`Standort`, every content path tested for a version-less
+  document.
+- **P108-S7 — Office properties, DMS → file:** `docProps/custom.xml` (docx, xlsx, pptx) and
+  `meta:user-defined` (odt, ods, odp), per-type field list, on download and checkout, the stored version
+  untouched, signed files unchanged.
+- **P108-S7b — Office properties, file → DMS:** reading on check-in, a proposal confirmed in user-ui and
+  the Office add-in, validated like any edit.
+- **P108-S8 — Live verification and phase close:** skill recipes, operator docs, full regression.
 
 ## Phase 109 — E-Akte processes: Geschäftsgang verbs, Aktenplan
 

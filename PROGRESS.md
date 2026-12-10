@@ -72,6 +72,37 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P108-S1, master-data scoping
+([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md)).
+**Next: P108-S2**, value lists I (catalogue and entries in object-type-service, attribute type
+`choice`, admin-ui, CLI, CSV import).
+
+**What changed:**
+- **ADR 0292** with the user's decisions (2026-12-10):
+  - **value lists:** central, flat catalogues in object-type-service (`value_list`,
+    `value_list_entry`: key, label, active - deactivated, never deleted); attribute type `choice` with
+    `multiple`; the key is stored; a package category `value_lists`;
+  - **contacts:** a new contact-service (port 8039; persons and organisations, addresses after xdomea,
+    communication, vCard 3.0/4.0); one shared address book (`contacts.read|write`,
+    `domain-admin-contacts`); role links `sender|recipient|participant` on documents, files and cases
+    plus an attribute type `contact`; xdomea `Kontakt`; deletion refused while linked. Teamspace
+    contacts stay;
+  - **paper items:** a document without a version, `medium` (`electronic|paper|hybrid`), the file's
+    medium derived; location from a value list; lending with a due date and reminders to the borrower
+    and the registry; xdomea `Medium`/`Standort`;
+  - **Office properties:** docx/xlsx/pptx (`docProps/custom.xml`) and odt/ods/odp
+    (`meta:user-defined`); per-type field list; DMS → file on download and checkout, the stored version
+    untouched, signed files unchanged; file → DMS on check-in as a proposal applied only after
+    confirmation (attributes only).
+- **IMPLEMENTATION_PLAN:** Phase 108 rewritten after the decisions; new session **P108-S7b**
+  (file → DMS).
+- **Research:**
+  - the state of each area: attribute types, the teamspace address book, `Document.current_version_number`
+    (0 is representable), xdomea 4.0 `Medium`, `Standort`, `KontaktType`;
+  - an external reference confirmed the shape (single and multi-valued lists, vCard, a contact as an
+    attribute type).
+- **Code:** none (scoping). No versions raised, no tests run (no code changed).
+
 **Last completed:** P107-S5, small items and phase close
 ([ADR 0291](docs/adr/0291-leftover-gaps-search-configuration-audit-keys.md), „Built in P107-S5").
 **Phase 107 is closed.**
