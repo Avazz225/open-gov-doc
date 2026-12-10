@@ -7283,6 +7283,10 @@ last.
 - **P108-S7 — Office properties, DMS → file:** `docProps/custom.xml` (docx, xlsx, pptx) and
   `meta:user-defined` (odt, ods, odp), per-type field list, on download and checkout, the stored version
   untouched, signed files unchanged.
+  - ✅ **S7 result** (ADR 0292, "Built in P108-S7"): `office_properties` per type (object-type-service,
+    config export/import, admin-ui), written into a copy on download for people; services, WebDAV/CMIS
+    and signed/archived/quarantined files get the stored file; live: six properties incl. a contact name,
+    read by LibreOffice.
 - **P108-S7b — Office properties, file → DMS:** reading on check-in, a proposal confirmed in user-ui and
   the Office add-in, validated like any edit.
 - **P108-S8 — Live verification and phase close:** skill recipes, operator docs, full regression.

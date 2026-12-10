@@ -68,6 +68,9 @@ class ObjectTypeExport(BaseModel):
     classification_level: str | None = None
     # Embedded-metadata mappings (P90-S5, ADR 0258): file property -> attribute.
     metadata_mappings: list[dict] = []
+    # Office properties (P108-S7, ADR 0292). `None` (an older export) leaves
+    # the target installation's list as it is.
+    office_properties: list[dict] | None = None
     # The type for recognized e-invoices (P103-S2, ADR 0280). `None` (an older
     # export) leaves the target installation's setting as it is.
     einvoice_default: bool | None = None

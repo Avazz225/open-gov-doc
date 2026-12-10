@@ -431,3 +431,37 @@ here; xdomea `Medium`/`Standort` and the user-ui in P108-S6b.
   - probe data removed.
 - **Not checked live:** an import run, because no test principal holds `admin.import_management` (the
   FakeUpstream test covers the run); the user-ui in a browser.
+
+## Built in P108-S7 — Office properties, DMS → file
+
+- **object-type-service:** `office_properties` per document type (migration `object_type-0002`), checked
+  like `metadata_mappings`; config-service exports and imports it; admin-ui edits it.
+- **document-service:**
+  - `office_properties.py` writes custom properties into a copy: OOXML `docProps/custom.xml`, ODF
+    `meta:user-defined`; it reads them back for S7b;
+  - the content endpoints use it for people, with the header `X-DMS-Office-Properties`;
+  - values: system fields, choice labels, contact names (contact-service lookup);
+  - the stored version never changes.
+- **Who gets the stored file** (decided here, beyond the decision text):
+  - every service principal;
+  - every caller with `office_properties=false`, which the connector SDK sends - WebDAV/CMIS report
+    size and ETag from the version, and a migration compares checksums;
+  - signed packages, archived documents, documents in a records quarantine.
+  - So checking out through WebDAV gives the stored file; the add-ins and the download give the copy.
+- **Vorgangsnummer:** the one of the document's originating case. **Status:** Entwurf or Registriert
+  (documents have no status attribute of their own).
+- **Tests:**
+  - document-service 549 (+8);
+  - object-type-service 156 (+1), config-service 83 (+1);
+  - WebDAV 19, CMIS 46, migration 22, connector SDK 23;
+  - admin-ui vitest 527 (+2);
+  - API contract rebuilt (64 operations, new query parameter).
+- **Live on Compose** (object-type, config, document, webdav, cmis and migration rebuilt):
+  - a type with six properties, including a contact attribute;
+  - the real python-docx template, uploaded typed: the download carried all six, the contact by its name
+    from contact-service;
+  - `office_properties=false` gave the stored file byte for byte;
+  - LibreOffice (rendering container) converted the downloaded file and kept the properties as
+    `meta:user-defined`;
+  - probe data removed.
+- **Not checked:** Microsoft Word itself (no Word in the environment); WebDAV and the add-ins live.

@@ -145,7 +145,20 @@ async def _baseline(conn: AsyncConnection) -> None:
         )
 
 
-STEPS = [Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54")]
+async def _office_properties(conn: AsyncConnection) -> None:
+    """Office properties per document type (P108-S7, ADR 0292)."""
+    await conn.execute(
+        text(
+            "ALTER TABLE object_type.object_type "
+            "ADD COLUMN IF NOT EXISTS office_properties JSON DEFAULT '[]'::json NOT NULL"
+        )
+    )
+
+
+STEPS = [
+    Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54"),
+    Step(f"{SCHEMA}-0002", _office_properties, description="office properties per type"),
+]
 
 
 def build_runner(engine: AsyncEngine) -> MigrationRunner:

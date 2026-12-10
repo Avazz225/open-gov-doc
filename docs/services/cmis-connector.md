@@ -345,3 +345,8 @@ above: the latest version only (no `versions` selector), no rights (no `acl`), n
 
 A paper item is a `cmis:document` without a content stream: `cmis:contentStreamLength`, `…MimeType` and
 `…FileName` stay unset, and `getContentStream` answers the CMIS exception `constraint` (409).
+
+## The stored file (P108-S7, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+The connector SDK reads content with `?office_properties=false`: the file as stored, byte for byte - its
+size, ETag and checksum come from the version, so no Office properties are written into it.

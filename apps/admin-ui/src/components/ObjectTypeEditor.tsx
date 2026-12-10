@@ -15,6 +15,7 @@ import {
   type ClassificationLevel,
   type LayoutRow,
   type MetadataMapping,
+  type OfficeProperty,
   type ObjectType,
   type ObjectTypeAttribute,
   type PreservationMode,
@@ -37,6 +38,10 @@ import {
   type RulesDraft,
 } from "@/components/ObjectTypeRules";
 import { ObjectTypeMetadataMappings, mappingsError } from "@/components/ObjectTypeMetadataMappings";
+import {
+  ObjectTypeOfficeProperties,
+  officePropertiesError,
+} from "@/components/ObjectTypeOfficeProperties";
 import { BoundedList, useListFilter } from "@/components/BoundedList";
 import { ComputedAttributeField } from "@/components/ComputedAttributeField";
 
@@ -214,6 +219,8 @@ export function ObjectTypeEditor() {
   const [rules, setRules] = useState<RulesDraft>(emptyRules());
   // Embedded-metadata mappings (P90-S5, ADR 0258) - document types only.
   const [metadataMappings, setMetadataMappings] = useState<MetadataMapping[]>([]);
+  // Office properties (P108-S7, ADR 0292).
+  const [officeProperties, setOfficeProperties] = useState<OfficeProperty[]>([]);
   // The type for recognized e-invoices without a type (P103-S2, ADR 0280).
   const [einvoiceDefault, setEinvoiceDefault] = useState(false);
   // TR-ESOR preservation mode (P104-S2, ADR 0279), document types only.
@@ -271,6 +278,7 @@ export function ObjectTypeEditor() {
     setClassificationLevel("");
     setRules(emptyRules());
     setMetadataMappings([]);
+    setOfficeProperties([]);
     setEinvoiceDefault(false);
     setPreservation("off");
     setStructure(emptyStructureFields());
@@ -325,6 +333,7 @@ export function ObjectTypeEditor() {
     setClassificationLevel(ot.classification_level ?? "");
     setRules(rulesFromObjectType(ot));
     setMetadataMappings(ot.metadata_mappings ?? []);
+    setOfficeProperties(ot.office_properties ?? []);
     setEinvoiceDefault(ot.einvoice_default ?? false);
     setPreservation(ot.preservation ?? "off");
     setStructure(structureFieldsFromObjectType(ot));
@@ -386,6 +395,22 @@ export function ObjectTypeEditor() {
     );
     if (mappingProblem) {
       setError(t(mappingProblem.key, mappingProblem.vars));
+      return;
+    }
+    // Office properties: document types only; an empty property name means
+    // the `OGDoc.` default and isn't sent.
+    const officeValue =
+      appliesTo === "document"
+        ? officeProperties.map((e) =>
+            e.property?.trim() ? { field: e.field, property: e.property.trim() } : { field: e.field }
+          )
+        : [];
+    const officeProblem = officePropertiesError(
+      officeValue,
+      attributes.map((a) => a.name.trim()).filter(Boolean)
+    );
+    if (officeProblem) {
+      setError(t(officeProblem.key, officeProblem.vars));
       return;
     }
     // Document types can't carry structure fields (the server refuses them).
@@ -451,6 +476,7 @@ export function ObjectTypeEditor() {
           archiveEncryptionEnabled,
           classificationLevel: classificationLevelValue,
           metadataMappings: mappingsValue,
+          officeProperties: officeValue,
           einvoiceDefault: appliesTo === "document" && einvoiceDefault,
           preservation: appliesTo === "document" ? preservation : "off",
           structure: structureValue,
@@ -489,6 +515,7 @@ export function ObjectTypeEditor() {
           archiveEncryptionEnabled,
           classificationLevel: classificationLevelValue,
           metadataMappings: mappingsValue,
+          officeProperties: officeValue,
           einvoiceDefault: appliesTo === "document" && einvoiceDefault,
           preservation: appliesTo === "document" ? preservation : "off",
           structure: structureValue,
@@ -898,6 +925,16 @@ export function ObjectTypeEditor() {
               mappings={metadataMappings}
               onChange={setMetadataMappings}
               attributes={attributes.map((a) => ({ name: a.name.trim(), type: a.type }))}
+              fieldInput={fieldInput}
+              secondaryBtn={secondaryBtn}
+            />
+          )}
+
+          {appliesTo === "document" && (
+            <ObjectTypeOfficeProperties
+              entries={officeProperties}
+              onChange={setOfficeProperties}
+              attributeNames={attributes.map((a) => a.name.trim()).filter(Boolean)}
               fieldInput={fieldInput}
               secondaryBtn={secondaryBtn}
             />

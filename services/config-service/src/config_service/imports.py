@@ -35,6 +35,7 @@ _OBJECT_TYPE_MUTABLE_FIELDS = (
     "archive_encryption_enabled",
     "classification_level",
     "metadata_mappings",
+    "office_properties",
     "einvoice_default",
     "preservation",
     "aussonderung_exempt",
@@ -118,6 +119,8 @@ async def apply_object_types(client: ObjectTypeServiceClient, entries: list) -> 
                 payload.pop("preservation", None)  # create defaults to "off"
             if payload.get("aussonderung_exempt") is None:
                 payload.pop("aussonderung_exempt", None)  # create defaults to False
+            if payload.get("office_properties") is None:
+                payload.pop("office_properties", None)  # P108-S7: create defaults to []
             created = await client.create_object_type(payload)
             existing[entry.name] = created["id"]
             created_names.add(entry.name)

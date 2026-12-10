@@ -589,6 +589,30 @@ def test_import_and_export_roundtrip_metadata_mappings(authorized_principal):
     assert exported["metadata_mappings"] == [{**mapping, "overwrite": "always"}]
 
 
+def test_office_properties_travel_and_an_older_export_keeps_them(authorized_principal):
+    """P108-S7 (ADR 0292): the type's Office properties go out with the export
+    and in with an import; an entry without them leaves them as they are."""
+    type_name = f"config-import-office-{uuid.uuid4().hex[:8]}"
+    office = [{"field": "kennzeichen"}, {"field": "attr:Betreff", "property": "Betreff"}]
+    entry = {
+        "name": type_name,
+        "applies_to": "document",
+        "attributes": [{"name": "Betreff", "type": "string"}],
+        "office_properties": office,
+    }
+    payload = {"schema_version": "1.0", "exported_at": "2026-01-01T00:00:00Z",
+               "object_types": [entry]}  # fmt: skip
+    headers = {"X-DMS-Principal": authorized_principal}
+    with _client() as client:
+        created = client.post("/config/import", json=payload, headers=headers)
+        assert created.json()["result"]["results"]["object_types"]["created"] == 1
+        older = {k: v for k, v in entry.items() if k != "office_properties"}
+        client.post("/config/import", json={**payload, "object_types": [older]}, headers=headers)
+        export = client.get("/config/export", params={"categories": "object_types"})
+    exported = next(t for t in export.json()["object_types"] if t["name"] == type_name)
+    assert exported["office_properties"] == office
+
+
 def test_import_keeps_or_sets_the_einvoice_type(authorized_principal):
     """P103-S2 (ADR 0280): `einvoice_default` and e-invoice mappings travel
     with the type; an entry without the field (an older export) leaves the

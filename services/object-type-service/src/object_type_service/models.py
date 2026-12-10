@@ -40,6 +40,12 @@ class ObjectType(Base):
     # the file's own properties (PDF info/XMP, Office/ODF core properties)
     # into these attributes. Empty = no extraction.
     metadata_mappings: Mapped[list] = mapped_column(JSON, default=list)
+    # Office properties (P108-S7, ADR 0292 Decision 4) - document types only.
+    # `[{"field": "title" | "kennzeichen" | "aktenzeichen" | "vorgangsnummer" |
+    # "version" | "author" | "status" | "attr:<attribute>", "property": str}]`:
+    # document-service writes them into a downloaded Office file's copy.
+    # Without `property` the name is `OGDoc.<field label>`.
+    office_properties: Mapped[list] = mapped_column(JSON, default=list)
     # E-invoices (P103-S2, ADR 0280) - document types only, at most one type:
     # a recognized e-invoice uploaded without a type gets this one.
     einvoice_default: Mapped[bool] = mapped_column(Boolean, default=False)

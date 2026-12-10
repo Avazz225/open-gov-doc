@@ -395,3 +395,7 @@ An import whose document fails validation (`POST /config/import`, `/config/fleet
 tenant template through fleet-management) answers `422` with pydantic's error list; it was an
 unhandled `500` before (found by the platform rehearsal: a template without `exported_at`).
 
+## Office properties (P108-S7, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+Object types carry `office_properties` in the export and the import; an entry without the field (an
+older export) leaves the target installation's list as it is.

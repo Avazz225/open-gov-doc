@@ -72,6 +72,41 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P108-S7, Office properties DMS → file
+([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S7").
+**Next: P108-S7b**, Office properties file → DMS (read on check-in, proposals with confirmation in
+user-ui and the Office add-in, validated like any edit).
+
+**What changed:**
+- **object-type-service:** `office_properties` (model, migration `object_type-0002`, schemas,
+  `_validate_office_properties`).
+- **config-service:** export/import of `office_properties`.
+- **document-service:**
+  - new `office_properties.py`, `contact_client.py`;
+  - `_office_copy`/`_office_values` on both content endpoints, query parameter `office_properties`,
+    header `X-DMS-Office-Properties`;
+  - setting `contact_service_base_url`.
+- **dms-connector-sdk:** `read_document_content` with `office_properties=false`.
+- **admin-ui:** `ObjectTypeOfficeProperties.tsx`, editor wiring, API types, i18n de/en.
+- **Compose/Helm:** `DMS_CONTACT_SERVICE_BASE_URL` and `dependsOnServices: contact-service` for
+  document-service.
+- **API contract** rebuilt (64 operations).
+- **Docs:** ADR 0292 („Built in P108-S7"); document-, object-type-, config-service, admin-ui, WebDAV,
+  CMIS, migration; connector SDK README; CHANGELOG; IMPLEMENTATION_PLAN.
+- **Versions:** none raised (`versions.py changed`: every changed component already raised since 1.0.1).
+
+**Checks:**
+- document-service 549 (+8), object-type-service 156 (+1), config-service 83 (+1), WebDAV 19, CMIS 46,
+  migration 22, connector SDK 23; admin-ui vitest 527 (+2), tsc, eslint; ruff; API contract;
+  `versions.py check`; chart tests.
+- **Live on Compose** (six images rebuilt one at a time with `ionice`):
+  - a probe type with six properties (one a contact attribute) and the real python-docx template:
+    the download had all six, the contact by its name; `office_properties=false` returned the stored
+    file byte for byte;
+  - LibreOffice in the rendering container converted the download and kept them as `meta:user-defined`;
+  - probe data removed (document purged, type, contact).
+- **Not checked:** Microsoft Word itself; WebDAV and the add-ins live.
+
 **Last completed:** P108-S6b, paper items II
 ([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S6b").
 **Next: P108-S7**, Office properties DMS → file (`docProps/custom.xml` for docx/xlsx/pptx,

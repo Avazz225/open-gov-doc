@@ -594,6 +594,30 @@
         "on_close": "When the case closes",
         "manual": "Manually only"
       }
+    },
+    "office": {
+      "heading": "Office properties",
+      "hint": "These fields are written as custom properties into downloaded and checked-out Word, Excel, PowerPoint and OpenDocument files – usable as DOCPROPERTY fields in Word. The stored version stays unchanged; signed files are not changed.",
+      "none": "No Office properties.",
+      "rowLabel": "Office property {index}",
+      "field": "Field",
+      "property": "Name in the file",
+      "systemFields": "System fields",
+      "attributes": "Attributes",
+      "add": "Add property",
+      "remove": "Remove property {index}",
+      "incomplete": "Office property {index}: field missing",
+      "unknownAttribute": "Office property {index}: unknown attribute {name}",
+      "duplicate": "Office property {index}: name {name} is used twice",
+      "fields": {
+        "title": "Title",
+        "kennzeichen": "Reference number",
+        "aktenzeichen": "File reference (of the file)",
+        "vorgangsnummer": "Case number",
+        "version": "Version",
+        "author": "Author",
+        "status": "Status (draft/registered)"
+      }
     }
   },
   "layoutDesigner": {

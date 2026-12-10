@@ -1269,3 +1269,10 @@ Older history: 282 tests since Phase 58 Session 2 — +2 in
 - Theme preference has no conflict resolution mechanism between devices/installations (last fetch wins) and no retry on a failed `PUT /me/preferences` (see ADR 0009 "Consequences").
 - `ocrEnabled` is not editable on the new OCR settings page, only indirectly visible (reachable/unreachable) — actual on/off switching remains a deployment action (Compose profile), see ADR 0016.
 - The Storage Service's target set (which backends/credentials are configured) is likewise not editable on the storage guard page, only the admin override — target-set changes remain deployment configuration (`DMS_TARGETS`), see ADR 0017.
+
+## Office properties (P108-S7, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+The object-type editor has a section „Office-Eigenschaften" for document types: per row a system field
+or an attribute and the name in the file (placeholder: the `OGDoc.` default). Missing fields, unknown
+attributes and duplicate names are named before saving, mirroring object-type-service.
+`object-type-editor.test.tsx` (+2).

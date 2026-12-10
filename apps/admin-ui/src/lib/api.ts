@@ -1300,6 +1300,9 @@ export interface ObjectType {
   classification_level: ClassificationLevel | null;
   // Embedded-metadata mappings (P90-S5, ADR 0258) - document types only.
   metadata_mappings: MetadataMapping[];
+  // Office properties written into a downloaded file (P108-S7, ADR 0292) -
+  // document types only.
+  office_properties?: OfficeProperty[];
   // The type recognized e-invoices without a type get (P103-S2, ADR 0280);
   // at most one document type has it.
   einvoice_default?: boolean;
@@ -1370,6 +1373,22 @@ export type EinvoiceSource =
   | "einvoice.payment_reference";
 export type MetadataOverwritePolicy = "if_empty" | "always";
 
+// A system field or `attr:<attribute>`, and the property name in the file
+// (empty: `OGDoc.<label>`), P108-S7.
+export type OfficeSystemField =
+  | "title"
+  | "kennzeichen"
+  | "aktenzeichen"
+  | "vorgangsnummer"
+  | "version"
+  | "author"
+  | "status";
+
+export interface OfficeProperty {
+  field: string;
+  property?: string;
+}
+
 export interface MetadataMapping {
   source: MetadataSource;
   attribute: string;
@@ -1412,6 +1431,7 @@ export async function createObjectType(
     archiveEncryptionEnabled: boolean;
     classificationLevel: ClassificationLevel | null;
     metadataMappings?: MetadataMapping[];
+    officeProperties?: OfficeProperty[];
     einvoiceDefault?: boolean;
     preservation?: PreservationMode;
     structure?: StructureFields;
@@ -1423,6 +1443,7 @@ export async function createObjectType(
     jsonInit({
       ...structurePayload(params.structure),
       metadata_mappings: params.metadataMappings ?? [],
+      office_properties: params.officeProperties ?? [],
       einvoice_default: params.einvoiceDefault ?? false,
       preservation: params.preservation ?? "off",
       name: params.name,
@@ -1474,6 +1495,7 @@ export async function updateObjectType(
     // Unlike the fields above, omitting this keeps the stored mappings
     // (the server treats a missing `metadata_mappings` as "unchanged").
     metadataMappings?: MetadataMapping[];
+    officeProperties?: OfficeProperty[];
     einvoiceDefault?: boolean;
     // Left out = unchanged on the server, like `einvoiceDefault` (P104-S2).
     preservation?: PreservationMode;
@@ -1490,6 +1512,7 @@ export async function updateObjectType(
       body: JSON.stringify({
         ...structurePayload(params.structure),
         ...(params.metadataMappings !== undefined ? { metadata_mappings: params.metadataMappings } : {}),
+        ...(params.officeProperties !== undefined ? { office_properties: params.officeProperties } : {}),
         ...(params.einvoiceDefault !== undefined ? { einvoice_default: params.einvoiceDefault } : {}),
         ...(params.preservation !== undefined ? { preservation: params.preservation } : {}),
         attributes: params.attributes,

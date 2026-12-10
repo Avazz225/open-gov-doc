@@ -9,6 +9,14 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Office properties in downloaded files** (P108-S7, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
+  document-, object-type-, config-service, admin-ui):
+  - a document type names which fields a downloaded Word, Excel, PowerPoint or OpenDocument file
+    carries as custom properties - title, Kennzeichen, Aktenzeichen, version, status and attributes;
+  - in Word they work as `DOCPROPERTY` fields, so a template shows the current Kennzeichen;
+  - the stored file never changes; signed, archived and quarantined files, services and WebDAV/CMIS get
+    it as stored.
+
 - **Paper items in the user interface and in xdomea** (P108-S6b, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
   user-ui, archival-, integration-, import-service, dms-xdomea):
   - the upload dialog registers a paper item without a file, with its location;

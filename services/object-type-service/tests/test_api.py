@@ -1070,3 +1070,54 @@ def test_configuration_changes_are_published_for_the_audit_trail(client, monkeyp
     }
     assert events[4][2] == {"name": "Rechnung"}
     assert {e[3] for e in events} == {OBJECT_CONFIG_PRINCIPAL_ID}
+
+
+# --- Office properties (P108-S7, ADR 0292) -------------------------------------------
+
+
+def test_office_properties_are_stored_checked_and_kept(client):
+    import uuid
+
+    attributes = [{"name": "Gemarkung", "type": "string"}, {"name": "Frist", "type": "date"}]
+    office = [
+        {"field": "kennzeichen"},
+        {"field": "title", "property": "Dokumenttitel"},
+        {"field": "attr:Gemarkung"},
+    ]
+    created = client.post(
+        "/object-types",
+        json={
+            "name": f"Bescheid-{uuid.uuid4().hex[:8]}",
+            "applies_to": "document",
+            "attributes": attributes,
+            "office_properties": office,
+        },
+    )
+    assert created.status_code == 201, created.text
+    object_type_id = created.json()["id"]
+    assert created.json()["office_properties"] == office
+
+    # An update without the field (an older client) keeps them.
+    kept = client.put(f"/object-types/{object_type_id}", json={"attributes": attributes})
+    assert kept.status_code == 200 and kept.json()["office_properties"] == office
+    # Removing a written attribute is refused rather than left as an orphan.
+    orphan = client.put(f"/object-types/{object_type_id}", json={"attributes": attributes[1:]})
+    assert orphan.status_code == 422
+
+    for wrong in (
+        [{"field": "farbe"}],  # unknown system field
+        [{"field": "attr:Unbekannt"}],  # unknown attribute
+        [{"field": "kennzeichen"}, {"field": "title", "property": "OGDoc.Kennzeichen"}],  # twice
+        [{"field": "title", "property": "Zeile\nUmbruch"}],  # control character
+    ):
+        refused = client.put(
+            f"/object-types/{object_type_id}",
+            json={"attributes": attributes, "office_properties": wrong},
+        )
+        assert refused.status_code == 422, wrong
+    folder = {
+        "name": f"Ordner-{uuid.uuid4().hex[:8]}",
+        "applies_to": "folder",
+        "office_properties": [{"field": "title"}],
+    }
+    assert client.post("/object-types", json=folder).status_code == 422

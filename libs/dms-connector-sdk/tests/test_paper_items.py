@@ -37,6 +37,8 @@ def _handler(request: httpx.Request) -> httpx.Response:
     if path == "/documents/doc-paper":
         return httpx.Response(200, json=PAPER)
     if path == "/documents/doc-paper/content":
+        # P108-S7: the SDK always asks for the stored file.
+        assert request.url.params["office_properties"] == "false"
         return httpx.Response(
             409, json={"detail": "Papierstück ohne elektronischen Inhalt", "error": "no_content"}
         )

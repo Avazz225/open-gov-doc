@@ -880,6 +880,8 @@ services:
       DMS_CASE_SERVICE_BASE_URL: http://case-service:8000
       DMS_TEAMSPACE_SERVICE_BASE_URL: http://teamspace-service:8000
       DMS_AUDIT_SERVICE_BASE_URL: http://audit-service:8000
+      # Office properties (P108-S7, ADR 0292): names of contact attributes.
+      DMS_CONTACT_SERVICE_BASE_URL: http://contact-service:8000
     ports:
       - "127.0.0.1:${DOCUMENT_SERVICE_PORT:-8006}:8000"
     depends_on:

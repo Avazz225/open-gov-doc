@@ -139,6 +139,7 @@ describe("ObjectTypeEditor", () => {
         archiveEncryptionEnabled: false,
         classificationLevel: null,
         metadataMappings: [],
+        officeProperties: [],
         einvoiceDefault: false,
         preservation: "off",
         structure: {
@@ -483,6 +484,7 @@ describe("ObjectTypeEditor", () => {
         archiveEncryptionEnabled: false,
         classificationLevel: null,
         metadataMappings: [],
+        officeProperties: [],
         einvoiceDefault: false,
         preservation: "off",
         structure: {
@@ -863,6 +865,64 @@ describe("ObjectTypeEditor", () => {
       "Zuordnung 2: „Betreff“ ist schon einer anderen Eigenschaft zugeordnet."
     );
     expect(createObjectTypeMock).not.toHaveBeenCalled();
+  });
+
+  it("edits Office properties and names a duplicate name (P108-S7, ADR 0292)", async () => {
+    updateObjectTypeMock.mockResolvedValue({});
+    listObjectTypesMock.mockResolvedValue([
+      {
+        ...RECHNUNG,
+        attributes: [...RECHNUNG.attributes, { name: "Betreff", type: "string" }],
+        office_properties: [{ field: "kennzeichen" }],
+      },
+      PROJEKTORDNER,
+    ]);
+    renderObjectTypeEditor();
+    await screen.findByText("Rechnung");
+    fireEvent.click(within(screen.getByText("Rechnung").closest("tr")!).getByText("Bearbeiten"));
+
+    const first = await screen.findByRole("listitem", { name: "Office-Eigenschaft 1" });
+    expect(within(first).getByLabelText("Feld")).toHaveValue("kennzeichen");
+    expect(within(first).getByLabelText("Name in der Datei")).toHaveAttribute(
+      "placeholder",
+      "OGDoc.Kennzeichen"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Eigenschaft hinzufügen" }));
+    const second = screen.getByRole("listitem", { name: "Office-Eigenschaft 2" });
+    fireEvent.change(within(second).getByLabelText("Feld"), { target: { value: "attr:Betreff" } });
+    fireEvent.change(within(second).getByLabelText("Name in der Datei"), {
+      target: { value: "OGDoc.Kennzeichen" },
+    });
+    fireEvent.submit(screen.getByRole("form", { name: "Objekttyp speichern" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Office-Eigenschaft 2: Name OGDoc.Kennzeichen ist mehrfach vergeben"
+    );
+    expect(updateObjectTypeMock).not.toHaveBeenCalled();
+
+    fireEvent.change(within(second).getByLabelText("Name in der Datei"), {
+      target: { value: " Betreff " },
+    });
+    fireEvent.submit(screen.getByRole("form", { name: "Objekttyp speichern" }));
+    await waitFor(() =>
+      expect(updateObjectTypeMock).toHaveBeenCalledWith(
+        "token-123",
+        1,
+        expect.objectContaining({
+          officeProperties: [
+            { field: "kennzeichen" },
+            { field: "attr:Betreff", property: "Betreff" },
+          ],
+        })
+      )
+    );
+  });
+
+  it("hides the Office properties for folder types", async () => {
+    renderObjectTypeEditor();
+    await screen.findByText("Rechnung");
+    expect(screen.getByText("Office-Eigenschaften")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Gilt für"), { target: { value: "folder" } });
+    expect(screen.queryByText("Office-Eigenschaften")).not.toBeInTheDocument();
   });
 
   it("hides the mapping editor for folder types", async () => {

@@ -258,6 +258,8 @@ services:
       # P102-S5 (ADR 0277): form letters from cases and teamspace contacts.
       - case-service
       - teamspace-service
+      # P108-S7 (ADR 0292): names of contact attributes as Office properties.
+      - contact-service
       # P105-S56: parity with infra/docker-compose.yml (first real install).
       - audit-service
       - auth-service

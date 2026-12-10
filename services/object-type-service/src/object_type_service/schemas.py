@@ -44,6 +44,8 @@ class ObjectTypeCreate(BaseModel):
     classification_level: ClassificationLevel | None = None
     # P90-S5 (ADR 0258), document types only.
     metadata_mappings: list[dict] = []
+    # P108-S7 (ADR 0292), document types only.
+    office_properties: list[dict] = []
     # P103-S2 (ADR 0280), document types only: the type for recognized
     # e-invoices uploaded without one. At most one type has it.
     einvoice_default: bool = False
@@ -82,6 +84,8 @@ class ObjectTypeUpdate(BaseModel):
     # not silently clear the mappings - the way status transitions were lost
     # until P88-S3.
     metadata_mappings: list[dict] | None = None
+    # P108-S7 (ADR 0292). `None` = leave unchanged, like `metadata_mappings`.
+    office_properties: list[dict] | None = None
     # P103-S2 (ADR 0280). `None` = leave unchanged, like `metadata_mappings`.
     einvoice_default: bool | None = None
     # P104-S2 (ADR 0279). `None` = leave unchanged, like `einvoice_default`.
@@ -120,6 +124,7 @@ class ObjectTypeOut(BaseModel):
     archive_encryption_enabled: bool
     classification_level: str | None
     metadata_mappings: list[dict] = []
+    office_properties: list[dict] = []
     einvoice_default: bool = False
     preservation: str = "off"
     aussonderung_exempt: bool = False

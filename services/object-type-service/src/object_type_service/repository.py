@@ -267,6 +267,61 @@ def _validate_metadata_mappings(
         seen.add(attribute)
 
 
+# Office properties (P108-S7, ADR 0292): the system fields a type can write,
+# with their default property name (as document-service's
+# `office_properties.SYSTEM_FIELDS`).
+OFFICE_SYSTEM_FIELDS = {
+    "title": "Titel",
+    "kennzeichen": "Kennzeichen",
+    "aktenzeichen": "Aktenzeichen",
+    "vorgangsnummer": "Vorgangsnummer",
+    "version": "Version",
+    "author": "Autor",
+    "status": "Status",
+}
+OFFICE_DEFAULT_PREFIX = "OGDoc."
+_OFFICE_MAX_ENTRIES = 50
+_OFFICE_NAME = re.compile(r"^[^\x00-\x1f]{1,255}$")
+
+
+def _validate_office_properties(
+    applies_to: str, attributes: list[dict], entries: list[dict]
+) -> None:
+    """P108-S7: `officeProperties` entries name a system field or an attribute
+    of this type (`attr:<name>`) and optionally the property name; the names
+    (with the `OGDoc.` default) are unique. Document types only."""
+    if not entries:
+        return
+    if applies_to != "document":
+        raise InvalidFieldError("officeProperties gibt es nur für Dokumenttypen")
+    if len(entries) > _OFFICE_MAX_ENTRIES:
+        raise InvalidFieldError(f"officeProperties: höchstens {_OFFICE_MAX_ENTRIES} Einträge")
+    known = {attribute["name"] for attribute in attributes}
+    names: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise InvalidFieldError(f"officeProperties: ungültiger Eintrag {entry!r}")
+        field = entry.get("field") or ""
+        if field.startswith("attr:"):
+            attribute = field[len("attr:") :]
+            if attribute not in known:
+                raise InvalidFieldError(f"officeProperties: unbekanntes Attribut {attribute!r}")
+            default = OFFICE_DEFAULT_PREFIX + attribute
+        elif field in OFFICE_SYSTEM_FIELDS:
+            default = OFFICE_DEFAULT_PREFIX + OFFICE_SYSTEM_FIELDS[field]
+        else:
+            raise InvalidFieldError(
+                f"officeProperties: unbekanntes Feld {field!r} "
+                f"(erlaubt: {sorted(OFFICE_SYSTEM_FIELDS)} oder attr:<Attribut>)"
+            )
+        name = (entry.get("property") or "").strip() or default
+        if not _OFFICE_NAME.match(name):
+            raise InvalidFieldError(f"officeProperties: ungültiger Eigenschaftsname {name!r}")
+        if name in names:
+            raise InvalidFieldError(f"officeProperties: {name!r} ist mehrfach vergeben")
+        names.add(name)
+
+
 def _validate_einvoice_default(applies_to: str, einvoice_default: bool | None) -> None:
     if einvoice_default and applies_to != "document":
         raise InvalidFieldError("einvoiceDefault gibt es nur für Dokumenttypen")
@@ -492,6 +547,7 @@ async def create_object_type(session: AsyncSession, payload: ObjectTypeCreate) -
     await _validate_choice_attributes(session, payload.attributes)
     _validate_metadata_mappings(payload.applies_to, payload.attributes, payload.metadata_mappings)
     _validate_computed(payload.attributes, payload.metadata_mappings)
+    _validate_office_properties(payload.applies_to, payload.attributes, payload.office_properties)
     _validate_einvoice_default(payload.applies_to, payload.einvoice_default)
     _validate_preservation(payload.applies_to, payload.preservation)
     structure = {field: getattr(payload, field) for field in STRUCTURE_FIELDS}
@@ -516,6 +572,7 @@ async def create_object_type(session: AsyncSession, payload: ObjectTypeCreate) -
         archive_encryption_enabled=payload.archive_encryption_enabled,
         classification_level=payload.classification_level,
         metadata_mappings=payload.metadata_mappings,
+        office_properties=payload.office_properties,
         einvoice_default=payload.einvoice_default,
         preservation=payload.preservation,
         aussonderung_exempt=payload.aussonderung_exempt,
@@ -596,6 +653,14 @@ async def update_object_type(
     )
     _validate_metadata_mappings(object_type.applies_to, payload.attributes, mappings)
     _validate_computed(payload.attributes, mappings)
+    # Office properties (P108-S7): `None` keeps them, re-checked against the
+    # new attribute list like the mappings.
+    office = (
+        payload.office_properties
+        if payload.office_properties is not None
+        else object_type.office_properties or []
+    )
+    _validate_office_properties(object_type.applies_to, payload.attributes, office)
     # Structure fields (P91-S2a): only those actually sent change.
     structure = {
         field: (
@@ -611,6 +676,7 @@ async def update_object_type(
     for field, value in structure.items():
         setattr(object_type, field, value)
     object_type.metadata_mappings = mappings
+    object_type.office_properties = office
     if payload.einvoice_default is not None:
         _validate_einvoice_default(object_type.applies_to, payload.einvoice_default)
         object_type.einvoice_default = payload.einvoice_default

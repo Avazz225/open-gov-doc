@@ -86,3 +86,8 @@ folder stays `PathNotFoundError`, invalid attributes raise `AttributeValidationE
 - `DmsTreeClient(files_only=True)` leaves such documents out of `list_children` and `resolve_path`
   (WebDAV).
 - `read_document_content` raises `NoContentError` on document-service's `409 no_content`.
+
+## The stored file (P108-S7)
+
+`read_document_content` asks document-service for the stored file (`office_properties=false`), never the
+copy with Office properties a person gets on download.

@@ -594,6 +594,30 @@
         "on_close": "Beim Abschluss des Vorgangs",
         "manual": "Nur von Hand"
       }
+    },
+    "office": {
+      "heading": "Office-Eigenschaften",
+      "hint": "Diese Felder stehen in heruntergeladenen und ausgecheckten Word-, Excel-, PowerPoint- und OpenDocument-Dateien als benutzerdefinierte Eigenschaften – in Word als DOCPROPERTY-Feld nutzbar. Die gespeicherte Version bleibt unverändert; signierte Dateien werden nicht verändert.",
+      "none": "Keine Office-Eigenschaften.",
+      "rowLabel": "Office-Eigenschaft {index}",
+      "field": "Feld",
+      "property": "Name in der Datei",
+      "systemFields": "Systemfelder",
+      "attributes": "Attribute",
+      "add": "Eigenschaft hinzufügen",
+      "remove": "Eigenschaft {index} entfernen",
+      "incomplete": "Office-Eigenschaft {index}: Feld fehlt",
+      "unknownAttribute": "Office-Eigenschaft {index}: unbekanntes Attribut {name}",
+      "duplicate": "Office-Eigenschaft {index}: Name {name} ist mehrfach vergeben",
+      "fields": {
+        "title": "Titel",
+        "kennzeichen": "Kennzeichen",
+        "aktenzeichen": "Aktenzeichen (der Akte)",
+        "vorgangsnummer": "Vorgangsnummer",
+        "version": "Version",
+        "author": "Autor",
+        "status": "Status (Entwurf/Registriert)"
+      }
     }
   },
   "layoutDesigner": {

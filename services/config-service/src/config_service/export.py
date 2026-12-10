@@ -100,6 +100,7 @@ async def export_object_types(client: ObjectTypeServiceClient) -> list[ObjectTyp
                 archive_encryption_enabled=object_type["archive_encryption_enabled"],
                 classification_level=object_type["classification_level"],
                 metadata_mappings=object_type.get("metadata_mappings", []),
+                office_properties=object_type.get("office_properties", []),
                 einvoice_default=object_type.get("einvoice_default", False),
                 preservation=object_type.get("preservation", "off"),
                 aussonderung_exempt=object_type.get("aussonderung_exempt", False),

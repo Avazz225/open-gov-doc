@@ -107,3 +107,8 @@ and teamspaces therefore didn't apply, and a Fachverfahren client got „everyon
 
 A paper item without a scan isn't a file: the tree client runs with `files_only=True`, so listings and
 path resolution leave it out, and `by-id/<id>` answers 404 for it. Once scanned it appears like any file.
+
+## The stored file (P108-S7, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+The connector SDK reads content with `?office_properties=false`: the file as stored, byte for byte - its
+size, ETag and checksum come from the version, so no Office properties are written into it.

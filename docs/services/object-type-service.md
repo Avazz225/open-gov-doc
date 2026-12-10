@@ -337,3 +337,11 @@ None yet — follows in Phase 11.
 - **Updates:** an update without the fields keeps them; an explicit `null` clears the proposal.
   config-service exports and imports both (an older package without them leaves them as they are).
 
+## Office properties (P108-S7, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md) Decision 4)
+
+`office_properties` on a document type (migration `object_type-0002`): `[{"field", "property"}]`.
+`field` is a system field (`title`, `kennzeichen`, `aktenzeichen`, `vorgangsnummer`, `version`,
+`author`, `status`) or `attr:<attribute of the type>`; `property` is the name in the file, default
+`OGDoc.<label>` (`OGDoc.Kennzeichen`, `OGDoc.<attribute>`). Checked: document types only, at most 50,
+known fields, unique names without control characters, at most 255 characters. An update without the
+field keeps the list; removing a written attribute is refused. document-service writes them on download.

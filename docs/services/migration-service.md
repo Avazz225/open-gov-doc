@@ -233,3 +233,8 @@ the reason instead of copying less.
 
 The peer API has no paper item yet, so a folder holding one fails the copy step with a message naming it
 („Papierstück … kann nicht migriert werden") - never skipped silently.
+
+## The stored file (P108-S7, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+The connector SDK reads content with `?office_properties=false`: the file as stored, byte for byte - its
+size, ETag and checksum come from the version, so no Office properties are written into it.

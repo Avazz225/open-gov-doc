@@ -1035,3 +1035,35 @@ permission check here: integration-service checks each row for its caller. Shown
 
 `GET /aussonderung/documents` also returns `medium` and `location_key`, for xdomea `Medium` and
 `Standort` (archival-service).
+
+## Office properties DMS → file (P108-S7, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md) Decision 4)
+
+- **Where:** `GET /documents/{id}/content` and `…/versions/{n}/content` - the download in user-ui and
+  the checkout of the Office and LibreOffice add-ins. The type's `office_properties` (object-type-service)
+  are written into a **copy**; the stored version, its checksum, signatures and archive copies stay as
+  they are. The header `X-DMS-Office-Properties` says `written` or `unchanged: <reason>`.
+- **Formats (`office_properties.py`):** docx/xlsx/pptx as `docProps/custom.xml` (content type and package
+  relationship added when missing, properties the user set kept); odt/ods/odp as `meta:user-defined` in
+  `meta.xml` (created and named in the manifest when missing; `mimetype` stays first and stored). A
+  generic zip type is recognised by the package layout. Values are cleaned of control characters and cut
+  at 255 characters.
+- **Unchanged:**
+  - for services (`SERVICE_PRINCIPALS`), which archive, render, sign or compare checksums;
+  - with `?office_properties=false` - the connector SDK (WebDAV, CMIS, migration) asks so, since their
+    sizes and ETags come from the version;
+  - for a signed package (`_xmlsignatures/`, `META-INF/documentsignatures.xml`), an archived document,
+    one in a records quarantine, no type or no configured property, or a package it can't read safely
+    (defusedxml, member and package size limits).
+- **Values:**
+  - `title`; `kennzeichen`;
+  - `aktenzeichen` - the Kennzeichen of the document's folder, else of the nearest one above;
+  - `vorgangsnummer` - of the originating case;
+  - `version` - the delivered version's number;
+  - `author` - who created the document;
+  - `status` - Entwurf/Registriert;
+  - `attr:<name>`: a choice by its label, a contact by its name (contact-service `/internal/contacts/lookup`,
+    setting `contact_service_base_url`), a list joined with „; ", a boolean as Ja/Nein.
+  - A value that can't be read (a service unreachable) stays empty; the download never fails for it.
+- `read()` returns a file's custom properties (for P108-S7b).
+- **Tests:** `test_office_properties.py` (8): both formats incl. the real python-docx/python-pptx
+  templates, signed/broken/foreign files, names and cleaning, the download with a typed docx, services.

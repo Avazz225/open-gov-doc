@@ -1171,6 +1171,16 @@
               "type": "string",
               "title": "Document Id"
             }
+          },
+          {
+            "name": "office_properties",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Office Properties"
+            }
           }
         ],
         "responses": {
@@ -1832,6 +1842,16 @@
             "schema": {
               "type": "integer",
               "title": "Version Number"
+            }
+          },
+          {
+            "name": "office_properties",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Office Properties"
             }
           }
         ],
@@ -6928,6 +6948,15 @@
             },
             "type": "array",
             "title": "Metadata Mappings",
+            "default": []
+          },
+          "office_properties": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Office Properties",
             "default": []
           },
           "einvoice_default": {

@@ -424,8 +424,13 @@ class DmsTreeClient:
         return self._to_tree_document_enriched(response.json(), x_dms_principal=x_dms_principal)
 
     def read_document_content(self, document_id: str, *, x_dms_principal: str = "") -> bytes:
+        # The stored file, byte for byte (P108-S7): WebDAV/CMIS report the
+        # version's size and checksum, and a migration compares checksums,
+        # so no Office properties are written into it.
         response = self._documents.get(
-            f"/documents/{document_id}/content", headers=self._principal_headers(x_dms_principal)
+            f"/documents/{document_id}/content",
+            params={"office_properties": "false"},
+            headers=self._principal_headers(x_dms_principal),
         )
         if response.status_code == 404:
             raise PathNotFoundError(document_id)

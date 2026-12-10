@@ -64,6 +64,7 @@ from document_service import (
     import_discard,
     metrics,
     migrations,
+    office_properties,
     quotas,
     repository,
     retention_actions,
@@ -75,6 +76,7 @@ from document_service.audit_client import AuditServiceClient
 from document_service.auth_client import AuthServiceClient
 from document_service.case_client import CaseServiceClient
 from document_service.consumer import start_consuming
+from document_service.contact_client import ContactClient
 from document_service.content_type_sniffer import sniff_content_type
 from document_service.embedded_metadata import apply_mappings as apply_metadata_mappings
 from document_service.embedded_metadata import extract as extract_embedded_metadata
@@ -876,6 +878,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.rendering_client = RenderingClient(settings.rendering_service_base_url)
     app.state.ocr_client = OcrClient(settings.ocr_service_base_url)
     app.state.case_client = CaseServiceClient(settings.case_service_base_url)
+    app.state.contact_client = ContactClient(settings.contact_service_base_url)
     app.state.teamspace_client = TeamspaceServiceClient(settings.teamspace_service_base_url)
     app.state.audit_client = AuditServiceClient(settings.audit_service_base_url)
 
@@ -991,6 +994,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         "rendering_client",
         "ocr_client",
         "case_client",
+        "contact_client",
         "teamspace_client",
         "audit_client",
     ):
@@ -5125,9 +5129,144 @@ async def get_current_versions_batch(
     return DocumentVersionsBatchResult(versions=versions)
 
 
+# --- Office properties DMS → file (P108-S7, ADR 0292 Decision 4) --------------------------
+
+OFFICE_PROPERTIES_HEADER = "X-DMS-Office-Properties"
+
+
+async def _aktenzeichen(folder_id: str | None, principal: str) -> str:
+    """The Kennzeichen of the document's folder, else of the nearest folder
+    above it that has one."""
+    for _ in range(10):
+        if not folder_id:
+            return ""
+        folder = await app.state.folder_client.get(folder_id, x_dms_principal=principal)
+        if folder is None:
+            return ""
+        kennzeichen = (folder.get("attributes") or {}).get(KENNZEICHEN_ATTRIBUTE)
+        if kennzeichen:
+            return str(kennzeichen)
+        folder_id = folder.get("parent_id")
+    return ""
+
+
+async def _attribute_text(definition: dict, value) -> str:
+    """An attribute as text: a choice by its label, a contact by its name, a
+    list joined with „; ", a boolean as Ja/Nein."""
+    values = value if isinstance(value, list) else [value]
+    kind = definition.get("type")
+    if kind == "choice" and definition.get("value_list"):
+        entries = await app.state.object_type_client.value_list_entries(definition["value_list"])
+        values = [(entries or {}).get(str(v), {}).get("label") or v for v in values]
+    elif kind == "contact":
+        names = await app.state.contact_client.names([str(v) for v in values])
+        values = [names.get(str(v), v) for v in values]
+    elif kind == "boolean":
+        values = ["Ja" if v is True else "Nein" if v is False else v for v in values]
+    return "; ".join(str(v) for v in values if v not in (None, ""))
+
+
+async def _office_values(
+    document: Document,
+    version: DocumentVersion,
+    config: list[dict],
+    attributes: list[dict],
+    principal: str,
+) -> dict[str, str]:
+    """The configured properties' values; one that can't be read (a service
+    unreachable) is left empty rather than failing the download."""
+    definitions = {a.get("name"): a for a in attributes}
+    values: dict[str, str] = {}
+    for entry in office_properties.entries(config):
+        field = entry.field
+        try:
+            if field == "title":
+                text = document.title
+            elif field == "kennzeichen":
+                text = (document.attributes or {}).get(KENNZEICHEN_ATTRIBUTE) or ""
+            elif field == "aktenzeichen":
+                text = await _aktenzeichen(document.folder_id, principal)
+            elif field == "vorgangsnummer":
+                case = (
+                    await app.state.case_client.get(
+                        document.originating_case_id, x_dms_principal=principal
+                    )
+                    if document.originating_case_id
+                    else None
+                )
+                text = (case or {}).get("vorgangsnummer") or ""
+            elif field == "version":
+                text = str(version.version_number)
+            elif field == "author":
+                text = document.created_by
+            elif field == "status":
+                text = "Entwurf" if document.registered_at is None else "Registriert"
+            elif field.startswith(office_properties.ATTRIBUTE_PREFIX):
+                name = field[len(office_properties.ATTRIBUTE_PREFIX) :]
+                raw = (document.attributes or {}).get(name)
+                text = (
+                    await _attribute_text(definitions.get(name) or {}, raw)
+                    if raw not in (None, "", [])
+                    else ""
+                )
+            else:
+                continue
+        except (httpx.HTTPError, FolderAccessDeniedError):
+            logger.warning("office_property_value_unreadable", extra={"field": field})
+            text = ""
+        values[entry.name] = office_properties.clean(text)
+    return values
+
+
+def _header_safe(text: str) -> str:
+    """A header value is Latin-1; the reasons are German."""
+    return text.encode("latin-1", "replace").decode("latin-1")
+
+
+async def _office_copy(
+    session: AsyncSession,
+    document: Document,
+    version: DocumentVersion,
+    data: bytes,
+    *,
+    principal: str,
+    wanted: bool,
+) -> tuple[bytes, str]:
+    """The file a person downloads or checks out: with the type's Office
+    properties written into a copy (`written`), or as stored with the
+    reason. Services always get the stored file - they archive, render,
+    sign or compare checksums - and so do WebDAV/CMIS (`wanted=False`),
+    whose sizes and ETags come from the version."""
+    if not wanted or principal in SERVICE_PRINCIPALS:
+        return data, "unchanged: nicht angefordert"
+    if office_properties.detect(data, version.content_type) is None:
+        return data, "unchanged: kein Office-Format"
+    if document.object_type_id is None:
+        return data, "unchanged: kein Objekttyp"
+    if document.archived_at is not None:
+        return data, "unchanged: archiviert"
+    if await repository.has_active_quarantine(session, document.id):
+        return data, "unchanged: Schriftgutquarantäne"
+    try:
+        object_type = await app.state.object_type_client.get(document.object_type_id)
+    except httpx.HTTPError:
+        return data, "unchanged: Objekttyp nicht lesbar"
+    config = (object_type or {}).get("office_properties") or []
+    if not config:
+        return data, "unchanged: keine Eigenschaften konfiguriert"
+    values = await _office_values(
+        document, version, config, (object_type or {}).get("attributes") or [], principal
+    )
+    try:
+        return office_properties.write(data, version.content_type, values), "written"
+    except office_properties.Unchanged as exc:
+        return data, f"unchanged: {exc}"
+
+
 @app.get("/documents/{document_id}/content", openapi_extra=PUBLIC)
 async def download_current_content(
     document_id: str,
+    wants_properties: bool = Query(default=True, alias="office_properties"),
     x_dms_principal: str = Header(default=""),
     x_dms_roles: str = Header(default=""),
     x_dms_username: str | None = Header(default=None),
@@ -5159,14 +5298,23 @@ async def download_current_content(
             {"version_number": version.version_number},
             actor=x_dms_username or None,
         )
+    # Office properties into a copy (P108-S7); the stored version stays.
+    data, outcome = await _office_copy(
+        session, document, version, data, principal=x_dms_principal, wanted=wants_properties
+    )
     await session.commit()
-    return Response(content=data, media_type=version.content_type or "application/octet-stream")
+    return Response(
+        content=data,
+        media_type=version.content_type or "application/octet-stream",
+        headers={OFFICE_PROPERTIES_HEADER: _header_safe(outcome)},
+    )
 
 
 @app.get("/documents/{document_id}/versions/{version_number}/content", openapi_extra=PUBLIC)
 async def download_version_content(
     document_id: str,
     version_number: int,
+    wants_properties: bool = Query(default=True, alias="office_properties"),
     x_dms_principal: str = Header(default=""),
     x_dms_roles: str = Header(default=""),
     x_dms_username: str | None = Header(default=None),
@@ -5198,8 +5346,15 @@ async def download_version_content(
             {"version_number": version_number},
             actor=x_dms_username or None,
         )
+    data, outcome = await _office_copy(
+        session, document, version, data, principal=x_dms_principal, wanted=wants_properties
+    )
     await session.commit()
-    return Response(content=data, media_type=version.content_type or "application/octet-stream")
+    return Response(
+        content=data,
+        media_type=version.content_type or "application/octet-stream",
+        headers={OFFICE_PROPERTIES_HEADER: _header_safe(outcome)},
+    )
 
 
 @app.post(

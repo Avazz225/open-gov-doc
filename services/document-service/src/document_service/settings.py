@@ -28,6 +28,8 @@ class Settings(BaseServiceSettings):
     folder_service_base_url: str = "http://localhost:8008"
     # Form letters (P102-S5, ADR 0277): a case as context, contacts as a series.
     case_service_base_url: str = "http://localhost:8016"
+    # Office properties (P108-S7): display names of `contact` attributes.
+    contact_service_base_url: str = "http://localhost:8039"
     teamspace_service_base_url: str = "http://localhost:8032"
     form_letter_poll_interval_seconds: float = 3.0
     # Where the admin UI looks for template documents first (P102-S6) - the
