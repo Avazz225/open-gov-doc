@@ -1011,3 +1011,16 @@ with the same account. With one tenant or a standalone installation nothing is s
 - **`FavoritesPane` resolves each favorite individually via HTTP** (since P7-S1d, `Promise.all` over `getDocument`/`getFolder`/`getCase`) — with very many favorites (practically unlikely for a personal bookmark feature) no batch endpoint, no paging.
 - ~~**No favorites marker in the `FolderTree` tree view** (since P7-S1d) — the ⭐ prefix so far only appears in `ExplorerPane`'s list view.~~ — **closed at P23-S5**, see the "Context menu entry" note above (`FolderTree.tsx` gets the same `favoriteKeys` set, ⭐ prefix). Stale bullet, found and struck during Phase 65+'s gap-analysis round.
 - ~~`TeamspacesPane` shows members as a raw `principal_id` UUID, no resolved username~~ — **fixed in Post-Roadmap Phase 19 Session 4** ([ADR 0069](../adr/0069-rueckwaerts-identitaetsaufloesung.md)): a new `GET /users/{id}` endpoint in `auth-service` plus a `usePrincipalNames` hook (`src/lib/usePrincipalNames.ts`), shared by `DelegationsPane` and `TeamspacesPane` to resolve raw IDs into usernames (falls back to the UUID on failure). No browser verification possible for this session (no browser tool in the sandbox), backed by `tsc`/`eslint`/`vitest`/`next build` as well as a live verification of the underlying backend endpoint via the gateway.
+
+## Paper items (P108-S6b, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+- **Upload dialog:** „Papierstück ohne Datei erfassen" - no file field, a title and a location from the
+  value list „Standorte" (`lib/paper.ts`, active entries); `POST /documents/paper`.
+- **Metadata panel (`PaperSection.tsx`)** for paper and hybrid documents: change the location, lend to a
+  person until a date, record the return; an overdue lending shows as an alert. document-service checks
+  the right and the section shows its refusal.
+- **Preview:** a paper item without a scan says so („Papierstück - kein elektronischer Inhalt") instead
+  of loading a preview.
+- **Badges (`MediumBadge`):** „Papier"/„Hybrid" beside a document's title in the explorer, and the open
+  file's medium beside the breadcrumb (`GET /folders/{id}/medium`).
+- **Tests:** `paper-items.test.tsx` (7, with axe).

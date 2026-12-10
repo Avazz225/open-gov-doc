@@ -934,3 +934,14 @@ definition, confirmed in case-service with the correct name (see `PROGRESS.md`).
 
 `document.registered` of a document without a version (a paper item) queues nothing. Open: a paper
 item of an `on_registration` type that later gets a scan isn't queued by that scan.
+
+## Medium and Standort in the Aussonderung (P108-S6b, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+- Every record of the 0501 offer and the 0503 carries its xdomea `Medium` (codelist
+  `urn:xoev-de:xdomea:codeliste:medium` 1.0: 001 Elektronisch, 002 Hybrid, 003 Papier): a document its
+  own (`medium` from document-service's hook), a container the medium derived from the documents below
+  it (`dms_xdomea.paper.apply_media`: only paper → Papier, none with paper → Elektronisch, else Hybrid).
+- The Akte's `Standort` names the distinct locations of its paper and hybrid items, by label from the
+  value list `paper_location_value_list` (default „Standorte", via object-type-service); an unreachable
+  object-type-service leaves the keys.
+- A paper item is a `Dokument` without `Version`; no file is fetched for it. 3.1.0 carries both too.

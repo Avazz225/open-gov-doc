@@ -439,7 +439,8 @@ def write_xdomea(
 ) -> SendResult:
     """The Abgabe package (0401): one `Dokument` per document with the
     original (or, without it, the PDF version) as its file. With metadata,
-    since P108-S5b its linked contacts as `WeitererKontakt`."""
+    since P108-S5b its linked contacts as `WeitererKontakt`, since P108-S6b
+    its `Medium`, and a paper item as a `Dokument` without a file."""
     import io
     import zipfile
 
@@ -450,9 +451,26 @@ def write_xdomea(
     for part in collected.files:
         by_document.setdefault(part.document_id, []).append(part)
     objects, members = [], []
+    meta = transfer.include_metadata
     for document in documents:
         parts = by_document.get(document["id"])
+        kontakte = (
+            [to_kontakt(link) for link in (contacts or {}).get(document["id"], [])] if meta else []
+        )
         if not parts:
+            if meta and document.get("medium") == "paper":
+                # A paper item (P108-S6b): announced with its metadata and
+                # `Medium` Papier, without a Version - the paper goes by post.
+                objects.append(
+                    xm.Sgo(
+                        kind="Dokument",
+                        uuid=xm.deterministic_uuid("document", document["id"]),
+                        betreff=document.get("title"),
+                        kennzeichen=(document.get("attributes") or {}).get("Kennzeichen"),
+                        medium="paper",
+                        kontakte=kontakte,
+                    )
+                )
             continue
         part = next((p for p in parts if p.kind == "original"), parts[0])
         version = document.get("current_version_number") or 1
@@ -475,9 +493,8 @@ def write_xdomea(
                         content_type=media_type,
                     )
                 ],
-                kontakte=[to_kontakt(link) for link in (contacts or {}).get(document["id"], [])]
-                if transfer.include_metadata
-                else [],
+                kontakte=kontakte,
+                medium=(document.get("medium") or "electronic") if meta else None,
             )
         )
         members.append((f"dokumente/{dateiname}", part.data))

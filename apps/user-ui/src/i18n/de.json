@@ -1380,5 +1380,33 @@
       "recipient": "Empfänger",
       "participant": "Beteiligter"
     }
+  },
+  "paper": {
+    "uploadToggle": "Papierstück ohne Datei erfassen",
+    "uploadHint": "Das Papier liegt im Schrank; ein Scan kann später als erste Version hinzukommen.",
+    "titlePlaceholder": "Titel des Papierstücks",
+    "location": "Standort",
+    "noLocation": "– kein Standort –",
+    "heading": "Papier",
+    "paperHint": "Papierstück ohne elektronischen Inhalt.",
+    "hybridHint": "Hybrid: das Papier liegt zusätzlich zum Scan vor.",
+    "move": "Standort ändern",
+    "currentLocation": "Liegt in: {location}",
+    "lentInfo": "Ausgeliehen an {person} seit {since}, Rückgabe bis {due}.",
+    "lentOverdue": "Überfällig: ausgeliehen an {person} seit {since}, Rückgabe war bis {due}.",
+    "return": "Rückgabe erfassen",
+    "lendLabel": "Ausleihen",
+    "lentTo": "Ausgeliehen an",
+    "lentToPlaceholder": "Benutzername oder Name",
+    "due": "Rückgabe bis",
+    "lend": "Ausleihen",
+    "saveError": "Änderung am Papierstück fehlgeschlagen",
+    "previewHeading": "Papierstück",
+    "previewHint": "Kein elektronischer Inhalt – das Papier liegt am Standort im Metadatenbereich.",
+    "medium": {
+      "paper": "Papier",
+      "hybrid": "Hybrid",
+      "electronic": "Elektronisch"
+    }
   }
 }

@@ -55,6 +55,10 @@ class Item:
     # attribute rule may take (unmapped ones are left out, never a problem);
     # and extra provenance (the xdomea package, version, uuid).
     source_type: str | None = None
+    # P108-S6b: `paper` or `hybrid` when the source says the record lies (also)
+    # on paper; `location` names where (matched against the location list).
+    medium: str | None = None
+    location: str | None = None
     fields: dict = field(default_factory=dict)
     extra: dict = field(default_factory=dict)
     # Problems found while reading the source (missing file, unreadable

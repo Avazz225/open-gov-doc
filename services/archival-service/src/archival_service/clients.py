@@ -1,3 +1,5 @@
+from urllib.parse import quote
+
 import httpx
 from dms_common import on_behalf_headers
 
@@ -250,6 +252,15 @@ class ObjectTypeClient:
         response = await self._client.get(f"/object-types/{object_type_id}")
         response.raise_for_status()
         return response.json()
+
+    async def value_list_labels(self, name: str) -> dict[str, str]:
+        """Key → label of a value list (all entries); empty when it doesn't
+        exist. For paper items' locations (P108-S6b)."""
+        response = await self._client.get(f"/value-lists/{quote(name, safe='')}")
+        if response.status_code == 404:
+            return {}
+        response.raise_for_status()
+        return {e["key"]: e["label"] or e["key"] for e in response.json()["entries"]}
 
     async def close(self) -> None:
         await self._client.aclose()

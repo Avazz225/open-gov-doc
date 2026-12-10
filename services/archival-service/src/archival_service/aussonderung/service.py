@@ -36,6 +36,7 @@ import dms_xdomea
 import httpx
 from dms_xdomea import messages as xm
 from dms_xdomea.contacts import to_kontakt
+from dms_xdomea.paper import apply_media
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -99,6 +100,8 @@ class Runtime:
     product_version: str | None = None
     # P108-S5b: contacts for the 0503 (None: none travel).
     contact_client: object | None = None
+    # P108-S6b: the value list naming paper items' locations.
+    paper_location_value_list: str = "Standorte"
 
 
 def runtime_from_state(state) -> Runtime:
@@ -114,6 +117,7 @@ def runtime_from_state(state) -> Runtime:
         exchange_dir=Path(exchange) if exchange else None,
         product_version=getattr(state, "product_version", None),
         contact_client=getattr(state, "contact_client", None),
+        paper_location_value_list=getattr(state, "paper_location_value_list", "Standorte"),
     )
 
 
@@ -232,6 +236,8 @@ class _Builder:
         self._types: dict[int, dict] = {}
         # P108-S5b: (target kind, OG Doc id) → its record, for the contacts.
         self.targets: list[tuple[str, str, xm.Sgo]] = []
+        # P108-S6b: document record uuid → location key of a paper item.
+        self.locations: dict[str, str] = {}
 
     async def attach_contacts(self) -> None:
         """The linked contacts of every record built (xdomea 4.0.0 `Kontakt`
@@ -283,9 +289,28 @@ class _Builder:
             kennzeichen=(doc.get("attributes") or {}).get("Kennzeichen"),
             typ=object_type.get("name"),
             versions=versions,
+            medium=doc.get("medium") or "electronic",
         )
+        if doc.get("location_key"):
+            self.locations[record.uuid] = doc["location_key"]
         self.targets.append(("document", doc["id"], record))
         return record
+
+    async def attach_media(self, records: list[xm.Sgo]) -> None:
+        """xdomea `Medium` on every container from its documents, and the
+        Akte's `Standort` from its paper items' locations, by label
+        (P108-S6b). An unreachable object-type-service leaves the keys."""
+        labels: dict[str, str] = {}
+        if self.locations:
+            try:
+                labels = await self.rt.object_type_client.value_list_labels(
+                    self.rt.paper_location_value_list
+                )
+            except httpx.HTTPError:
+                labels = {}
+        named = {uuid: labels.get(key, key) for uuid, key in self.locations.items()}
+        for record in records:
+            apply_media(record, named)
 
     async def folder(self, tree: dict, docs_by_folder: dict[str, list], depth: int = 0) -> xm.Sgo:
         object_type = await self._type(tree.get("object_type_id"))
@@ -514,6 +539,7 @@ async def _transfer(
     builder = _Builder(rt, run.version, with_files=True)
     records = [await _item_tree(rt, builder, item) for item in items]
     await builder.attach_contacts()
+    await builder.attach_media(records)
     files: dict[str, bytes] = {}
     for name, (document_id, version_number) in builder.files.items():
         files[name] = await rt.document_client.download_version_content(document_id, version_number)
@@ -570,6 +596,8 @@ async def create_run(
 
     builder = _Builder(rt, run.version, with_files=False)
     records = [await _item_tree(rt, builder, item) for item in items]
+    # The archive evaluates from the offer: it says what lies on paper.
+    await builder.attach_media(records)
     await _hold(rt, run.id, items, release=False)
     try:
         if run.procedure == "simplified":

@@ -1380,5 +1380,33 @@
       "recipient": "Recipient",
       "participant": "Participant"
     }
+  },
+  "paper": {
+    "uploadToggle": "Register a paper item without a file",
+    "uploadHint": "The paper lies in a cabinet; a scan can be added later as its first version.",
+    "titlePlaceholder": "Title of the paper item",
+    "location": "Location",
+    "noLocation": "– no location –",
+    "heading": "Paper",
+    "paperHint": "Paper item without electronic content.",
+    "hybridHint": "Hybrid: the paper exists beside its scan.",
+    "move": "Change location",
+    "currentLocation": "Lies in: {location}",
+    "lentInfo": "Lent to {person} since {since}, due back {due}.",
+    "lentOverdue": "Overdue: lent to {person} since {since}, was due back {due}.",
+    "return": "Record return",
+    "lendLabel": "Lend",
+    "lentTo": "Lent to",
+    "lentToPlaceholder": "User name or name",
+    "due": "Due back",
+    "lend": "Lend",
+    "saveError": "Changing the paper item failed",
+    "previewHeading": "Paper item",
+    "previewHint": "No electronic content – the paper's location is shown with the metadata.",
+    "medium": {
+      "paper": "Paper",
+      "hybrid": "Hybrid",
+      "electronic": "Electronic"
+    }
   }
 }

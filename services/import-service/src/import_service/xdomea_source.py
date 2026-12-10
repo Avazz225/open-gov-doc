@@ -35,6 +35,7 @@ from pathlib import Path, PurePosixPath
 
 import dms_xdomea
 from dms_xdomea.contacts import from_kontakt
+from dms_xdomea.paper import split_standort
 
 from import_service.items import Item, Version, folder_items
 
@@ -211,6 +212,9 @@ def items_of(
                 if record.kontakte:
                     folder_contacts[child_path] = _contacts(record)
                 inner = dict(context)
+                if record.kind == "akte" and record.standort:
+                    # P108-S6b: where the file's paper lies.
+                    inner["Akte.Standort"] = record.standort
                 if record.kind in ("akte", "teilakte") and record.kennzeichen:
                     inner.setdefault("Akte.Kennzeichen", record.kennzeichen)
                     inner.setdefault("Akte.Betreff", record.betreff or "")
@@ -254,8 +258,13 @@ def items_of(
                     comment=f"xdomea-Version {entry.nummer}" if entry.nummer else None,
                 )
             )
-        if not versions and not problems:
+        paper = record.medium == "paper"
+        if not versions and not problems and not paper:
             problems.append("Dokument ohne Datei (nur Metadaten)")
+        # P108-S6b: an Akte's `Standort` names its paper's place; only a single
+        # one can be given to each paper item.
+        places = split_standort(context.get("Akte.Standort"))
+        location = places[0] if len(places) == 1 and record.medium in ("paper", "hybrid") else None
         fields = {
             **context,
             **record.metadata,
@@ -277,6 +286,8 @@ def items_of(
             versions=versions,
             created_at=created_at,
             created_by=versions[0].created_by if versions else None,
+            medium=record.medium if record.medium in ("paper", "hybrid") else None,
+            location=location,
             extra={
                 "xdomea": {
                     "package": package.name,
@@ -285,6 +296,7 @@ def items_of(
                     "uuid": record.uuid,
                     "kennzeichen": record.kennzeichen,
                     "kontakte": _contacts(record),
+                    "medium": record.medium,
                 }
             },
             problems=problems,

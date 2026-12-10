@@ -392,3 +392,42 @@ here; xdomea `Medium`/`Standort` and the user-ui in P108-S6b.
     borrower;
   - the audit trail held `document.paper.lent|overdue`; rendering and OCR logged no error for the item;
   - probe data removed.
+
+## Built in P108-S6b — paper items II
+
+- **dms-xdomea:**
+  - `Sgo.medium` → `Medium` (codelist 1.0: 001/002/003) in `AllgemeineMetadaten`, 3.1.0 and 4.0.0;
+  - `Sgo.standort` → the Akte's `Standort` (xdomea has it on the Akte only);
+  - the reader returns both; a `Dokument` without `Version` is valid;
+  - new `paper.py`: a container's medium from its documents, and the Akte's `Standort` as the
+    distinct locations of its paper items („; "-separated) - OG Doc keeps a location per item, xdomea
+    one per file.
+- **document-service:** the Aussonderung hook returns `medium` and `location_key`.
+- **archival-service:** 0501 and 0503 carry `Medium` on every record and `Standort` on the Akte, by
+  label from „Standorte"; no file is fetched for a paper item.
+- **integration-service:** with metadata, `Medium` on every Dokument and a paper item as a Dokument
+  without a file.
+- **import-service:**
+  - `Medium` Papier without a file → a paper item;
+  - hybrid → a paper item plus its versions;
+  - a single `Standort` matched against „Standorte" (key or label);
+  - several places stay only a field.
+- **user-ui:**
+  - upload dialog: a paper item without a file, with a location;
+  - `PaperSection`: location, lending, return, overdue alert;
+  - a preview note for a paper item;
+  - medium badges on documents and the open file.
+- **Tests:**
+  - dms-xdomea 51 (+3);
+  - archival `aussonderung` 22 (+1), integration `handover` 10 (+1), import-service 104 (+1);
+  - document-service `paper` 6 and `aussonderung` 5;
+  - user-ui vitest 434 (+7).
+- **Live on Compose** (document, archival, integration and import rebuilt; user-ui not rebuilt, to keep
+  disk writes low):
+  - a paper item created as import-service on behalf of a user, with location and provenance;
+  - the Aussonderung hook returned medium and location;
+  - archival's builder made a valid 0503 from it: Akte hybrid, `Standort` by the live label, the paper
+    item without a version, a file only for the electronic document;
+  - probe data removed.
+- **Not checked live:** an import run, because no test principal holds `admin.import_management` (the
+  FakeUpstream test covers the run); the user-ui in a browser.

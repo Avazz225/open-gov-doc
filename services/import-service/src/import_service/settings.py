@@ -17,6 +17,8 @@ class Settings(BaseServiceSettings):
     auth_service_base_url: str = "http://localhost:8010"
     # P108-S5b (ADR 0292): contacts received with xdomea records.
     contact_service_base_url: str = "http://localhost:8039"
+    # P108-S6b: the value list of paper items' locations (as document-service).
+    paper_location_value_list: str = "Standorte"
 
     # Server paths a run may read from (ADR 0283 Decision 6): a file share
     # mounted into the container. Empty = no mounted sources, only ZIP and

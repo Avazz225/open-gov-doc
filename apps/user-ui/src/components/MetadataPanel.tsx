@@ -6,6 +6,7 @@ import { EmptyState } from "./EmptyStateIllustration";
 import { ChoiceField, type ChoiceValue } from "./ChoiceField";
 import { ContactField } from "./ContactField";
 import { ParticipantsSection } from "./ParticipantsSection";
+import { PaperSection } from "./PaperSection";
 import {
   ApiError,
   type DocumentSummary,
@@ -334,6 +335,12 @@ export function MetadataPanel({
         </button>
       </form>
 
+      <PaperSection
+        key={activeDocument.id}
+        token={accessToken}
+        document={activeDocument}
+        onChanged={onSaved}
+      />
       <ParticipantsSection token={accessToken} targetKind="document" targetId={activeDocument.id} />
       <ProvenancePanel document={activeDocument} />
       <EinvoicePanel document={activeDocument} />

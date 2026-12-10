@@ -325,3 +325,50 @@ def test_contacts_round_trip_through_the_address_book_shape():
     assert from_kontakt(sender)[:2] == ("sender", "")
     unknown = from_kontakt(messages.Kontakt(rolle="Gutachter", institution="Büro X"))
     assert unknown[:2] == ("participant", "Gutachter")
+
+
+@pytest.mark.parametrize("version", ["3.1.0", "4.0.0"])
+def test_medium_and_standort_travel_and_a_paper_document_has_no_version(version):
+    """P108-S6b (ADR 0292): `Medium` on every record, `Standort` on the Akte;
+    a paper item is a `Dokument` without `Version`, schema-valid in 0503 and
+    in the Abgabe 0401."""
+    record = akte()
+    record.medium = "hybrid"
+    record.standort = "Raum 1, Schrank 3"
+    paper = Sgo(kind="Dokument", uuid=uid("doc", "papier"), betreff="Papierakte", medium="paper")
+    record.children.append(paper)
+    record.children[0].medium = "electronic"
+    for build in (messages.aussonderung, messages.abgabe):
+        data = build(env(version), [record])
+        validate(data)
+        [read] = read_message(data).records
+        assert (read.medium, read.standort) == ("hybrid", "Raum 1, Schrank 3")
+        by_title = {r.title: r for r in read.walk() if r.kind == "dokument"}
+        assert by_title["Papierakte"].medium == "paper"
+        assert by_title["Papierakte"].versions == []
+        assert by_title["Lageplan"].medium == "electronic"
+    with pytest.raises(ValueError, match="Medium"):
+        messages.abgabe(env(version), [Sgo(kind="Akte", uuid=uid("x"), medium="digital")])
+
+
+def test_a_files_medium_and_standort_come_from_its_paper_items():
+    from dms_xdomea.paper import apply_media, file_medium, split_standort
+
+    assert file_medium([]) == "electronic"
+    assert file_medium(["paper", "paper"]) == "paper"
+    assert file_medium(["paper", None]) == "hybrid"
+    assert file_medium(["hybrid"]) == "hybrid"
+
+    def doc(name, medium):
+        return Sgo(kind="Dokument", uuid=uid("m", name), medium=medium)
+
+    vorgang = Sgo(kind="Vorgang", uuid=uid("v"), children=[doc("a", "paper"), doc("b", "paper")])
+    record = Sgo(
+        kind="Akte", uuid=uid("a"), children=[doc("c", "electronic"), doc("d", "hybrid"), vorgang]
+    )
+    labels = {uid("m", "a"): "Raum 1", uid("m", "b"): "Raum 2", uid("m", "d"): "Raum 1"}
+    apply_media(record, labels)
+    assert (record.medium, vorgang.medium) == ("hybrid", "paper")
+    assert record.standort == "Raum 1; Raum 2"
+    assert vorgang.standort is None
+    assert split_standort(record.standort) == ["Raum 1", "Raum 2"]

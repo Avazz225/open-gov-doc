@@ -245,6 +245,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.folder_client = FolderClient(settings.folder_service_base_url)
     # P108-S5b (ADR 0292): the Beteiligte of a handed-over record.
     app.state.contact_client = ContactClient(settings.contact_service_base_url)
+    app.state.paper_location_value_list = settings.paper_location_value_list
     app.state.aussonderung_work_dir = settings.aussonderung_work_dir
     app.state.xdomea_exchange_dir = settings.xdomea_exchange_dir
     app.state.product_version = component_version("archival-service")

@@ -133,6 +133,12 @@ beantwortet, der sie nennt.
   Erreichbarkeit nach Codeliste Version 3 (01 E-Mail, 02 Telefon, 03 Mobil, 04 Fax, 07 Sonstiges für
   beBPo, 08 De-Mail, 09 Web). Gesendet in 0503 und 0401 (mit Metadaten), nicht in der 0501; 3.1.0 ohne
   Kontakte. Beim Import werden sie mit dem Adressbuch abgeglichen oder angelegt und verknüpft.
+- **Medium und Standort (P108-S6b):** `Medium` (Codeliste Version 1.0: 001 Elektronisch, 002 Hybrid,
+  003 Papier) an jedem Schriftgutobjekt in 0501, 0503 und 0401 (mit Metadaten); bei Containern aus den
+  Dokumenten darunter abgeleitet. `Standort` an der Akte nennt die Standorte ihrer Papierstücke. Ein
+  Papierstück ist ein `Dokument` ohne `Version`. Beim Import wird ein `Dokument` mit `Medium` Papier
+  ohne Datei zum Papierstück; ein einzelner `Standort` der Akte wird über die Werteliste „Standorte"
+  zugeordnet.
 - **Transport:** Herunter- und Hochladen in der Oberfläche bzw. der Kommandozeile sowie ein überwachter
   Austauschordner. XTA 2 wird nicht unterstützt (Kandidat 12).
 - **XJustiz** (`nachricht.gds.uebermittlungSchriftgutobjekte.0005005`) wird gesendet und empfangen, ist

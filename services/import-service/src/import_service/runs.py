@@ -531,9 +531,13 @@ class Context:
     test: bool = False
     # P108-S3: value lists of the types' choice attributes, by name.
     value_lists: dict[str, ChoiceMap] = field(default_factory=dict)
+    # P108-S6b: the paper items' locations (None: the list doesn't exist).
+    locations: ChoiceMap | None = None
 
     @classmethod
-    async def build(cls, upstream: Upstream, run: ImportRun) -> Context:
+    async def build(
+        cls, upstream: Upstream, run: ImportRun, *, location_list: str = "Standorte"
+    ) -> Context:
         body = mapping_rules.MappingBody(**(run.mapping or {}))
         roles, groups, users = await upstream.roles(), await upstream.groups(), None
         if body.principals or body.pass_through_users:
@@ -550,12 +554,14 @@ class Context:
             found = await upstream.value_list(name)
             if found is not None:
                 value_lists[name] = ChoiceMap(found)
+        found_locations = await upstream.value_list(location_list)
         return cls(
             mapping=body,
             catalog=TypeCatalog(types),
             resolver=mapping_rules.Resolver(body, roles=roles, groups=groups, users=users),
             test=run.mode == "test",
             value_lists=value_lists,
+            locations=ChoiceMap(found_locations) if found_locations else None,
         )
 
 
@@ -731,6 +737,29 @@ async def _load_document(
             row.state = "invalid"
             row.error = "; ".join(prepared.problems)
             return
+        if item.medium in ("paper", "hybrid"):
+            # P108-S6b: a paper item; a hybrid one gets its versions below,
+            # which makes it hybrid in OG Doc too.
+            location_key = None
+            if item.location:
+                location_key = ctx.locations.key(item.location) if ctx.locations else None
+                if location_key is None:
+                    row.details = {**(row.details or {}), "location_unmatched": item.location}
+            created = await rt.upstream.create_paper_document(
+                title=item.name,
+                folder_id=folder_id,
+                object_type_id=prepared.type_id,
+                attributes=prepared.attributes,
+                location_key=location_key,
+                provenance=item.document_provenance(run.source_system, run.id, test=ctx.test),
+                actor=run.created_by,
+            )
+            row.target_id = created["id"]
+            row.versions_loaded = 0
+            await session.commit()
+            await _import_contacts(rt, run, row, "document", created["id"])
+            await session.commit()
+    if row.target_id is None:
         first = item.versions[0]
         created = await rt.upstream.create_document(
             file=resolve_file(rt.settings, run, root, first.file),
@@ -1002,7 +1031,9 @@ async def execute(rt: Runtime, run_id: str) -> None:
                 await scan_cmis(rt, session, run)
             elif not run.scanned:
                 await scan(session, run, root, rt.settings)
-            ctx = await Context.build(rt.upstream, run)
+            ctx = await Context.build(
+                rt.upstream, run, location_list=rt.settings.paper_location_value_list
+            )
             await validate(rt, session, run, ctx)
             if run.mode in ("test", "production"):
                 await load(rt, session, run, root, ctx)

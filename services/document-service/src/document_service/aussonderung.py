@@ -100,6 +100,9 @@ async def _document_out(session: AsyncSession, document: Document) -> dict:
         "created_at": _stamp(document.created_at),
         "created_by": document.created_by,
         "retention_until": _stamp(document.retention_until),
+        # Paper items (P108-S6b): xdomea `Medium` and the file's `Standort`.
+        "medium": document.medium,
+        "location_key": document.location_key,
         "versions": [
             {
                 "version_number": v.version_number,

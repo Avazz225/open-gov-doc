@@ -573,3 +573,17 @@ ledger makes a run resumable. Several items at once would be the next step if a 
   folder. Discarding again finishes it once the foreign document is moved.
 - **Done with P105-S6:** candidate 1 of Phase 105 is closed. What stays open is listed above and in
   ADR 0283.
+
+## Paper items from xdomea (P108-S6b, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+- A `Dokument` with `Medium` Papier and no file becomes a paper item (`POST /documents/paper`) instead
+  of an invalid row; a hybrid one becomes a paper item that then gets its versions, so OG Doc marks it
+  hybrid. An electronic `Dokument` without a file stays invalid.
+- The Akte's `Standort` is the field `Akte.Standort` of its documents. When it names exactly one place,
+  it is matched (key or label, case-insensitive) against the value list `paper_location_value_list`
+  (default „Standorte") and set on the Akte's paper and hybrid items; an unmatched place is noted on the
+  row (`location_unmatched`). Several places can't be assigned to single items and are only kept as
+  the field.
+- `Item.medium` / `Item.location` are generic, so another source can set them later.
+- Not checked live: no test principal holds `admin.import_management`; the live check covered the
+  document-service call import-service makes.

@@ -9,6 +9,14 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Paper items in the user interface and in xdomea** (P108-S6b, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
+  user-ui, archival-, integration-, import-service, dms-xdomea):
+  - the upload dialog registers a paper item without a file, with its location;
+  - the metadata panel moves, lends and takes back the paper, and marks an overdue lending;
+  - documents and the open file show „Papier" or „Hybrid";
+  - Aussonderung and hand-over say the medium of every record and the file's location; an import turns
+    a paper document into a paper item.
+
 - **Paper items** (P108-S6, [ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md);
   document-, folder-, notification-, permission-service and the content services):
   - a document can be registered without a file: it lies at a location from the value list „Standorte";

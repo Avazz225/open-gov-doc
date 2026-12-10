@@ -169,6 +169,13 @@ class FileVersion:
 # Kommunikationskanal (XÖV codelist urn:de:xoev:codeliste:erreichbarkeit,
 # version 3): 01 E-Mail, 02 Telefon Festnetz, 03 Telefon mobil, 04 Fax,
 # 05 Instant Messenger, 06 Pager, 07 Sonstiges, 08 De-Mail, 09 Web.
+# P108-S6b (ADR 0292): `Medium` in `AllgemeineMetadaten` (3.1.0 and 4.0.0,
+# codelist version 1.0); OG Doc's media by their codes.
+MEDIUM_LIST = "urn:xoev-de:xdomea:codeliste:medium"
+MEDIUM_LIST_VERSION = "1.0"
+MEDIUM_CODES = {"electronic": "001", "hybrid": "002", "paper": "003"}
+MEDIUM_BY_CODE = {code: medium for medium, code in MEDIUM_CODES.items()}
+
 ERREICHBARKEIT_LIST = "urn:de:xoev:codeliste:erreichbarkeit"
 ERREICHBARKEIT_LIST_VERSION = "3"
 
@@ -229,6 +236,10 @@ class Sgo:
     children: list[Sgo] = field(default_factory=list)
     # P108-S5b: the record's contacts (xdomea 4.0.0 only).
     kontakte: list[Kontakt] = field(default_factory=list)
+    # P108-S6b: `electronic`, `hybrid` or `paper` (`Medium`), and where a
+    # file's paper lies (`Standort`, on an Akte only).
+    medium: str | None = None
+    standort: str | None = None
 
     def walk(self):
         yield self
@@ -354,12 +365,24 @@ class _Writer:
         self.sub(ident, "xdomeaUUID" if self.v4 else "ID", record.uuid)
 
     def general(self, parent, record: Sgo):
-        if record.betreff or record.kennzeichen:
+        if record.betreff or record.kennzeichen or record.medium:
             meta = self.sub(parent, "AllgemeineMetadaten")
             if record.betreff:
                 self.sub(meta, "Betreff", record.betreff)
             if record.kennzeichen:
                 self.sub(meta, "Kennzeichen", record.kennzeichen)
+            if record.medium:
+                if record.medium not in MEDIUM_CODES:
+                    raise ValueError(
+                        f"Medium {record.medium!r}: erlaubt sind {sorted(MEDIUM_CODES)}"
+                    )
+                self._code(
+                    meta,
+                    "Medium",
+                    MEDIUM_CODES[record.medium],
+                    MEDIUM_LIST,
+                    MEDIUM_LIST_VERSION,
+                )
 
     def _code(self, parent, name, code, list_uri, list_version=None):
         el = self.sub(parent, name)
@@ -517,6 +540,8 @@ class _Writer:
             self.archive_metadata(el, record)
         documents = [c for c in record.children if c.kind == "Dokument"]
         if record.kind in ("Akte", "Teilakte"):
+            if record.kind == "Akte" and record.standort:
+                self.sub(el, "Standort", record.standort)
             if record.typ:
                 self.sub(el, "Typ", record.typ)
             self.runtime(el, record)

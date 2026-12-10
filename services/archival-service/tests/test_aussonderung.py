@@ -152,6 +152,10 @@ class Types:
     async def get_object_type(self, type_id):
         return {"id": type_id, "name": "Bauakte", "aussonderung_proposal": "A"}
 
+    async def value_list_labels(self, name):
+        assert name == "Standorte"
+        return {"R1": "Raum 1, Schrank 3"}
+
 
 @pytest.fixture
 def rt(session_factory, tmp_path):
@@ -824,3 +828,36 @@ async def test_the_0503_carries_the_linked_contacts(rt):
     plain = await old.folder({"id": "f-1", "name": "Bauakte", "children": []}, {})
     await old.attach_contacts()
     assert plain.kontakte == []
+
+
+async def test_the_0503_says_medium_and_standort_and_carries_a_paper_item(rt):
+    """P108-S6b (ADR 0292): every record has its `Medium`; the Akte's
+    `Standort` names its paper items' locations by label; a paper item is
+    a Dokument without a Version and no file is fetched for it."""
+    import dms_xdomea
+
+    builder = service._Builder(rt, "4.0.0", with_files=True)
+    docs = {
+        "f-1": [
+            {"id": "d-paper", "title": "Bauantrag (Papier)", "medium": "paper",
+             "location_key": "R1", "versions": []},
+            {"id": "d-file", "title": "Lageplan", "medium": "electronic", "versions": [
+                {"version_number": 1, "filename": "plan.pdf",
+                 "content_type": "application/pdf"}]},
+        ]
+    }  # fmt: skip
+    akte = await builder.folder({"id": "f-1", "name": "Bauakte", "children": []}, docs)
+    await builder.attach_media([akte])
+    assert (akte.medium, akte.standort) == ("hybrid", "Raum 1, Schrank 3")
+    assert [d.medium for d in akte.children] == ["paper", "electronic"]
+    assert [doc_id for doc_id, _ in builder.files.values()] == ["d-file"]
+    envelope = xm.Envelope(
+        version="4.0.0",
+        process_id=xm.deterministic_uuid("run", "paper"),
+        sender=AMT,
+        recipient=ARCHIV,
+    )
+    data = xm.aussonderung(envelope, [akte])
+    dms_xdomea.validate(data)
+    [read] = dms_xdomea.read_message(data).records
+    assert (read.medium, read.standort) == ("hybrid", "Raum 1, Schrank 3")

@@ -15,6 +15,9 @@ class Settings(BaseServiceSettings):
     folder_service_base_url: str = "http://localhost:8008"
     # P108-S5b (ADR 0292): the linked contacts travel in the 0503.
     contact_service_base_url: str = "http://localhost:8039"
+    # Paper items (P108-S6b): the value list of their locations (as
+    # document-service's setting of the same name).
+    paper_location_value_list: str = "Standorte"
     # Where the run's messages (0501, 0503 packages, the archive's answers)
     # are kept; a volume in compose.
     aussonderung_work_dir: str = "/tmp/archival-aussonderung"

@@ -751,6 +751,22 @@ export function PreviewPane({
     );
   }
 
+  // A paper item (P108-S6b, ADR 0292): no file to show until a scan is
+  // checked in - said plainly instead of a failed preview.
+  if (activeDocument.current_version_number === 0) {
+    return (
+      <section
+        className="preview-pane"
+        aria-label={t("preview.paneLabelFor", { title: activeDocument.title })}
+      >
+        <EmptyState>
+          <p className="m-0 font-semibold">{t("paper.previewHeading")}</p>
+          <p className="italic opacity-70">{t("paper.previewHint")}</p>
+        </EmptyState>
+      </section>
+    );
+  }
+
   const ocrPage = ocrResult?.pages.find((p) => p.page_number === selectedPage);
   const currentVersionMeta = versions.find((v) => v.version_number === selectedVersion);
   const currentContentType = currentVersionMeta?.content_type ?? null;

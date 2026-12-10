@@ -206,6 +206,34 @@ class Upstream:
             headers=acting_headers(SERVICE, actor),
         )
 
+    async def create_paper_document(
+        self,
+        *,
+        title: str,
+        folder_id: str,
+        object_type_id: int | None,
+        attributes: dict,
+        location_key: str | None,
+        provenance: dict,
+        actor: str,
+    ) -> dict:
+        """A paper item (P108-S6b): a document without a file; a hybrid
+        record gets its versions after this."""
+        return await self._call(
+            self._documents,
+            "POST",
+            "/documents/paper",
+            json={
+                "title": title,
+                "folder_id": folder_id,
+                "object_type_id": object_type_id,
+                "attributes": attributes,
+                "location_key": location_key,
+                "provenance": provenance,
+            },
+            headers=acting_headers(SERVICE, actor),
+        )
+
     async def add_version(
         self,
         *,

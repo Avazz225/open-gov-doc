@@ -72,6 +72,38 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P108-S6b, paper items II
+([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S6b").
+**Next: P108-S7**, Office properties DMS → file (`docProps/custom.xml` for docx/xlsx/pptx,
+`meta:user-defined` for odt/ods/odp, per-type field list, on download and checkout).
+
+**What changed:**
+- **dms-xdomea:** `Sgo.medium`/`standort`, `MEDIUM_*` codes, reader `Record.medium`/`standort`; new
+  `paper.py` (`file_medium`, `apply_media`, `split_standort`).
+- **document-service:** Aussonderung hook returns `medium`, `location_key`.
+- **archival-service:** `_Builder.attach_media` (0501 and 0503), `ObjectTypeClient.value_list_labels`,
+  setting `paper_location_value_list`.
+- **integration-service:** `write_xdomea` with `Medium` and paper items.
+- **import-service:** `Item.medium`/`location`; xdomea paper and hybrid documents; `Context.locations`;
+  `Upstream.create_paper_document`; setting `paper_location_value_list`.
+- **user-ui:** `PaperSection.tsx` (`PaperSection`, `LocationSelect`, `MediumBadge`), `lib/paper.ts`,
+  paper API functions in `api.ts`; UploadForm, MetadataPanel, PreviewPane, ExplorerPane; i18n de/en.
+- **Docs:** ADR 0292 („Built in P108-S6b"); archival-, integration-, import-, document-service, user-ui;
+  dms-xdomea README; `xdomea-conformity.md`; CHANGELOG; IMPLEMENTATION_PLAN.
+- **Versions:** none raised (`versions.py changed`: every changed component already raised since 1.0.1).
+
+**Checks:**
+- dms-xdomea 51 (+3); archival `-k aussonderung` 22 (+1); integration `-k handover` 10 (+1);
+  import-service 104 (+1); document-service `-k paper` 6, `-k aussonderung` 5; user-ui vitest 434 (+7),
+  tsc, eslint (only the existing `<img>` warning); ruff; API contract; `versions.py check`; chart tests.
+- **Live on Compose** (four images rebuilt one at a time with `ionice`):
+  - a paper item as import-service on behalf of alice with location and provenance;
+  - the Aussonderung hook with medium and location; archival's builder → valid 0503 (Akte hybrid,
+    `Standort` by the live label, paper item without version, a file only for the electronic one);
+  - probe data removed (documents purged, folder, value list).
+- **Not live:** an import run (no test principal has `admin.import_management`; covered by the
+  FakeUpstream test); the user-ui in a browser (image not rebuilt).
+
 **Last completed:** P108-S6, paper items I
 ([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S6").
 **Next: P108-S6b**, paper items II (xdomea `Medium`/`Standort` in Aussonderung, hand-over and import;

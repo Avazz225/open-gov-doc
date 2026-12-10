@@ -5,6 +5,7 @@ import { useI18n } from "@/i18n";
 import { ModalDialog } from "./ModalDialog";
 import { ChoiceField, type ChoiceValue } from "./ChoiceField";
 import { ContactField } from "./ContactField";
+import { LocationSelect } from "./PaperSection";
 import {
   type BatchSplitMode,
   type LayoutData,
@@ -14,6 +15,7 @@ import {
   getStorageQuotaForFolder,
   listObjectTypes,
   uploadDocument,
+  createPaperDocument,
 } from "@/lib/api";
 import { ApiError } from "@/lib/auth-context";
 import { allowedSubset, useAllowedChildren } from "@/lib/structure";
@@ -72,6 +74,10 @@ export function UploadForm({
 }) {
   const { t } = useI18n();
   const [file, setFile] = useState<File | null>(null);
+  // A paper item (P108-S6b, ADR 0292): registered without a file, with the
+  // place its paper lies.
+  const [paper, setPaper] = useState(false);
+  const [locationKey, setLocationKey] = useState("");
   // Optional detached signature of the file (P92-S4): uploaded right after
   // it, as its signature document.
   const [signatureFile, setSignatureFile] = useState<File | null>(null);
@@ -155,7 +161,7 @@ export function UploadForm({
 
   // Only where untyped documents may go: the parts come without a type.
   const canSplit = isScanFile(file) && untypedAllowed && !signatureFile;
-  const splitting = batchSplit && canSplit;
+  const splitting = batchSplit && canSplit && !paper;
 
   async function openSeparatorSheet() {
     try {
@@ -168,6 +174,28 @@ export function UploadForm({
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (paper) {
+      if (!title.trim()) return;
+      setError(null);
+      setSubmitting(true);
+      try {
+        await createPaperDocument(token, {
+          title: title.trim(),
+          folderId,
+          objectTypeId: selectedObjectType?.id,
+          attributes: selectedObjectType ? values : undefined,
+          locationKey: locationKey || null,
+          draft,
+        });
+        onUploaded();
+        onClose();
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : t("upload.error"));
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     if (!file) return;
     setError(null);
     setSubmitting(true);
@@ -293,15 +321,38 @@ export function UploadForm({
         </p>
       )}
       <form onSubmit={handleSubmit} aria-label={t("upload.formLabel")}>
-        <input
-          type="file"
-          className={fileInput}
-          aria-label={t("upload.fileLabel")}
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          required
-        />
-        {file && <p className="upload-selected-file">{file.name}</p>}
-        {splitting ? null : showSignatureField ? (
+        <label className="upload-paper-toggle flex items-center gap-2">
+          <input
+            type="checkbox"
+            className={checkbox}
+            checked={paper}
+            onChange={(e) => setPaper(e.target.checked)}
+          />
+          {t("paper.uploadToggle")}
+        </label>
+        {paper ? (
+          <>
+            <p className="m-0 text-sm opacity-70">{t("paper.uploadHint")}</p>
+            <LocationSelect
+              token={token}
+              value={locationKey}
+              onChange={setLocationKey}
+              fieldInput={fieldInput}
+            />
+          </>
+        ) : (
+          <>
+            <input
+              type="file"
+              className={fileInput}
+              aria-label={t("upload.fileLabel")}
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              required
+            />
+            {file && <p className="upload-selected-file">{file.name}</p>}
+          </>
+        )}
+        {splitting || paper ? null : showSignatureField ? (
           <div className="upload-signature flex flex-col gap-1">
             <label className="flex flex-col gap-1">
               {t("upload.signatureLabel")}
@@ -326,11 +377,13 @@ export function UploadForm({
         <input
           type="text"
           className={fieldInput}
-          placeholder={t("upload.titlePlaceholder")}
+          placeholder={paper ? t("paper.titlePlaceholder") : t("upload.titlePlaceholder")}
+          aria-label={paper ? t("paper.titlePlaceholder") : undefined}
           value={title}
+          required={paper}
           onChange={(e) => setTitle(e.target.value)}
         />
-        {canSplit && (
+        {canSplit && !paper && (
           // min-w-0: a fieldset is otherwise at least as wide as its content.
           <fieldset className="upload-batch-split flex min-w-0 flex-col gap-1 rounded-md border border-border p-2">
             <label className="flex items-center gap-2">

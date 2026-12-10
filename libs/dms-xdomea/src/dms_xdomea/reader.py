@@ -89,6 +89,10 @@ class Record:
     with_pages: bool = False
     # P108-S5b: `Kontakt` (Akte, Vorgang) and `WeitererKontakt` (Dokument).
     kontakte: list = field(default_factory=list)
+    # P108-S6b: `electronic`, `hybrid` or `paper` from `Medium` (None when
+    # absent or an unknown code), and an Akte's `Standort`.
+    medium: str | None = None
+    standort: str | None = None
 
     @property
     def is_container(self) -> bool:
@@ -211,10 +215,16 @@ def _metadata(el: etree._Element, record: Record) -> None:
             for item in child:
                 if len(item) == 0 and _text(item):
                     record.metadata[f"{prefix}{_local(item)}"] = _text(item)
+                elif _local(item) == "Medium":
+                    from dms_xdomea.messages import MEDIUM_BY_CODE
+
+                    record.medium = MEDIUM_BY_CODE.get(_text(_child(item, "code")) or "")
         elif len(child) == 0 and _text(child) and name not in ("Nummer",):
             record.metadata[name] = _text(child)
     record.betreff = record.metadata.pop("Betreff", None)
     record.kennzeichen = record.metadata.pop("Kennzeichen", None)
+    # Kept as a field too, so an import's attribute rule can still map it.
+    record.standort = record.metadata.get("Standort")
 
 
 def _kontakt(el: etree._Element):

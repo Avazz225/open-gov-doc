@@ -85,6 +85,14 @@ class FakeUpstream:
         }
         return {"id": document_id}
 
+    async def create_paper_document(self, **kwargs):
+        """P108-S6b: a paper item, without versions."""
+        self.actors.add(kwargs["actor"])
+        document_id = f"d{len(self.documents)}"
+        self.documents[document_id] = {**kwargs, "id": document_id, "medium": "paper",
+                                       "versions": []}  # fmt: skip
+        return {"id": document_id}
+
     async def add_version(self, **kwargs):
         document = self.documents[kwargs["document_id"]]
         assert kwargs["base_version"] == len(document["versions"])

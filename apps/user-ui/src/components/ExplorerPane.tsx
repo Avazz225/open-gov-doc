@@ -15,6 +15,8 @@ import {
   addFavorite,
   addWatch,
   ApiError,
+  getFolderMedium,
+  type DocumentMedium,
   downloadFolderExportContent,
   exportFolder,
   getApprovalConfig,
@@ -59,6 +61,7 @@ import { CrossTenantShareModal } from "./CrossTenantShareModal";
 import { TemplateApplyModal } from "./TemplateApplyModal";
 import { UploadForm } from "./UploadForm";
 import { allowedSubset, useAllowedChildren } from "@/lib/structure";
+import { MediumBadge } from "./PaperSection";
 
 export interface BreadcrumbEntry {
   id: string;
@@ -172,6 +175,27 @@ export function ExplorerPane({
       cancelled = true;
     };
   }, [guest, user, token, currentFolderId]);
+
+  // The open file's medium (P108-S6b, ADR 0292): Papier or Hybrid as a badge
+  // beside the breadcrumb; refreshed when its documents change.
+  const [folderMedium, setFolderMedium] = useState<DocumentMedium | null>(null);
+  useEffect(() => {
+    if (!token || currentFolderId === "root") {
+      setFolderMedium(null);
+      return;
+    }
+    let cancelled = false;
+    getFolderMedium(token, currentFolderId)
+      .then((result) => {
+        if (!cancelled) setFolderMedium(result.medium);
+      })
+      .catch(() => {
+        if (!cancelled) setFolderMedium(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, currentFolderId, documents]);
   const mayWrite = !guest || guestCanWrite;
   const [showUpload, setShowUpload] = useState(false);
   const [moveTarget, setMoveTarget] = useState<Folder | null>(null);
@@ -779,6 +803,11 @@ export function ExplorerPane({
               </button>
             </span>
           ))}
+          {folderMedium && (
+            <span className="ml-2">
+              <MediumBadge medium={folderMedium} />
+            </span>
+          )}
         </nav>
       )}
 
@@ -1169,6 +1198,8 @@ export function ExplorerPane({
                   <span>
                     {formatDocumentTitle(doc, documentTypeById, kennzeichenShowByDefault)}
                   </span>
+                  {/* Paper items (P108-S6b): Papier / Hybrid beside the title. */}
+                  <MediumBadge medium={doc.medium} />
                 </button>
                 {(() => {
                   const summary = summaryForVersion(

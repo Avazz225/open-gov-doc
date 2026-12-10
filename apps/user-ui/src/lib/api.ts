@@ -755,7 +755,16 @@ export interface DocumentSummary {
   // Provenance of an imported record (P105-S2/S6, ADR 0283): the legacy
   // system's values beside OG Doc's own `created_at`/`created_by`.
   provenance?: Provenance | null;
+  // Paper items (P108-S6, ADR 0292): `paper` has no file, `hybrid` a scan of
+  // its paper; where the paper lies and who has it lent.
+  medium?: DocumentMedium;
+  location_key?: string | null;
+  lent_to?: string | null;
+  lent_at?: string | null;
+  lent_due?: string | null;
 }
+
+export type DocumentMedium = "electronic" | "paper" | "hybrid";
 
 // What import-service records about where a document came from (ADR 0283).
 // Only import-service may write it; read-only everywhere else.
@@ -4585,4 +4594,99 @@ export async function deleteContactLink(token: string, linkId: string): Promise<
     { method: "DELETE" },
     token
   );
+}
+
+// --- Paper items (P108-S6/S6b, ADR 0292 Decision 3): document-service -----------------
+
+export async function createPaperDocument(
+  token: string,
+  params: {
+    title: string;
+    folderId: string;
+    objectTypeId?: number;
+    attributes?: Record<string, string | string[]>;
+    locationKey?: string | null;
+    draft?: boolean;
+  }
+): Promise<DocumentSummary> {
+  const response = await request(
+    "document-service",
+    "documents/paper",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: params.title,
+        folder_id: params.folderId,
+        object_type_id: params.objectTypeId ?? null,
+        attributes: params.attributes ?? {},
+        location_key: params.locationKey || null,
+        draft: params.draft ?? false,
+      }),
+    },
+    token
+  );
+  return response.json();
+}
+
+export async function setDocumentLocation(
+  token: string,
+  documentId: string,
+  locationKey: string | null
+): Promise<DocumentSummary> {
+  const response = await request(
+    "document-service",
+    `documents/${encodeURIComponent(documentId)}/location`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ location_key: locationKey }),
+    },
+    token
+  );
+  return response.json();
+}
+
+export async function lendDocument(
+  token: string,
+  documentId: string,
+  lentTo: string,
+  due: string
+): Promise<DocumentSummary> {
+  const response = await request(
+    "document-service",
+    `documents/${encodeURIComponent(documentId)}/lend`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lent_to: lentTo, due }),
+    },
+    token
+  );
+  return response.json();
+}
+
+export async function returnDocument(token: string, documentId: string): Promise<DocumentSummary> {
+  const response = await request(
+    "document-service",
+    `documents/${encodeURIComponent(documentId)}/return`,
+    { method: "POST" },
+    token
+  );
+  return response.json();
+}
+
+export interface FolderMedium {
+  counts: Record<DocumentMedium, number>;
+  medium: DocumentMedium;
+}
+
+export async function getFolderMedium(token: string, folderId: string): Promise<FolderMedium> {
+  const response = await request(
+    "folder-service",
+    `folders/${encodeURIComponent(folderId)}/medium`,
+    {},
+    token
+  );
+  return response.json();
 }

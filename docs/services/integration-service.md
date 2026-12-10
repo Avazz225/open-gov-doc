@@ -282,3 +282,9 @@ FVDaten: `SEARCH_SERVICE_BASE_URL` (0608), `FVDATEN_EXCHANGE_ROOT`, `FVDATEN_POL
 
 A paper item has no file: the manifest lists it under `missing` with the reason „Papierstück ohne Datei",
 without asking document-service for content.
+
+## Medium in the xdomea hand-over (P108-S6b, [ADR 0292](../adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md))
+
+With metadata, every `Dokument` of the Abgabe carries its `Medium`, and a paper item travels as a
+`Dokument` without `Version` (the paper goes by post). Without metadata a paper item stays out, since
+there is nothing to send; the manifest lists it as „Papierstück ohne Datei" either way.

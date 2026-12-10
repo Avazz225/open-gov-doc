@@ -16,3 +16,12 @@ from the KoSIT XRepository (`urn:xoev-de:xdomea:kosit:standard:xdomea_<version>`
 plus `xoev-code.xsd`.
 
 Tests: `cd libs/dms-xdomea && uv run pytest`.
+
+## Medium and Standort (P108-S6b, ADR 0292)
+
+- `Sgo.medium` (`electronic`, `hybrid`, `paper`) becomes `Medium` in `AllgemeineMetadaten` (3.1.0 and
+  4.0.0); `Sgo.standort` becomes the Akte's `Standort`. The reader returns `Record.medium` and
+  `Record.standort` (also kept as the field `Standort`).
+- A `Dokument` may carry no `Version` (a paper item).
+- `dms_xdomea.paper`: `file_medium`, `apply_media` (containers' medium and the Akte's `Standort` from the
+  paper items' locations), `split_standort`.

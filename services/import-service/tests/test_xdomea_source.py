@@ -418,3 +418,82 @@ async def test_contacts_of_akte_and_dokument_are_matched_and_linked(session_fact
     assert (sender["role"], sender["contact"]["family_name"]) == ("sender", "Mustermann")
     assert sender["contact"]["channels"] == [{"kind": "email", "value": "erika@example.org"}]
     assert {actor for *_, actor in upstream.contact_imports} == {"alice"}
+
+
+async def test_paper_items_come_in_as_paper_with_their_location(session_factory, tmp_path):
+    """P108-S6b (ADR 0292): a Dokument with `Medium` Papier and no file becomes
+    a paper item; a hybrid one becomes a paper item with its versions; the
+    Akte's single `Standort` is matched against the location list by label."""
+    from dms_xdomea import messages as xm
+
+    scan_id = uid()
+    name = xm.package_filename(scan_id, 1, "text/plain")
+    record = xm.Sgo(
+        kind="Akte",
+        uuid=uid(),
+        betreff="Papierakte",
+        standort="Raum 1, Schrank 3",
+        children=[
+            xm.Sgo(kind="Dokument", uuid=uid(), betreff="Bauantrag", medium="paper"),
+            xm.Sgo(
+                kind="Dokument",
+                uuid=scan_id,
+                betreff="Plan",
+                medium="hybrid",
+                versions=[xm.FileVersion("1", name, content_type="text/plain")],
+            ),
+            xm.Sgo(kind="Dokument", uuid=uid(), betreff="Leer", medium="electronic"),
+        ],
+    )
+    envelope = xm.Envelope(
+        version="4.0.0", process_id=uid(), sender=xm.Party("Amt"), recipient=xm.Party("OG Doc")
+    )
+    root = tmp_path / "share"
+    root.mkdir()
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as bundle:
+        bundle.writestr("nachricht.xml", xm.abgabe(envelope, [record]))
+        bundle.writestr(name, b"Plan")
+    (root / "papier.zip").write_bytes(buffer.getvalue())
+    upstream = FakeUpstream()
+    upstream.value_lists["Standorte"] = {"name": "Standorte", "entries": [
+        {"key": "R1-S3", "label": "Raum 1, Schrank 3", "active": True}]}  # fmt: skip
+    settings = Settings(import_allowed_roots=[str(root)], workspace_dir=str(tmp_path / "work"))
+
+    async def publish(*args):
+        pass
+
+    async def maintenance():
+        return False
+
+    rt = runs.Runtime(
+        session_factory=session_factory,
+        upstream=upstream,
+        settings=settings,
+        publish=publish,
+        maintenance_active=maintenance,
+    )
+    run_id = str(uuid.uuid4())
+    async with session_factory() as session:
+        session.add(
+            ImportRun(
+                id=run_id, name="Papier", source_kind="path", source_path=str(root),
+                source_system="Amt", target_folder_id="target", mode="production",
+                state="queued", counts={}, unlisted_files=[], created_by="alice",
+                created_at=runs.utcnow(), notes={}, mapping={},
+            )
+        )  # fmt: skip
+        await session.commit()
+    await runs.tick(rt)
+    by_title = {d["title"]: d for d in upstream.documents.values()}
+    assert by_title["Bauantrag"]["medium"] == "paper"
+    assert by_title["Bauantrag"]["location_key"] == "R1-S3"
+    assert by_title["Bauantrag"]["versions"] == []
+    # Hybrid: created as paper, then its version (OG Doc makes it hybrid).
+    assert by_title["Plan"]["medium"] == "paper" and len(by_title["Plan"]["versions"]) == 1
+    assert by_title["Plan"]["location_key"] == "R1-S3"
+    # An electronic Dokument without a file is still invalid.
+    assert "Leer" not in by_title
+    async with session_factory() as session:
+        # "Leer" (electronic, no file) is the one invalid row.
+        assert (await session.get(ImportRun, run_id)).state == "completed_with_errors"

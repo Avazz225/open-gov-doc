@@ -1030,3 +1030,8 @@ permission check here: integration-service checks each row for its caller. Shown
 - **For folder-service:** `POST /documents/media-by-folders {folder_ids}` (services only) → counts per
   medium and the file's medium (`paper` only paper items; `electronic` none with paper; else `hybrid`).
 - **Tests:** `test_paper_items.py` (6).
+
+## Aussonderung hook: medium and location (P108-S6b)
+
+`GET /aussonderung/documents` also returns `medium` and `location_key`, for xdomea `Medium` and
+`Standort` (archival-service).

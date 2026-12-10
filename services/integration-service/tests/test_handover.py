@@ -489,3 +489,44 @@ async def test_a_paper_item_is_listed_as_paper_not_fetched():
         {"document_id": "d-paper", "kind": "original", "reason": "Papierstück ohne Datei"}
     ]
     assert [f.document_id for f in collected.files] == ["d-2"]
+
+
+def test_an_xdomea_abgabe_announces_a_paper_item_with_its_medium(tmp_path):
+    """P108-S6b (ADR 0292): with metadata, every Dokument says its `Medium`;
+    a paper item travels as a Dokument without a Version. Without metadata
+    it stays out (there is nothing to send)."""
+    import io
+    import zipfile
+    from types import SimpleNamespace
+
+    from dms_xdomea import reader, schema
+    from integration_service import handover
+
+    paper = {**_doc("d-paper", title="Bauakte (Papier)"), "medium": "paper"}
+    scanned = {**_doc("d-scan", title="Scan"), "medium": "hybrid"}
+    collected = handover.Collected()
+    collected.files.append(handover.FilePart("d-scan", "original", "scan.pdf", "application/pdf",
+                                             b"%PDF-1.7"))  # fmt: skip
+    target = SimpleNamespace(name="Bauamt", exchange_path="xd")
+
+    def send(include_metadata):
+        transfer = SimpleNamespace(id=f"t-{include_metadata}", include_metadata=include_metadata)
+        result = handover.write_xdomea(
+            root=str(tmp_path), target=target, transfer=transfer,
+            documents=[paper, scanned], collected=collected, sender_name="OG Doc",
+        )  # fmt: skip
+        assert result.status == "sent", result
+        package = tmp_path / "xd" / f"{transfer.id}.zip"
+        with zipfile.ZipFile(io.BytesIO(package.read_bytes())) as archive:
+            message = archive.read("abgabe.xml")
+        assert schema.validate(message) == "4.0.0"
+        return {r.title: r for r in reader.read_message(message).walk() if r.kind == "dokument"}
+
+    with_meta = send(True)
+    assert (with_meta["Bauakte (Papier)"].medium, with_meta["Bauakte (Papier)"].versions) == (
+        "paper", [],
+    )  # fmt: skip
+    assert with_meta["Scan"].medium == "hybrid"
+    without = send(False)
+    assert list(without) and all(r.medium is None for r in without.values())
+    assert len(without) == 1

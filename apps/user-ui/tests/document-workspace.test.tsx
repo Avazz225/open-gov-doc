@@ -122,6 +122,8 @@ vi.mock("@/lib/api", () => ({
   getObjectPermissions: vi.fn().mockResolvedValue([]),
   // Beteiligte in the metadata panel (P108-S5b): none linked.
   listContactLinks: vi.fn().mockResolvedValue([]),
+  // The open file's medium (P108-S6b): electronic.
+  getFolderMedium: vi.fn().mockResolvedValue({ counts: {}, medium: "electronic" }),
   // Incoming-signature badges and section (P92-S3): no results by default.
   getIncomingSignatureSummaries: (...args: unknown[]) => getIncomingSignatureSummariesMock(...args),
   getIncomingSignatures: (_token: string, documentId: string) =>

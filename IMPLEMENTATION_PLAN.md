@@ -7277,6 +7277,9 @@ last.
     version read, consumers skip, folder medium; live: reminder delivered, medium paper → hybrid.
   - **P108-S6b** (split off 2026-12-10, user decision): xdomea `Medium`/`Standort` (Aussonderung,
     hand-over, import creating paper items) and the user-ui (create, location, lending, badges).
+    - ✅ **S6b result** (ADR 0292, "Built in P108-S6b"): `Medium` on every record and `Standort` on the
+      Akte in 0501/0503 and the Abgabe, paper items imported from `Medium` Papier, user-ui paper upload,
+      location, lending and badges; live: valid 0503 from live data with medium and location label.
 - **P108-S7 — Office properties, DMS → file:** `docProps/custom.xml` (docx, xlsx, pptx) and
   `meta:user-defined` (odt, ods, odp), per-type field list, on download and checkout, the stored version
   untouched, signed files unchanged.
