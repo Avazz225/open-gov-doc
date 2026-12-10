@@ -63,6 +63,8 @@ _REQUIRED_ROLE_NAMES = (
     "domain-admin-document-config",
     # P107-S2: audit.retention for the `audit_retention` category.
     "domain-admin-audit-retention",
+    # P109-S4b: the `signing_authority_rules` category.
+    "domain-admin-signing-authority",
 )
 
 

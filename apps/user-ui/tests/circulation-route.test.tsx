@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   createCase: vi.fn(),
   listProcessDefinitions: vi.fn(),
   lookupUserByUsername: vi.fn(),
+  listRoutePresets: vi.fn(),
 }));
 
 vi.mock("@/lib/api", async () => {
@@ -319,6 +320,7 @@ describe("CirculationRouteSection", () => {
 describe("NewCirculationSection", () => {
   beforeEach(() => {
     Object.values(api).forEach((fn) => fn.mockReset());
+    api.listRoutePresets.mockResolvedValue([]);
     api.listProcessDefinitions.mockResolvedValue([
       { id: 4, name: "Freigabe", version: 2, is_circulation: false },
       { id: 9, name: "Umlauf", version: 1, is_circulation: true },
@@ -354,5 +356,96 @@ describe("NewCirculationSection", () => {
       processDefinitionId: 9,
       route: [{ kind: "mitzeichnen", assignee_type: "principal", assignee: "id-bob", note: null }],
     });
+  });
+
+  it("starts from a preset and asks for the open assignees", async () => {
+    api.listRoutePresets.mockResolvedValue([
+      {
+        id: "p1",
+        name: "Mitzeichnung und Schlusszeichnung",
+        description: "Zwei Mitzeichnungen parallel, dann die Schlusszeichnung",
+        steps: [
+          {
+            kind: "mitzeichnen",
+            assignee_type: "principal",
+            assignee: null,
+            note: null,
+            parallel: false,
+          },
+          {
+            kind: "mitzeichnen",
+            assignee_type: "principal",
+            assignee: null,
+            note: null,
+            parallel: true,
+          },
+          {
+            kind: "schlusszeichnen",
+            assignee_type: "group",
+            assignee: "Amtsleitung",
+            note: null,
+            parallel: false,
+          },
+        ],
+      },
+    ]);
+    api.lookupUserByUsername.mockImplementation(async (_t: string, name: string) => ({
+      id: `id-${name}`,
+      username: name,
+    }));
+    api.createCase.mockResolvedValue({ id: "case-2" });
+    const { container } = render(
+      <I18nProvider>
+        <NewCirculationSection token="t" onCaseCreated={vi.fn()} />
+      </I18nProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Neue Umlaufmappe" }));
+    const form = await screen.findByRole("form", { name: "Neue Umlaufmappe" });
+    await waitFor(() => expect(within(form).getByLabelText("Ablauf")).toHaveValue("9"));
+    fireEvent.change(within(form).getByLabelText("Bezeichnung"), { target: { value: "Bescheid" } });
+    fireEvent.change(await within(form).findByLabelText("Vorlage"), { target: { value: "p1" } });
+    expect(form).toHaveTextContent("Zwei Mitzeichnungen parallel, dann die Schlusszeichnung");
+    expect(within(form).getAllByText("noch offen")).toHaveLength(2);
+    const start = within(form).getByRole("button", { name: "Umlaufmappe starten" });
+    expect(start).toBeDisabled();
+    expect(await axe(container)).toHaveNoViolations();
+
+    for (const [number, who] of [
+      [1, "bea"],
+      [2, "ben"],
+    ] as const) {
+      fireEvent.change(within(form).getByLabelText(`Benutzername für Schritt ${number}`), {
+        target: { value: who },
+      });
+      const row = within(form).getByLabelText(`Benutzername für Schritt ${number}`).closest("li")!;
+      fireEvent.click(within(row).getByRole("button", { name: "Übernehmen" }));
+      await within(form).findByText(who);
+    }
+    expect(start).toBeEnabled();
+    fireEvent.click(start);
+    await waitFor(() => expect(api.createCase).toHaveBeenCalled());
+    expect(api.createCase.mock.calls[0][1].route).toEqual([
+      {
+        kind: "mitzeichnen",
+        assignee_type: "principal",
+        assignee: "id-bea",
+        note: null,
+        parallel: false,
+      },
+      {
+        kind: "mitzeichnen",
+        assignee_type: "principal",
+        assignee: "id-ben",
+        note: null,
+        parallel: true,
+      },
+      {
+        kind: "schlusszeichnen",
+        assignee_type: "group",
+        assignee: "Amtsleitung",
+        note: null,
+        parallel: false,
+      },
+    ]);
   });
 });

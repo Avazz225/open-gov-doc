@@ -51,6 +51,7 @@ from archival_service.clients import (
     RenderingClient,
     SignatureClient,
     StorageClient,
+    WorkflowClient,
 )
 from archival_service.keystore import EnvKeyStore, KeyNotFoundError
 from archival_service.preservation import consumer as preservation_consumer
@@ -113,6 +114,7 @@ async def _archival_poll_loop(session_factory) -> None:
                 storage_client=app.state.storage_client,
                 keystore=app.state.keystore,
                 max_attempts=settings.max_archival_attempts,
+                workflow_client=app.state.workflow_client,
             )
         except Exception:
             logger.exception(
@@ -225,6 +227,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     app.state.document_client = DocumentClient(settings.document_service_base_url)
     app.state.rendering_client = RenderingClient(settings.rendering_service_base_url)
+    app.state.workflow_client = WorkflowClient(settings.workflow_service_base_url)
     app.state.storage_client = StorageClient(settings.storage_service_base_url)
     app.state.object_type_client = ObjectTypeClient(settings.object_type_service_base_url)
     app.state.case_client = CaseClient(settings.case_service_base_url)
@@ -321,6 +324,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         "app.state.rendering_client.close", app.state.rendering_client.close()
     )
     await bounded_shutdown_step("app.state.storage_client.close", app.state.storage_client.close())
+    await bounded_shutdown_step(
+        "app.state.workflow_client.close", app.state.workflow_client.close()
+    )
     await bounded_shutdown_step(
         "app.state.object_type_client.close", app.state.object_type_client.close()
     )

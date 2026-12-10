@@ -507,3 +507,15 @@ right itself. Writes (retry) stay checked.
 
 `document.created` with `medium: "paper"` is skipped: there is no version. The first scan arrives as
 `document.version.created` and is rendered as usual.
+
+## Zeichnungsleiste (P109-S4b, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md) Decision 3)
+
+- **Export sheet:** `POST /render/export/document` takes an optional `signatures` form field (a JSON list
+  of closed circulation steps). The history sheet then gets a section „Zeichnungsleiste": step, person
+  (with „i.A." or „i.V. für"), outcome, Votum, time, the version seen („Papier" for a paper item).
+  The sheet is tagged like the history; the reportlab fallback carries the same table.
+- **Archive copy:** `POST /render/signing-strip` (file, title, signatures) appends the Zeichnungsleiste as
+  a page of its own - PDF/A-1b and tagged via LibreOffice, with the structure trees merged
+  (`export_pdf.merge_sheet`, split out of `build_document_export`), no page footer. Without signatures
+  the PDF comes back unchanged.
+- **Tests:** `test_api.py` (+2), `test_tagged_pdf.py` (+1).

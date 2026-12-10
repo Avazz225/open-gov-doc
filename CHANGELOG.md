@@ -9,6 +9,13 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Signatures in PDFs, route presets, signing rules in packages** (P109-S4b, [ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md);
+  workflow-, rendering-, document-, archival-, config-service, user-ui, eGov package 1.6.0):
+  - a document's PDF export lists who co-signed, approved or signed it in its circulations, with Votum
+    and the version they saw. Its archive copy gets the same list as its last page;
+  - circulations can start from route presets, and the eGov package brings three of them;
+  - route presets and signing authority rules travel in configuration packages.
+
 - **Working circulation routes in the user interface** (P109-S4, [ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md);
   workflow-, notification-service, user-ui):
   - the route editor shows parallel steps as one position. Steps can be added beside the current or

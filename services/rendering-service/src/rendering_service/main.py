@@ -31,11 +31,14 @@ from rendering_service.document_client import DocumentServiceClient
 from rendering_service.export_pdf import (
     ExportHistoryEntry,
     FolderExportEntry,
+    SignatureEntry,
     build_document_export,
     build_folder_export,
     is_tagged_pdf,
+    merge_sheet,
     pdf_accessibility_issues,
     render_history_pdf,
+    render_signing_strip_pdf,
 )
 from rendering_service.export_pdf import (
     _render_toc_pdf as render_toc_pdf,
@@ -51,7 +54,7 @@ from rendering_service.redaction import (
 )
 from rendering_service.renderers._libreoffice import ConversionError, convert_via_libreoffice
 from rendering_service.renderers.pdf_archive import PdfArchiveRenderer
-from rendering_service.schemas import ExportHistoryEntryIn, RenditionOut
+from rendering_service.schemas import ExportHistoryEntryIn, RenditionOut, SignatureEntryIn
 from rendering_service.separator_sheet import separator_codes_png, separator_sheet_pdf
 from rendering_service.settings import Settings
 from rendering_service.storage_client import StorageClient
@@ -682,6 +685,7 @@ async def render_export_document(
     history_position: str = Form(...),
     history: str = Form("[]"),
     annotations: str = Form("[]"),
+    signatures: str = Form("[]"),
     x_dms_principal: str = Header(default=""),
 ) -> Response:
     """Pass A of the PDF export feature (post-roadmap phase 28, ADR 0107) -
@@ -699,6 +703,7 @@ async def render_export_document(
         entries_in = [ExportHistoryEntryIn.model_validate(item) for item in json.loads(history)]
     except (json.JSONDecodeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=f"history ungültig: {exc}") from exc
+    signature_entries = _parse_signatures(signatures)
     try:
         annotation_entries = json.loads(annotations)
         if not isinstance(annotation_entries, list):
@@ -727,10 +732,10 @@ async def render_export_document(
     # P105-S24 (ADR 0286): the history sheet as a tagged German PDF; the old
     # untagged reportlab sheet if LibreOffice fails, so the export still works.
     try:
-        history_pdf = await tagged_pdf.history_pdf(title, history_entries)
+        history_pdf = await tagged_pdf.history_pdf(title, history_entries, signature_entries)
     except Exception as exc:  # noqa: BLE001 - any LibreOffice failure falls back
         logger.warning("Tagged history sheet failed, using the untagged one: %s", exc)
-        history_pdf = render_history_pdf(title, history_entries)
+        history_pdf = render_history_pdf(title, history_entries, signature_entries)
     # P102-S3 (ADR 0275 Decision 6): annotations onto the document's own
     # pages, before the history pages shift the numbering.
     document_pdf = add_annotations(converted.data, annotation_entries)
@@ -741,6 +746,42 @@ async def render_export_document(
         title=title,
     )
     return Response(content=export_pdf, media_type="application/pdf")
+
+
+def _parse_signatures(signatures: str) -> list[SignatureEntry]:
+    try:
+        entries = [SignatureEntryIn.model_validate(item) for item in json.loads(signatures)]
+    except (json.JSONDecodeError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=f"signatures ungültig: {exc}") from exc
+    return [SignatureEntry(**entry.model_dump()) for entry in entries]
+
+
+@app.post("/render/signing-strip")
+async def render_signing_strip(
+    file: UploadFile = File(...),
+    title: str = Form(...),
+    signatures: str = Form(...),
+    x_dms_principal: str = Header(default=""),
+) -> Response:
+    """The Zeichnungsleiste as a last page of an already-PDF document (P109-S4b,
+    ADR 0293 Decision 3) - archival-service appends it to the archive copy
+    of a document that circulations saw. The stored version and its
+    rendition stay unchanged; without signatures the PDF comes back as is."""
+    await _require_rendering_permission(x_dms_principal, access_type="write")
+    entries = _parse_signatures(signatures)
+    data = await file.read()
+    if not entries:
+        return Response(content=data, media_type="application/pdf")
+    try:
+        strip = await tagged_pdf.signing_strip_pdf(title, entries)
+    except Exception as exc:  # noqa: BLE001 - any LibreOffice failure falls back
+        logger.warning("Tagged signing strip failed, using the untagged one: %s", exc)
+        strip = render_signing_strip_pdf(title, entries)
+    try:
+        merged = merge_sheet(data, strip, position="after", title=title)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Kein lesbares PDF: {exc}") from exc
+    return Response(content=merged, media_type="application/pdf")
 
 
 async def _tagged_toc(entries_with_offsets: list[tuple[str, int]]) -> bytes:

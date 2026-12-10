@@ -231,3 +231,18 @@ Arbeitsvorrat, folder classes referenced by name.
 - **Applying it alone:** `dms config compare packages/egov/config.json --category object_types`, then
   `dms config import … --category object_types`. Entries of the other types don't name
   `einvoice_default`, so an import leaves that setting alone elsewhere.
+
+## Geschäftsgang (Part 8, P109-S4b, version 1.6.0)
+
+[ADR 0293](../../docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md).
+
+- **Route presets** (`route_presets`), the routes an initiator starts an Umlaufmappe from:
+  - „Mitzeichnung und Schlusszeichnung": two co-signatures in parallel, then the final signature;
+  - „Votum und Billigung": a Votum, then the approval;
+  - „Kenntnisnahme": for information.
+- **People are left open.** Whoever starts the circulation fills them in; an installation can save its
+  own presets with fixed people or groups.
+- **No signing rules.** Who may give the Schlusszeichnung is the installation's decision (admin page
+  „Zeichnungsbefugnisse"). A rule restricts its document types as soon as it exists, so the package
+  ships none. The `signing_authority_rules` category still carries an installation's rules from one
+  system to another.

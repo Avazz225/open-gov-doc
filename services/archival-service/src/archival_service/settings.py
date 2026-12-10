@@ -87,6 +87,8 @@ class Settings(BaseServiceSettings):
     # Evidence-preserving storage (P104-S2, ADR 0279).
     # Signatures and validation reports for the package's credentials.
     signature_service_base_url: str = "http://localhost:8017"
+    # Zeichnungsleiste page of an archive copy (P109-S4b, ADR 0293).
+    workflow_service_base_url: str = "http://localhost:8014"
     # How often the preservation queue is worked off; short, because a
     # manual or event-driven submission should not wait an hour.
     preservation_poll_interval_seconds: int = 60

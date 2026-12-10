@@ -638,3 +638,17 @@ None yet — follows in Phase 11.
   service delegations; the person, their groups and roles) with `deputy_for` - the value for
   `on_behalf_of_principal_id`.
 - **Tests:** `test_signing_authority.py` (6).
+
+### Route presets and signatures per document (P109-S4b, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md) Decision 3)
+
+- **Presets** (table `route_preset`, no migration step - `create_all` adds it): a named route an
+  initiator starts from. Steps are route entries whose person or group may stay empty.
+  - `GET /route-presets` (`workflow.write`, everyone who may start a circulation);
+  - `PUT /route-presets/{name}` creates or replaces, `DELETE /route-presets/{name}`
+    (`admin.object_config`, like process definitions); events `workflow.route_preset.saved|deleted`.
+  - Travels as the config category `route_presets`; the eGov package ships three.
+- **`GET /route-signatures?document_id=`** (services only): every closed step whose `versions_seen`
+  names the document, oldest first, with the version seen - for the Zeichnungsleiste page of the PDF
+  export (document-service) and the archive copy (archival-service).
+- **Tests:** `test_route_presets.py` (3).
+

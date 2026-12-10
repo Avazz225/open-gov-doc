@@ -882,6 +882,9 @@ services:
       DMS_AUDIT_SERVICE_BASE_URL: http://audit-service:8000
       # Office properties (P108-S7, ADR 0292): names of contact attributes.
       DMS_CONTACT_SERVICE_BASE_URL: http://contact-service:8000
+      # Zeichnungsleiste on the export sheet (P109-S4b, ADR 0293): the
+      # circulation steps that saw a document. On demand, no depends_on.
+      DMS_WORKFLOW_SERVICE_BASE_URL: http://workflow-service:8000
     ports:
       - "127.0.0.1:${DOCUMENT_SERVICE_PORT:-8006}:8000"
     depends_on:
@@ -1669,6 +1672,8 @@ services:
       # from document/case events, audit events, signatures for the packages.
       DMS_NATS_URL: ${NATS_URL:-nats://nats:4222}
       DMS_SIGNATURE_SERVICE_BASE_URL: http://signature-service:8000
+      # Zeichnungsleiste page of an archive copy (P109-S4b, ADR 0293).
+      DMS_WORKFLOW_SERVICE_BASE_URL: http://workflow-service:8000
       # Aussonderung to the competent archive (P105-S14, ADR 0285): folder-
       # service's hooks, the run's message files, and the watched exchange
       # folder (`ausgang/`, `eingang/`) - used when the configuration's

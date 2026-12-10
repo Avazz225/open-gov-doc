@@ -694,6 +694,94 @@ async def apply_org_unit_role_links(
     return result
 
 
+async def apply_route_presets(client: WorkflowServiceClient, entries: list) -> CategoryResult:
+    """Upsert by `name` (P109-S4b, ADR 0293); an unchanged preset is
+    `skipped`. workflow-service normalises the steps, so the comparison is
+    against what it returned."""
+    result = CategoryResult()
+    existing = {p["name"]: p for p in await client.list_route_presets()}
+    for entry in entries:
+        try:
+            payload = {"description": entry.description, "steps": entry.steps}
+            current = existing.get(entry.name)
+            if current is None:
+                await client.put_route_preset(entry.name, payload)
+                result.created += 1
+            elif _same_preset(entry, current):
+                result.skipped += 1
+            else:
+                await client.put_route_preset(entry.name, payload)
+                result.updated += 1
+        except Exception as exc:  # noqa: BLE001
+            result.errors.append(f"{entry.name}: {_error_detail(exc)}")
+    return result
+
+
+_PRESET_STEP_DEFAULTS = {"assignee_type": "principal", "assignee": None, "note": None,
+                         "parallel": False}  # fmt: skip
+
+
+def _same_preset(entry, current: dict) -> bool:
+    """Whether `entry` already matches the stored preset `current`."""
+    if (entry.description or None) != (current.get("description") or None):
+        return False
+    steps = [{**_PRESET_STEP_DEFAULTS, **step} for step in entry.steps]
+    for step in steps:
+        if step.get("kind") == "zeichnen":
+            step["kind"] = "schlusszeichnen"
+        if not (step.get("assignee") or "").strip():
+            step["assignee"] = None
+    stored = [{k: s.get(k) for k in ("kind", *_PRESET_STEP_DEFAULTS)} for s in current["steps"]]
+    wanted = [{k: s.get(k) for k in ("kind", *_PRESET_STEP_DEFAULTS)} for s in steps]
+    return stored == wanted
+
+
+async def apply_signing_rules(
+    client: PermissionServiceClient, object_type_client: ObjectTypeServiceClient, entries: list
+) -> CategoryResult:
+    """P109-S4b (ADR 0293): a rule is the same by document type, principal
+    type and name. Unchanged → `skipped`; changed kinds, Vorbehalt or note
+    replace it (permission-service has no update). A type this installation
+    doesn't know is an error for that rule - dropping the type would widen
+    the rule to every type."""
+    result = CategoryResult()
+    ids = {t["name"]: t["id"] for t in await object_type_client.list_object_types()}
+    existing = {
+        (r["object_type_id"], r["principal_type"], r["principal_name"]): r
+        for r in await client.list_signing_rules()
+    }
+    for entry in entries:
+        try:
+            if entry.object_type is not None and entry.object_type not in ids:
+                raise ValueError(f"Objekttyp {entry.object_type!r} gibt es hier nicht")
+            type_id = ids.get(entry.object_type) if entry.object_type is not None else None
+            payload = {
+                "object_type_id": type_id,
+                "kinds": sorted(entry.kinds),
+                "principal_type": entry.principal_type,
+                "principal_name": entry.principal_name,
+                "reserved": entry.reserved,
+                "note": entry.note,
+            }
+            current = existing.get((type_id, entry.principal_type, entry.principal_name))
+            if current is None:
+                await client.create_signing_rule(payload)
+                result.created += 1
+            elif (sorted(current["kinds"]), current["reserved"], current.get("note") or "") == (
+                payload["kinds"],
+                payload["reserved"],
+                payload["note"],
+            ):
+                result.skipped += 1
+            else:
+                await client.delete_signing_rule(current["id"])
+                await client.create_signing_rule(payload)
+                result.updated += 1
+        except Exception as exc:  # noqa: BLE001
+            result.errors.append(f"{entry.name}: {_error_detail(exc)}")
+    return result
+
+
 async def apply_import(
     doc: ConfigDocument,
     *,
@@ -815,5 +903,12 @@ async def apply_import(
     ):
         results["handover_targets"] = await apply_handover_targets(
             integration_client, doc.handover_targets
+        )
+    # P109-S4b: after `object_types`, whose names the rules use.
+    if "route_presets" in categories and doc.route_presets is not None:
+        results["route_presets"] = await apply_route_presets(workflow_client, doc.route_presets)
+    if "signing_authority_rules" in categories and doc.signing_authority_rules is not None:
+        results["signing_authority_rules"] = await apply_signing_rules(
+            permission_client, object_type_client, doc.signing_authority_rules
         )
     return results

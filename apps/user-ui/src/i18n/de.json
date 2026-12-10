@@ -937,7 +937,15 @@
     "closeSubmit": "Abschließen",
     "closed": "Schritt abgeschlossen.",
     "closedBack": "Schritt abgeschlossen – die Mappe geht an den Verfasser zurück.",
-    "recallOf": "{name} zurückholen …"
+    "recallOf": "{name} zurückholen …",
+    "preset": "Vorlage",
+    "noPreset": "Ohne Vorlage",
+    "presetHint": "Eine Vorlage füllt den Laufweg; offene Zuständige tragen Sie ein.",
+    "openAssignee": "noch offen",
+    "assignPerson": "Benutzername für Schritt {number}",
+    "assignGroup": "Gruppe für Schritt {number}",
+    "assign": "Übernehmen",
+    "openStepsHint": "Tragen Sie für jeden offenen Schritt eine Person oder Gruppe ein."
   },
   "annotations": {
     "tools": "Werkzeuge für Anmerkungen",

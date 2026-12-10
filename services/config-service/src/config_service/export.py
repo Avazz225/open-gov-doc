@@ -37,7 +37,9 @@ from config_service.schemas import (
     OrgUnitExport,
     OrgUnitRoleLinkExport,
     RoleExport,
+    RoutePresetExport,
     SensorConfigExport,
+    SigningAuthorityRuleExport,
     StructureConfigExport,
     ValueListEntryExport,
     ValueListExport,
@@ -374,6 +376,35 @@ async def export_org_unit_role_links(
     return result
 
 
+async def export_route_presets(client: WorkflowServiceClient) -> list[RoutePresetExport]:
+    """P109-S4b (ADR 0293): the route presets, by name."""
+    return [
+        RoutePresetExport(name=p["name"], description=p.get("description"), steps=p["steps"])
+        for p in await client.list_route_presets()
+    ]
+
+
+async def export_signing_rules(
+    client: PermissionServiceClient, object_type_client: ObjectTypeServiceClient
+) -> list[SigningAuthorityRuleExport]:
+    """P109-S4b (ADR 0293): the signing authority rules, with the document
+    type by name - ids are local to an installation."""
+    names = {t["id"]: t["name"] for t in await object_type_client.list_object_types()}
+    return [
+        SigningAuthorityRuleExport(
+            object_type=names.get(rule["object_type_id"], str(rule["object_type_id"]))
+            if rule["object_type_id"] is not None
+            else None,
+            kinds=sorted(rule["kinds"]),
+            principal_type=rule["principal_type"],
+            principal_name=rule["principal_name"],
+            reserved=rule["reserved"],
+            note=rule.get("note") or "",
+        )
+        for rule in await client.list_signing_rules()
+    ]
+
+
 async def build_export(
     *,
     categories: set[str],
@@ -443,4 +474,10 @@ async def build_export(
         doc.audit_retention = await export_audit_retention(audit_client)
     if "handover_targets" in categories and integration_client is not None:
         doc.handover_targets = await export_handover_targets(integration_client)
+    if "route_presets" in categories:
+        doc.route_presets = await export_route_presets(workflow_client)
+    if "signing_authority_rules" in categories:
+        doc.signing_authority_rules = await export_signing_rules(
+            permission_client, object_type_client
+        )
     return doc

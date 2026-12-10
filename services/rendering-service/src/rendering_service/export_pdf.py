@@ -2,6 +2,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from io import BytesIO
+from xml.sax.saxutils import escape as xml_escape
 
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (
@@ -149,7 +150,102 @@ class ExportHistoryEntry:
     action: str
 
 
-def render_history_pdf(document_title: str, entries: list[ExportHistoryEntry]) -> bytes:
+# Zeichnungsleiste (P109-S4b, ADR 0293 Decision 3): the closed circulation
+# steps that saw a document, as a section of its export sheet and as a page
+# of its archive copy. German labels, like the rest of the sheet.
+SIGNATURE_KIND_LABELS = {
+    "mitzeichnen": "Mitzeichnung",
+    "votum": "Votum",
+    "kenntnis": "Kenntnisnahme",
+    "bearbeiten": "Bearbeitung",
+    "billigen": "Billigung",
+    "schlusszeichnen": "Schlusszeichnung",
+    "zeichnen": "Schlusszeichnung",
+    "ruecklauf": "Rücklauf",
+}
+SIGNATURE_OUTCOME_LABELS = {
+    "mitgezeichnet": "mitgezeichnet",
+    "mitgezeichnet_mit_anmerkung": "mit Anmerkung mitgezeichnet",
+    "verweigert": "Mitzeichnung verweigert",
+    "gebilligt": "gebilligt",
+    "nicht_gebilligt": "nicht gebilligt",
+    "gezeichnet": "gezeichnet",
+    "zurueckgegeben": "zurückgegeben",
+    "erledigt": "erledigt",
+    "erneut_vorlegen": "erneut vorgelegt",
+    "beenden": "beendet",
+}
+SIGNATURE_HEADERS = ["Schritt", "Person", "Ergebnis", "Votum", "Zeitpunkt", "Gesehene Fassung"]
+SIGNING_STRIP_HEADING = "Zeichnungsleiste"
+
+
+@dataclass
+class SignatureEntry:
+    kind: str
+    outcome: str | None
+    votum: str | None
+    closed_by: str | None
+    closed_at: datetime | None
+    signing_basis: str | None = None
+    acting_for: str | None = None
+    version_number: int | None = None
+
+
+def signature_rows(entries: list[SignatureEntry]) -> list[list[str]]:
+    """One row per signature: kind, who (with „i.A."/„i.V. für"), outcome,
+    Votum, when, the version seen (0 = a paper item)."""
+    rows = []
+    for e in entries:
+        who = e.closed_by or "–"
+        if e.signing_basis == "i.V." and e.acting_for:
+            who = f"{who} i.V. für {e.acting_for}"
+        elif e.signing_basis == "i.A.":
+            who = f"i.A. {who}"
+        if e.version_number is None:
+            seen = "–"
+        elif e.version_number == 0:
+            seen = "Papier"
+        else:
+            seen = f"Version {e.version_number}"
+        rows.append(
+            [
+                SIGNATURE_KIND_LABELS.get(e.kind, e.kind),
+                who,
+                SIGNATURE_OUTCOME_LABELS.get(e.outcome or "", e.outcome or "–"),
+                e.votum or "–",
+                e.closed_at.strftime("%d.%m.%Y %H:%M UTC") if e.closed_at else "–",
+                seen,
+            ]
+        )
+    return rows
+
+
+def _signature_elements(entries: list[SignatureEntry], styles) -> list:
+    normal = styles["Normal"]
+    rows = [SIGNATURE_HEADERS] + [
+        [Paragraph(xml_escape(cell), normal) for cell in row] for row in signature_rows(entries)
+    ]
+    table = Table(rows, hAlign="LEFT", colWidths=[80, 90, 80, 120, 80, 70])
+    table.setStyle(_TABLE_STYLE)
+    return [Paragraph(SIGNING_STRIP_HEADING, styles["Heading2"]), Spacer(1, 6), table]
+
+
+def render_signing_strip_pdf(document_title: str, entries: list[SignatureEntry]) -> bytes:
+    """The untagged fallback of the archive copy's Zeichnungsleiste page."""
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4)
+    styles = getSampleStyleSheet()
+    elements = [Paragraph(xml_escape(f"Zeichnungsleiste: {document_title}"), styles["Heading1"])]
+    elements += _signature_elements(entries, styles)[1:]
+    doc.build(elements)
+    return buffer.getvalue()
+
+
+def render_history_pdf(
+    document_title: str,
+    entries: list[ExportHistoryEntry],
+    signatures: list[SignatureEntry] | None = None,
+) -> bytes:
     """Renders a document's export history as a simple table (Phase 28) -
     same reportlab platypus idiom as reporting-service's `to_pdf`
     (Table+TableStyle). Fed from audit-service's existing `document.exported`
@@ -172,6 +268,8 @@ def render_history_pdf(document_title: str, entries: list[ExportHistoryEntry]) -
         elements.append(table)
     else:
         elements.append(Paragraph("Noch kein Export verzeichnet.", styles["Normal"]))
+    if signatures:
+        elements += [Spacer(1, 12), *_signature_elements(signatures, styles)]
     doc.build(elements)
     return buffer.getvalue()
 
@@ -220,6 +318,18 @@ def build_document_export(
     is never tagged (rendered by `render_history_pdf`/reportlab, which
     cannot produce a structure tree) - only the document's own tags, if
     any, are ever at stake here."""
+    merged = merge_sheet(document_pdf, history_pdf, position=history_position, title=title)
+    return _stamp_footer(merged, label_for_page=lambda i, n: f"Seite {i + 1} von {n}", y=16)
+
+
+def merge_sheet(
+    document_pdf: bytes, history_pdf: bytes, *, position: str, title: str | None
+) -> bytes:
+    """A generated sheet before or after a document's pages, keeping a tagged
+    document's structure tree (see `build_document_export`). Also used for
+    the Zeichnungsleiste page of an archive copy (P109-S4b), without the page
+    footer."""
+    history_position = position
     reader = PdfReader(BytesIO(document_pdf))
     history_reader = PdfReader(BytesIO(history_pdf))
     if is_tagged_pdf(history_pdf):
@@ -253,8 +363,7 @@ def build_document_export(
             writer.append(BytesIO(history_pdf))
     buffer = BytesIO()
     writer.write(buffer)
-    merged = buffer.getvalue()
-    return _stamp_footer(merged, label_for_page=lambda i, n: f"Seite {i + 1} von {n}", y=16)
+    return buffer.getvalue()
 
 
 @dataclass

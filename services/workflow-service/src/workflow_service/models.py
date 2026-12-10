@@ -403,3 +403,20 @@ class CirculationStep(Base):
     # `acting_for`); `None` where no rule restricts the documents' types.
     signing_basis: Mapped[str | None] = mapped_column(String(8), nullable=True)
     acting_for: Mapped[str | None] = mapped_column(String(256), nullable=True)
+
+
+class RoutePreset(Base):
+    """A route preset (P109-S4b, ADR 0293 Decision 3): a named route an
+    initiator starts a circulation from - e.g. parallel Mitzeichnung, then the
+    Schlusszeichnung. ``steps`` are route entries whose ``assignee`` may be
+    left empty for the initiator to fill in. Travels in configuration
+    packages by ``name``."""
+
+    __tablename__ = "route_preset"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), unique=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    steps: Mapped[list] = mapped_column(JSON, nullable=False)
+    updated_by: Mapped[str] = mapped_column(String(256), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

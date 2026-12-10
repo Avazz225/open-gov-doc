@@ -30,6 +30,8 @@ class Settings(BaseServiceSettings):
     case_service_base_url: str = "http://localhost:8016"
     # Office properties (P108-S7): display names of `contact` attributes.
     contact_service_base_url: str = "http://localhost:8039"
+    # Zeichnungsleiste on the export sheet (P109-S4b, ADR 0293).
+    workflow_service_base_url: str = "http://localhost:8014"
     teamspace_service_base_url: str = "http://localhost:8032"
     form_letter_poll_interval_seconds: float = 3.0
     # Where the admin UI looks for template documents first (P102-S6) - the

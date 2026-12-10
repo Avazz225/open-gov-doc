@@ -119,6 +119,52 @@ def test_export_document_returns_a_pdf_with_document_and_history_sections(client
     assert response.content.startswith(b"%PDF")
 
 
+class _FakeWorkflow:
+    def __init__(self, signatures=None, fail=False):
+        self.signatures = signatures or []
+        self.fail = fail
+        self.asked: list[str] = []
+
+    async def route_signatures(self, document_id):
+        self.asked.append(document_id)
+        if self.fail:
+            raise httpx.ConnectError("workflow-service down")
+        return self.signatures
+
+    async def close(self):
+        pass
+
+
+def test_export_sheet_carries_the_signing_strip(client, monkeypatch):
+    """P109-S4b (ADR 0293): the circulation steps that saw the document are
+    on its export sheet; without workflow-service the export still works."""
+    principal = f"principal-{uuid.uuid4().hex[:8]}"
+    _grant_document_read(principal)
+    document_id = upload(client).json()["id"]
+    fake = _FakeWorkflow(
+        [{"kind": "schlusszeichnen", "outcome": "gezeichnet", "votum": None,
+          "closed_by": "dora", "closed_at": "2026-12-02T09:00:00Z", "signing_basis": "i.A.",
+          "acting_for": None, "version_number": 1, "instance_id": "i", "step_id": "s",
+          "business_key": None}]
+    )  # fmt: skip
+    monkeypatch.setattr(app.state, "workflow_client", fake)
+    response = client.post(
+        f"/documents/{document_id}/export", headers={"X-DMS-Principal": principal}
+    )
+    assert response.status_code == 200
+    assert fake.asked == [document_id]
+    text = " ".join(page.extract_text() for page in PdfReader(BytesIO(response.content)).pages)
+    assert "Zeichnungsleiste" in text and "i.A. dora" in text
+
+    monkeypatch.setattr(app.state, "workflow_client", _FakeWorkflow(fail=True))
+    response = client.post(
+        f"/documents/{document_id}/export", headers={"X-DMS-Principal": principal}
+    )
+    assert response.status_code == 200
+    text = " ".join(page.extract_text() for page in PdfReader(BytesIO(response.content)).pages)
+    assert "Zeichnungsleiste" not in text
+
+
 def test_export_document_rejects_invalid_history_position(client):
     principal = f"principal-{uuid.uuid4().hex[:8]}"
     _grant_document_read(principal)

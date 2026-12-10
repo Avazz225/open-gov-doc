@@ -3,9 +3,9 @@
   "exported_at": "2026-08-11T00:00:00Z",
   "manifest": {
     "name": "eGov-Konfigurationspaket",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "compatibility_range": ">=1.0",
-    "description": "Standardkonfiguration für die deutsche öffentliche Verwaltung (Konzept 14.2) - vollständig: Aktenplan-Objekttyp-Hierarchie (Abteilung → Aktenplan → Akte, plus Handakte/Arbeitsvorrat als weitere Ordnerklassen), Aktenzeichen-Format, nach Verschlusssachen-Einstufung differenzierte Aufbewahrungs-/Aussonderungsfristen, alle vier VS-Einstufungsstufen demonstriert (VS-NfD/VS-VERTRAULICH/GEHEIM/STRENG GEHEIM, je mit passendem Mindest-Signaturniveau und verpflichtender Löschbegründung) (Teil 1, P17-S2, erweitert Phase 80 Session 1); Poststelle-Rollenvorlage, BPMN-Prozessvorlagen für Umlaufmappen (Freigabe/Kenntnisnahme/Aufgabe), Vier-Augen-Vorbelegung für sensible Aktionstypen (inkl. Rollen-Neuanlage), bundeseinheitlicher und landesspezifischer Geschäftskalender, erweiterte domänengetrennte Admin-Rollen (Teil 2, P17-S3); admin-kuratierter Löschgrund-Katalog sowie Organisationseinheiten mit automatischer Rollenzuweisung (Amtsleitung/Registratur, Teil 3, Phase 80 Session 2); Vier-Augen-Vorbelegung auch für Rollenänderungen und die AD-Gruppen-Zuordnung sowie Ausgabe-Stempel (QR mit Aktenzeichen und Dokument-ID) für PDF-Exporte (Teil 5, P89-S3). Ablagestruktur (Teil 6, P91-S2b): Abteilung lässt nur Aktenplan/Handakte/Arbeitsvorrat zu, Aktenplan nur die Akten-Typen (Vorgabe „Akte“); Strukturvorlage „Aktenplan-Grundgerüst“. Der Durchsetzungsmodus bleibt Sache der Installation. E-Rechnungen (Teil 7, P103-S2): Dokumenttyp „Eingangsrechnung“ als Typ für erkannte E-Rechnungen (XRechnung, ZUGFeRD/Factur-X), dessen Attribute aus den Rechnungsdaten gefüllt werden – über anpassbare Zuordnungen, nicht fest verdrahtet; Aufbewahrung 8 Jahre als Vorgabe.",
+    "description": "Standardkonfiguration für die deutsche öffentliche Verwaltung (Konzept 14.2) - vollständig: Aktenplan-Objekttyp-Hierarchie (Abteilung → Aktenplan → Akte, plus Handakte/Arbeitsvorrat als weitere Ordnerklassen), Aktenzeichen-Format, nach Verschlusssachen-Einstufung differenzierte Aufbewahrungs-/Aussonderungsfristen, alle vier VS-Einstufungsstufen demonstriert (VS-NfD/VS-VERTRAULICH/GEHEIM/STRENG GEHEIM, je mit passendem Mindest-Signaturniveau und verpflichtender Löschbegründung) (Teil 1, P17-S2, erweitert Phase 80 Session 1); Poststelle-Rollenvorlage, BPMN-Prozessvorlagen für Umlaufmappen (Freigabe/Kenntnisnahme/Aufgabe), Vier-Augen-Vorbelegung für sensible Aktionstypen (inkl. Rollen-Neuanlage), bundeseinheitlicher und landesspezifischer Geschäftskalender, erweiterte domänengetrennte Admin-Rollen (Teil 2, P17-S3); admin-kuratierter Löschgrund-Katalog sowie Organisationseinheiten mit automatischer Rollenzuweisung (Amtsleitung/Registratur, Teil 3, Phase 80 Session 2); Vier-Augen-Vorbelegung auch für Rollenänderungen und die AD-Gruppen-Zuordnung sowie Ausgabe-Stempel (QR mit Aktenzeichen und Dokument-ID) für PDF-Exporte (Teil 5, P89-S3). Ablagestruktur (Teil 6, P91-S2b): Abteilung lässt nur Aktenplan/Handakte/Arbeitsvorrat zu, Aktenplan nur die Akten-Typen (Vorgabe „Akte“); Strukturvorlage „Aktenplan-Grundgerüst“. Der Durchsetzungsmodus bleibt Sache der Installation. E-Rechnungen (Teil 7, P103-S2): Dokumenttyp „Eingangsrechnung“ als Typ für erkannte E-Rechnungen (XRechnung, ZUGFeRD/Factur-X), dessen Attribute aus den Rechnungsdaten gefüllt werden – über anpassbare Zuordnungen, nicht fest verdrahtet; Aufbewahrung 8 Jahre als Vorgabe. Geschäftsgang (Teil 8, P109-S4b): Laufweg-Vorlagen „Mitzeichnung und Schlusszeichnung“ (zwei Mitzeichnungen parallel, dann die Schlusszeichnung), „Votum und Billigung“ und „Kenntnisnahme“ – die Zuständigen trägt, wer den Umlauf startet.",
     "origin": "dms-project",
     "license": "MIT"
   },
@@ -972,6 +972,45 @@
           }
         ]
       }
+    }
+  ],
+  "route_presets": [
+    {
+      "name": "Mitzeichnung und Schlusszeichnung",
+      "description": "Zwei Mitzeichnungen parallel, danach die Schlusszeichnung (eGov-Paket, P109-S4b)",
+      "steps": [
+        {
+          "kind": "mitzeichnen"
+        },
+        {
+          "kind": "mitzeichnen",
+          "parallel": true
+        },
+        {
+          "kind": "schlusszeichnen"
+        }
+      ]
+    },
+    {
+      "name": "Votum und Billigung",
+      "description": "Ein Votum, danach die Billigung (eGov-Paket, P109-S4b)",
+      "steps": [
+        {
+          "kind": "votum"
+        },
+        {
+          "kind": "billigen"
+        }
+      ]
+    },
+    {
+      "name": "Kenntnisnahme",
+      "description": "Zur Kenntnis an eine Person oder Gruppe (eGov-Paket, P109-S4b)",
+      "steps": [
+        {
+          "kind": "kenntnis"
+        }
+      ]
     }
   ]
 }

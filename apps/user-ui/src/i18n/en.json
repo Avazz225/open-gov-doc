@@ -937,7 +937,15 @@
     "closeSubmit": "Close",
     "closed": "Step closed.",
     "closedBack": "Step closed – the folder goes back to its author.",
-    "recallOf": "Recall {name} …"
+    "recallOf": "Recall {name} …",
+    "preset": "Preset",
+    "noPreset": "No preset",
+    "presetHint": "A preset fills the route; you fill in the open assignees.",
+    "openAssignee": "still open",
+    "assignPerson": "Username for step {number}",
+    "assignGroup": "Group for step {number}",
+    "assign": "Apply",
+    "openStepsHint": "Fill in a person or group for every open step."
   },
   "annotations": {
     "tools": "Annotation tools",

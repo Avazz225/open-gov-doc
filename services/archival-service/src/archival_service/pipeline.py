@@ -2,6 +2,7 @@ import hashlib
 import logging
 from datetime import UTC, datetime
 
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from archival_service import crypto, repository
@@ -10,6 +11,7 @@ from archival_service.clients import (
     ObjectTypeClient,
     RenderingClient,
     StorageClient,
+    WorkflowClient,
 )
 from archival_service.keystore import KeyStore
 from archival_service.models import ArchivalTransfer
@@ -52,6 +54,7 @@ async def _advance_locked(
     object_type_client: ObjectTypeClient,
     storage_client: StorageClient,
     keystore: KeyStore,
+    workflow_client: WorkflowClient | None = None,
 ) -> bool:
     """Sucht die vom regulaeren Rendition-Pipeline erzeugte `pdf_archive`-
     Ersatzdarstellung, verschluesselt sie optional und schreibt sie auf die
@@ -72,6 +75,20 @@ async def _advance_locked(
         return False
 
     content = await rendering_client.download_rendition_content(rendition["id"])
+    if workflow_client is not None:
+        # P109-S4b (ADR 0293 Decision 3): the Zeichnungsleiste as the archive
+        # copy's last page - the stored version and its rendition stay as
+        # they are. workflow-service unreachable: no progress, next tick
+        # tries again, so no copy goes to the archive without its signatures.
+        try:
+            signatures = await workflow_client.route_signatures(transfer.document_id)
+        except httpx.HTTPError:
+            logger.warning("route_signatures_unavailable", exc_info=True)
+            return False
+        if signatures:
+            content = await rendering_client.append_signing_strip(
+                content, title=document.get("title") or transfer.document_id, signatures=signatures
+            )
 
     encrypted = False
     key_id = None
@@ -137,6 +154,7 @@ async def advance_transfer(
     object_type_client: ObjectTypeClient,
     storage_client: StorageClient,
     keystore: KeyStore,
+    workflow_client: WorkflowClient | None = None,
 ) -> None:
     """Bewegt einen Transfer um so viele Phasen weiter, wie in diesem Tick
     moeglich sind (jede Phase wird einzeln committet - ein Absturz mitten
@@ -159,6 +177,7 @@ async def advance_transfer(
             object_type_client=object_type_client,
             storage_client=storage_client,
             keystore=keystore,
+            workflow_client=workflow_client,
         )
         if not progressed:
             return
@@ -180,6 +199,7 @@ async def run_active_transfers_tick(
     storage_client: StorageClient,
     keystore: KeyStore,
     max_attempts: int,
+    workflow_client: WorkflowClient | None = None,
 ) -> None:
     async with session_factory() as session:
         await discover_due_transfers(session, document_client)
@@ -196,6 +216,7 @@ async def run_active_transfers_tick(
                     object_type_client=object_type_client,
                     storage_client=storage_client,
                     keystore=keystore,
+                    workflow_client=workflow_client,
                 )
             except Exception as exc:
                 logger.exception(

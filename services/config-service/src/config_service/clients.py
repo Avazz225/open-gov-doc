@@ -127,6 +127,17 @@ class WorkflowServiceClient:
     async def close(self) -> None:
         await self._client.aclose()
 
+    # `route_presets` (P109-S4b, ADR 0293).
+    async def list_route_presets(self) -> list[dict]:
+        response = await self._client.get("/route-presets")
+        response.raise_for_status()
+        return response.json()
+
+    async def put_route_preset(self, name: str, payload: dict) -> dict:
+        response = await self._client.put(f"/route-presets/{quote(name, safe='')}", json=payload)
+        _raise_with_detail(response)
+        return response.json()
+
     async def list_latest_process_definitions(self) -> list[dict]:
         response = await self._client.get("/process-definitions")
         response.raise_for_status()
@@ -233,6 +244,22 @@ class PermissionServiceClient:
 
     async def close(self) -> None:
         await self._client.aclose()
+
+    # `signing_authority_rules` (P109-S4b, ADR 0293): no update endpoint -
+    # a changed rule is replaced.
+    async def list_signing_rules(self) -> list[dict]:
+        response = await self._client.get("/signing-authority/rules")
+        response.raise_for_status()
+        return response.json()
+
+    async def create_signing_rule(self, payload: dict) -> dict:
+        response = await self._client.post("/signing-authority/rules", json=payload)
+        _raise_with_detail(response)
+        return response.json()
+
+    async def delete_signing_rule(self, rule_id: str) -> None:
+        response = await self._client.delete(f"/signing-authority/rules/{rule_id}")
+        _raise_with_detail(response)
 
     async def has_permission(self, principal_id: str, permission: str) -> bool:
         response = await self._client.get(

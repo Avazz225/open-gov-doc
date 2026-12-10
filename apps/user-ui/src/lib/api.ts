@@ -3795,6 +3795,28 @@ export async function recallRouteStep(
   return response.json();
 }
 
+// Route presets (P109-S4b, ADR 0293): named routes an initiator starts a
+// circulation from; a step's person or group may be left open.
+export interface RoutePresetStep {
+  kind: RouteKind;
+  assignee_type: AssigneeType;
+  assignee: string | null;
+  note: string | null;
+  parallel: boolean;
+}
+
+export interface RoutePreset {
+  id: string;
+  name: string;
+  description: string | null;
+  steps: RoutePresetStep[];
+}
+
+export async function listRoutePresets(token: string): Promise<RoutePreset[]> {
+  const response = await request("workflow-service", "route-presets", {}, token);
+  return response.json();
+}
+
 // Closing one open step with its outcome and Votum (P109-S2/S4).
 export async function closeRouteStep(
   token: string,

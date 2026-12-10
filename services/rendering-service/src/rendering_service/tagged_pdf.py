@@ -95,8 +95,22 @@ def _when(value: datetime) -> str:
     return value.strftime("%d.%m.%Y %H:%M UTC")
 
 
-async def history_pdf(document_title: str, entries: list) -> bytes:
-    """The export history sheet (ADR 0107), German and tagged."""
+def _signing_strip(signatures: list) -> str:
+    """The Zeichnungsleiste section (P109-S4b, ADR 0293 Decision 3)."""
+    from rendering_service.export_pdf import (
+        SIGNATURE_HEADERS,
+        SIGNING_STRIP_HEADING,
+        signature_rows,
+    )
+
+    return f"<h2>{SIGNING_STRIP_HEADING}</h2>" + table(
+        None, SIGNATURE_HEADERS, signature_rows(signatures)
+    )
+
+
+async def history_pdf(document_title: str, entries: list, signatures: list | None = None) -> bytes:
+    """The export history sheet (ADR 0107), German and tagged; since P109-S4b
+    with the document's Zeichnungsleiste when circulations saw it."""
     title = f"Exportverlauf: {document_title}"
     if entries:
         content = table(
@@ -107,6 +121,20 @@ async def history_pdf(document_title: str, entries: list) -> bytes:
     else:
         content = "<p>Noch kein Export verzeichnet.</p>"
     body = f"<h1>{html.escape(title)}</h1>{content}"
+    if signatures:
+        body += _signing_strip(signatures)
+    return await html_to_tagged_pdf(html_page(title, body), title=title)
+
+
+async def signing_strip_pdf(document_title: str, signatures: list) -> bytes:
+    """The Zeichnungsleiste as a page of its own (P109-S4b) - appended to a
+    document's archive copy; PDF/A-1b and tagged like the other sheets."""
+    title = f"Zeichnungsleiste: {document_title}"
+    from rendering_service.export_pdf import SIGNATURE_HEADERS, signature_rows
+
+    body = f"<h1>{html.escape(title)}</h1>" + table(
+        None, SIGNATURE_HEADERS, signature_rows(signatures)
+    )
     return await html_to_tagged_pdf(html_page(title, body), title=title)
 
 

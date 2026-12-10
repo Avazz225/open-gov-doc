@@ -30,9 +30,11 @@ def _client() -> httpx.Client:
     `config-service-tests` is granted `admin.config_read` in `conftest.py`
     (`_grant_export_read_permission`), needed since `GET /config/export`/
     `POST /config/compare` are no longer ungated."""
+    # 60 s (P109-S4b): a full export reads three layouts per object type,
+    # and a long-lived dev stack holds thousands of test types (~30 s).
     return httpx.Client(
         base_url=CONFIG_SERVICE_URL,
-        timeout=30.0,
+        timeout=60.0,
         headers={"X-DMS-Principal": "config-service-tests"},
     )
 
@@ -1709,3 +1711,99 @@ def test_value_lists_travel_before_object_types():
             if found["name"] == type_name:
                 httpx.delete(f"{object_type_url}/object-types/{found['id']}", headers=admin)
         httpx.delete(f"{object_type_url}/value-lists/{name}", headers=admin)
+
+
+def test_route_presets_and_signing_rules_travel_by_name():
+    """P109-S4b (ADR 0293): presets go by name; a signing rule names its
+    document type by name and is the same rule by type and principal. An
+    unknown type is an error for that rule, an unchanged entry is skipped,
+    and a changed rule is replaced."""
+    import os
+    import uuid
+
+    object_type_url = os.environ.get("TEST_OBJECT_TYPE_SERVICE_URL", "http://localhost:8007")
+    workflow_url = os.environ.get("TEST_WORKFLOW_SERVICE_URL", "http://localhost:8014")
+    permission_url = os.environ.get("TEST_PERMISSION_SERVICE_URL", "http://localhost:8004")
+    suffix = uuid.uuid4().hex[:6]
+    type_name, preset_name = f"P109-Typ-{suffix}", f"P109-Vorlage-{suffix}"
+    # An existing role (permission-service checks it); the probe type keeps
+    # the rule from restricting anything else.
+    role = "domain-admin-config"
+    rule = {"object_type": type_name, "kinds": ["schlusszeichnen"], "principal_type": "role",
+            "principal_name": role}  # fmt: skip
+    package = {
+        "schema_version": "1.0",
+        "exported_at": "2026-01-01T00:00:00Z",
+        "object_types": [{"name": type_name, "applies_to": "document"}],
+        "route_presets": [
+            {
+                "name": preset_name,
+                "steps": [
+                    {"kind": "mitzeichnen"},
+                    {
+                        "kind": "schlusszeichnen",
+                        "assignee_type": "group",
+                        "assignee": "Amtsleitung",
+                    },
+                ],
+            }
+        ],
+        "signing_authority_rules": [
+            rule,
+            {**rule, "object_type": f"Gibt-es-nicht-{suffix}"},
+        ],
+    }
+    categories = ["object_types", "route_presets", "signing_authority_rules"]
+    fleet = {"Authorization": "Bearer dev-fleet-agent-key"}
+    service = {"X-DMS-Principal": "config-service"}
+    try:
+        with _client() as client:
+
+            def run(doc):
+                response = client.post(
+                    "/config/fleet-import", params={"categories": categories}, json=doc,
+                    headers=fleet,
+                )  # fmt: skip
+                assert response.status_code == 200, response.text
+                return response.json()["results"]
+
+            first = run(package)
+            assert first["route_presets"]["created"] == 1, first
+            rules = first["signing_authority_rules"]
+            assert rules["created"] == 1 and len(rules["errors"]) == 1, rules
+            assert "Gibt-es-nicht" in rules["errors"][0]
+
+            again = run(package)
+            assert again["route_presets"]["skipped"] == 1, again
+            assert again["signing_authority_rules"]["skipped"] == 1, again
+
+            changed = {**package, "signing_authority_rules": [{**rule, "reserved": True}]}
+            assert run(changed)["signing_authority_rules"]["updated"] == 1
+
+            exported = client.get("/config/export", params={"categories": categories}).json()
+            preset = next(p for p in exported["route_presets"] if p["name"] == preset_name)
+            assert [s["assignee"] for s in preset["steps"]] == [None, "Amtsleitung"]
+            mine = next(
+                r for r in exported["signing_authority_rules"] if r["object_type"] == type_name
+            )
+            assert (mine["object_type"], mine["reserved"], mine["name"]) == (
+                type_name, True, f"{type_name} / role:{role}",
+            )  # fmt: skip
+    finally:
+        type_ids = {
+            t["id"]
+            for t in httpx.get(f"{object_type_url}/object-types", timeout=60).json()
+            if t["name"] == type_name
+        }
+        for found in httpx.get(f"{permission_url}/signing-authority/rules", timeout=30).json():
+            if found["object_type_id"] in type_ids:
+                httpx.delete(
+                    f"{permission_url}/signing-authority/rules/{found['id']}", headers=service
+                )
+        httpx.delete(f"{workflow_url}/route-presets/{preset_name}", headers=service)
+        for found in httpx.get(f"{object_type_url}/object-types", timeout=30).json():
+            if found["name"] == type_name:
+                httpx.delete(
+                    f"{object_type_url}/object-types/{found['id']}",
+                    headers={"X-DMS-Principal": "config-service-tests"},
+                )

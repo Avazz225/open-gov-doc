@@ -19,6 +19,7 @@ from rendering_service import tagged_pdf
 from rendering_service.export_pdf import (
     ExportHistoryEntry,
     FolderExportEntry,
+    SignatureEntry,
     build_document_export,
     build_folder_export,
     is_tagged_pdf,
@@ -168,6 +169,26 @@ async def test_history_sheet_is_german_semantic_html_and_a_finished_tagged_pdf(l
     )
     assert root["/MarkInfo"]["/Marked"]
     assert PdfReader(BytesIO(pdf)).metadata.title == "Exportverlauf: Vertrag <A&B>.pdf"
+    assert pdf_accessibility_issues(pdf) == []
+
+
+async def test_signing_strip_section_and_page(libreoffice):
+    """P109-S4b: the Zeichnungsleiste as a section of the export sheet and as
+    a page of its own, a table with header cells and the i.V. person."""
+    signature = SignatureEntry(
+        kind="billigen", outcome="gebilligt", votum=None, closed_by="dora",
+        closed_at=datetime(2026, 12, 3, 8, 0, tzinfo=UTC), signing_basis="i.V.",
+        acting_for="alice", version_number=0,
+    )  # fmt: skip
+    await tagged_pdf.history_pdf("Vermerk.pdf", [], [signature])
+    html = libreoffice[0]["html"]
+    assert "<h2>Zeichnungsleiste</h2>" in html and '<th scope="col">Gesehene Fassung</th>' in html
+    assert "<td>dora i.V. für alice</td>" in html and "<td>Papier</td>" in html
+    pdf = await tagged_pdf.signing_strip_pdf("Vermerk.pdf", [signature])
+    assert "<h1>Zeichnungsleiste: Vermerk.pdf</h1>" in libreoffice[1]["html"]
+    assert (
+        "<td>Billigung</td><td>dora i.V. für alice</td><td>gebilligt</td>" in libreoffice[1]["html"]
+    )
     assert pdf_accessibility_issues(pdf) == []
 
 

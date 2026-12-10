@@ -7338,6 +7338,10 @@ last.
 - **P109-S4b — Routes III:** the Zeichnungsleiste as a PDF page (export and archive rendition,
   rendering-service); eGov route presets; the signing rules and the presets as configuration-package
   categories.
+  - ✅ **Result** (ADR 0293, "Built in P109-S4b"): `GET /route-signatures`; the Zeichnungsleiste on the
+    export sheet and as the archive copy's last page (`/render/signing-strip`); route presets
+    (workflow-service, user-ui start), categories `route_presets` and `signing_authority_rules`; eGov
+    package 1.6.0 with three presets and deliberately no signing rules.
 - **P109-S5 — Aktenplan I:** the entity (object-type-service, `admin.aktenplan`) with versions, units,
   draft and release; API, configuration export; the admin UI tree; the CSV/XLSX import with mapping and
   preview.

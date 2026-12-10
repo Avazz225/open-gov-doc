@@ -94,3 +94,36 @@ def test_egov_stamping_defaults_pass_document_service_validation():
     fields = {name for _, name, _, _ in parsed if name}
     assert fields <= {"kennzeichen", "document_id"}
     assert config.stamp_type == "text" or config.stamp_position != "diagonal-center"
+
+
+# workflow-service's preset kinds (P109-S4b, `RoutePresetStep`).
+PRESET_KINDS = {"mitzeichnen", "votum", "kenntnis", "bearbeiten", "billigen", "schlusszeichnen"}
+
+
+def test_egov_route_presets_are_valid_starting_points():
+    """P109-S4b (ADR 0293 Decision 3): the eGov package's route presets use
+    the Geschäftsgang kinds, leave the people open, and the first step of a
+    preset doesn't stand beside a step before it."""
+    presets = _egov().route_presets
+    assert [p.name for p in presets] == [
+        "Mitzeichnung und Schlusszeichnung", "Votum und Billigung", "Kenntnisnahme",
+    ]  # fmt: skip
+    for preset in presets:
+        assert preset.steps and not preset.steps[0].get("parallel")
+        assert {step["kind"] for step in preset.steps} <= PRESET_KINDS
+        assert not any(step.get("assignee") for step in preset.steps)
+    # Signing rules restrict who may sign; the package leaves them to the installation.
+    assert _egov().signing_authority_rules is None
+
+
+def test_signing_rule_export_derives_its_identity_label():
+    from config_service.schemas import SigningAuthorityRuleExport
+
+    rule = SigningAuthorityRuleExport(
+        kinds=["schlusszeichnen"], principal_type="role", principal_name="Amtsleitung"
+    )
+    assert rule.name == "* / role:Amtsleitung"
+    typed = SigningAuthorityRuleExport(
+        object_type="Bescheid", kinds=["billigen"], principal_type="group", principal_name="A1"
+    )
+    assert typed.name == "Bescheid / group:A1"

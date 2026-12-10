@@ -34,6 +34,7 @@ class RenderingClient:
         history: list[dict],
         x_dms_principal: str,
         annotations: list[dict] | None = None,
+        signatures: list[dict] | None = None,
     ) -> bytes:
         files = {"file": (filename, data, content_type or "application/octet-stream")}
         form = {
@@ -41,6 +42,17 @@ class RenderingClient:
             "history_position": history_position,
             "history": json.dumps(history),
         }
+        if signatures:
+            # P109-S4b (ADR 0293): the Zeichnungsleiste on the export sheet.
+            form["signatures"] = json.dumps(
+                [
+                    {key: s.get(key) for key in (
+                        "kind", "outcome", "votum", "closed_by", "closed_at",
+                        "signing_basis", "acting_for", "version_number",
+                    )}
+                    for s in signatures
+                ]
+            )  # fmt: skip
         if annotations:
             # P102-S3 (ADR 0275 Decision 6): written as native PDF annotations.
             form["annotations"] = json.dumps(annotations)

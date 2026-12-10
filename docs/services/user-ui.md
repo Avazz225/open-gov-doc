@@ -591,6 +591,9 @@ New `IconRail` entry "Umlaufmappen" (🗃️, `WorkspaceView` extended by `"case
   für"), outcome, Votum, when and the version of each document seen; choosing a document shows its
   version per signature and „seitdem geändert" when it has a newer one. The PDF page follows in S4b.
 - **Tests:** `circulation-route.test.tsx` 11 (+4, two with axe).
+- **Presets (P109-S4b):** „Neue Umlaufmappe" offers the route presets (`listRoutePresets`). Choosing one
+  fills the route; a step without a person or group shows „noch offen" with a field to fill in, and
+  „Umlaufmappe starten" waits until none is open. Test: +1 (with axe).
 
 ## Hand-folder/work-tray overview (14.2, Post-Roadmap Phase 35 Session 4, [ADR 0146](../adr/0146-hand-folder-cross-index-and-work-tray-browsing.md))
 

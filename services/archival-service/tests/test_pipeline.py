@@ -2,6 +2,7 @@ import base64
 import hashlib
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 from archival_service import pipeline, repository
 from archival_service.keystore import EnvKeyStore
@@ -376,3 +377,70 @@ async def test_run_dehydration_tick_removes_live_copy_and_marks_dehydrated(sessi
         transfer = await repository.get_transfer(session, transfer_id)
         assert transfer.status == "dehydrated"
         assert transfer.dehydrated_at is not None
+
+
+class FakeWorkflowClient:
+    def __init__(self, signatures=None, fail=False):
+        self.signatures = signatures or []
+        self.fail = fail
+
+    async def route_signatures(self, document_id):
+        if self.fail:
+            raise httpx.ConnectError("workflow-service down")
+        return self.signatures
+
+
+class StripRenderingClient(FakeRenderingClient):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.appended: list[tuple[str, list]] = []
+
+    async def append_signing_strip(self, content, *, title, signatures):
+        self.appended.append((title, signatures))
+        return content + b"-zeichnungsleiste"
+
+
+async def _lock_with(session, workflow_client, rendering_client):
+    doc_client = FakeDocumentClient(
+        documents={"doc-z": {"id": "doc-z", "title": "Vermerk", "current_version_number": 1,
+                             "object_type_id": None}},
+    )  # fmt: skip
+    storage_client = FakeStorageClient()
+    transfer = await repository.create_transfer(session, "doc-z")
+    await session.commit()
+    await pipeline.advance_transfer(
+        session,
+        transfer,
+        document_client=doc_client,
+        rendering_client=rendering_client,
+        object_type_client=FakeObjectTypeClient(),
+        storage_client=storage_client,
+        keystore=EnvKeyStore(None),
+        workflow_client=workflow_client,
+    )
+    return transfer, storage_client
+
+
+async def test_archive_copy_gets_the_signing_strip(session):
+    """P109-S4b (ADR 0293): the Zeichnungsleiste as the archive copy's last
+    page; the checksum is over the copy as archived."""
+    signature = {"kind": "schlusszeichnen", "outcome": "gezeichnet", "closed_by": "dora"}
+    rendering = StripRenderingClient(renditions={("doc-z", 1): _ready_rendition()})
+    transfer, storage = await _lock_with(session, FakeWorkflowClient([signature]), rendering)
+    assert rendering.appended == [("Vermerk", [signature])]
+    stored = storage.archive_copies[transfer.storage_object_key]
+    assert stored.endswith(b"-zeichnungsleiste")
+    assert transfer.checksum_sha256 == hashlib.sha256(stored).hexdigest()
+
+
+async def test_archive_copy_without_signatures_is_unchanged(session):
+    rendering = StripRenderingClient(renditions={("doc-z", 1): _ready_rendition()})
+    transfer, storage = await _lock_with(session, FakeWorkflowClient([]), rendering)
+    assert rendering.appended == []
+    assert storage.archive_copies[transfer.storage_object_key] == rendering.content
+
+
+async def test_archive_copy_waits_while_workflow_is_unreachable(session):
+    rendering = StripRenderingClient(renditions={("doc-z", 1): _ready_rendition()})
+    transfer, storage = await _lock_with(session, FakeWorkflowClient(fail=True), rendering)
+    assert transfer.status == "locked" and storage.archive_copies == {}

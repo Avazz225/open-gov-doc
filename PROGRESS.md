@@ -72,6 +72,66 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P109-S4b, routes III
+([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S4b").
+**Next: P109-S5**, Aktenplan I (the entity with versions, units, draft and release; API, configuration
+export; the admin UI tree; the CSV/XLSX import with mapping and preview).
+
+**Decision (this session):** the eGov package ships route presets but no signing rules. A rule restricts
+its document types as soon as it exists.
+
+**What changed:**
+- **workflow-service:**
+  - model `RoutePreset`; repository `list|save|delete_route_preset`, `validate_preset_step`,
+    `signatures_for_document` (JSONB containment on `versions_seen`);
+  - `GET /route-presets`, `PUT|DELETE /route-presets/{name}`, `GET /route-signatures` (services only);
+  - events `workflow.route_preset.saved|deleted`; test cleanup includes `route_preset`.
+- **rendering-service:**
+  - `SignatureEntry`, `signature_rows`, the German labels;
+  - `merge_sheet` split out of `build_document_export`;
+  - `tagged_pdf.history_pdf(…, signatures)`, `tagged_pdf.signing_strip_pdf`;
+  - the `signatures` field on `/render/export/document`; `POST /render/signing-strip`.
+- **document-service:** `WorkflowServiceClient`, `_route_signatures` (best effort), `signatures` to
+  rendering; setting `workflow_service_base_url`.
+- **archival-service:** `WorkflowClient`, `RenderingClient.append_signing_strip`, the pipeline step
+  before checksum/encryption; setting `workflow_service_base_url`.
+- **config-service:**
+  - categories `route_presets`, `signing_authority_rules` (schemas, clients, export, import, compare);
+  - bootstrap role `domain-admin-signing-authority`;
+  - test client timeout 60 s.
+- **user-ui:** `listRoutePresets`; „Neue Umlaufmappe" with „Vorlage", open steps and „Übernehmen";
+  i18n.
+- **Infra:** `DMS_WORKFLOW_SERVICE_BASE_URL` for document- and archival-service (Compose), and
+  `workflow-service` in their Helm `dependsOnServices`.
+- **Package and skill:** `packages/egov` 1.6.0 (Part 8) with README; skill `packages.md` and
+  `preview-package.sh`.
+- **Docs:** ADR 0293; workflow-, rendering-, document-, archival-, config-service, user-ui; CHANGELOG;
+  IMPLEMENTATION_PLAN.
+- **Versions:** none raised besides the eGov package (`versions.py changed`: every changed component
+  already raised since 1.0.1).
+
+**Checks:**
+- **Tests:**
+  - workflow-service 305 (+3), rendering-service 148 (+3), archival-service 239 (+3), config-service
+    86 (+3);
+  - document-service export test (+1), user-ui vitest 442 (+1);
+  - CLI skill tests 350, chart tests 35.
+- **Lint, contract, versions:** ruff check/format, API contract, `versions.py check`.
+- **config-service:** `test_export_returns_all_categories_by_default` hit its 30 s timeout once. The
+  dev stack holds 3,143 test object types, and a full export reads three layouts each. The timeout is
+  now 60 s. The leftover types were not cleaned up (only targeted deletions of probe data).
+- **Live on Compose** (five images rebuilt one after another with `ionice`):
+  - eGov presets imported by fleet import (3 created);
+  - a probe Umlaufmappe with a PDF was co-signed. `route-signatures` reached from the document- and
+    archival-service containers;
+  - the export sheet and the archive page were built by rendering-service, tagged;
+  - the probe was removed again (instance ended as `workflow-test-instance-admin`, folder deleted,
+    document purged);
+  - Compose is stopped again.
+- **Not checked live:** the export through document-service (no test principal holds
+  `document.export.read`), a real archival transfer, user-ui in the browser.
+- **Left in the dev stack:** the eGov package's three route presets.
+
 **Last completed:** P109-S4, routes II
 ([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S4").
 **Next: P109-S4b**, routes III (the Zeichnungsleiste as a PDF page, eGov route presets, the signing

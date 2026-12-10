@@ -293,3 +293,47 @@ The plan (IMPLEMENTATION_PLAN Phase 109) is detailed as follows:
     completion.
 - **Not checked live:** the user-ui in the browser (the image was not rebuilt, to keep disk writes low).
   Covered by vitest with axe.
+
+## Built in P109-S4b — routes III
+
+- **Zeichnungsleiste as a PDF page:**
+  - **Source:** workflow-service `GET /route-signatures?document_id=` (services only) lists every closed
+    step whose `versions_seen` names the document, with the version seen.
+  - **Export:** document-service passes the steps to rendering-service, and the export sheet gets a
+    section „Zeichnungsleiste" (step, person with „i.A."/„i.V. für", outcome, Votum, time, version).
+    Best effort: without workflow-service the export works as before.
+  - **Archive copy:** archival-service has rendering-service append the Zeichnungsleiste as the last page
+    (`POST /render/signing-strip`, PDF/A-1b, tagged, no page footer) before checksum and encryption.
+    While workflow-service is unreachable the transfer waits, so no copy is archived without its
+    signatures. The stored version and its `pdf_archive` rendition stay unchanged (Decision 3).
+- **Route presets:** workflow-service table `route_preset`, `GET /route-presets` (`workflow.write`) and
+  `PUT|DELETE /route-presets/{name}` (`admin.object_config`). A step's person or group may stay open.
+  user-ui „Neue Umlaufmappe" offers them and asks for the open people before the start.
+- **Configuration-package categories:**
+  - `route_presets` (by name);
+  - `signing_authority_rules`, with the document type by name. An unknown type is an error, never a
+    rule for every type. A rule is identified by type, principal type and name, and a changed rule is
+    replaced. config-service bootstraps `domain-admin-signing-authority` for this.
+- **eGov package 1.6.0:** three presets („Mitzeichnung und Schlusszeichnung", „Votum und Billigung",
+  „Kenntnisnahme"), people left open.
+  - **Decided here:** the package ships **no signing rules**. A rule restricts its types as soon as it
+    exists, so who may sign stays the installation's decision.
+- **Tests:**
+  - workflow-service 305 (+3);
+  - rendering-service 148 (+3);
+  - archival-service 239 (+3);
+  - config-service 86 (+3, incl. package tests). The full export's test timeout went to 60 s: the dev
+    stack's 3,143 leftover test object types make a full export take about 30 s;
+  - document-service export test (+1);
+  - user-ui 442 (+1, axe);
+  - skill and CLI tests 350; chart tests 35.
+- **Live on Compose** (five images rebuilt one after another with `ionice`):
+  - the eGov presets were imported by fleet import and listed for alice;
+  - a probe Umlaufmappe with a PDF was co-signed with an Anmerkung. `route-signatures` answered the
+    services (`403` for alice), and document- and archival-service reached it from their containers;
+  - rendering-service built the export sheet with the real signature, and the archive page as a
+    tagged, German page;
+  - the probe was removed again (instance ended, folder deleted, document purged).
+- **Not checked live:** the export through document-service itself, since no test principal holds
+  `document.export.read` and the probe grants none (covered by the service test); a real archival
+  transfer (covered by the pipeline tests); user-ui in the browser.

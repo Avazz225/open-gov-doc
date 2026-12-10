@@ -219,6 +219,7 @@ from document_service.virus_scan_client import (
     ScanUnavailableError,
     VirusScanClient,
 )
+from document_service.workflow_client import WorkflowServiceClient
 
 settings = Settings()
 configure_logging(settings)
@@ -573,6 +574,21 @@ def _resolve_stamp_value(template: str, *, document_id: str, kennzeichen: str) -
     return template.format(document_id=document_id, kennzeichen=kennzeichen)
 
 
+async def _route_signatures(document_id: str) -> list[dict]:
+    """The circulation steps that saw the document, for the Zeichnungsleiste
+    on its export sheet (P109-S4b, ADR 0293). Best effort: an export never
+    fails because workflow-service is unreachable - the sheet then has no
+    Zeichnungsleiste, and the warning says so."""
+    client = getattr(app.state, "workflow_client", None)
+    if client is None:
+        return []
+    try:
+        return await client.route_signatures(document_id)
+    except Exception:  # noqa: BLE001 - see docstring
+        logger.warning("route_signatures_unavailable", exc_info=True)
+        return []
+
+
 async def _build_document_export_pdf(
     document: Document,
     version: DocumentVersion,
@@ -611,6 +627,7 @@ async def _build_document_export_pdf(
     logic duplicated here."""
     data = await storage.download(version.storage_object_key)
     history = await audit_client.list_export_history(document.id)
+    signatures = await _route_signatures(document.id)
     export_pdf = await rendering_client.export_document(
         data=data,
         filename=document.title,
@@ -620,6 +637,7 @@ async def _build_document_export_pdf(
         history=history,
         x_dms_principal=x_dms_principal,
         annotations=annotations,
+        signatures=signatures,
     )
     if not stamp_enabled:
         return export_pdf
@@ -881,6 +899,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.rendering_client = RenderingClient(settings.rendering_service_base_url)
     app.state.ocr_client = OcrClient(settings.ocr_service_base_url)
     app.state.case_client = CaseServiceClient(settings.case_service_base_url)
+    app.state.workflow_client = WorkflowServiceClient(settings.workflow_service_base_url)
     app.state.contact_client = ContactClient(settings.contact_service_base_url)
     app.state.teamspace_client = TeamspaceServiceClient(settings.teamspace_service_base_url)
     app.state.audit_client = AuditServiceClient(settings.audit_service_base_url)
@@ -1000,6 +1019,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         "contact_client",
         "teamspace_client",
         "audit_client",
+        "workflow_client",
     ):
         await bounded_shutdown_step(f"{name}.close", getattr(app.state, name).close())
     await bounded_shutdown_step("engine.dispose", engine.dispose())

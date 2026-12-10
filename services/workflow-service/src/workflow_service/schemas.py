@@ -390,6 +390,52 @@ class RouteStepCloseRequest(BaseModel):
     on_behalf_of_principal_id: str | None = Field(default=None, max_length=256)
 
 
+class RoutePresetStep(BaseModel):
+    """One step of a route preset (P109-S4b): `assignee` may stay empty for
+    the initiator to fill in."""
+
+    kind: Literal[
+        "mitzeichnen", "votum", "kenntnis", "bearbeiten", "billigen", "schlusszeichnen", "zeichnen"
+    ]
+    assignee_type: Literal["principal", "group"] = "principal"
+    assignee: str | None = Field(default=None, max_length=256)
+    note: str | None = Field(default=None, max_length=2000)
+    parallel: bool = False
+
+
+class RoutePresetIn(BaseModel):
+    description: str | None = Field(default=None, max_length=2000)
+    steps: list[RoutePresetStep] = Field(min_length=1, max_length=100)
+
+
+class RoutePresetOut(BaseModel):
+    id: str
+    name: str
+    description: str | None
+    steps: list[RoutePresetStep]
+    updated_by: str
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class RouteSignatureOut(BaseModel):
+    """A closed step that saw a document (P109-S4b), for the Zeichnungsleiste
+    page of its PDF export and archive copy."""
+
+    instance_id: str
+    business_key: str | None
+    step_id: str
+    kind: str
+    outcome: str | None
+    votum: str | None
+    closed_by: str | None
+    closed_at: datetime | None
+    signing_basis: str | None
+    acting_for: str | None
+    version_number: int | None
+
+
 class RouteReserveRequest(_InstanceOperationBase):
     """Zeichnungsvorbehalt (P109-S3): a supervisor of the initiator takes the
     Schlusszeichnung."""

@@ -945,3 +945,13 @@ item of an `on_registration` type that later gets a scan isn't queued by that sc
   value list `paper_location_value_list` (default „Standorte", via object-type-service); an unreachable
   object-type-service leaves the keys.
 - A paper item is a `Dokument` without `Version`; no file is fetched for it. 3.1.0 carries both too.
+
+## Zeichnungsleiste on the Archive Copy (P109-S4b, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md) Decision 3)
+
+Before a transfer leaves `locked`, archival-service asks workflow-service (`GET /route-signatures`, as
+`archival-service`) for the circulation steps that saw the document. When there are some,
+rendering-service appends the Zeichnungsleiste as the archive copy's last page
+(`POST /render/signing-strip`); checksum and encryption cover the copy as archived. The stored version
+and its `pdf_archive` rendition stay unchanged. **workflow-service unreachable:** no progress, the next
+tick tries again, so no copy reaches the archive without its signatures. New setting
+`workflow_service_base_url`. Tests: `test_archive_copy_*` (3).

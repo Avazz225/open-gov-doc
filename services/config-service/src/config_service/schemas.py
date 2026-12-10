@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 # Current schema (7.3: "Versioning the configuration schema itself,
 # so an export from an older version can be imported into a newer
@@ -35,6 +35,9 @@ CATEGORIES = (
     "audit_retention",
     "handover_targets",
     "value_lists",
+    # P109-S4b (ADR 0293): circulation route presets and signing authority.
+    "route_presets",
+    "signing_authority_rules",
 )
 
 
@@ -139,6 +142,44 @@ class ApprovalConfigExport(BaseModel):
 class SensorConfigExport(BaseModel):
     global_default: bool
     overrides: dict[str, bool]
+
+
+class RoutePresetExport(BaseModel):
+    """A circulation route preset (P109-S4b, ADR 0293 Decision 3) - upsert by
+    `name`. `steps` are route entries whose `assignee` may be empty, for the
+    initiator to fill in (workflow-service validates them)."""
+
+    name: str
+    description: str | None = None
+    steps: list[dict]
+
+
+class SigningAuthorityRuleExport(BaseModel):
+    """Who may give the Schlusszeichnung or the Billigung (P109-S3/S4b, ADR
+    0293 Decision 2). The document type travels by NAME (`None`: every type);
+    a rule is the same rule by type, principal type and principal name.
+    `name` is that identity as a label, for the comparison (7.5) - derived
+    when a package leaves it out."""
+
+    name: str = ""
+    object_type: str | None = None
+    kinds: list[str]
+    principal_type: str
+    principal_name: str
+    reserved: bool = False
+    note: str = ""
+
+    @model_validator(mode="after")
+    def _label(self) -> "SigningAuthorityRuleExport":
+        if not self.name:
+            self.name = signing_rule_label(
+                self.object_type, self.principal_type, self.principal_name
+            )
+        return self
+
+
+def signing_rule_label(object_type: str | None, principal_type: str, principal_name: str) -> str:
+    return f"{object_type or '*'} / {principal_type}:{principal_name}"
 
 
 class AlertRuleExport(BaseModel):
@@ -446,6 +487,8 @@ class ConfigDocument(BaseModel):
     audit_retention: AuditRetentionExport | None = None
     handover_targets: list[HandoverTargetExport] | None = None
     value_lists: list[ValueListExport] | None = None
+    route_presets: list[RoutePresetExport] | None = None
+    signing_authority_rules: list[SigningAuthorityRuleExport] | None = None
 
 
 class CategoryResult(BaseModel):

@@ -10,6 +10,7 @@ import {
   createCase,
   getCirculationRoute,
   listProcessDefinitions,
+  listRoutePresets,
   lookupUserByUsername,
   recallRouteStep,
   removeRouteStep,
@@ -21,6 +22,7 @@ import {
   type ProcessDefinition,
   type RouteEntry,
   type RouteKind,
+  type RoutePreset,
   type RouteStep,
 } from "@/lib/api";
 import { principalName, usePrincipalNames } from "@/lib/usePrincipalNames";
@@ -810,9 +812,16 @@ export function NewCirculationSection({
   const [parallel, setParallel] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // P109-S4b: route presets, and the people typed for their open steps.
+  const [presets, setPresets] = useState<RoutePreset[]>([]);
+  const [presetId, setPresetId] = useState("");
+  const [assigning, setAssigning] = useState<Record<number, string>>({});
 
   useEffect(() => {
     if (!open || !token) return;
+    listRoutePresets(token)
+      .then(setPresets)
+      .catch(() => setPresets([]));
     listProcessDefinitions(token)
       .then((defs) => {
         setDefinitions(defs);
@@ -854,9 +863,65 @@ export function NewCirculationSection({
     }
   }
 
+  function choosePreset(id: string) {
+    setPresetId(id);
+    setAssigning({});
+    const preset = presets.find((p) => p.id === id);
+    if (!preset) return;
+    setPlanned(
+      preset.steps.map((step, index) => ({
+        entry: {
+          kind: step.kind,
+          assignee_type: step.assignee_type,
+          assignee: step.assignee ?? "",
+          note: step.note,
+          parallel: index > 0 && step.parallel,
+        },
+        display: !step.assignee
+          ? ""
+          : step.assignee_type === "group"
+            ? t("circulation.groupLabel", { name: step.assignee })
+            : step.assignee,
+      }))
+    );
+  }
+
+  // An open step of a preset gets its person (a username) or group.
+  async function assignOpen(index: number) {
+    const value = (assigning[index] ?? "").trim();
+    const step = planned[index];
+    if (!value || !step) return;
+    setError(null);
+    try {
+      const entry = await resolveDraft(token, {
+        kind: step.entry.kind,
+        assigneeType: step.entry.assignee_type,
+        assignee: value,
+        note: step.entry.note ?? "",
+      });
+      const display =
+        step.entry.assignee_type === "group"
+          ? t("circulation.groupLabel", { name: entry.assignee })
+          : value;
+      setPlanned((list) =>
+        list.map((p, i) =>
+          i === index ? { entry: { ...entry, parallel: p.entry.parallel }, display } : p
+        )
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 404
+          ? t("circulation.userNotFound", { name: value })
+          : t("circulation.changeError")
+      );
+    }
+  }
+
+  const openSteps = planned.filter((p) => !p.entry.assignee).length;
+
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim() || !definition) return;
+    if (!name.trim() || !definition || openSteps > 0) return;
     setBusy(true);
     setError(null);
     try {
@@ -923,6 +988,30 @@ export function NewCirculationSection({
       {needsRoute && (
         <div className="flex flex-col gap-2">
           <h4 className="m-0 text-sm">{t("circulation.initialRoute")}</h4>
+          {presets.length > 0 && (
+            <div className="flex flex-col gap-1 text-sm">
+              <label className="flex flex-col gap-1" htmlFor="new-circulation-preset">
+                {t("circulation.preset")}
+                <select
+                  id="new-circulation-preset"
+                  className={fieldInput}
+                  value={presetId}
+                  onChange={(e) => choosePreset(e.target.value)}
+                  aria-describedby="new-circulation-preset-hint"
+                >
+                  <option value="">{t("circulation.noPreset")}</option>
+                  {presets.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span id="new-circulation-preset-hint" className="text-xs opacity-70">
+                {presets.find((p) => p.id === presetId)?.description ?? t("circulation.presetHint")}
+              </span>
+            </div>
+          )}
           {planned.length === 0 ? (
             <p className="m-0 text-sm italic opacity-70">{t("circulation.noStepsYet")}</p>
           ) : (
@@ -934,13 +1023,44 @@ export function NewCirculationSection({
                 >
                   <span>
                     {p.entry.parallel ? t("circulation.parallelMark") : `${index + 1}.`}{" "}
-                    {t(`circulation.kinds.${p.entry.kind}`)}: <strong>{p.display}</strong>
+                    {t(`circulation.kinds.${p.entry.kind}`)}:{" "}
+                    {p.entry.assignee ? (
+                      <strong>{p.display}</strong>
+                    ) : (
+                      <em>{t("circulation.openAssignee")}</em>
+                    )}
                     {p.entry.note ? ` – ${p.entry.note}` : ""}
                   </span>
+                  {!p.entry.assignee && (
+                    <span className="flex flex-wrap items-center gap-1">
+                      <input
+                        className={`${fieldInput} sm:w-48`}
+                        aria-label={
+                          p.entry.assignee_type === "group"
+                            ? t("circulation.assignGroup", { number: index + 1 })
+                            : t("circulation.assignPerson", { number: index + 1 })
+                        }
+                        value={assigning[index] ?? ""}
+                        onChange={(e) =>
+                          setAssigning((map) => ({ ...map, [index]: e.target.value }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className={secondaryBtn}
+                        disabled={!(assigning[index] ?? "").trim()}
+                        onClick={() => assignOpen(index)}
+                      >
+                        {t("circulation.assign")}
+                      </button>
+                    </span>
+                  )}
                   <button
                     type="button"
                     className={iconBtn}
-                    aria-label={t("circulation.remove", { name: p.display })}
+                    aria-label={t("circulation.remove", {
+                      name: p.display || t(`circulation.kinds.${p.entry.kind}`),
+                    })}
                     onClick={() => setPlanned((list) => list.filter((_, i) => i !== index))}
                   >
                     <UiIcon icon={X} />
@@ -948,6 +1068,11 @@ export function NewCirculationSection({
                 </li>
               ))}
             </ol>
+          )}
+          {openSteps > 0 && (
+            <p className="m-0 text-sm" role="note">
+              {t("circulation.openStepsHint")}
+            </p>
           )}
           <EntryFields draft={draft} onChange={setDraft} idPrefix="new-circulation-step" />
           <div className="flex flex-wrap items-center gap-3">
@@ -982,7 +1107,12 @@ export function NewCirculationSection({
         <button
           type="submit"
           className={primaryBtn}
-          disabled={busy || !name.trim() || !definition || (needsRoute && planned.length === 0)}
+          disabled={
+            busy ||
+            !name.trim() ||
+            !definition ||
+            (needsRoute && (planned.length === 0 || openSteps > 0))
+          }
         >
           {t("circulation.start")}
         </button>

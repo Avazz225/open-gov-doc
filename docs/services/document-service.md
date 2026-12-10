@@ -1095,3 +1095,12 @@ permission check here: integration-service checks each row for its caller. Shown
 
 `GET /paper/lent [?overdue_only=true&limit=]` (beta): the lent paper items the caller may read, the
 longest overdue first - the registry's overview (`dms paper lent`). `test_paper_items.py` (+1).
+
+## Zeichnungsleiste on the Export Sheet (P109-S4b, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md) Decision 3)
+
+The single and the folder export ask workflow-service (`GET /route-signatures`, as `document-service`)
+for the circulation steps that saw the document and hand them to rendering-service, which adds the
+Zeichnungsleiste to the export sheet. Best effort: without workflow-service the export works as before,
+without that section. New setting `workflow_service_base_url` (Compose
+`DMS_WORKFLOW_SERVICE_BASE_URL`, Helm `dependsOnServices`). Test:
+`test_export_sheet_carries_the_signing_strip`.

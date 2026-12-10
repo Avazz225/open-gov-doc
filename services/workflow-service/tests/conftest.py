@@ -197,7 +197,8 @@ async def _clean_tables():
         await conn.execute(
             text(
                 "TRUNCATE workflow.process_instance, workflow.process_definition, "
-                "workflow.dmn_definition, workflow.business_calendar CASCADE"
+                "workflow.dmn_definition, workflow.business_calendar, "
+                "workflow.route_preset CASCADE"
             )
         )
     await eng.dispose()

@@ -36,6 +36,9 @@ _LIST_IDENTITY_FIELD = {
     "folder_templates": "name",
     "handover_targets": "name",
     "value_lists": "name",
+    "route_presets": "name",
+    # The derived label `<type> / <role|group>:<name>` (P109-S4b).
+    "signing_authority_rules": "name",
 }
 SINGLETON_CATEGORIES = (
     "sensor_config",

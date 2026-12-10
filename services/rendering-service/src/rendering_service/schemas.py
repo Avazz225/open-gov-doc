@@ -1,7 +1,21 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class SignatureEntryIn(BaseModel):
+    """One closed circulation step that saw the document (P109-S4b, ADR 0293)
+    - resolved by the caller from workflow-service's `/route-signatures`."""
+
+    kind: str = Field(max_length=32)
+    outcome: str | None = Field(default=None, max_length=32)
+    votum: str | None = Field(default=None, max_length=10000)
+    closed_by: str | None = Field(default=None, max_length=256)
+    closed_at: datetime | None = None
+    signing_basis: str | None = Field(default=None, max_length=8)
+    acting_for: str | None = Field(default=None, max_length=256)
+    version_number: int | None = None
 
 
 class ExportHistoryEntryIn(BaseModel):

@@ -4,7 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import and_, exists, func, or_, select, update
+from sqlalchemy import and_, cast, exists, func, literal, or_, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import defer
 from sqlalchemy.orm.exc import StaleDataError
@@ -18,6 +19,7 @@ from workflow_service.models import (
     ProcessDefinition,
     ProcessInstance,
     ReadyTask,
+    RoutePreset,
     TaskClaim,
 )
 
@@ -1020,6 +1022,85 @@ def validate_route_entry(entry: dict) -> dict:
         "note": (note or "").strip() or None,
         "parallel": bool(entry.get("parallel")),
     }
+
+
+def validate_preset_step(entry: dict) -> dict:
+    """One step of a route preset (P109-S4b): like a route entry, but the
+    person or group may be left open for the initiator."""
+    if not isinstance(entry, dict):
+        raise InvalidRouteError("Ein Schritt der Vorlage muss ein Objekt sein")
+    if str(entry.get("assignee") or "").strip():
+        return validate_route_entry(entry)
+    return {
+        **validate_route_entry({**entry, "assignee_type": "principal", "assignee": "-"}),
+        "assignee_type": entry.get("assignee_type")
+        if entry.get("assignee_type") in ASSIGNEE_TYPES
+        else "principal",
+        "assignee": None,
+    }
+
+
+async def list_route_presets(session: AsyncSession) -> list[RoutePreset]:
+    result = await session.execute(select(RoutePreset).order_by(RoutePreset.name))
+    return list(result.scalars().all())
+
+
+async def save_route_preset(
+    session: AsyncSession, *, name: str, description: str | None, steps: list[dict], actor: str
+) -> tuple[RoutePreset, bool]:
+    """Creates or replaces the preset `name`; returns it and whether it was
+    new. Raises `InvalidRouteError` for an empty or malformed route."""
+    if not steps:
+        raise InvalidRouteError("Eine Vorlage braucht mindestens einen Schritt")
+    normalised = [validate_preset_step(step) for step in steps]
+    preset = (
+        await session.execute(select(RoutePreset).where(RoutePreset.name == name))
+    ).scalar_one_or_none()
+    created = preset is None
+    if preset is None:
+        preset = RoutePreset(id=str(uuid.uuid4()), name=name)
+        session.add(preset)
+    preset.description = (description or "").strip() or None
+    preset.steps = normalised
+    preset.updated_by = actor
+    preset.updated_at = datetime.now(UTC)
+    await session.flush()
+    return preset, created
+
+
+async def delete_route_preset(session: AsyncSession, name: str) -> None:
+    preset = (
+        await session.execute(select(RoutePreset).where(RoutePreset.name == name))
+    ).scalar_one_or_none()
+    if preset is None:
+        raise NotFoundError(f"Keine Laufweg-Vorlage {name!r}")
+    await session.delete(preset)
+    await session.flush()
+
+
+async def signatures_for_document(session: AsyncSession, document_id: str) -> list[tuple]:
+    """Every closed circulation step that saw `document_id` (P109-S4b, the
+    Zeichnungsleiste of a PDF): `(step, instance, version_number)` in the
+    order they were closed. `versions_seen` is JSON; the containment test
+    runs on its JSONB cast."""
+    needle = json.dumps([{"document_id": document_id}])
+    result = await session.execute(
+        select(CirculationStep, ProcessInstance)
+        .join(ProcessInstance, ProcessInstance.id == CirculationStep.instance_id)
+        .where(
+            CirculationStep.status == "done",
+            CirculationStep.closed_at.is_not(None),
+            cast(CirculationStep.versions_seen, JSONB).op("@>")(cast(literal(needle), JSONB)),
+        )
+        .order_by(CirculationStep.closed_at)
+    )
+    rows = []
+    for step, instance in result.all():
+        seen = next(
+            (v for v in step.versions_seen or [] if v.get("document_id") == document_id), {}
+        )
+        rows.append((step, instance, seen.get("version_number")))
+    return rows
 
 
 def route_positions(entries: list[dict]) -> list[int]:

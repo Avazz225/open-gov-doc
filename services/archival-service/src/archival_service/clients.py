@@ -1,3 +1,4 @@
+import json
 from urllib.parse import quote
 
 import httpx
@@ -180,6 +181,24 @@ class RenderingClient:
 
     async def download_rendition_content(self, rendition_id: str) -> bytes:
         response = await self._client.get(f"/renditions/{rendition_id}/content")
+        response.raise_for_status()
+        return response.content
+
+    async def append_signing_strip(
+        self, content: bytes, *, title: str, signatures: list[dict]
+    ) -> bytes:
+        """The Zeichnungsleiste as the last page of an archive copy (P109-S4b)."""
+        fields = ("kind", "outcome", "votum", "closed_by", "closed_at", "signing_basis",
+                  "acting_for", "version_number")  # fmt: skip
+        response = await self._client.post(
+            "/render/signing-strip",
+            data={
+                "title": title,
+                "signatures": json.dumps([{k: s.get(k) for k in fields} for s in signatures]),
+            },
+            files={"file": ("archiv.pdf", content, "application/pdf")},
+            timeout=120.0,
+        )
         response.raise_for_status()
         return response.content
 
@@ -461,6 +480,25 @@ class ContactClient:
             "/internal/links/contacts",
             json={"target_kind": target_kind, "target_ids": target_ids},
         )
+        response.raise_for_status()
+        return response.json()
+
+    async def close(self) -> None:
+        await self._client.aclose()
+
+
+class WorkflowClient:
+    """workflow-service: the circulation steps that saw a document, for the
+    Zeichnungsleiste page of its archive copy (P109-S4b, ADR 0293). Called
+    as the service itself."""
+
+    def __init__(self, base_url: str) -> None:
+        self._client = httpx.AsyncClient(
+            base_url=base_url, timeout=15.0, headers={"X-DMS-Principal": "archival-service"}
+        )
+
+    async def route_signatures(self, document_id: str) -> list[dict]:
+        response = await self._client.get("/route-signatures", params={"document_id": document_id})
         response.raise_for_status()
         return response.json()
 

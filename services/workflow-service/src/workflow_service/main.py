@@ -85,10 +85,13 @@ from workflow_service.schemas import (
     RouteAddRequest,
     RouteClosableOut,
     RouteOut,
+    RoutePresetIn,
+    RoutePresetOut,
     RouteRecallRequest,
     RouteRemoveRequest,
     RouteReorderRequest,
     RouteReserveRequest,
+    RouteSignatureOut,
     RouteStepCloseRequest,
     RouteStepOut,
     SendBackRequest,
@@ -3276,6 +3279,118 @@ async def _publish_step_closed(result, actor: str) -> None:
         },
         actor=actor,
     )
+
+
+# --- Route presets and signatures per document (P109-S4b, ADR 0293) --------
+
+
+@app.get("/route-presets", response_model=list[RoutePresetOut])
+async def list_route_presets(
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> list[RoutePresetOut]:
+    """The route presets an initiator starts a circulation from - for
+    everyone who may start one (`workflow.write`)."""
+    await _require_workflow_permission(x_dms_principal, access_type="write")
+    return [RoutePresetOut.model_validate(p) for p in await repository.list_route_presets(session)]
+
+
+def _preset_name(name: str) -> str:
+    name = name.strip()
+    if not name or len(name) > 200 or "/" in name:
+        raise HTTPException(status_code=422, detail="Ungültiger Vorlagenname")
+    return name
+
+
+@app.put(
+    "/route-presets/{name}",
+    response_model=RoutePresetOut,
+    dependencies=[Depends(_license_gate("write"))],
+)
+async def save_route_preset(
+    name: str,
+    payload: RoutePresetIn,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> RoutePresetOut:
+    """Creates or replaces a preset (`admin.object_config`, like process
+    definitions); configuration packages apply them by name."""
+    await _require_object_config(x_dms_principal)
+    name = _preset_name(name)
+    try:
+        preset, created = await repository.save_route_preset(
+            session,
+            name=name,
+            description=payload.description,
+            steps=[step.model_dump() for step in payload.steps],
+            actor=x_dms_principal,
+        )
+    except repository.InvalidRouteError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await session.commit()
+    await publish_event(
+        "workflow.route_preset.saved",
+        subject=preset.id,
+        payload={"name": preset.name, "created": created, "steps": len(preset.steps)},
+        actor=x_dms_principal,
+    )
+    return RoutePresetOut.model_validate(preset)
+
+
+@app.delete(
+    "/route-presets/{name}",
+    status_code=204,
+    dependencies=[Depends(_license_gate("write"))],
+)
+async def delete_route_preset(
+    name: str,
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    await _require_object_config(x_dms_principal)
+    try:
+        await repository.delete_route_preset(session, name.strip())
+    except repository.NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    await session.commit()
+    await publish_event(
+        "workflow.route_preset.deleted", subject=name, payload={"name": name},
+        actor=x_dms_principal,
+    )  # fmt: skip
+    return Response(status_code=204)
+
+
+@app.get("/route-signatures", response_model=list[RouteSignatureOut])
+async def route_signatures(
+    document_id: str,
+    identity: ActingIdentity = Depends(require_acting_identity),
+    session: AsyncSession = Depends(get_session),
+) -> list[RouteSignatureOut]:
+    """Every closed circulation step that saw `document_id`, oldest first -
+    for the Zeichnungsleiste page of a PDF export and an archive copy
+    (P109-S4b). Only for services: document-service and archival-service
+    have already checked the caller's right to the document."""
+    if not identity.is_service:
+        raise HTTPException(status_code=403, detail="Nur für Dienste")
+    return [
+        RouteSignatureOut(
+            instance_id=instance.id,
+            business_key=instance.business_key,
+            step_id=step.id,
+            kind=step.kind,
+            outcome=step.outcome,
+            votum=step.votum,
+            closed_by=step.closed_by,
+            closed_at=step.closed_at,
+            signing_basis=step.signing_basis,
+            acting_for=step.acting_for,
+            version_number=version,
+        )
+        for step, instance, version in await repository.signatures_for_document(
+            session, document_id
+        )
+    ]
 
 
 @app.post(

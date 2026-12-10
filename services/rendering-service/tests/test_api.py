@@ -494,6 +494,66 @@ def test_render_export_document_merges_document_and_history():
     assert "Seite 1 von 3" in reader.pages[0].extract_text()
 
 
+_SIGNATURES = json.dumps(
+    [
+        {"kind": "mitzeichnen", "outcome": "mitgezeichnet_mit_anmerkung", "votum": "Frist prüfen",
+         "closed_by": "bea", "closed_at": "2026-12-01T09:00:00Z", "version_number": 2},
+        {"kind": "schlusszeichnen", "outcome": "gezeichnet", "closed_by": "dora",
+         "closed_at": "2026-12-02T09:00:00Z", "signing_basis": "i.V.", "acting_for": "alice",
+         "version_number": 3},
+    ]
+)  # fmt: skip
+
+
+def test_render_export_document_adds_the_signing_strip():
+    """P109-S4b (ADR 0293): the circulations that saw the document, on its
+    export sheet."""
+    with TestClient(app, headers={"X-DMS-Principal": "rendering-service-tests"}) as client:
+        response = client.post(
+            "/render/export/document",
+            data={
+                "title": "Vermerk.pdf",
+                "history_position": "after",
+                "history": "[]",
+                "signatures": _SIGNATURES,
+            },  # fmt: skip
+            files={"file": ("vermerk.pdf", _real_pdf(pages=1), "application/pdf")},
+        )
+    assert response.status_code == 200
+    reader = PdfReader(BytesIO(response.content))
+    sheet = " ".join(page.extract_text() for page in reader.pages[1:])
+    assert "Zeichnungsleiste" in sheet
+    assert "i.V. für alice" in sheet and "Frist prüfen" in sheet and "Version 3" in sheet
+
+
+def test_render_signing_strip_appends_a_page_or_returns_the_pdf():
+    original = _real_pdf(pages=2)
+    with TestClient(app, headers={"X-DMS-Principal": "rendering-service-tests"}) as client:
+        response = client.post(
+            "/render/signing-strip",
+            data={"title": "Vermerk", "signatures": _SIGNATURES},
+            files={"file": ("vermerk.pdf", original, "application/pdf")},
+        )
+        unchanged = client.post(
+            "/render/signing-strip",
+            data={"title": "Vermerk", "signatures": "[]"},
+            files={"file": ("vermerk.pdf", original, "application/pdf")},
+        )
+        invalid = client.post(
+            "/render/signing-strip",
+            data={"title": "Vermerk", "signatures": '[{"outcome": "gezeichnet"}]'},
+            files={"file": ("vermerk.pdf", original, "application/pdf")},
+        )
+    assert response.status_code == 200
+    reader = PdfReader(BytesIO(response.content))
+    assert len(reader.pages) == 3
+    last = reader.pages[2].extract_text()
+    assert "Zeichnungsleiste: Vermerk" in last and "Schlusszeichnung" in last
+    assert "Seite" not in last  # no page footer on an archive copy
+    assert unchanged.content == original
+    assert invalid.status_code == 422
+
+
 def test_render_export_document_rejects_invalid_history_position():
     with TestClient(app, headers={"X-DMS-Principal": "rendering-service-tests"}) as client:
         response = client.post(
