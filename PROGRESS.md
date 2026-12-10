@@ -72,6 +72,39 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P109-S1, E-Akte processes scoping
+([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md)).
+**Next: P109-S2**, routes I (positions with parallel steps, the new kinds, outcomes with Votum and the
+versions seen, refusal back to the initiator).
+
+**What changed:**
+- **ADR 0293** with the user's decisions (2026-12-10):
+  - **Geschäftsgang verbs:** extend the circulation routes of ADR 0249 - positions with parallel steps;
+    kinds `mitzeichnen`, `votum`, `kenntnis`, `bearbeiten`, `billigen`, `schlusszeichnen` (`zeichnen`
+    read as the latter); outcomes (mitgezeichnet / mit Anmerkung / verweigert, gebilligt / nicht
+    gebilligt, gezeichnet / zurückgegeben) with Votum and the document versions seen;
+  - **refusal:** the route stops and goes back to the initiator;
+  - **signing authority:** a rule table in permission-service (per document type, role or org unit,
+    optional Zeichnungsvorbehalt); i.A. by rule, i.V. through an active delegation; a supervisor may
+    reserve the Schlusszeichnung; deputies see the delegator's tasks;
+  - **Zeichnungsleiste:** in user-ui and as a page in the PDF export and archive rendition;
+  - **Aktenplan:** an entity of its own in object-type-service - versions (draft, released,
+    superseded), units with Aktenplankennzeichen, A/B/V, retention, stillgelegt; files only at leaf
+    units;
+  - **files at a unit:** Aktenzeichen from `{Aktenplankennzeichen}` + running number; retention and
+    Aussonderungsart inherited; the Aussonderung offers by unit (B = to be evaluated);
+  - **import:** CSV/XLSX with column mapping and preview; xdomea 0301/0302 (schemas to be vendored);
+    0511-0515 deferred.
+- **IMPLEMENTATION_PLAN:** Phase 109 detailed after the decisions (S2-S7).
+- **Research:**
+  - the state of circulation routes, workflow, cases, signatures, delegations, four-eyes, the eGov
+    package;
+  - the Aktenplan's state: one folder class, per-type retention and A/V, no folder Kennzeichen, 0301/
+    0302 only as codelist entries;
+  - an external reference confirmed the Aktenplan's shape (grouping and leaf units, draft and release,
+    an import with column mapping).
+- **Code:** none (scoping). No versions raised, no tests run (no code changed).
+
 **Last completed:** P108-S8, live verification and phase close
 ([ADR 0292](docs/adr/0292-master-data-value-lists-contacts-paper-items-office-properties.md), „Built in P108-S8").
 **Phase 108 is closed.**

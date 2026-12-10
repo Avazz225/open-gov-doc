@@ -7307,17 +7307,29 @@ last.
   - a Zeichnungsbefugnis matrix (i.A./i.V.), on the circulation routes of ADR 0249;
   - Aktenplan import: municipal and Einheitsaktenplan CSV/XML, and xdomea 0301/0302;
   - evaluation (A/V/B) and retention per Aktenplan unit.
-- **P109-S2–S4 — Geschäftsgang verbs:**
-  - routes with parallel steps;
-  - structured outcomes;
-  - the authority check;
-  - the Zeichnungsleiste as a rendition and in user-ui;
-  - the eGov package templates.
-- **P109-S5/S6 — Aktenplan:**
-  - the import with a preview;
-  - xdomea 0301/0302;
-  - evaluation and retention per unit;
-  - Aussonderung using them.
+  - ✅ **Result** ([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), user
+    decisions 2026-12-10):
+    - the verbs extend the circulation routes (positions with parallel steps, new kinds, outcomes with
+      Votum and the versions seen); a refusal hands the route back to the initiator;
+    - signing authority as a rule table plus Vertretung (i.A./i.V.), Zeichnungsvorbehalt;
+    - the Zeichnungsleiste in user-ui and as a PDF page;
+    - the Aktenplan as an entity of its own (versions, units, draft and release);
+    - files at a unit with an Aktenzeichen `{Aktenplankennzeichen}`-based and inherited retention and
+      A/B/V;
+    - import from CSV/XLSX with column mapping and xdomea 0301/0302; 0511-0515 stay deferred.
+- **P109-S2 — Routes I:** positions with parallel steps; the kinds `mitzeichnen`, `votum`, `kenntnis`,
+  `bearbeiten`, `billigen`, `schlusszeichnen`; outcomes with Votum and the versions seen; refusal back
+  to the initiator; events and API.
+- **P109-S3 — Signing authority:** the rule table (permission-service, `admin.signing_authority`); the
+  check with i.A./i.V.; the Zeichnungsvorbehalt; deputies see the delegator's tasks; admin UI and CLI.
+- **P109-S4 — Routes II:** the user-ui route editor with positions and outcomes; the Zeichnungsleiste in
+  user-ui and as a PDF page (rendering-service); eGov route presets; notifications.
+- **P109-S5 — Aktenplan I:** the entity (object-type-service, `admin.aktenplan`) with versions, units,
+  draft and release; API, configuration export; the admin UI tree; the CSV/XLSX import with mapping and
+  preview.
+- **P109-S6 — Aktenplan II:** files at units; folder Kennzeichen with `{Aktenplankennzeichen}`;
+  inherited retention and Aussonderungsart; the Aussonderung using units; xdomea 0301/0302 (schemas
+  vendored).
 - **P109-S7 — Live verification and phase close.**
 
 ## Phase 110 — Capture and invoices

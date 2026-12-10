@@ -1,0 +1,197 @@
+# 0293 — Geschäftsgang verbs, signing authority, Aktenplan
+
+**Status:** accepted (P109-S1, user decisions 2026-12-10)
+**Context:** Phase 109. A German E-Akte follows the Geschäftsgang of the E-Akte Bund conventions, and its
+files are filed by an Aktenplan. OG Doc has the beginnings of both, but not the parts an authority works
+with every day:
+
+- **Circulation routes** (ADR 0249, workflow-service):
+  - a route of steps of the kinds `mitzeichnen`, `zeichnen`, `kenntnis`, `bearbeiten`, editable while it
+    runs;
+  - strictly sequential: one step is current at a time;
+  - a step records only that it is done and by whom - no outcome, no Votum, no document version;
+  - `zeichnen` is a label: nobody checks who may sign, and i.A./i.V. exist nowhere;
+  - the documents of a circulation folder are fixed only when the folder closes, so nobody can tell
+    which version a co-signer saw.
+- **No Zeichnungsleiste:** neither in user-ui nor on an exported or archived document.
+- **Delegations** (ADR 0048/0131) let a deputy complete tasks; they are not a signing authority, and a
+  deputy's „Meine Aufgaben" doesn't yet show the delegator's lane tasks (open point of ADR 0249).
+- **Aktenplan:**
+  - only a single folder class „Aktenplan" in the eGov package (ADR 0059);
+  - retention, evaluation and the Kennzeichen format belong to the object type (the class), and ADR
+    0255 rules out rules per instance - a real Aktenplan has hundreds of units, each with its own
+    Aktenplankennzeichen, Aussonderungsart and retention;
+  - folders have no Kennzeichen generator; a file's Aktenzeichen is a free attribute;
+  - the evaluation proposal knows A and V only, not B;
+  - no import of a plan; xdomea's `Aktenplan.Aktenplan.0301` and `Aktenplan.EmpfangBestaetigen.0302` are
+    not supported, and their schemas aren't vendored.
+
+An external reference confirmed the Aktenplan's shape: grouping levels and leaf units, a plan prepared
+as a draft and released as a whole, an import that maps a table's columns to the unit fields.
+
+## Decision 1 — The Geschäftsgang verbs extend the circulation routes (user decision)
+
+The circulation route stays the place of the Geschäftsgang: data, changeable while it runs (ADR 0249).
+Free BPMN processes stay as they are.
+
+- **Parallel steps:** a step gets a position; steps with the same position run in parallel, and the
+  route goes on when every one of them is closed. Sequential is one step per position, as today.
+- **Kinds:**
+  - `mitzeichnen` - Mitzeichnung by another unit;
+  - `votum` - a recorded opinion, nothing more;
+  - `kenntnis` - Kenntnisnahme;
+  - `bearbeiten` - working on it;
+  - `billigen` - Billigung by a superior, without signing;
+  - `schlusszeichnen` - the Schlusszeichnung, the final sign-off;
+  - `zeichnen` stays readable for existing routes and means `schlusszeichnen` from now on.
+- **Outcomes:** closing a step records an outcome:
+  - `mitzeichnen`: mitgezeichnet, mitgezeichnet mit Anmerkung, verweigert;
+  - `billigen`: gebilligt, nicht gebilligt;
+  - `schlusszeichnen`: gezeichnet, zurückgegeben;
+  - `votum`, `kenntnis`, `bearbeiten`: done;
+  - a Votum text: required for verweigert, nicht gebilligt, zurückgegeben and mit Anmerkung, optional
+    otherwise.
+- **The version seen:** each outcome records the version of every document of the circulation folder at
+  that moment.
+- **Refusal (user decision):** verweigert, nicht gebilligt or zurückgegeben stops the route and hands it
+  back to the initiator:
+  - co-signers of the same position still running may finish;
+  - the initiator revises and restarts the step, or ends the route.
+- Every outcome is an event (`workflow.route.step_closed`) in the audit trail, with the versions.
+
+## Decision 2 — Signing authority: a rule table and Vertretung (user decision)
+
+- **Rule table** (permission-service, new permission `admin.signing_authority`, role
+  „Zeichnungsbefugnisse verwalten"): who may give the Schlusszeichnung and the Billigung, per document
+  object type (or every type):
+  - by role or by org unit;
+  - optionally reserved to a role - the **Zeichnungsvorbehalt** (e.g. „Amtsleitung" for a type).
+- **The check** runs when `schlusszeichnen` or `billigen` is closed, for every document of the
+  circulation folder:
+  - **i.A.** - the person is authorised by a rule;
+  - **i.V.** - the person isn't, but acts for an authorised person through an active delegation that
+    covers the circulation folder or its process (ADR 0131). The outcome records whom they stand in for;
+  - neither: the step can't be closed as gezeichnet/gebilligt, and the reason is named.
+- **Zeichnungsvorbehalt on a running route:** a supervisor of the initiator (ADR 0120) may reserve the
+  Schlusszeichnung for themselves; the final step then goes to them.
+- **Deputies see the delegator's tasks:** „Meine Aufgaben" includes the lane and route tasks of whoever
+  they stand in for (the open point of ADR 0249).
+- An electronic signature stays a separate step: an object type's `required_signature_level` and the
+  signature task work as before. The Schlusszeichnung doesn't need one.
+
+## Decision 3 — The Zeichnungsleiste in user-ui and the PDF rendition (user decision)
+
+- **Content:** per step: kind, person (with i.A./i.V. and for whom), outcome, Votum, date, the version
+  seen.
+- **user-ui:** on the circulation folder and on each of its documents.
+- **PDF:** a page in the PDF export and the archive rendition of the documents (rendering-service, like
+  the export history pages of ADR 0107). The stored version is never changed.
+- **eGov package:** route presets for the usual procedures (parallel Mitzeichnung then Schlusszeichnung;
+  Billigung; Kenntnisnahme) as data the initiator starts from.
+
+## Decision 4 — The Aktenplan: an entity of its own, drafted and released (user decision)
+
+- **Model** (object-type-service, the home of master data; new permission `admin.aktenplan`, role
+  „Aktenplan verwalten"):
+  - an Aktenplan has versions: one `released`, at most one `draft`, older ones `superseded`;
+  - a version has **units** in a tree:
+    - grouping levels and leaf units („Betreffseinheiten");
+    - files are created only at a leaf unit;
+  - a unit carries:
+    - its Aktenplankennzeichen and title;
+    - an optional description;
+    - the Aussonderungsart A, B or V;
+    - the retention in years;
+    - an optional default folder type;
+    - `stillgelegt`: no new files.
+  - A unit keeps a stable id across versions, so files stay attached when a new version is released.
+- **Release:** an admin changes the draft, sees what changes against the released version (new,
+  changed, stillgelegt units), and releases it as a whole. A unit that files reference is never deleted,
+  only stillgelegt.
+- One Aktenplan per installation; a tenant installation has its own.
+
+## Decision 5 — Files at a unit: Aktenzeichen, retention, Aussonderungsart (user decisions)
+
+- A folder (an Akte) can reference a leaf unit (`aktenplan_unit_id`); a folder type can require one.
+- **Aktenzeichen:**
+  - folder types get a Kennzeichen format like document types have;
+  - a new placeholder `{Aktenplankennzeichen}` - e.g. „012.34-{YYYY}/{Laufende_Nummer}" gives
+    „012.34-2026/0007", numbered per unit and year;
+  - existing files keep theirs.
+- **Inherited by a new file:**
+  - the unit's retention replaces the type's default;
+  - its Aussonderungsart becomes the file's.
+  - A later change of the unit doesn't rewrite existing files; the Aussonderung reads the unit
+    currently released.
+- **Aussonderung (ADR 0285):**
+  - the offer carries the file's `Aktenplaneinheit` and its Aussonderungsart;
+  - A and V go out as the evaluation proposal;
+  - B means „to be evaluated" by the archive (no proposal).
+  - The archive's evaluation of a whole plan (xdomea 0511-0515) stays deferred.
+
+## Decision 6 — Import: CSV/XLSX with a column mapping, and xdomea 0301/0302 (user decision)
+
+- **Table import** into the draft:
+  - a CSV or XLSX of a municipal Aktenplan or an Einheitsaktenplan;
+  - the admin assigns columns to the unit fields (Kennzeichen, title, level or parent, Aussonderungsart,
+    retention, description);
+  - a preview lists new, changed and unreadable rows before anything is written;
+  - the hierarchy comes from a parent column or from the Kennzeichen's structure („01" → „01.2" →
+    „01.23").
+- **xdomea:**
+  - `Aktenplan.Aktenplan.0301` received fills the draft;
+  - OG Doc confirms receipt with `Aktenplan.EmpfangBestaetigen.0302`;
+  - the released plan can be sent as a 0301;
+  - the Aktenplan message schemas (3.1.0, 4.0.0) are fetched and vendored with the others in
+    dms-xdomea.
+- Hand-editing of single units in the admin UI (a tree editor) is part of the model, for corrections;
+  bulk changes go through the import.
+
+## Sessions
+
+The plan (IMPLEMENTATION_PLAN Phase 109) is detailed as follows:
+
+- **P109-S2 — Routes I:**
+  - positions with parallel steps;
+  - the new kinds;
+  - outcomes with Votum and the versions seen;
+  - refusal hands back to the initiator;
+  - events and API.
+- **P109-S3 — Signing authority:**
+  - the rule table;
+  - the check with i.A./i.V.;
+  - the Zeichnungsvorbehalt;
+  - deputies' tasks;
+  - admin UI and CLI.
+- **P109-S4 — Routes II:**
+  - user-ui route editor with positions and outcomes;
+  - the Zeichnungsleiste in user-ui and as a PDF page;
+  - eGov route presets;
+  - notifications.
+- **P109-S5 — Aktenplan I:**
+  - the entity with versions, units, draft and release;
+  - API, rights, configuration export;
+  - the admin UI tree;
+  - the CSV/XLSX import with mapping and preview.
+- **P109-S6 — Aktenplan II:**
+  - files at units;
+  - folder Kennzeichen with `{Aktenplankennzeichen}`;
+  - inheritance;
+  - the Aussonderung using units;
+  - xdomea 0301/0302.
+- **P109-S7 — Live verification and phase close.**
+
+## Consequences
+
+- The route model grows; running routes from before keep working (one step per position, `zeichnen`
+  read as `schlusszeichnen`, no outcomes recorded for steps already closed).
+- The signing check adds a permission-service call per final step; the rule table is configuration and
+  travels in configuration packages.
+- Folders gain a unit reference and a Kennzeichen generator; ADR 0255's class rules stay, and the
+  Aktenplan adds per-unit data beside them rather than per-instance rules.
+- Retention moves from „per type" to „per unit, else per type" for files at a unit.
+- **Not covered:**
+  - xdomea 0511-0515 (the archive evaluating a whole plan);
+  - several Aktenplans per installation;
+  - BPMN templates for the verbs (the routes carry them);
+  - a qualified electronic signature for the Schlusszeichnung (Phase 111's QTSP connector).
