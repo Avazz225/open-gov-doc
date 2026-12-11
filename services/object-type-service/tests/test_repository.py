@@ -379,14 +379,25 @@ async def test_create_with_kennzeichen_format_on_document_type_succeeds(session)
     assert created.kennzeichen_format == "{YYYY}-{Laufende_Nummer}"
 
 
-async def test_create_with_kennzeichen_format_on_folder_type_raises(session):
+async def test_folder_types_take_a_kennzeichen_format_documents_no_unit_placeholder(session):
+    """Since P109-S6 (ADR 0293) a folder type has an Aktenzeichen format;
+    `{Aktenplankennzeichen}` stays a folder-type placeholder."""
+    folder_type = await repository.create_object_type(
+        session,
+        ObjectTypeCreate(
+            name="OrdnerMitKennzeichen",
+            applies_to="folder",
+            kennzeichen_format="{Aktenplankennzeichen}-{Laufende_Nummer}",
+        ),
+    )
+    assert folder_type.kennzeichen_format == "{Aktenplankennzeichen}-{Laufende_Nummer}"
     with pytest.raises(repository.InvalidFieldError):
         await repository.create_object_type(
             session,
             ObjectTypeCreate(
-                name="OrdnerMitKennzeichen",
-                applies_to="folder",
-                kennzeichen_format="{Laufende_Nummer}",
+                name="DokumentMitEinheit",
+                applies_to="document",
+                kennzeichen_format="{Aktenplankennzeichen}-{Laufende_Nummer}",
             ),
         )
 

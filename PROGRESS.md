@@ -72,6 +72,51 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P109-S6, Aktenplan II
+([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S6").
+**Next: P109-S6b**, Aktenplan III (xdomea 0301/0302 with the vendored Aktenplan schemas), then P109-S7
+(live verification and phase close).
+
+**Decision:** the user split S6 into S6 and S6b. S6 covers units, Aktenzeichen, inheritance and the
+Aussonderung; S6b covers xdomea 0301/0302.
+
+**What changed:**
+- **object-type-service:**
+  - Kennzeichen formats for folder types with `{Aktenplankennzeichen}`;
+  - `AktenplanSequence`, `generate_next_kennzeichen(…, aktenplan_unit_id)`;
+  - `requires_aktenplan_unit` (migration `object_type-0003`);
+  - `aktenplan.released_unit`/`check_file_unit`, `GET /aktenplan/released/units/{id}`.
+- **folder-service:**
+  - columns `aktenplan_unit_id`, `kennzeichen`, `aussonderungsart` (`folder-0002`);
+  - `_file_at_unit` in `POST /folders`;
+  - client `released_aktenplan_unit`, `next_kennzeichen`; the fields in the Aussonderung tree.
+- **dms-xdomea:** `Sgo.aktenplaneinheit` → `Aktenplaneinheit`; reader `Record.aktenplaneinheit`.
+- **archival-service:** `_Builder._aktenplan` (unit, Aussonderungsart, proposal, retention, Aktenzeichen);
+  `ObjectTypeClient.released_aktenplan_unit`.
+- **config-service:** `requires_aktenplan_unit` in `object_types`.
+- **admin-ui:** object-type editor (Aktenzeichen format, „verlangt Aktenplaneinheit").
+- **user-ui:** unit selection in „Neuer Ordner", the Aktenzeichen in the explorer.
+- **Docs:**
+  - ADR 0293; object-type-, folder-, archival-, config-service, admin-ui, user-ui, xdomea conformity,
+    dms-xdomea README, skill recipe 31;
+  - CHANGELOG; IMPLEMENTATION_PLAN (S6b line); API contract rebuilt.
+- **Versions:** none raised (`versions.py changed`: every changed component already raised since 1.0.1).
+
+**Checks:**
+- **Tests:**
+  - object-type-service 162, folder-service 232, archival-service 243, config-service 88;
+  - dms-xdomea 53, admin-ui 534, user-ui 443;
+  - skill 357, chart tests 35;
+  - ruff, API contract, `versions.py check`.
+- **Overnight run:** it failed because the machine shut down mid-run (Postgres unreachable). The rerun
+  today is green, after rewriting two object-type tests that expected folder types to refuse a format.
+- **Live on Compose:**
+  - Aktenzeichen per unit and year, inheritance, and the three refusals;
+  - the 0503 from the archival container carried unit and Aussonderungsart and was schema-valid;
+  - the probe files were trashed and the type deleted; Compose is stopped again.
+- **Not checked live:** the UIs in the browser, a complete Aussonderung run.
+- **Left in the dev stack:** the probe units P6/P6.1/P6.9 in the released plan.
+
 **Last completed:** P109-S5, Aktenplan I
 ([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S5").
 **Next: P109-S6**, Aktenplan II (files at units, folder Kennzeichen with `{Aktenplankennzeichen}`,

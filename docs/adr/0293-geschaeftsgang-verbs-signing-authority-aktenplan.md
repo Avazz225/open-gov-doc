@@ -386,3 +386,53 @@ The plan (IMPLEMENTATION_PLAN Phase 109) is detailed as follows:
 - **Not checked live:** the admin UI in the browser (image not rebuilt).
 - **Left in the dev stack:** the probe plan as released version 1. A released version can't be deleted,
   and the object-type-service tests empty the tables anyway.
+
+## Built in P109-S6 — Aktenplan II
+
+- **Split (user decision):** S6 builds files at units, the Aktenzeichen, inheritance and the
+  Aussonderung. S6b builds xdomea 0301/0302 with the vendored Aktenplan schemas.
+- **object-type-service:**
+  - folder types take a `kennzeichen_format` (the Aktenzeichen). The placeholder
+    `{Aktenplankennzeichen}` is for folder types only; with it the running number counts per unit and
+    year (`aktenplan_sequence`);
+  - `next-kennzeichen` takes `aktenplan_unit_id` and needs a leaf unit of the released plan that isn't
+    stillgelegt;
+  - `requires_aktenplan_unit` on folder types (`object_type-0003`);
+  - `GET /aktenplan/released/units/{id}` (open, BETA).
+- **folder-service** (`folder-0002`):
+  - `aktenplan_unit_id`, `kennzeichen` and `aussonderungsart` on folders;
+  - `POST /folders` accepts only a leaf unit that isn't stillgelegt, and a requiring type refuses a file
+    without one;
+  - a new file takes the unit's retention (replacing the type's default) and its Aussonderungsart, and
+    gets its Aktenzeichen;
+  - later unit changes don't rewrite files.
+- **Aussonderung** (archival-service, dms-xdomea):
+  - the Akte carries `Aktenplaneinheit` (Kennzeichen, Inhaltsangabe; 3.1.0 and 4.0.0, also read back),
+    the Aktenzeichen as `Kennzeichen` and the unit's retention;
+  - the Aussonderungsart comes from the unit **currently released**, with the file's copy as a fallback;
+  - A and V are the evaluation proposal; B means the archive evaluates, so no proposal.
+- **UIs:**
+  - admin-ui object-type editor: „Aktenzeichen-Format" and „Neue Akten verlangen eine Aktenplaneinheit"
+    for folder types;
+  - user-ui „Neuer Ordner": the unit selection (leaf units, not stillgelegt; required when the class
+    requires one), and the Aktenzeichen before a folder's name;
+  - config-service carries `requires_aktenplan_unit`.
+- **Tests:**
+  - object-type-service 162 (+1; two older tests rewritten, since folder types now take a format);
+  - folder-service 232 (+2);
+  - archival-service 243 (+4);
+  - config-service 88;
+  - dms-xdomea 53 (+2);
+  - admin-ui 534 (+1), user-ui 443 (+1);
+  - skill 357, chart tests 35;
+  - API contract rebuilt (72 operations).
+- **Live on Compose:**
+  - a probe plan was imported and released, and a folder type „Probe-Sachakte" created;
+  - two files at a leaf unit got `P6.1-2026/001` and `/002`, inherited B and 6 years;
+  - creation was refused without a unit, at a group and at a stillgelegt unit;
+  - from the archival container, the 0503 for the file carried the Aktenzeichen, `Aktenplaneinheit`,
+    B without a proposal and 6 years, and was schema-valid;
+  - the probe files were moved to the trash and the type deleted.
+- **Not checked live:** user-ui and admin-ui in the browser; a complete Aussonderung run with the
+  archive.
+- **Left in the dev stack:** the probe units P6, P6.1 and P6.9 in the released plan (version 8).

@@ -3062,6 +3062,49 @@
         ]
       }
     },
+    "/api/object-type-service/aktenplan/released/units/{unit_id}": {
+      "get": {
+        "summary": "Get Released Aktenplan Unit",
+        "operationId": "object-type-service.get_released_aktenplan_unit_aktenplan_released_units__unit_id__get",
+        "parameters": [
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Unit Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectTypeService.AktenplanUnitOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectTypeService.HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-stability": "beta",
+        "tags": [
+          "object-type-service"
+        ]
+      }
+    },
     "/api/object-type-service/aktenplan/versions/{version_id}/units": {
       "get": {
         "summary": "Get Aktenplan Units",
@@ -5959,6 +6002,17 @@
             "type": "object",
             "title": "Attributes",
             "default": {}
+          },
+          "aktenplan_unit_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aktenplan Unit Id"
           }
         },
         "type": "object",
@@ -6082,6 +6136,39 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "aktenplan_unit_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aktenplan Unit Id"
+          },
+          "kennzeichen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kennzeichen"
+          },
+          "aussonderungsart": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aussonderungsart"
           },
           "restricted": {
             "type": "boolean",
@@ -7364,6 +7451,18 @@
             "type": "object",
             "title": "Attributes",
             "default": {}
+          },
+          "aktenplan_unit_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 36
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aktenplan Unit Id"
           }
         },
         "type": "object",
@@ -7568,6 +7667,11 @@
               }
             ],
             "title": "Aussonderung Proposal"
+          },
+          "requires_aktenplan_unit": {
+            "type": "boolean",
+            "title": "Requires Aktenplan Unit",
+            "default": false
           },
           "allowed_child_folder_types": {
             "anyOf": [

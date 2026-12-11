@@ -9,6 +9,15 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Files at Aktenplan units** (P109-S6, [ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md);
+  object-type-, folder-, archival-service, dms-xdomea, admin-ui, user-ui):
+  - a new file can be filed at a subject unit of the released Aktenplan, and a file type can require
+    this;
+  - the file gets an Aktenzeichen like „012.34-2026/007", numbered per unit and year, and takes over the
+    unit's retention and Aussonderungsart;
+  - the archive offer names the unit and its Aussonderungsart. A and V are the evaluation proposal, B
+    leaves the evaluation to the archive.
+
 - **Aktenplan** (P109-S5, [ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md);
   object-type-, permission-, config-service, admin-ui, CLI):
   - the installation's file plan as a tree of units with Kennzeichen, title, Aussonderungsart A/B/V,

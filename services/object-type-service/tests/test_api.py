@@ -399,7 +399,8 @@ def test_delete_layout_unknown_object_type_returns_404(client):
     assert response.status_code == 404
 
 
-def test_create_with_kennzeichen_format_on_folder_type_returns_422(client):
+def test_create_with_kennzeichen_format_on_folder_type_is_accepted(client):
+    """Since P109-S6 (ADR 0293): the Aktenzeichen of a folder type."""
     response = client.post(
         "/object-types",
         json={
@@ -408,7 +409,8 @@ def test_create_with_kennzeichen_format_on_folder_type_returns_422(client):
             "kennzeichen_format": "{Laufende_Nummer}",
         },
     )
-    assert response.status_code == 422
+    assert response.status_code == 201
+    assert response.json()["kennzeichen_format"] == "{Laufende_Nummer}"
 
 
 def test_create_with_kennzeichen_format_missing_laufende_nummer_returns_422(client):

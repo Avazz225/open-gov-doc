@@ -7350,8 +7350,15 @@ last.
     preview; config category `aktenplan` (released plan out, into the draft on import, never
     released); admin-ui „Aktenplan", CLI `dms aktenplan`, skill recipe 31.
 - **P109-S6 — Aktenplan II:** files at units; folder Kennzeichen with `{Aktenplankennzeichen}`;
-  inherited retention and Aussonderungsart; the Aussonderung using units; xdomea 0301/0302 (schemas
-  vendored).
+  inherited retention and Aussonderungsart; the Aussonderung using units. (Split by user decision:
+  xdomea 0301/0302 → S6b.)
+  - ✅ **Result** (ADR 0293, "Built in P109-S6"): folders at leaf units with Aktenzeichen per unit and
+    year, inherited retention and Aussonderungsart, folder types requiring a unit; the offer carries
+    `Aktenplaneinheit` and the released unit's Aussonderungsart (A/V proposal, B none); admin-ui and
+    user-ui.
+- **P109-S6b — Aktenplan III:** xdomea `Aktenplan.Aktenplan.0301` received into the draft, confirmed
+  with `Aktenplan.EmpfangBestaetigen.0302`; the released plan sent as a 0301; the Aktenplan message
+  schemas (3.1.0, 4.0.0) vendored in dms-xdomea.
 - **P109-S7 — Live verification and phase close.**
 
 ## Phase 110 — Capture and invoices
