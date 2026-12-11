@@ -600,6 +600,63 @@ async def _check_structure(
     return result.get("default_object_type_id")
 
 
+def _years_later(start: datetime, years: int) -> datetime:
+    try:
+        return start.replace(year=start.year + years)
+    except ValueError:  # 29 February into a common year
+        return start.replace(year=start.year + years, day=28)
+
+
+async def _file_at_unit(folder: Folder, object_type: dict | None, payload: FolderCreate) -> None:
+    """A file at an Aktenplan unit (P109-S6, ADR 0293 Decision 5): only a leaf
+    unit of the released plan that isn't stillgelegt. The unit's retention
+    replaces the type's default, its Aussonderungsart becomes the file's, and
+    a type with a Kennzeichen format gives the file its Aktenzeichen. Later
+    changes of the unit don't rewrite the file. `422` for a wrong unit, or
+    none where the type requires one."""
+    required = bool(object_type and object_type.get("requires_aktenplan_unit"))
+    if payload.aktenplan_unit_id is None:
+        if required:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Der Aktentyp {object_type['name']!r} verlangt eine Aktenplaneinheit",
+            )
+    else:
+        unit = await app.state.object_type_client.released_aktenplan_unit(payload.aktenplan_unit_id)
+        if unit is None:
+            raise HTTPException(
+                status_code=422, detail="Diese Einheit gibt es im freigegebenen Aktenplan nicht"
+            )
+        if not unit["leaf"]:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Einheit {unit['kennzeichen']} ist keine Betreffseinheit - "
+                "Akten nur an Betreffseinheiten",
+            )
+        if unit["stillgelegt"]:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Einheit {unit['kennzeichen']} ist stillgelegt - keine neuen Akten",
+            )
+        folder.aktenplan_unit_id = unit["unit_id"]
+        folder.aussonderungsart = unit["aussonderungsart"]
+        if unit["retention_years"] is not None:
+            folder.retention_until = _years_later(datetime.now(UTC), unit["retention_years"])
+    if object_type and object_type.get("kennzeichen_format"):
+        try:
+            folder.kennzeichen = await app.state.object_type_client.next_kennzeichen(
+                object_type["id"],
+                attributes=folder.attributes or {},
+                aktenplan_unit_id=folder.aktenplan_unit_id,
+            )
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 422:
+                raise HTTPException(
+                    status_code=422, detail=exc.response.json().get("detail", "Aktenzeichen")
+                ) from exc
+            raise
+
+
 @app.post(
     "/folders", openapi_extra=PUBLIC, response_model=FolderOut, status_code=status.HTTP_201_CREATED
 )
@@ -662,6 +719,7 @@ async def create_folder(
     # Retention (5.2, since P7-S1): type default translated once into a
     # concrete date, identical pattern to document-service. Has already
     # applied since P7-S1 across object types for `applies_to="folder"`.
+    object_type = None
     if payload.object_type_id is not None:
         object_type = await app.state.object_type_client.get(payload.object_type_id)
         if object_type and object_type.get("default_retention_days") is not None:
@@ -669,6 +727,7 @@ async def create_folder(
                 days=object_type["default_retention_days"]
             )
             await session.flush()
+    await _file_at_unit(folder, object_type, payload)
 
     await session.commit()
     await publish_event(

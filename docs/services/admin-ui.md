@@ -1298,3 +1298,6 @@ attributes and duplicate names are named before saving, mirroring object-type-se
 - **„Aus Tabelle importieren":** pick a file and the columns come back with a guessed assignment, which
   can be corrected per field. „Vorschau" shows every row's result before „In den Entwurf übernehmen".
 - `aktenplan.test.tsx` (3, two with axe).
+- **P109-S6:** the object-type editor gives folder types an „Aktenzeichen-Format" (with
+  `{Aktenplankennzeichen}`) and „Neue Akten verlangen eine Aktenplaneinheit";
+  `object-type-editor.test.tsx` (+1).

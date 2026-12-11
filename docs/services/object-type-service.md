@@ -383,4 +383,14 @@ field keeps the list; removing a written attribute is refused. document-service 
   Kennzeichen. It starts a draft if there is none and never releases.
 - **Events:** `object_type.aktenplan.draft_created|draft_discarded|unit_added|unit_changed|unit_deleted|imported|released`.
 
-**Tests:** `test_aktenplan.py` (5).
+**Files at units (P109-S6, Decision 5):**
+- Folder types may have a `kennzeichen_format` (the Aktenzeichen) with the placeholder
+  `{Aktenplankennzeichen}`, which is for folder types only. With it, `next-kennzeichen` needs
+  `aktenplan_unit_id`: a leaf unit of the released plan that isn't stillgelegt (`422` otherwise). The
+  running number then counts per unit and year (`aktenplan_sequence`).
+- `requires_aktenplan_unit` (folder types only, migration `object_type-0003`): a new file of the type
+  must name a unit.
+- `GET /aktenplan/released/units/{unit_id}` (open) gives one released unit with `leaf`, for
+  folder-service and archival-service.
+
+**Tests:** `test_aktenplan.py` (6).

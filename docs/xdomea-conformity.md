@@ -139,6 +139,11 @@ beantwortet, der sie nennt.
   Papierstück ist ein `Dokument` ohne `Version`. Beim Import wird ein `Dokument` mit `Medium` Papier
   ohne Datei zum Papierstück; ein einzelner `Standort` der Akte wird über die Werteliste „Standorte"
   zugeordnet.
+- **Aktenplaneinheit (P109-S6):** eine Akte an einer Einheit des Aktenplans trägt in 0501, 0503 und
+  0401 (mit Metadaten) `Aktenplaneinheit` (Kennzeichen, Inhaltsangabe) und ihr erzeugtes Aktenzeichen
+  als `Kennzeichen`. Die Aussonderungsart kommt aus der aktuell freigegebenen Einheit; A und V gehen als
+  `Bewertungsvorschlag` mit, B (bewerten) ohne Vorschlag. Beim Import wird die Einheit gelesen, aber
+  noch keiner Einheit zugeordnet.
 - **Transport:** Herunter- und Hochladen in der Oberfläche bzw. der Kommandozeile sowie ein überwachter
   Austauschordner. XTA 2 wird nicht unterstützt (Kandidat 12).
 - **XJustiz** (`nachricht.gds.uebermittlungSchriftgutobjekte.0005005`) wird gesendet und empfangen, ist

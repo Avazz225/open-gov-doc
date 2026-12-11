@@ -108,6 +108,7 @@ async def export_object_types(client: ObjectTypeServiceClient) -> list[ObjectTyp
                 preservation=object_type.get("preservation", "off"),
                 aussonderung_exempt=object_type.get("aussonderung_exempt", False),
                 aussonderung_proposal=object_type.get("aussonderung_proposal"),
+                requires_aktenplan_unit=object_type.get("requires_aktenplan_unit", False),
                 allowed_child_folder_types=object_type.get("allowed_child_folder_types"),
                 allowed_document_types=object_type.get("allowed_document_types"),
                 default_child_folder_type=object_type.get("default_child_folder_type"),

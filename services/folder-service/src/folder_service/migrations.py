@@ -98,7 +98,26 @@ async def _baseline(conn: AsyncConnection) -> None:
     )
 
 
-STEPS = [Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54")]
+async def _aktenplan(conn: AsyncConnection) -> None:
+    """Files at Aktenplan units (P109-S6, ADR 0293 Decision 5)."""
+    for column in (
+        "aktenplan_unit_id VARCHAR(36)",
+        "kennzeichen VARCHAR(256)",
+        "aussonderungsart VARCHAR(1)",
+    ):
+        await conn.execute(text(f"ALTER TABLE folder.folder ADD COLUMN IF NOT EXISTS {column}"))
+    await conn.execute(
+        text(
+            "CREATE INDEX IF NOT EXISTS ix_folder_folder_aktenplan_unit_id "
+            "ON folder.folder (aktenplan_unit_id)"
+        )
+    )
+
+
+STEPS = [
+    Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54"),
+    Step(f"{SCHEMA}-0002", _aktenplan, description="files at Aktenplan units"),
+]
 
 
 def build_runner(engine: AsyncEngine) -> MigrationRunner:

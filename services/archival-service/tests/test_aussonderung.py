@@ -861,3 +861,49 @@ async def test_the_0503_says_medium_and_standort_and_carries_a_paper_item(rt):
     dms_xdomea.validate(data)
     [read] = dms_xdomea.read_message(data).records
     assert (read.medium, read.standort) == ("hybrid", "Raum 1, Schrank 3")
+
+
+class PlanTypes(Types):
+    def __init__(self, units):
+        self.units = units
+
+    async def released_aktenplan_unit(self, unit_id):
+        return self.units.get(unit_id)
+
+
+@pytest.mark.parametrize("art, proposal", [("A", "A"), ("B", None), ("V", "V")])
+async def test_the_offer_names_the_unit_and_its_aussonderungsart(rt, art, proposal):
+    """P109-S6 (ADR 0293 Decision 5): the Akte at a unit carries
+    `Aktenplaneinheit`, the Aussonderungsart of the released unit and its
+    retention; A and V are the evaluation proposal, B leaves it to the
+    archive. The generated Aktenzeichen goes out as Kennzeichen."""
+    import dms_xdomea
+
+    rt.object_type_client = PlanTypes(
+        {"u-7": {"unit_id": "u-7", "kennzeichen": "01.2", "title": "Personal",
+                 "aussonderungsart": art, "retention_years": 10}}
+    )  # fmt: skip
+    builder = service._Builder(rt, "4.0.0", with_files=False)
+    tree = {"id": "f-u", "name": "Personalakte Muster", "children": [],
+            "aktenplan_unit_id": "u-7", "aussonderungsart": "V",
+            "kennzeichen": "01.2-2026/001"}  # fmt: skip
+    akte = await builder.folder(tree, {})
+    assert akte.aktenplaneinheit == ("01.2", "Personal")
+    assert (akte.aussonderungsart, akte.bewertungsvorschlag) == (art, proposal)
+    assert (akte.kennzeichen, akte.aufbewahrung_jahre) == ("01.2-2026/001", 10)
+    data = xm.aussonderung(
+        xm.Envelope(version="4.0.0", process_id=xm.deterministic_uuid("run", art),
+                    sender=AMT, recipient=ARCHIV),
+        [akte],
+    )  # fmt: skip
+    dms_xdomea.validate(data)
+
+
+async def test_a_unit_gone_from_the_plan_falls_back_to_the_file(rt):
+    rt.object_type_client = PlanTypes({})
+    builder = service._Builder(rt, "4.0.0", with_files=False)
+    tree = {"id": "f-g", "name": "Alt", "children": [], "aktenplan_unit_id": "u-x",
+            "aussonderungsart": "B"}  # fmt: skip
+    akte = await builder.folder(tree, {})
+    assert akte.aktenplaneinheit is None
+    assert (akte.aussonderungsart, akte.bewertungsvorschlag) == ("B", None)

@@ -296,6 +296,25 @@ class _Builder:
         self.targets.append(("document", doc["id"], record))
         return record
 
+    async def _aktenplan(self, record: xm.Sgo, tree: dict) -> None:
+        """A file at an Aktenplan unit (P109-S6, ADR 0293 Decision 5): the offer
+        names the unit and its Aussonderungsart, read from the unit currently
+        released (the file's own copy when the plan no longer holds it). A and
+        V go out as the evaluation proposal; B means the archive evaluates, so
+        no proposal."""
+        unit_id = tree.get("aktenplan_unit_id")
+        if not unit_id:
+            return
+        unit = await _released_unit(self.rt, unit_id)
+        art = (unit or {}).get("aussonderungsart") or tree.get("aussonderungsart")
+        if unit:
+            record.aktenplaneinheit = (unit["kennzeichen"], unit["title"])
+            if unit.get("retention_years") is not None:
+                record.aufbewahrung_jahre = unit["retention_years"]
+        if art:
+            record.aussonderungsart = art
+            record.bewertungsvorschlag = art if art in ("A", "V") else None
+
     async def attach_media(self, records: list[xm.Sgo]) -> None:
         """xdomea `Medium` on every container from its documents, and the
         Akte's `Standort` from its paper items' locations, by label
@@ -322,7 +341,9 @@ class _Builder:
             kind=kind,
             uuid=xm.deterministic_uuid("folder", tree["id"]),
             betreff=tree.get("name"),
-            kennzeichen=(tree.get("attributes") or {}).get("Kennzeichen"),
+            # P109-S6: the generated Aktenzeichen before an attribute.
+            kennzeichen=tree.get("kennzeichen")
+            or (tree.get("attributes") or {}).get("Kennzeichen"),
             typ=object_type.get("name"),
             beginn=_date(tree.get("created_at")),
             children=children,
@@ -330,8 +351,16 @@ class _Builder:
         if depth == 0:
             record.aufbewahrungsende = _date(tree.get("retention_until"))
             record.bewertungsvorschlag = object_type.get("aussonderung_proposal")
+            await self._aktenplan(record, tree)
         self.targets.append(("folder", tree["id"], record))
         return record
+
+
+async def _released_unit(rt: Runtime, unit_id: str) -> dict | None:
+    try:
+        return await rt.object_type_client.released_aktenplan_unit(unit_id)
+    except (httpx.HTTPError, AttributeError):
+        return None
 
 
 async def _item_tree(rt: Runtime, builder: _Builder, item: AussonderungItem) -> xm.Sgo:

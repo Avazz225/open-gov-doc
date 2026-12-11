@@ -40,6 +40,7 @@ _OBJECT_TYPE_MUTABLE_FIELDS = (
     "preservation",
     "aussonderung_exempt",
     "aussonderung_proposal",
+    "requires_aktenplan_unit",
     "allowed_child_folder_types",
     "allowed_document_types",
     "default_child_folder_type",
@@ -119,6 +120,8 @@ async def apply_object_types(client: ObjectTypeServiceClient, entries: list) -> 
                 payload.pop("preservation", None)  # create defaults to "off"
             if payload.get("aussonderung_exempt") is None:
                 payload.pop("aussonderung_exempt", None)  # create defaults to False
+            if payload.get("requires_aktenplan_unit") is None:
+                payload.pop("requires_aktenplan_unit", None)  # P109-S6: defaults to False
             if payload.get("office_properties") is None:
                 payload.pop("office_properties", None)  # P108-S7: create defaults to []
             created = await client.create_object_type(payload)

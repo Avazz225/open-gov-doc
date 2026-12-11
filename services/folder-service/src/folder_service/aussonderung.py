@@ -118,6 +118,10 @@ def _folder_out(folder: Folder) -> dict:
         "attributes": folder.attributes or {},
         "created_at": folder.created_at.isoformat() if folder.created_at else None,
         "retention_until": folder.retention_until.isoformat() if folder.retention_until else None,
+        # P109-S6 (ADR 0293): the file's unit, Aktenzeichen, Aussonderungsart.
+        "aktenplan_unit_id": folder.aktenplan_unit_id,
+        "kennzeichen": folder.kennzeichen,
+        "aussonderungsart": folder.aussonderungsart,
     }
 
 

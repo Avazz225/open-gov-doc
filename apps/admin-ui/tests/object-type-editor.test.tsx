@@ -547,6 +547,28 @@ describe("ObjectTypeEditor", () => {
     );
   });
 
+  it("gives a folder type an Aktenzeichen format and requires an Aktenplan unit (P109-S6)", async () => {
+    createObjectTypeMock.mockResolvedValue({ ...RECHNUNG, id: 98, applies_to: "folder" });
+    renderObjectTypeEditor();
+    await waitFor(() => expect(listObjectTypesMock).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText("Gilt für"), { target: { value: "folder" } });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Sachakte" } });
+    fireEvent.change(screen.getByLabelText("Aktenzeichen-Format"), {
+      target: { value: "{Aktenplankennzeichen}-{YYYY}/{Laufende_Nummer}" },
+    });
+    fireEvent.click(screen.getByLabelText("Neue Akten verlangen eine Aktenplaneinheit"));
+    fireEvent.submit(screen.getByRole("form", { name: "Objekttyp anlegen" }));
+    await waitFor(() =>
+      expect(createObjectTypeMock).toHaveBeenCalledWith(
+        "token-123",
+        expect.objectContaining({
+          kennzeichenFormat: "{Aktenplankennzeichen}-{YYYY}/{Laufende_Nummer}",
+          requiresAktenplanUnit: true,
+        })
+      )
+    );
+  });
+
   it("loads an existing kennzeichen format/override into the form for editing", async () => {
     listObjectTypesMock.mockResolvedValue([
       {

@@ -9,6 +9,8 @@ class FolderCreate(BaseModel):
     parent_id: str = "root"
     object_type_id: int | None = None
     attributes: dict = {}
+    # P109-S6 (ADR 0293): a leaf unit of the released Aktenplan.
+    aktenplan_unit_id: str | None = None
 
 
 class FolderUpdate(BaseModel):
@@ -33,6 +35,11 @@ class FolderOut(BaseModel):
     created_by: str
     created_at: datetime
     updated_at: datetime
+    # P109-S6 (ADR 0293): the file's Aktenplan unit, Aktenzeichen and
+    # Aussonderungsart.
+    aktenplan_unit_id: str | None = None
+    kennzeichen: str | None = None
+    aussonderungsart: str | None = None
     # A placeholder on a breadcrumb for an ancestor the caller can't read
     # (P91-S4, ADR 0259): only its id and position, no name or content.
     restricted: bool = False

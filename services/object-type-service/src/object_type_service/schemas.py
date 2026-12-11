@@ -55,6 +55,8 @@ class ObjectTypeCreate(BaseModel):
     # proposal for the archive (A/V).
     aussonderung_exempt: bool = False
     aussonderung_proposal: Literal["A", "V"] | None = None
+    # P109-S6 (ADR 0293), folder types only: a new file names an Aktenplan unit.
+    requires_aktenplan_unit: bool = False
     # Enforced filing structure, parent side (P91-S2a, ADR 0255) - folder
     # classes only.
     allowed_child_folder_types: list[str] | None = None
@@ -94,6 +96,8 @@ class ObjectTypeUpdate(BaseModel):
     # with an explicit `null` (checked via `model_fields_set`).
     aussonderung_exempt: bool | None = None
     aussonderung_proposal: Literal["A", "V"] | None = None
+    # P109-S6 (ADR 0293). `None` = leave unchanged.
+    requires_aktenplan_unit: bool | None = None
     # P91-S2a (ADR 0255). Like `metadata_mappings`, a field left out keeps
     # its stored value (checked via `model_fields_set`, so an explicit `null`
     # still opens a list again) - clients that predate these fields must not
@@ -129,6 +133,7 @@ class ObjectTypeOut(BaseModel):
     preservation: str = "off"
     aussonderung_exempt: bool = False
     aussonderung_proposal: str | None = None
+    requires_aktenplan_unit: bool = False
     allowed_child_folder_types: list[str] | None = None
     allowed_document_types: list[str] | None = None
     default_child_folder_type: str | None = None
@@ -153,6 +158,8 @@ class NextKennzeichenRequest(BaseModel):
     purely date-/counter-based format string as before (P5e-S1)."""
 
     attributes: dict = {}
+    # P109-S6 (ADR 0293): the file's Aktenplan unit, for `{Aktenplankennzeichen}`.
+    aktenplan_unit_id: str | None = Field(default=None, max_length=36)
 
 
 class KennzeichenConfigIn(BaseModel):

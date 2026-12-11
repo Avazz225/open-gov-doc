@@ -96,6 +96,37 @@ async def units(session: AsyncSession, version: AktenplanVersion) -> list[Aktenp
     return sorted(result.all(), key=lambda u: natural_key(u.kennzeichen))
 
 
+async def released_unit(session: AsyncSession, unit_id: str) -> AktenplanUnit:
+    """A unit of the released plan, with `leaf` set (P109-S6: files)."""
+    released = await version_by_status(session, "released")
+    if released is None:
+        raise NotFoundError("Es gibt noch keinen freigegebenen Aktenplan")
+    unit = await session.scalar(
+        select(AktenplanUnit).where(
+            AktenplanUnit.version_id == released.id, AktenplanUnit.unit_id == unit_id
+        )
+    )
+    if unit is None:
+        raise NotFoundError(f"Einheit {unit_id} gibt es im freigegebenen Aktenplan nicht")
+    child = await session.scalar(
+        select(AktenplanUnit.id)
+        .where(AktenplanUnit.version_id == released.id, AktenplanUnit.parent_unit_id == unit_id)
+        .limit(1)
+    )
+    unit.leaf = child is None
+    return unit
+
+
+def check_file_unit(unit: AktenplanUnit) -> None:
+    """Files are created only at a leaf unit that isn't stillgelegt."""
+    if not getattr(unit, "leaf", False):
+        raise AktenplanError(
+            f"Einheit {unit.kennzeichen} ist keine Betreffseinheit - Akten nur an Betreffseinheiten"
+        )
+    if unit.stillgelegt:
+        raise AktenplanError(f"Einheit {unit.kennzeichen} ist stillgelegt - keine neuen Akten")
+
+
 async def unit_counts(session: AsyncSession) -> dict[int, int]:
     rows = await session.execute(
         select(AktenplanUnit.version_id, func.count()).group_by(AktenplanUnit.version_id)

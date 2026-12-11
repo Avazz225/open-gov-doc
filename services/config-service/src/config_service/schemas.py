@@ -86,6 +86,9 @@ class ObjectTypeExport(BaseModel):
     # evaluation proposal. `None` (an older export) leaves them as they are.
     aussonderung_exempt: bool | None = None
     aussonderung_proposal: str | None = None
+    # P109-S6 (ADR 0293): a folder type whose files name an Aktenplan unit.
+    # `None` (an older export) leaves it as it is.
+    requires_aktenplan_unit: bool | None = None
     # Enforced filing structure, parent side (P91-S2a, ADR 0255). Names of
     # other types, so the import applies them in a second pass.
     allowed_child_folder_types: list[str] | None = None

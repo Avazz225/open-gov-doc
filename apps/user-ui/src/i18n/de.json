@@ -178,7 +178,10 @@
     "exportFolderWithAnnotations": "\"{name}\" mit Anmerkungen exportieren",
     "exportDocumentWithAnnotations": "\"{name}\" mit Anmerkungen als PDF exportieren",
     "formLetterDocument": "Brief zu \"{name}\" erstellen …",
-    "formLetterFolder": "Brief zu \"{name}\" erstellen …"
+    "formLetterFolder": "Brief zu \"{name}\" erstellen …",
+    "newFolderUnitLabel": "Aktenplaneinheit",
+    "newFolderChooseUnit": "Aktenplaneinheit wählen …",
+    "newFolderNoUnit": "Ohne Aktenplaneinheit"
   },
   "metadata": {
     "paneLabel": "Metadaten",

@@ -620,7 +620,10 @@
         "author": "Author",
         "status": "Status (draft/registered)"
       }
-    }
+    },
+    "aktenzeichenFormatLabel": "File reference format",
+    "requiresAktenplanUnit": "New files require a file plan unit",
+    "aktenzeichenFormatHint": "Placeholders as for documents, plus {Aktenplankennzeichen}: the code of the unit the file stands at – the running number then counts per unit and year (e.g. {Aktenplankennzeichen}-{YYYY}/{Laufende_Nummer}). Existing files keep their reference."
   },
   "layoutDesigner": {
     "heading": "Form layout designer",

@@ -52,6 +52,13 @@ async def _clean_tables():
     async with eng.begin() as conn:
         await conn.execute(text("CREATE SCHEMA IF NOT EXISTS object_type"))
         await conn.run_sync(Base.metadata.create_all)
+        # `create_all` adds no columns to an existing table (P109-S6).
+        await conn.execute(
+            text(
+                "ALTER TABLE object_type.object_type ADD COLUMN IF NOT EXISTS "
+                "requires_aktenplan_unit BOOLEAN NOT NULL DEFAULT false"
+            )
+        )
         await conn.execute(text("TRUNCATE object_type.object_type CASCADE"))
         # `kennzeichen_config` (P5e-S3) hat keine FK auf `object_type` und wird
         # daher von der obigen CASCADE-Truncate nicht mit erfasst - eigene
@@ -63,6 +70,7 @@ async def _clean_tables():
         await conn.execute(text("TRUNCATE object_type.value_list CASCADE"))
         # The Aktenplan (P109-S5) neither.
         await conn.execute(text("TRUNCATE object_type.aktenplan_version CASCADE"))
+        await conn.execute(text("TRUNCATE object_type.aktenplan_sequence"))
     await eng.dispose()
     yield
 

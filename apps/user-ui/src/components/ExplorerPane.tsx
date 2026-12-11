@@ -39,6 +39,8 @@ import {
   type Folder,
   type FolderExportJob,
   type ObjectType,
+  listReleasedAktenplanUnits,
+  type AktenplanUnit,
 } from "@/lib/api";
 import { Clock, Paperclip, Pencil } from "lucide-react";
 import { DocumentIcon, FavoriteMarker, FolderClassIcon, UiIcon } from "@/lib/ui-icons";
@@ -131,7 +133,11 @@ export function ExplorerPane({
   onNavigateToFolder: (path: Folder[]) => void;
   onBreadcrumbClick: (index: number) => void;
   onOpenDocument: (doc: DocumentSummary) => void;
-  onCreateFolder: (name: string, objectTypeId?: number) => Promise<boolean>;
+  onCreateFolder: (
+    name: string,
+    objectTypeId?: number,
+    aktenplanUnitId?: string
+  ) => Promise<boolean>;
   onRenameFolder: (folderId: string, name: string) => Promise<boolean>;
   onMoveFolder: (folderId: string, newParentId: string) => Promise<boolean>;
   onDeleteFolder: (folderId: string) => Promise<"trashed" | "pending_approval" | false>;
@@ -206,6 +212,10 @@ export function ExplorerPane({
   const [folderIconById, setFolderIconById] = useState<Record<number, string | null>>({});
   const [folderObjectTypes, setFolderObjectTypes] = useState<ObjectType[]>([]);
   const [newFolderObjectTypeId, setNewFolderObjectTypeId] = useState("");
+  // P109-S6 (ADR 0293): the file's Aktenplan unit - leaf units of the
+  // released plan that aren't stillgelegt.
+  const [aktenplanUnits, setAktenplanUnits] = useState<AktenplanUnit[]>([]);
+  const [newFolderUnitId, setNewFolderUnitId] = useState("");
   // "Struktur aus Vorlage anlegen" (P91-S3, ADR 0255) - the folder it
   // applies below.
   const [templateTarget, setTemplateTarget] = useState<{ id: string; name: string } | null>(null);
@@ -576,15 +586,30 @@ export function ExplorerPane({
     if (match) setNewFolderObjectTypeId((current) => current || String(match.id));
   }, [isCreatingFolder, defaultFolderTypeName, folderObjectTypes]);
   const currentFolderName = trail[trail.length - 1]?.name ?? "";
+  useEffect(() => {
+    if (!isCreatingFolder || !token) return;
+    listReleasedAktenplanUnits(token)
+      .then((units) => setAktenplanUnits(units.filter((u) => u.leaf && !u.stillgelegt)))
+      .catch(() => setAktenplanUnits([]));
+  }, [isCreatingFolder, token]);
+  const unitRequired = Boolean(
+    folderObjectTypes.find((ot) => String(ot.id) === newFolderObjectTypeId)?.requires_aktenplan_unit
+  );
 
   async function handleCreateSubmit(event: FormEvent) {
     event.preventDefault();
     if (!newFolderName.trim()) return;
+    if (unitRequired && !newFolderUnitId) return;
     const objectTypeId = newFolderObjectTypeId ? Number(newFolderObjectTypeId) : undefined;
-    const ok = await onCreateFolder(newFolderName.trim(), objectTypeId);
+    const ok = await onCreateFolder(
+      newFolderName.trim(),
+      objectTypeId,
+      newFolderUnitId || undefined
+    );
     if (ok) {
       setNewFolderName("");
       setNewFolderObjectTypeId("");
+      setNewFolderUnitId("");
       setIsCreatingFolder(false);
     }
   }
@@ -915,6 +940,24 @@ export function ExplorerPane({
                 ))}
               </select>
             )}
+            {(unitRequired || aktenplanUnits.length > 0) && (
+              <select
+                className={fieldInput}
+                aria-label={t("explorer.newFolderUnitLabel")}
+                value={newFolderUnitId}
+                onChange={(e) => setNewFolderUnitId(e.target.value)}
+                required={unitRequired}
+              >
+                <option value="">
+                  {unitRequired ? t("explorer.newFolderChooseUnit") : t("explorer.newFolderNoUnit")}
+                </option>
+                {aktenplanUnits.map((unit) => (
+                  <option key={unit.unit_id} value={unit.unit_id}>
+                    {unit.kennzeichen} {unit.title}
+                  </option>
+                ))}
+              </select>
+            )}
             <button type="submit" className={primaryBtn}>
               {t("common.create")}
             </button>
@@ -1138,7 +1181,12 @@ export function ExplorerPane({
                             : null
                         }
                       />
-                      <span>{folder.name}</span>
+                      <span>
+                        {folder.kennzeichen && (
+                          <span className="mr-1 opacity-70">{folder.kennzeichen}</span>
+                        )}
+                        {folder.name}
+                      </span>
                     </button>
                     {/* P83-S6: the row's actions show on hover, keyboard focus or
                         touch (globals.css .row-actions) - not three buttons on

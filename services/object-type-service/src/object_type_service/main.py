@@ -422,8 +422,10 @@ async def next_kennzeichen(
 ) -> KennzeichenOut:
     try:
         kennzeichen = await repository.generate_next_kennzeichen(
-            session, object_type_id, payload.attributes
+            session, object_type_id, payload.attributes, payload.aktenplan_unit_id
         )
+    except (aktenplan.NotFoundError, aktenplan.AktenplanError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except repository.NotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except repository.NoKennzeichenFormatError as exc:
@@ -854,6 +856,23 @@ async def get_released_aktenplan_units(
     """The released plan's units (empty before the first release)."""
     released = await aktenplan.version_by_status(session, "released")
     return await _units_out(session, released) if released else []
+
+
+@app.get(
+    "/aktenplan/released/units/{unit_id}",
+    openapi_extra=BETA,
+    response_model=AktenplanUnitOut,
+)
+async def get_released_aktenplan_unit(
+    unit_id: str, session: AsyncSession = Depends(get_session)
+) -> AktenplanUnitOut:
+    """One unit of the released plan with `leaf` - for a new file at it
+    (P109-S6); `404` when the released plan doesn't hold it."""
+    try:
+        unit = await aktenplan.released_unit(session, unit_id)
+    except aktenplan.NotFoundError as exc:
+        raise _aktenplan_error(exc) from exc
+    return _unit_out(unit, {unit.unit_id} if unit.leaf else set())
 
 
 @app.post(

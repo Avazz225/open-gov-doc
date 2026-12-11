@@ -240,6 +240,9 @@ class Sgo:
     # file's paper lies (`Standort`, on an Akte only).
     medium: str | None = None
     standort: str | None = None
+    # P109-S6 (ADR 0293): the Aktenplan unit the record stands at, as
+    # (Kennzeichen, Inhaltsangabe) - `Aktenplaneinheit` in `AllgemeineMetadaten`.
+    aktenplaneinheit: tuple[str, str] | None = None
 
     def walk(self):
         yield self
@@ -365,7 +368,7 @@ class _Writer:
         self.sub(ident, "xdomeaUUID" if self.v4 else "ID", record.uuid)
 
     def general(self, parent, record: Sgo):
-        if record.betreff or record.kennzeichen or record.medium:
+        if record.betreff or record.kennzeichen or record.medium or record.aktenplaneinheit:
             meta = self.sub(parent, "AllgemeineMetadaten")
             if record.betreff:
                 self.sub(meta, "Betreff", record.betreff)
@@ -383,6 +386,12 @@ class _Writer:
                     MEDIUM_LIST,
                     MEDIUM_LIST_VERSION,
                 )
+            if record.aktenplaneinheit:
+                kennzeichen, inhalt = record.aktenplaneinheit
+                unit = self.sub(meta, "Aktenplaneinheit")
+                self.sub(unit, "Kennzeichen", kennzeichen)
+                if inhalt:
+                    self.sub(unit, "Inhaltsangabe", inhalt)
 
     def _code(self, parent, name, code, list_uri, list_version=None):
         el = self.sub(parent, name)

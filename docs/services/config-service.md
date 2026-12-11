@@ -402,3 +402,7 @@ unhandled `500` before (found by the platform rehearsal: a template without `exp
 
 Object types carry `office_properties` in the export and the import; an entry without the field (an
 older export) leaves the target installation's list as it is.
+
+**P109-S6:** `object_types` also carries `requires_aktenplan_unit` (folder types). `None` from an older
+export leaves the setting as it is, and a folder type's `kennzeichen_format` may use
+`{Aktenplankennzeichen}`.

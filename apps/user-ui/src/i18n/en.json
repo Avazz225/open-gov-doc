@@ -178,7 +178,10 @@
     "exportFolderWithAnnotations": "Export \"{name}\" with annotations",
     "exportDocumentWithAnnotations": "Export \"{name}\" as PDF with annotations",
     "formLetterDocument": "Create letter for \"{name}\" …",
-    "formLetterFolder": "Create letter for \"{name}\" …"
+    "formLetterFolder": "Create letter for \"{name}\" …",
+    "newFolderUnitLabel": "File plan unit",
+    "newFolderChooseUnit": "Choose a file plan unit …",
+    "newFolderNoUnit": "No file plan unit"
   },
   "metadata": {
     "paneLabel": "Metadata",

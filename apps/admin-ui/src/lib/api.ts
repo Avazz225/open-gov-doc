@@ -1309,6 +1309,8 @@ export interface ObjectType {
   // When documents of the type go to the TR-ESOR middleware (P104-S2,
   // ADR 0279) - document types only.
   preservation?: PreservationMode;
+  // P109-S6 (ADR 0293), folder types only: a new file names an Aktenplan unit.
+  requires_aktenplan_unit?: boolean;
   // Enforced filing structure, parent side (P91-S2a, ADR 0255) - folder
   // classes only. `null` lists are open; a list admits only these typed
   // children.
@@ -1434,6 +1436,7 @@ export async function createObjectType(
     officeProperties?: OfficeProperty[];
     einvoiceDefault?: boolean;
     preservation?: PreservationMode;
+    requiresAktenplanUnit?: boolean;
     structure?: StructureFields;
   }
 ): Promise<ObjectType> {
@@ -1442,6 +1445,7 @@ export async function createObjectType(
     "object-types",
     jsonInit({
       ...structurePayload(params.structure),
+      requires_aktenplan_unit: params.requiresAktenplanUnit ?? false,
       metadata_mappings: params.metadataMappings ?? [],
       office_properties: params.officeProperties ?? [],
       einvoice_default: params.einvoiceDefault ?? false,
@@ -1499,6 +1503,8 @@ export async function updateObjectType(
     einvoiceDefault?: boolean;
     // Left out = unchanged on the server, like `einvoiceDefault` (P104-S2).
     preservation?: PreservationMode;
+    // P109-S6: left out = unchanged on the server.
+    requiresAktenplanUnit?: boolean;
     // Like the mappings, left out = unchanged on the server (P91-S2a).
     structure?: StructureFields;
   }
@@ -1515,6 +1521,9 @@ export async function updateObjectType(
         ...(params.officeProperties !== undefined ? { office_properties: params.officeProperties } : {}),
         ...(params.einvoiceDefault !== undefined ? { einvoice_default: params.einvoiceDefault } : {}),
         ...(params.preservation !== undefined ? { preservation: params.preservation } : {}),
+        ...(params.requiresAktenplanUnit !== undefined
+          ? { requires_aktenplan_unit: params.requiresAktenplanUnit }
+          : {}),
         attributes: params.attributes,
         naming_constraints: params.namingConstraints,
         conditions: params.conditions,

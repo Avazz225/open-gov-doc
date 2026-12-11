@@ -955,3 +955,15 @@ rendering-service appends the Zeichnungsleiste as the archive copy's last page
 and its `pdf_archive` rendition stay unchanged. **workflow-service unreachable:** no progress, the next
 tick tries again, so no copy reaches the archive without its signatures. New setting
 `workflow_service_base_url`. Tests: `test_archive_copy_*` (3).
+
+## Aktenplan unit in the Aussonderung (P109-S6, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md) Decision 5)
+
+For an Akte at an Aktenplan unit, the offer and the transfer carry:
+- `Aktenplaneinheit` (Kennzeichen, title) and the unit's retention;
+- the Aussonderungsart of the unit **currently released** (the file's own copy when the plan no longer
+  holds the unit). A and V go out as the evaluation proposal; B leaves the evaluation to the archive (no
+  proposal, the type's proposal doesn't apply);
+- the generated Aktenzeichen as `Kennzeichen` (before a `Kennzeichen` attribute).
+
+Tests: `test_the_offer_names_the_unit_and_its_aussonderungsart` (A, B, V, schema-valid),
+`test_a_unit_gone_from_the_plan_falls_back_to_the_file`.

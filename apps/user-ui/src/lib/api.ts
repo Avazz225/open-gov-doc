@@ -222,6 +222,11 @@ export interface Folder {
   retention_until: string | null;
   full_deletion: boolean;
   pending_deletion_reason: string | null;
+  // P109-S6 (ADR 0293): the file's Aktenplan unit, Aktenzeichen and
+  // Aussonderungsart.
+  aktenplan_unit_id?: string | null;
+  kennzeichen?: string | null;
+  aussonderungsart?: string | null;
 }
 
 export async function listChildFolders(token: string, folderId: string): Promise<Folder[]> {
@@ -236,7 +241,7 @@ export async function listChildFolders(token: string, folderId: string): Promise
 
 export async function createFolder(
   token: string,
-  params: { name: string; parentId: string; objectTypeId?: number }
+  params: { name: string; parentId: string; objectTypeId?: number; aktenplanUnitId?: string }
 ): Promise<Folder> {
   const response = await request(
     "folder-service",
@@ -248,6 +253,8 @@ export async function createFolder(
         name: params.name,
         parent_id: params.parentId,
         object_type_id: params.objectTypeId ?? null,
+        // P109-S6: only when a file stands at an Aktenplan unit.
+        ...(params.aktenplanUnitId ? { aktenplan_unit_id: params.aktenplanUnitId } : {}),
       }),
     },
     token
@@ -656,6 +663,26 @@ export interface ObjectType {
   // Classified-document classification level (2.5, P15-S1, multi-level since
   // P17-S2, 14.2) - only for applies_to="document".
   classification_level?: string | null;
+  // P109-S6 (ADR 0293), folder types: a new file names an Aktenplan unit.
+  requires_aktenplan_unit?: boolean;
+}
+
+// The released Aktenplan's units (P109-S6, ADR 0293): files are created at a
+// leaf unit that isn't stillgelegt.
+export interface AktenplanUnit {
+  unit_id: string;
+  parent_unit_id: string | null;
+  kennzeichen: string;
+  title: string;
+  aussonderungsart: string | null;
+  retention_years: number | null;
+  stillgelegt: boolean;
+  leaf: boolean;
+}
+
+export async function listReleasedAktenplanUnits(token: string): Promise<AktenplanUnit[]> {
+  const response = await request("object-type-service", "aktenplan/released/units", {}, token);
+  return response.json();
 }
 
 export interface KennzeichenConfig {

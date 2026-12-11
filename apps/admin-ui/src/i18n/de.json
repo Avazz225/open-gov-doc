@@ -620,7 +620,10 @@
         "author": "Autor",
         "status": "Status (Entwurf/Registriert)"
       }
-    }
+    },
+    "aktenzeichenFormatLabel": "Aktenzeichen-Format",
+    "requiresAktenplanUnit": "Neue Akten verlangen eine Aktenplaneinheit",
+    "aktenzeichenFormatHint": "Platzhalter wie bei Dokumenten, dazu {Aktenplankennzeichen}: das Kennzeichen der Einheit, an der die Akte steht – die laufende Nummer zählt dann je Einheit und Jahr (z. B. {Aktenplankennzeichen}-{YYYY}/{Laufende_Nummer}). Bestehende Akten behalten ihr Aktenzeichen."
   },
   "layoutDesigner": {
     "heading": "Formular-Layout-Designer",

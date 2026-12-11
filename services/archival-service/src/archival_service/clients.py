@@ -267,6 +267,14 @@ class ObjectTypeClient:
     def __init__(self, base_url: str) -> None:
         self._client = httpx.AsyncClient(base_url=base_url, timeout=10.0)
 
+    async def released_aktenplan_unit(self, unit_id: str) -> dict | None:
+        """A unit of the released Aktenplan (P109-S6), `None` if it has none."""
+        response = await self._client.get(f"/aktenplan/released/units/{unit_id}")
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return response.json()
+
     async def get_object_type(self, object_type_id: int) -> dict:
         response = await self._client.get(f"/object-types/{object_type_id}")
         response.raise_for_status()

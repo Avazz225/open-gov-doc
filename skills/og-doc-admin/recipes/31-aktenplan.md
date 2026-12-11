@@ -25,3 +25,8 @@ Betreffseinheit; files are created only there. See ADR 0293.
 
 **Don't:** release without the diff and a yes; delete a released unit (stilllegen instead); discard a
 draft someone else is working on (`dms aktenplan discard` only when asked).
+
+**Files at units (since P109-S6):** a folder type gets an Aktenzeichen format with
+`{Aktenplankennzeichen}` (numbered per unit and year) and can require a unit (admin UI object types,
+„Neue Akten verlangen eine Aktenplaneinheit"). A new file then inherits the unit's retention and
+Aussonderungsart; the Aussonderung reads the unit currently released (A/V as proposal, B without).

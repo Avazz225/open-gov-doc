@@ -188,6 +188,8 @@ export function ObjectTypeEditor() {
   const [icon, setIcon] = useState("");
   const [allowedParentTypes, setAllowedParentTypes] = useState<Set<string>>(new Set());
   const [kennzeichenFormat, setKennzeichenFormat] = useState("");
+  // P109-S6 (ADR 0293): folder types - a new file names an Aktenplan unit.
+  const [requiresAktenplanUnit, setRequiresAktenplanUnit] = useState(false);
   // "default" = no override (null), otherwise "true"/"false" (tri-state, P5e-S1).
   const [kennzeichenDisplayOverride, setKennzeichenDisplayOverride] = useState<
     "default" | "true" | "false"
@@ -269,6 +271,7 @@ export function ObjectTypeEditor() {
     setIcon("");
     setAllowedParentTypes(new Set());
     setKennzeichenFormat("");
+    setRequiresAktenplanUnit(false);
     setKennzeichenDisplayOverride("default");
     setRequiredSignatureLevel("none");
     setDefaultRetentionDays("");
@@ -308,6 +311,7 @@ export function ObjectTypeEditor() {
     setIcon(ot.icon ?? "");
     setAllowedParentTypes(new Set(ot.allowed_parent_types ?? []));
     setKennzeichenFormat(ot.kennzeichen_format ?? "");
+    setRequiresAktenplanUnit(ot.requires_aktenplan_unit ?? false);
     setKennzeichenDisplayOverride(
       ot.kennzeichen_display_override === null
         ? "default"
@@ -402,7 +406,9 @@ export function ObjectTypeEditor() {
     const officeValue =
       appliesTo === "document"
         ? officeProperties.map((e) =>
-            e.property?.trim() ? { field: e.field, property: e.property.trim() } : { field: e.field }
+            e.property?.trim()
+              ? { field: e.field, property: e.property.trim() }
+              : { field: e.field }
           )
         : [];
     const officeProblem = officePropertiesError(
@@ -429,8 +435,8 @@ export function ObjectTypeEditor() {
     // document classes - forced to null analogous to iconValue above,
     // instead of leaving the 422 rejection to the backend if
     // appliesTo="folder" is selected.
-    const kennzeichenFormatValue =
-      appliesTo === "document" && kennzeichenFormat.trim() ? kennzeichenFormat.trim() : null;
+    // Since P109-S6 folder types have an Aktenzeichen format too.
+    const kennzeichenFormatValue = kennzeichenFormat.trim() ? kennzeichenFormat.trim() : null;
     const kennzeichenDisplayOverrideValue =
       appliesTo === "document" && kennzeichenDisplayOverride !== "default"
         ? kennzeichenDisplayOverride === "true"
@@ -479,6 +485,7 @@ export function ObjectTypeEditor() {
           officeProperties: officeValue,
           einvoiceDefault: appliesTo === "document" && einvoiceDefault,
           preservation: appliesTo === "document" ? preservation : "off",
+          ...(appliesTo === "folder" ? { requiresAktenplanUnit } : {}),
           structure: structureValue,
         });
 
@@ -518,6 +525,7 @@ export function ObjectTypeEditor() {
           officeProperties: officeValue,
           einvoiceDefault: appliesTo === "document" && einvoiceDefault,
           preservation: appliesTo === "document" ? preservation : "off",
+          ...(appliesTo === "folder" ? { requiresAktenplanUnit } : {}),
           structure: structureValue,
         });
       }
@@ -591,6 +599,28 @@ export function ObjectTypeEditor() {
               </select>
             </label>
             {appliesTo === "folder" && (
+              <>
+                <label>
+                  {t("objectTypes.aktenzeichenFormatLabel")}
+                  <input
+                    value={kennzeichenFormat}
+                    onChange={(e) => setKennzeichenFormat(e.target.value)}
+                    placeholder="{Aktenplankennzeichen}-{YYYY}/{Laufende_Nummer}"
+                    className={fieldInput}
+                  />
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className={checkbox}
+                    checked={requiresAktenplanUnit}
+                    onChange={(e) => setRequiresAktenplanUnit(e.target.checked)}
+                  />
+                  {t("objectTypes.requiresAktenplanUnit")}
+                </label>
+              </>
+            )}
+            {appliesTo === "folder" && (
               <label>
                 {t("objectTypes.iconLabel")}
                 <select
@@ -654,6 +684,9 @@ export function ObjectTypeEditor() {
           </div>
           {appliesTo === "document" && (
             <p className="text-sm opacity-80">{t("objectTypes.kennzeichenFormatHint")}</p>
+          )}
+          {appliesTo === "folder" && (
+            <p className="text-sm opacity-80">{t("objectTypes.aktenzeichenFormatHint")}</p>
           )}
 
           <div className="form-grid">

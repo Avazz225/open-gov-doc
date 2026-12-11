@@ -230,3 +230,61 @@ def test_package_import_starts_a_draft_and_goes_by_kennzeichen(client):
     assert first["rows"][0]["kennzeichen"] == "10.2"
     again = client.post("/aktenplan/draft/package-import", json={"units": units[:2]}).json()
     assert again["counts"]["unchanged"] == 2
+
+
+def _released_plan(client):
+    """01 Organisation > 01.2 Personal (A, 10 years), 01.9 stillgelegt."""
+    client.post("/aktenplan/draft", json={})
+    root = _unit(client, "01", "Organisation")
+    leaf = _unit(client, "01.2", "Personal", root["unit_id"], aussonderungsart="A",
+                 retention_years=10)  # fmt: skip
+    closed = _unit(client, "01.9", "Alt", root["unit_id"], stillgelegt=True)
+    client.post("/aktenplan/draft/release")
+    return root, leaf, closed
+
+
+def test_folder_kennzeichen_counts_per_unit_and_year(client):
+    """P109-S6 (ADR 0293 Decision 5): `{Aktenplankennzeichen}` in a folder
+    type's format, the number counted per unit; only at a leaf unit that
+    isn't stillgelegt."""
+    root, leaf, closed = _released_plan(client)
+    config = {"X-DMS-Principal": "object-type-service-tests"}
+    bad = client.post(
+        "/object-types",
+        json={"name": "Vermerk", "applies_to": "document",
+              "kennzeichen_format": "{Aktenplankennzeichen}-{Laufende_Nummer}"},
+        headers=config,
+    )  # fmt: skip
+    assert bad.status_code == 422
+    akte = client.post(
+        "/object-types",
+        json={"name": "Sachakte", "applies_to": "folder", "requires_aktenplan_unit": True,
+              "kennzeichen_format": "{Aktenplankennzeichen}-{YYYY}/{Laufende_Nummer}"},
+        headers=config,
+    ).json()  # fmt: skip
+    assert akte["requires_aktenplan_unit"] is True
+
+    def nxt(unit_id):
+        return client.post(f"/object-types/{akte['id']}/next-kennzeichen",
+                           json={"aktenplan_unit_id": unit_id})  # fmt: skip
+
+    from datetime import UTC, datetime
+
+    year = datetime.now(UTC).year
+    assert nxt(leaf["unit_id"]).json()["kennzeichen"] == f"01.2-{year}/001"
+    assert nxt(leaf["unit_id"]).json()["kennzeichen"] == f"01.2-{year}/002"
+    assert nxt(None).status_code == 422
+    assert "Betreffseinheit" in nxt(root["unit_id"]).json()["detail"]
+    assert "stillgelegt" in nxt(closed["unit_id"]).json()["detail"]
+    assert nxt("no-such-unit").status_code == 422
+
+    one = client.get(f"/aktenplan/released/units/{leaf['unit_id']}").json()
+    assert (one["leaf"], one["retention_years"]) == (True, 10)
+    assert client.get(f"/aktenplan/released/units/{root['unit_id']}").json()["leaf"] is False
+    assert client.get("/aktenplan/released/units/nope").status_code == 404
+    document_type = client.post(
+        "/object-types",
+        json={"name": "Brief", "applies_to": "document", "requires_aktenplan_unit": True},
+        headers=config,
+    )
+    assert document_type.status_code == 422

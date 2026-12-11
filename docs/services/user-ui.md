@@ -1050,3 +1050,11 @@ with the same account. With one tenant or a standalone installation nothing is s
 something else than the metadata (however it was checked in - add-in, WebDAV), the changes with „alt →
 neu" and a checkbox each; „Ausgewählte übernehmen" or „Verwerfen". Nothing is taken without it.
 `office-proposal.test.tsx` (3, with axe).
+
+## Files at Aktenplan units (P109-S6, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md) Decision 5)
+
+- **„Neuer Ordner":** a select „Aktenplaneinheit" lists the released plan's leaf units that aren't
+  stillgelegt (`listReleasedAktenplanUnits`). It is required when the chosen folder class requires a
+  unit, and offered as an option otherwise. The unit goes with `createFolder` as `aktenplanUnitId`.
+- **Explorer:** a file's Aktenzeichen stands before its name.
+- Test: `document-workspace.test.tsx` (+1).

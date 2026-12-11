@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from object_type_service import contacts, value_lists
 from object_type_service.models import (
+    AktenplanSequence,
     KennzeichenConfig,
     ObjectType,
     ObjectTypeLayout,
@@ -40,6 +41,9 @@ from object_type_service.schemas import (
 # (14.2) (e.g. `{Federführung}`), see
 # _validate_kennzeichen_format/_render_kennzeichen.
 KENNZEICHEN_PLACEHOLDERS = {"YYYY", "YY", "MM", "DD", "Laufende_Nummer"}
+# P109-S6 (ADR 0293 Decision 5): folder types only - the unit's Kennzeichen;
+# the running number then counts per unit and year.
+AKTENPLAN_PLACEHOLDER = "Aktenplankennzeichen"
 # `\w` instead of `[A-Za-z_]`, so that Unicode attribute names (umlauts as in
 # "Federführung") work as placeholders - Python identifiers/format() already
 # support this anyway (PEP 3131), the old regex was narrower here than
@@ -459,11 +463,15 @@ def _validate_kennzeichen_format(
 ) -> None:
     if kennzeichen_format is None:
         return
-    if applies_to != "document":
-        raise InvalidFieldError(
-            "kennzeichen_format ist nur für Dokumentklassen (applies_to='document') zulässig"
-        )
     used = set(_PLACEHOLDER_RE.findall(kennzeichen_format))
+    # Since P109-S6 folder types have an Aktenzeichen too, with
+    # {Aktenplankennzeichen}; documents don't stand at a unit.
+    if AKTENPLAN_PLACEHOLDER in used:
+        if applies_to != "folder":
+            raise InvalidFieldError(
+                "{Aktenplankennzeichen} ist nur für Aktentypen (applies_to='folder') zulässig"
+            )
+        used.discard(AKTENPLAN_PLACEHOLDER)
     # Since P17-S2 (14.2): a placeholder that is not a date/counter
     # placeholder must reference an attribute actually defined on the object
     # type (e.g. {Federführung}) - not an arbitrary free name, otherwise a
@@ -481,6 +489,12 @@ def _validate_kennzeichen_format(
         raise InvalidFieldError(
             "kennzeichen_format muss den Platzhalter {Laufende_Nummer} enthalten"
         )
+
+
+def _check_requires_unit(applies_to: str, value: bool) -> bool:
+    if value and applies_to != "folder":
+        raise InvalidFieldError("Nur Aktentypen können eine Aktenplaneinheit verlangen")
+    return bool(value)
 
 
 def _validate_kennzeichen_display_override(applies_to: str, value: bool | None) -> None:
@@ -577,6 +591,9 @@ async def create_object_type(session: AsyncSession, payload: ObjectTypeCreate) -
         preservation=payload.preservation,
         aussonderung_exempt=payload.aussonderung_exempt,
         aussonderung_proposal=payload.aussonderung_proposal,
+        requires_aktenplan_unit=_check_requires_unit(
+            payload.applies_to, payload.requires_aktenplan_unit
+        ),
         **structure,
         created_at=now,
         updated_at=now,
@@ -689,6 +706,10 @@ async def update_object_type(
         object_type.aussonderung_exempt = payload.aussonderung_exempt
     if "aussonderung_proposal" in payload.model_fields_set:
         object_type.aussonderung_proposal = payload.aussonderung_proposal
+    if payload.requires_aktenplan_unit is not None:
+        object_type.requires_aktenplan_unit = _check_requires_unit(
+            object_type.applies_to, payload.requires_aktenplan_unit
+        )
     object_type.attributes = payload.attributes
     object_type.naming_constraints = payload.naming_constraints
     object_type.conditions = payload.conditions
@@ -834,8 +855,31 @@ async def _next_sequence_number(session: AsyncSession, object_type_id: int, jahr
     return assigned
 
 
+async def _next_unit_number(session: AsyncSession, unit_id: str, jahr: int) -> int:
+    """Like `_next_sequence_number`, per Aktenplan unit and year (P109-S6)."""
+    await session.execute(
+        pg_insert(AktenplanSequence)
+        .values(unit_id=unit_id, jahr=jahr, naechste_nummer=1)
+        .on_conflict_do_nothing(index_elements=["unit_id", "jahr"])
+    )
+    row = (
+        await session.execute(
+            select(AktenplanSequence)
+            .where(AktenplanSequence.unit_id == unit_id, AktenplanSequence.jahr == jahr)
+            .with_for_update()
+        )
+    ).scalar_one()
+    assigned = row.naechste_nummer
+    row.naechste_nummer = assigned + 1
+    await session.flush()
+    return assigned
+
+
 async def generate_next_kennzeichen(
-    session: AsyncSession, object_type_id: int, attribute_values: dict | None = None
+    session: AsyncSession,
+    object_type_id: int,
+    attribute_values: dict | None = None,
+    aktenplan_unit_id: str | None = None,
 ) -> str:
     object_type = await get_object_type(session, object_type_id)
     if object_type.kennzeichen_format is None:
@@ -843,14 +887,26 @@ async def generate_next_kennzeichen(
             f"object_type_id {object_type_id!r} hat keinen Kennzeichengenerator konfiguriert"
         )
     now = datetime.now(UTC)
-    laufende_nummer = await _next_sequence_number(session, object_type_id, now.year)
+    values = dict(attribute_values or {})
+    if "{" + AKTENPLAN_PLACEHOLDER + "}" in object_type.kennzeichen_format:
+        # P109-S6: the file's unit, counted per unit and year.
+        from object_type_service import aktenplan
+
+        if not aktenplan_unit_id:
+            raise MissingKennzeichenAttributeError("Das Aktenzeichen braucht eine Aktenplaneinheit")
+        unit = await aktenplan.released_unit(session, aktenplan_unit_id)
+        aktenplan.check_file_unit(unit)
+        values[AKTENPLAN_PLACEHOLDER] = unit.kennzeichen
+        laufende_nummer = await _next_unit_number(session, unit.unit_id, now.year)
+    else:
+        laufende_nummer = await _next_sequence_number(session, object_type_id, now.year)
     return _render_kennzeichen(
         object_type.kennzeichen_format,
         jahr=now.year,
         monat=now.month,
         tag=now.day,
         laufende_nummer=laufende_nummer,
-        attribute_values=attribute_values,
+        attribute_values=values,
     )
 
 

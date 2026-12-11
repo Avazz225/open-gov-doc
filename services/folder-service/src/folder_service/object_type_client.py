@@ -71,6 +71,28 @@ class ObjectTypeClient:
         response.raise_for_status()
         return response.json()
 
+    # Aktenplan (P109-S6, ADR 0293 Decision 5).
+    async def released_aktenplan_unit(self, unit_id: str) -> dict | None:
+        response = await self._client.get(f"/aktenplan/released/units/{unit_id}")
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return response.json()
+
+    async def next_kennzeichen(
+        self, object_type_id: int, *, attributes: dict, aktenplan_unit_id: str | None
+    ) -> str | None:
+        """The type's next Aktenzeichen; `None` when the type has no format.
+        A `422` (no unit, attribute missing) is raised to the caller."""
+        response = await self._client.post(
+            f"/object-types/{object_type_id}/next-kennzeichen",
+            json={"attributes": attributes, "aktenplan_unit_id": aktenplan_unit_id},
+        )
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return response.json()["kennzeichen"]
+
     async def check_structure(
         self,
         *,

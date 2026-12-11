@@ -115,7 +115,11 @@ const caseApi = vi.hoisted(() => ({
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- typed for the call assertion
 const getIncomingSignatureSummariesMock = vi.fn((..._args: unknown[]) => Promise.resolve({}));
 
+const listReleasedAktenplanUnitsMock = vi.fn();
+
 vi.mock("@/lib/api", () => ({
+  // The released Aktenplan (P109-S6).
+  listReleasedAktenplanUnits: (...args: unknown[]) => listReleasedAktenplanUnitsMock(...args),
   // Shares across tenants (P105-S49): a standalone installation, no guest.
   getTenantMode: vi.fn().mockResolvedValue({ tenant: null }),
   isGuest: () => false,
@@ -388,6 +392,8 @@ describe("DocumentWorkspace", () => {
     });
     listObjectTypesMock.mockReset();
     listObjectTypesMock.mockResolvedValue([]);
+    listReleasedAktenplanUnitsMock.mockReset();
+    listReleasedAktenplanUnitsMock.mockResolvedValue([]);
     getObjectTypeLayoutMock.mockReset();
     // No configured layout by default - MetadataPanel/SearchPane/
     // UploadForm then fall back to their respective fallback behavior
@@ -490,10 +496,14 @@ describe("DocumentWorkspace", () => {
   it("moves a folder via drag-and-drop in the tree view, but refuses to drop it onto its own descendant (P23-S4)", async () => {
     listChildFoldersMock.mockImplementation(async (_token: string, folderId: string) => {
       if (folderId === "root") {
-        return [{ id: "f1", name: "Verträge", parent_id: "root", object_type_id: null, attributes: {} }];
+        return [
+          { id: "f1", name: "Verträge", parent_id: "root", object_type_id: null, attributes: {} },
+        ];
       }
       if (folderId === "f1") {
-        return [{ id: "f1a", name: "Unterordner", parent_id: "f1", object_type_id: null, attributes: {} }];
+        return [
+          { id: "f1a", name: "Unterordner", parent_id: "f1", object_type_id: null, attributes: {} },
+        ];
       }
       return [];
     });
@@ -564,18 +574,28 @@ describe("DocumentWorkspace", () => {
 
     const treeContainer = await screen.findByLabelText("Ordner-Baumansicht");
     await waitFor(() => {
-      const folderButton = within(treeContainer).getByText(/Verträge/).closest("button");
-      expect(within(folderButton as HTMLElement).getByRole("img", { name: "Favorit" })).toBeInTheDocument();
+      const folderButton = within(treeContainer)
+        .getByText(/Verträge/)
+        .closest("button");
+      expect(
+        within(folderButton as HTMLElement).getByRole("img", { name: "Favorit" })
+      ).toBeInTheDocument();
     });
-    const documentButton = within(treeContainer).getByText(/Rechnung\.pdf/).closest("button");
-    expect(within(documentButton as HTMLElement).getByRole("img", { name: "Favorit" })).toBeInTheDocument();
+    const documentButton = within(treeContainer)
+      .getByText(/Rechnung\.pdf/)
+      .closest("button");
+    expect(
+      within(documentButton as HTMLElement).getByRole("img", { name: "Favorit" })
+    ).toBeInTheDocument();
   });
 
   it("reloads PreviewPane's version list after a successful signature, without reopening the document (P23-S7)", async () => {
     listChildFoldersMock.mockResolvedValue([]);
     listDocumentsInFolderMock.mockResolvedValue([document1]);
     listRenditionsMock.mockResolvedValue([]);
-    downloadDocumentVersionMock.mockResolvedValue(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+    downloadDocumentVersionMock.mockResolvedValue(
+      new Blob(["%PDF-1.4"], { type: "application/pdf" })
+    );
     // First call per panel (PreviewPane, SignaturesPanel.isSignable) sees
     // only version 1 - everything after that (after the signature) also sees version 2, to
     // prove that PreviewPane actually reloads instead of just re-rendering
@@ -635,15 +655,15 @@ describe("DocumentWorkspace", () => {
 
     await user.click(await screen.findByText("Baum"));
     const treeContainer = await screen.findByLabelText("Ordner-Baumansicht");
-    const folderRow = within(treeContainer).getByText(/Verträge/).closest("span.tree-row");
+    const folderRow = within(treeContainer)
+      .getByText(/Verträge/)
+      .closest("span.tree-row");
     expect(folderRow).toBeTruthy();
 
     fireEvent.contextMenu(folderRow!);
     await user.click(await screen.findByText("Verträge löschen"));
 
-    await waitFor(() =>
-      expect(trashFolderMock).toHaveBeenCalledWith("token-123", "f1")
-    );
+    await waitFor(() => expect(trashFolderMock).toHaveBeenCalledWith("token-123", "f1"));
   });
 
   it("opens the right-click context menu for a document in the tree view and toggles a favorite (P23-S8)", async () => {
@@ -665,7 +685,9 @@ describe("DocumentWorkspace", () => {
 
     await user.click(await screen.findByText("Baum"));
     const treeContainer = await screen.findByLabelText("Ordner-Baumansicht");
-    const documentRow = within(treeContainer).getByText(/Rechnung\.pdf/).closest("span.tree-row");
+    const documentRow = within(treeContainer)
+      .getByText(/Rechnung\.pdf/)
+      .closest("span.tree-row");
     expect(documentRow).toBeTruthy();
 
     fireEvent.contextMenu(documentRow!);
@@ -679,8 +701,12 @@ describe("DocumentWorkspace", () => {
       })
     );
     await waitFor(() => {
-      const button = within(treeContainer).getByText(/Rechnung\.pdf/).closest("button");
-      expect(within(button as HTMLElement).getByRole("img", { name: "Favorit" })).toBeInTheDocument();
+      const button = within(treeContainer)
+        .getByText(/Rechnung\.pdf/)
+        .closest("button");
+      expect(
+        within(button as HTMLElement).getByRole("img", { name: "Favorit" })
+      ).toBeInTheDocument();
     });
   });
 
@@ -693,11 +719,15 @@ describe("DocumentWorkspace", () => {
 
     await user.click(await screen.findByText("Baum"));
     const treeContainer = await screen.findByLabelText("Ordner-Baumansicht");
-    const documentRow = within(treeContainer).getByText(/Rechnung\.pdf/).closest("span.tree-row");
+    const documentRow = within(treeContainer)
+      .getByText(/Rechnung\.pdf/)
+      .closest("span.tree-row");
     fireEvent.contextMenu(documentRow!);
     const menu = await screen.findByRole("menu");
     // Opening and the preview's actions come first, deleting last.
-    const labels = within(menu).getAllByRole("menuitem").map((item) => item.textContent);
+    const labels = within(menu)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent);
     expect(labels[0]).toBe('"Rechnung.pdf" öffnen');
     expect(labels).toContain('"Rechnung.pdf" herunterladen');
     expect(labels[labels.length - 1]).toBe('"Rechnung.pdf" löschen');
@@ -780,7 +810,10 @@ describe("DocumentWorkspace", () => {
         renderWorkspace();
 
         const switcher = await screen.findByRole("group", { name: "Arbeitsbereich" });
-        expect(within(switcher).getByRole("button", { name: "Explorer" })).toHaveAttribute("aria-pressed", "true");
+        expect(within(switcher).getByRole("button", { name: "Explorer" })).toHaveAttribute(
+          "aria-pressed",
+          "true"
+        );
         expect(screen.queryByRole("button", { name: "Standardanordnung" })).not.toBeInTheDocument();
         // The hidden dockview panels render nothing, so the explorer exists once.
         expect(await screen.findAllByText(/Rechnung.pdf/)).toHaveLength(1);
@@ -800,17 +833,25 @@ describe("DocumentWorkspace", () => {
 
         await user.click(await screen.findByText(/Rechnung.pdf/));
         const switcher = screen.getByRole("group", { name: "Arbeitsbereich" });
-        expect(within(switcher).getByRole("button", { name: "Vorschau (1)" })).toHaveAttribute("aria-pressed", "true");
+        expect(within(switcher).getByRole("button", { name: "Vorschau (1)" })).toHaveAttribute(
+          "aria-pressed",
+          "true"
+        );
         expect(screen.getByLabelText("Vorschau: Rechnung.pdf")).toBeInTheDocument();
 
         await user.click(within(switcher).getByRole("button", { name: "Explorer" }));
         await user.click(await screen.findByText(/Zweitdokument.pdf/));
         expect(screen.getByLabelText("Vorschau: Zweitdokument.pdf")).toBeInTheDocument();
         const chips = screen.getByRole("group", { name: "Offene Dokumente" });
-        expect(within(chips).getByRole("button", { name: "Zweitdokument.pdf" })).toHaveAttribute("aria-pressed", "true");
+        expect(within(chips).getByRole("button", { name: "Zweitdokument.pdf" })).toHaveAttribute(
+          "aria-pressed",
+          "true"
+        );
 
         // Closing the active document falls back to the remaining one.
-        await user.click(within(chips).getByRole("button", { name: "Zweitdokument.pdf schließen" }));
+        await user.click(
+          within(chips).getByRole("button", { name: "Zweitdokument.pdf schließen" })
+        );
         expect(screen.getByLabelText("Vorschau: Rechnung.pdf")).toBeInTheDocument();
         expect(within(switcher).getByRole("button", { name: "Vorschau (1)" })).toBeInTheDocument();
       } finally {
@@ -1164,11 +1205,15 @@ describe("DocumentWorkspace", () => {
 
     const previewPane = screen.getByLabelText("Vorschau: Rechnung.pdf");
     await within(previewPane).findByRole("img");
-    await waitFor(() => expect(downloadOcrPageImageMock).toHaveBeenCalledWith("token-123", "d1:1", 1));
+    await waitFor(() =>
+      expect(downloadOcrPageImageMock).toHaveBeenCalledWith("token-123", "d1:1", 1)
+    );
 
     await user.selectOptions(within(previewPane).getByLabelText("Seite auswählen"), "2");
 
-    await waitFor(() => expect(downloadOcrPageImageMock).toHaveBeenCalledWith("token-123", "d1:1", 2));
+    await waitFor(() =>
+      expect(downloadOcrPageImageMock).toHaveBeenCalledWith("token-123", "d1:1", 2)
+    );
     // A page change only reloads the page image, not renditions/OCR results again.
     expect(listRenditionsMock).toHaveBeenCalledTimes(1);
     expect(listOcrResultsMock).toHaveBeenCalledTimes(1);
@@ -1292,9 +1337,7 @@ describe("DocumentWorkspace", () => {
     createFolderMock.mockResolvedValue({});
     listObjectTypesMock.mockImplementation(async (_token: string, appliesTo?: string) => {
       if (appliesTo === "folder") {
-        return [
-          { id: 5, name: "Projektordner", applies_to: "folder", attributes: [], icon: null },
-        ];
+        return [{ id: 5, name: "Projektordner", applies_to: "folder", attributes: [], icon: null }];
       }
       return [];
     });
@@ -1314,6 +1357,54 @@ describe("DocumentWorkspace", () => {
         name: "Projekt A",
         parentId: "root",
         objectTypeId: 5,
+      })
+    );
+  });
+
+  it("asks for the Aktenplan unit a folder class requires (P109-S6)", async () => {
+    listChildFoldersMock.mockResolvedValue([
+      { id: "f9", name: "Musterakte", parent_id: "root", object_type_id: 6, attributes: {},
+        kennzeichen: "01.2-2026/001" },
+    ]); // prettier-ignore
+    listDocumentsInFolderMock.mockResolvedValue([]);
+    createFolderMock.mockResolvedValue({});
+    listObjectTypesMock.mockImplementation(async (_token: string, appliesTo?: string) =>
+      appliesTo === "folder"
+        ? [{ id: 6, name: "Sachakte", applies_to: "folder", attributes: [], icon: null,
+             requires_aktenplan_unit: true }] // prettier-ignore
+        : []
+    );
+    listReleasedAktenplanUnitsMock.mockResolvedValue([
+      { unit_id: "g", parent_unit_id: null, kennzeichen: "01", title: "Organisation",
+        aussonderungsart: null, retention_years: null, stillgelegt: false, leaf: false },
+      { unit_id: "u", parent_unit_id: "g", kennzeichen: "01.2", title: "Personal",
+        aussonderungsart: "A", retention_years: 10, stillgelegt: false, leaf: true },
+      { unit_id: "x", parent_unit_id: "g", kennzeichen: "01.9", title: "Alt",
+        aussonderungsart: null, retention_years: null, stillgelegt: true, leaf: true },
+    ]); // prettier-ignore
+
+    const user = userEvent.setup();
+    renderWorkspace();
+    expect(await screen.findByText("01.2-2026/001")).toBeInTheDocument();
+    await user.click(screen.getByText("Neuer Ordner"));
+    await user.type(screen.getByPlaceholderText("Ordnername"), "Personalakte Muster");
+    await user.selectOptions(screen.getByLabelText("Ordnerklasse"), "6");
+    const unit = await screen.findByLabelText("Aktenplaneinheit");
+    expect(unit).toBeRequired();
+    // Only leaf units that aren't stillgelegt.
+    expect(
+      within(unit)
+        .getAllByRole("option")
+        .map((o) => o.textContent)
+    ).toEqual(["Aktenplaneinheit wählen …", "01.2 Personal"]);
+    await user.selectOptions(unit, "u");
+    await user.click(screen.getByText("Anlegen"));
+    await waitFor(() =>
+      expect(createFolderMock).toHaveBeenCalledWith("token-123", {
+        name: "Personalakte Muster",
+        parentId: "root",
+        objectTypeId: 6,
+        aktenplanUnitId: "u",
       })
     );
   });
@@ -1408,7 +1499,9 @@ describe("DocumentWorkspace", () => {
       timeout: 5000,
       interval: 200,
     });
-    await waitFor(() => expect(downloadFolderExportContentMock).toHaveBeenCalledWith("token-123", "job-1"));
+    await waitFor(() =>
+      expect(downloadFolderExportContentMock).toHaveBeenCalledWith("token-123", "job-1")
+    );
   });
 
   it("opens a document directly via a ?document= deep link (Phase 29, ADR 0109)", async () => {
@@ -1439,7 +1532,9 @@ describe("DocumentWorkspace", () => {
         created_at: "2026-01-01T00:00:00Z",
       },
     ]);
-    downloadDocumentVersionMock.mockResolvedValue(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+    downloadDocumentVersionMock.mockResolvedValue(
+      new Blob(["%PDF-1.4"], { type: "application/pdf" })
+    );
     window.history.pushState({}, "", "/?document=d-linked");
 
     renderWorkspace();
@@ -1456,7 +1551,9 @@ describe("DocumentWorkspace", () => {
     renderWorkspace();
 
     // The case view is active (its title) and the case detail is requested.
-    expect(await screen.findByRole("heading", { level: 1, name: "Umlaufmappen" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Umlaufmappen" })
+    ).toBeInTheDocument();
     await waitFor(() => expect(caseApi.getCase).toHaveBeenCalledWith("token-123", "c-linked"));
   });
 
@@ -1541,25 +1638,21 @@ describe("DocumentWorkspace", () => {
     fireEvent.contextMenu(documentButton.closest("li")!);
     await user.click(await screen.findByText('"Rechnung.pdf" löschen'));
 
-    await waitFor(() =>
-      expect(trashDocumentMock).toHaveBeenCalledWith("token-123", "d1")
-    );
+    await waitFor(() => expect(trashDocumentMock).toHaveBeenCalledWith("token-123", "d1"));
   });
 
   it("adds a document to favorites via the context menu, showing the favorite marker (seit P7-S1d)", async () => {
     listChildFoldersMock.mockResolvedValue([]);
     listDocumentsInFolderMock.mockResolvedValue([document1]);
-    listFavoritesMock
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {
-          id: "fav-1",
-          user_id: "alice",
-          object_type: "document",
-          object_id: "d1",
-          created_at: "2026-01-01T00:00:00Z",
-        },
-      ]);
+    listFavoritesMock.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      {
+        id: "fav-1",
+        user_id: "alice",
+        object_type: "document",
+        object_id: "d1",
+        created_at: "2026-01-01T00:00:00Z",
+      },
+    ]);
     addFavoriteMock.mockResolvedValue({});
 
     const user = userEvent.setup();
@@ -1578,7 +1671,9 @@ describe("DocumentWorkspace", () => {
     );
     await waitFor(() => {
       const button = screen.getByText(/Rechnung\.pdf/).closest("button");
-      expect(within(button as HTMLElement).getByRole("img", { name: "Favorit" })).toBeInTheDocument();
+      expect(
+        within(button as HTMLElement).getByRole("img", { name: "Favorit" })
+      ).toBeInTheDocument();
     });
   });
 
@@ -1587,9 +1682,17 @@ describe("DocumentWorkspace", () => {
     listDocumentsInFolderMock.mockResolvedValue([document1]);
     listFavoritesMock.mockResolvedValue([]);
     watchApi.listWatches.mockReset();
-    watchApi.listWatches.mockResolvedValueOnce([]).mockResolvedValue([
-      { id: "w-1", user_id: "alice", object_type: "document", object_id: "d1", created_at: "2026-01-01T00:00:00Z" },
-    ]);
+    watchApi.listWatches
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([
+        {
+          id: "w-1",
+          user_id: "alice",
+          object_type: "document",
+          object_id: "d1",
+          created_at: "2026-01-01T00:00:00Z",
+        },
+      ]);
     watchApi.addWatch.mockClear();
     watchApi.removeWatch.mockClear();
 
@@ -1654,7 +1757,12 @@ describe("DocumentWorkspace", () => {
   it("shows the trash toggle and restores a deleted document (5.2, seit P7-S1)", async () => {
     listChildFoldersMock.mockResolvedValue([]);
     listDocumentsInFolderMock.mockResolvedValue([]);
-    const deletedDoc = { ...document1, id: "d-trash", title: "Altvertrag.pdf", deleted_at: "2026-01-05T00:00:00Z" };
+    const deletedDoc = {
+      ...document1,
+      id: "d-trash",
+      title: "Altvertrag.pdf",
+      deleted_at: "2026-01-05T00:00:00Z",
+    };
     listDeletedDocumentsMock.mockResolvedValue([deletedDoc]);
     restoreDocumentMock.mockResolvedValue({ ...deletedDoc, deleted_at: null });
 
@@ -1666,16 +1774,12 @@ describe("DocumentWorkspace", () => {
 
     await user.click(screen.getByText("Papierkorb anzeigen"));
 
-    await waitFor(() =>
-      expect(listDeletedDocumentsMock).toHaveBeenCalledWith("token-123", "root")
-    );
+    await waitFor(() => expect(listDeletedDocumentsMock).toHaveBeenCalledWith("token-123", "root"));
     expect(await screen.findByText(/Altvertrag.pdf/)).toBeInTheDocument();
 
     await user.click(screen.getByText("Wiederherstellen"));
 
-    await waitFor(() =>
-      expect(restoreDocumentMock).toHaveBeenCalledWith("token-123", "d-trash")
-    );
+    await waitFor(() => expect(restoreDocumentMock).toHaveBeenCalledWith("token-123", "d-trash"));
   });
 
   it("shows deleted folders in the trash and restores them (5.2, seit P7-S1b)", async () => {
@@ -1702,9 +1806,7 @@ describe("DocumentWorkspace", () => {
 
     await user.click(screen.getByText("Papierkorb anzeigen"));
 
-    await waitFor(() =>
-      expect(listDeletedFoldersMock).toHaveBeenCalledWith("token-123", "root")
-    );
+    await waitFor(() => expect(listDeletedFoldersMock).toHaveBeenCalledWith("token-123", "root"));
     expect(await screen.findByText(/Alte Akte/)).toBeInTheDocument();
 
     await user.click(screen.getByText("Wiederherstellen"));
@@ -1773,7 +1875,9 @@ describe("DocumentWorkspace", () => {
     const titleInput = within(metadataPanel).getByLabelText("Titel");
     await user.clear(titleInput);
     await user.type(titleInput, "Rechnung-2026.pdf");
-    fireEvent.submit(within(metadataPanel).getByRole("form", { name: "Dokumentmetadaten bearbeiten" }));
+    fireEvent.submit(
+      within(metadataPanel).getByRole("form", { name: "Dokumentmetadaten bearbeiten" })
+    );
 
     await waitFor(() =>
       expect(updateDocumentMetadataMock).toHaveBeenCalledWith("token-123", "d1", {
@@ -1866,7 +1970,10 @@ describe("DocumentWorkspace", () => {
     const draftDocument = { ...document1, id: "d-draft", registered_at: null };
     listChildFoldersMock.mockResolvedValue([]);
     listDocumentsInFolderMock.mockResolvedValue([draftDocument]);
-    registerDocumentMock.mockResolvedValue({ ...draftDocument, registered_at: "2026-02-01T00:00:00Z" });
+    registerDocumentMock.mockResolvedValue({
+      ...draftDocument,
+      registered_at: "2026-02-01T00:00:00Z",
+    });
 
     const user = userEvent.setup();
     renderWorkspace();
@@ -1879,9 +1986,7 @@ describe("DocumentWorkspace", () => {
     await user.click(metadataPanel);
     await user.click(within(metadataPanel).getByText("Registrieren"));
 
-    await waitFor(() =>
-      expect(registerDocumentMock).toHaveBeenCalledWith("token-123", "d-draft")
-    );
+    await waitFor(() => expect(registerDocumentMock).toHaveBeenCalledWith("token-123", "d-draft"));
     await waitFor(() =>
       expect(within(metadataPanel).queryByText("Entwurf")).not.toBeInTheDocument()
     );
@@ -1958,10 +2063,7 @@ describe("DocumentWorkspace", () => {
     await user.click(within(classificationPanel).getByText("Anheben"));
 
     await waitFor(() =>
-      expect(setDocumentClassificationLevelMock).toHaveBeenCalledWith(
-        "token-123",
-        "d1",
-        "VS-NfD")
+      expect(setDocumentClassificationLevelMock).toHaveBeenCalledWith("token-123", "d1", "VS-NfD")
     );
     await waitFor(() =>
       expect(within(classificationPanel).getByText("VS-NfD", { selector: "p" })).toBeInTheDocument()
@@ -2011,19 +2113,17 @@ describe("DocumentWorkspace", () => {
 
     const canvas = document.querySelector(".redaction-page-canvas");
     expect(canvas).not.toBeNull();
-    const rectSpy = vi
-      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockReturnValue({
-        x: 0,
-        y: 0,
-        width: 200,
-        height: 200,
-        top: 0,
-        left: 0,
-        right: 200,
-        bottom: 200,
-        toJSON: () => {},
-      } as DOMRect);
+    const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 200,
+      top: 0,
+      left: 0,
+      right: 200,
+      bottom: 200,
+      toJSON: () => {},
+    } as DOMRect);
     try {
       fireEvent.mouseDown(canvas as Element, { clientX: 20, clientY: 20 });
       fireEvent.mouseMove(canvas as Element, { clientX: 100, clientY: 100 });
@@ -2035,10 +2135,9 @@ describe("DocumentWorkspace", () => {
     await user.click(screen.getByText("Schwärzung anwenden"));
 
     await waitFor(() =>
-      expect(redactDocumentMock).toHaveBeenCalledWith(
-        "token-123",
-        "d1",
-        [{ page_number: 1, x: 0.1, y: 0.1, width: 0.4, height: 0.4 }])
+      expect(redactDocumentMock).toHaveBeenCalledWith("token-123", "d1", [
+        { page_number: 1, x: 0.1, y: 0.1, width: 0.4, height: 0.4 },
+      ])
     );
     await waitFor(() => expect(listDocumentsInFolderMock).toHaveBeenCalledTimes(2));
   });
@@ -2047,7 +2146,12 @@ describe("DocumentWorkspace", () => {
     listChildFoldersMock.mockResolvedValue([]);
     listDocumentsInFolderMock.mockResolvedValue([document1]);
     listDerivedDocumentsMock.mockResolvedValue([
-      { ...document1, id: "d-redacted", title: "Rechnung.pdf (geschwärzt)", derivation_type: "redaction" },
+      {
+        ...document1,
+        id: "d-redacted",
+        title: "Rechnung.pdf (geschwärzt)",
+        derivation_type: "redaction",
+      },
     ]);
 
     const user = userEvent.setup();
@@ -2055,9 +2159,7 @@ describe("DocumentWorkspace", () => {
     await user.click(await screen.findByText(/Rechnung.pdf/));
 
     const metadataPanel = getPaneSectionByLabel("Metadaten");
-    expect(
-      await within(metadataPanel).findByText("Rechnung.pdf (geschwärzt)")
-    ).toBeInTheDocument();
+    expect(await within(metadataPanel).findByText("Rechnung.pdf (geschwärzt)")).toBeInTheDocument();
     expect(within(metadataPanel).getByText("Schwärzung")).toBeInTheDocument();
     // Accessibility pass (post-roadmap phase 31 session 8): its own badge
     // class/icon now, deliberately not a reuse of the classification
@@ -2274,7 +2376,9 @@ describe("DocumentWorkspace", () => {
   it("shows the folder's class icon and toggles between list and tree view", async () => {
     listChildFoldersMock.mockImplementation(async (_token: string, folderId: string) => {
       if (folderId === "root") {
-        return [{ id: "f1", name: "Projekte", parent_id: "root", object_type_id: 5, attributes: {} }];
+        return [
+          { id: "f1", name: "Projekte", parent_id: "root", object_type_id: 5, attributes: {} },
+        ];
       }
       return [];
     });
@@ -2282,7 +2386,13 @@ describe("DocumentWorkspace", () => {
     listObjectTypesMock.mockImplementation(async (_token: string, appliesTo?: string) => {
       if (appliesTo === "folder") {
         return [
-          { id: 5, name: "Projektordner", applies_to: "folder", attributes: [], icon: "folder-star" },
+          {
+            id: 5,
+            name: "Projektordner",
+            applies_to: "folder",
+            attributes: [],
+            icon: "folder-star",
+          },
         ];
       }
       return [];
@@ -2291,12 +2401,20 @@ describe("DocumentWorkspace", () => {
     const user = userEvent.setup();
     renderWorkspace();
 
-    expect((await screen.findByText("Projekte")).closest("button")?.querySelector('[data-folder-icon="folder-star"]')).not.toBeNull();
+    expect(
+      (await screen.findByText("Projekte"))
+        .closest("button")
+        ?.querySelector('[data-folder-icon="folder-star"]')
+    ).not.toBeNull();
 
     await user.click(screen.getByText("Baum"));
     expect(screen.getByLabelText("Ordner-Baumansicht")).toBeInTheDocument();
     expect(screen.queryByLabelText("Ordnerpfad")).not.toBeInTheDocument();
-    expect((await screen.findByText("Projekte")).closest("button")?.querySelector('[data-folder-icon="folder-star"]')).not.toBeNull();
+    expect(
+      (await screen.findByText("Projekte"))
+        .closest("button")
+        ?.querySelector('[data-folder-icon="folder-star"]')
+    ).not.toBeNull();
   });
 
   it("names the active view in the page heading (P83-S6)", async () => {
@@ -2307,7 +2425,9 @@ describe("DocumentWorkspace", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Dokumente" })).toBeInTheDocument();
     await user.click(screen.getByTitle("Papierkorb"));
-    expect(await screen.findByRole("heading", { level: 1, name: "Papierkorb" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Papierkorb" })
+    ).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1, name: "Dokumente" })).not.toBeInTheDocument();
   });
 
@@ -2350,16 +2470,20 @@ describe("DocumentWorkspace", () => {
       attributes: [{ name: "Betrag", type: "decimal", required: true }],
       icon: null,
     });
-    getObjectTypeLayoutMock.mockImplementation(async (_token: string, id: number, purpose: string) => {
-      if (id === 7 && purpose === "display") {
-        return {
-          rows: [{ columns: [{ attribute: "Betrag", label: "Rechnungsbetrag", required: true }] }],
-          responsive_breakpoint_px: 600,
-          is_custom: true,
-        };
+    getObjectTypeLayoutMock.mockImplementation(
+      async (_token: string, id: number, purpose: string) => {
+        if (id === 7 && purpose === "display") {
+          return {
+            rows: [
+              { columns: [{ attribute: "Betrag", label: "Rechnungsbetrag", required: true }] },
+            ],
+            responsive_breakpoint_px: 600,
+            is_custom: true,
+          };
+        }
+        throw new Error("unexpected layout request");
       }
-      throw new Error("unexpected layout request");
-    });
+    );
 
     const user = userEvent.setup();
     renderWorkspace();
@@ -2368,7 +2492,10 @@ describe("DocumentWorkspace", () => {
 
     const metadataPanel = getPaneSectionByLabel("Metadaten");
     expect(await within(metadataPanel).findByText(/Rechnungsbetrag/)).toBeInTheDocument();
-    expect(within(metadataPanel).getByLabelText(/Rechnungsbetrag/)).toHaveAttribute("type", "number");
+    expect(within(metadataPanel).getByLabelText(/Rechnungsbetrag/)).toHaveAttribute(
+      "type",
+      "number"
+    );
   });
 
   it("orders and labels search filters via the object type's search layout instead of raw attribute order", async () => {
@@ -2386,16 +2513,20 @@ describe("DocumentWorkspace", () => {
         },
       ],
     });
-    getObjectTypeLayoutMock.mockImplementation(async (_token: string, id: number, purpose: string) => {
-      if (id === 3 && purpose === "search") {
-        return {
-          rows: [{ columns: [{ attribute: "faelligkeit", label: "Fällig am", required: false }] }],
-          responsive_breakpoint_px: 600,
-          is_custom: true,
-        };
+    getObjectTypeLayoutMock.mockImplementation(
+      async (_token: string, id: number, purpose: string) => {
+        if (id === 3 && purpose === "search") {
+          return {
+            rows: [
+              { columns: [{ attribute: "faelligkeit", label: "Fällig am", required: false }] },
+            ],
+            responsive_breakpoint_px: 600,
+            is_custom: true,
+          };
+        }
+        throw new Error("unexpected layout request");
       }
-      throw new Error("unexpected layout request");
-    });
+    );
 
     const user = userEvent.setup();
     renderWorkspace();
@@ -2425,16 +2556,20 @@ describe("DocumentWorkspace", () => {
       }
       return [];
     });
-    getObjectTypeLayoutMock.mockImplementation(async (_token: string, id: number, purpose: string) => {
-      if (id === 9 && purpose === "upload") {
-        return {
-          rows: [{ columns: [{ attribute: "Partner", label: "Vertragspartner", required: true }] }],
-          responsive_breakpoint_px: 600,
-          is_custom: false,
-        };
+    getObjectTypeLayoutMock.mockImplementation(
+      async (_token: string, id: number, purpose: string) => {
+        if (id === 9 && purpose === "upload") {
+          return {
+            rows: [
+              { columns: [{ attribute: "Partner", label: "Vertragspartner", required: true }] },
+            ],
+            responsive_breakpoint_px: 600,
+            is_custom: false,
+          };
+        }
+        throw new Error("unexpected layout request");
       }
-      throw new Error("unexpected layout request");
-    });
+    );
 
     const user = userEvent.setup();
     renderWorkspace();
@@ -2585,7 +2720,9 @@ describe("DocumentWorkspace", () => {
     expect(kennzeichenInput).not.toBeDisabled();
     await user.clear(kennzeichenInput);
     await user.type(kennzeichenInput, "2026-999");
-    fireEvent.submit(within(metadataPanel).getByRole("form", { name: "Dokumentmetadaten bearbeiten" }));
+    fireEvent.submit(
+      within(metadataPanel).getByRole("form", { name: "Dokumentmetadaten bearbeiten" })
+    );
 
     await waitFor(() =>
       expect(updateDocumentMetadataMock).toHaveBeenCalledWith("token-123", "d1", {
@@ -2732,7 +2869,9 @@ describe("DocumentWorkspace", () => {
     it("shows only the personal trash view for a regular user, without a purge button", async () => {
       listChildFoldersMock.mockResolvedValue([]);
       listDocumentsInFolderMock.mockResolvedValue([]);
-      listDeletedDocumentsGlobalMock.mockResolvedValue([{ ...document1, deleted_at: "2026-01-05T00:00:00Z" }]);
+      listDeletedDocumentsGlobalMock.mockResolvedValue([
+        { ...document1, deleted_at: "2026-01-05T00:00:00Z" },
+      ]);
 
       const user = userEvent.setup();
       renderWorkspace();
@@ -2752,7 +2891,9 @@ describe("DocumentWorkspace", () => {
       authState.permissions = ["admin.deletion"];
       listChildFoldersMock.mockResolvedValue([]);
       listDocumentsInFolderMock.mockResolvedValue([]);
-      listDeletedDocumentsGlobalMock.mockResolvedValue([{ ...document1, deleted_at: "2026-01-05T00:00:00Z" }]);
+      listDeletedDocumentsGlobalMock.mockResolvedValue([
+        { ...document1, deleted_at: "2026-01-05T00:00:00Z" },
+      ]);
       vi.spyOn(window, "confirm").mockReturnValue(true);
 
       const user = userEvent.setup();
@@ -2761,7 +2902,9 @@ describe("DocumentWorkspace", () => {
       await user.click(screen.getByTitle("Papierkorb"));
       await user.click(await screen.findByText("Vollständiger Papierkorb"));
 
-      await waitFor(() => expect(listDeletedDocumentsGlobalMock).toHaveBeenCalledWith("token-123", "admin"));
+      await waitFor(() =>
+        expect(listDeletedDocumentsGlobalMock).toHaveBeenCalledWith("token-123", "admin")
+      );
       await user.click(await screen.findByText("Endgültig löschen"));
 
       expect(purgeDocumentMock).toHaveBeenCalledWith("token-123", "d1");

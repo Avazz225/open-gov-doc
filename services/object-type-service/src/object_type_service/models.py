@@ -60,6 +60,9 @@ class ObjectType(Base):
     # carries for them: "A" archivwürdig, "V" vernichten, or none.
     aussonderung_exempt: Mapped[bool] = mapped_column(Boolean, default=False)
     aussonderung_proposal: Mapped[str | None] = mapped_column(String(1), nullable=True)
+    # Aktenplan (P109-S6, ADR 0293 Decision 5) - folder types only: a new file
+    # of this type must name a leaf unit of the released Aktenplan.
+    requires_aktenplan_unit: Mapped[bool] = mapped_column(Boolean, default=False)
     # Only set for folder classes (applies_to == "folder") (2.2a) - display in
     # the user UI explorer before the name only follows with P5b-S4.
     icon: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -271,3 +274,14 @@ class AktenplanUnit(Base):
     retention_years: Mapped[int | None] = mapped_column(Integer, nullable=True)
     default_folder_type_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     stillgelegt: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class AktenplanSequence(Base):
+    """The running number of files per Aktenplan unit and year (P109-S6): a
+    folder Kennzeichen with `{Aktenplankennzeichen}` counts per unit."""
+
+    __tablename__ = "aktenplan_sequence"
+
+    unit_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    jahr: Mapped[int] = mapped_column(Integer, primary_key=True)
+    naechste_nummer: Mapped[int] = mapped_column(Integer, default=1)

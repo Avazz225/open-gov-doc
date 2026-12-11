@@ -441,3 +441,17 @@ permission check here: integration-service checks each row for its caller. Shown
 below it, counted by document-service (`/documents/media-by-folders`). `paper` when it holds only paper
 items, `hybrid` when paper lies beside content (a hybrid item counts as both), otherwise `electronic`.
 `503` when document-service can't answer. xdomea `Medium` on a file (P108-S6b) uses it.
+
+## Files at Aktenplan units (P109-S6, [ADR 0293](../adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md) Decision 5)
+
+- **Columns** (migration `folder-0002`): `folder.aktenplan_unit_id`, `kennzeichen` (the Aktenzeichen),
+  `aussonderungsart`. They are returned in `FolderOut` and in `GET /aussonderung/tree/{id}`.
+- **`POST /folders` with `aktenplan_unit_id`:** only a leaf unit of the released plan that isn't
+  stillgelegt (`422` naming why). A type with `requires_aktenplan_unit` refuses a file without a unit.
+- **Inherited by the new file:**
+  - the unit's retention in years replaces the type's default;
+  - the unit's Aussonderungsart becomes the file's;
+  - a type with a Kennzeichen format gives the Aktenzeichen from object-type-service (with
+    `{Aktenplankennzeichen}` numbered per unit and year).
+- **Later changes:** a change of the unit doesn't rewrite existing files.
+- Test: `test_aktenplan_files.py` (2, against the running object-type-service).

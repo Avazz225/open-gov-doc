@@ -372,3 +372,17 @@ def test_a_files_medium_and_standort_come_from_its_paper_items():
     assert record.standort == "Raum 1; Raum 2"
     assert vorgang.standort is None
     assert split_standort(record.standort) == ["Raum 1", "Raum 2"]
+
+
+@pytest.mark.parametrize("version", ["3.1.0", "4.0.0"])
+def test_the_aktenplan_unit_travels_with_the_file(version):
+    """P109-S6 (ADR 0293): `Aktenplaneinheit` in `AllgemeineMetadaten`, after
+    `Medium`; schema-valid in 0503 and the Abgabe 0401, and read back."""
+    record = akte()
+    record.medium = "electronic"
+    record.aktenplaneinheit = ("01.2", "Personal")
+    for build in (messages.aussonderung, messages.abgabe):
+        data = build(env(version), [record])
+        validate(data)
+        [read] = read_message(data).records
+        assert read.aktenplaneinheit == ("01.2", "Personal")

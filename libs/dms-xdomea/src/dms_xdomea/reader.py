@@ -93,6 +93,8 @@ class Record:
     # absent or an unknown code), and an Akte's `Standort`.
     medium: str | None = None
     standort: str | None = None
+    # P109-S6: `Aktenplaneinheit` as (Kennzeichen, Inhaltsangabe).
+    aktenplaneinheit: tuple[str, str] | None = None
 
     @property
     def is_container(self) -> bool:
@@ -219,6 +221,13 @@ def _metadata(el: etree._Element, record: Record) -> None:
                     from dms_xdomea.messages import MEDIUM_BY_CODE
 
                     record.medium = MEDIUM_BY_CODE.get(_text(_child(item, "code")) or "")
+                elif _local(item) == "Aktenplaneinheit":
+                    kennzeichen = _text(_child(item, "Kennzeichen"))
+                    if kennzeichen:
+                        record.aktenplaneinheit = (
+                            kennzeichen,
+                            _text(_child(item, "Inhaltsangabe")) or "",
+                        )
         elif len(child) == 0 and _text(child) and name not in ("Nummer",):
             record.metadata[name] = _text(child)
     record.betreff = record.metadata.pop("Betreff", None)

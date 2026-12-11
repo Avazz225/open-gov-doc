@@ -155,9 +155,20 @@ async def _office_properties(conn: AsyncConnection) -> None:
     )
 
 
+async def _aktenplan_files(conn: AsyncConnection) -> None:
+    """Files at Aktenplan units (P109-S6, ADR 0293 Decision 5)."""
+    await conn.execute(
+        text(
+            "ALTER TABLE object_type.object_type ADD COLUMN IF NOT EXISTS "
+            "requires_aktenplan_unit BOOLEAN NOT NULL DEFAULT false"
+        )
+    )
+
+
 STEPS = [
     Step(f"{SCHEMA}-0001", _baseline, description="baseline up to P105-S54"),
     Step(f"{SCHEMA}-0002", _office_properties, description="office properties per type"),
+    Step(f"{SCHEMA}-0003", _aktenplan_files, description="folder types requiring a unit"),
 ]
 
 

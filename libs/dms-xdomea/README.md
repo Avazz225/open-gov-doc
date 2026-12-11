@@ -25,3 +25,10 @@ Tests: `cd libs/dms-xdomea && uv run pytest`.
 - A `Dokument` may carry no `Version` (a paper item).
 - `dms_xdomea.paper`: `file_medium`, `apply_media` (containers' medium and the Akte's `Standort` from the
   paper items' locations), `split_standort`.
+
+## Aktenplaneinheit (P109-S6, ADR 0293)
+
+- `Sgo.aktenplaneinheit` `(Kennzeichen, Inhaltsangabe)` becomes `Aktenplaneinheit` in
+  `AllgemeineMetadaten`, after `Medium` (3.1.0 and 4.0.0); the reader fills
+  `Record.aktenplaneinheit`.
+- Test: `test_the_aktenplan_unit_travels_with_the_file` (both versions, 0503 and 0401, schema-valid).

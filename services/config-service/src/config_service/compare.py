@@ -78,7 +78,13 @@ def resolve_pattern(category: str, ignore_regex: dict[str, str] | None) -> str |
 # (P103-S2: `einvoice_default`; P104-S2: `preservation`; P105-S14: the
 # Aussonderung fields).
 _KEEP_WHEN_ABSENT = frozenset(
-    {"einvoice_default", "preservation", "aussonderung_exempt", "aussonderung_proposal"}
+    {
+        "einvoice_default",
+        "preservation",
+        "aussonderung_exempt",
+        "aussonderung_proposal",
+        "requires_aktenplan_unit",
+    }  # fmt: skip
 )
 
 

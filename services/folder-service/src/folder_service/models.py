@@ -39,6 +39,12 @@ class Folder(Base):
     # cascaded this way.
     deleted_via_folder_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     retention_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Aktenplan (P109-S6, ADR 0293 Decision 5): the leaf unit the file stands
+    # at, its Aktenzeichen (generated at creation, kept afterwards) and the
+    # Aussonderungsart taken over from the unit (A, B or V).
+    aktenplan_unit_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    kennzeichen: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    aussonderungsart: Mapped[str | None] = mapped_column(String(1), nullable=True)
     full_deletion: Mapped[bool] = mapped_column(Boolean, default=False)
     # An area root outside the filing structure (P91-S2b, ADR 0255): set for
     # teamspace roots, on creation and confirmed by teamspace-service at its

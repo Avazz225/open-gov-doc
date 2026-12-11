@@ -80,7 +80,11 @@ interface WorkspaceContextValue {
   onNavigateToFolder: (path: Folder[]) => void;
   onBreadcrumbClick: (index: number) => void;
   onOpenDocument: (doc: DocumentSummary) => void;
-  onCreateFolder: (name: string, objectTypeId?: number) => Promise<boolean>;
+  onCreateFolder: (
+    name: string,
+    objectTypeId?: number,
+    aktenplanUnitId?: string
+  ) => Promise<boolean>;
   onRenameFolder: (folderId: string, name: string) => Promise<boolean>;
   onMoveFolder: (folderId: string, newParentId: string) => Promise<boolean>;
   onDeleteFolder: (folderId: string) => Promise<"trashed" | "pending_approval" | false>;
@@ -398,7 +402,11 @@ export interface DockableDocumentAreaProps {
   onOpenFolder: (folder: Folder) => void;
   onNavigateToFolder: (path: Folder[]) => void;
   onBreadcrumbClick: (index: number) => void;
-  onCreateFolder: (name: string, objectTypeId?: number) => Promise<boolean>;
+  onCreateFolder: (
+    name: string,
+    objectTypeId?: number,
+    aktenplanUnitId?: string
+  ) => Promise<boolean>;
   onRenameFolder: (folderId: string, name: string) => Promise<boolean>;
   onMoveFolder: (folderId: string, newParentId: string) => Promise<boolean>;
   onDeleteFolder: (folderId: string) => Promise<"trashed" | "pending_approval" | false>;

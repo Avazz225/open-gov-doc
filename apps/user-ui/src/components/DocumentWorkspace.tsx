@@ -193,13 +193,18 @@ export function DocumentWorkspace() {
     setDocuments((prev) => prev.map((doc) => (doc.id === updated.id ? updated : doc)));
   }, []);
 
-  async function handleCreateFolder(name: string, objectTypeId?: number): Promise<boolean> {
+  async function handleCreateFolder(
+    name: string,
+    objectTypeId?: number,
+    aktenplanUnitId?: string
+  ): Promise<boolean> {
     if (!accessToken || !user) return false;
     try {
       await apiCreateFolder(accessToken, {
         name,
         parentId: currentFolder.id,
         objectTypeId,
+        aktenplanUnitId,
       });
       await load(currentFolder.id);
       return true;
