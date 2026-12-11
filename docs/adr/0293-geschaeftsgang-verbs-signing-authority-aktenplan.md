@@ -436,3 +436,43 @@ The plan (IMPLEMENTATION_PLAN Phase 109) is detailed as follows:
 - **Not checked live:** user-ui and admin-ui in the browser; a complete Aussonderung run with the
   archive.
 - **Left in the dev stack:** the probe units P6, P6.1 and P6.9 in the released plan (version 8).
+
+## Built in P109-S6b — Aktenplan III (xdomea 0301/0302)
+
+- **Schemas:** `xdomea-Nachrichten-AktenplanAustauschen.xsd` for 3.1.0 (KoSIT XRepository ZIP) and
+  4.0.0 (`schema.kdo.de`), unmodified. Each needs only the Baukasten already vendored; byte-identical
+  to the source's, checked when added.
+- **dms-xdomea `aktenplan.py`:**
+  - builds the 0301 (nested units with Kennzeichen, title as `Inhaltsangabe`, Aussonderungsart,
+    `Stillgelegt`, retention, asking for a receipt) and the 0302;
+  - reads a 0301 (plan, sender, process id, whether a receipt is wanted);
+  - schema family `aktenplan`; 0301 and 0302 as product in the conformity matrix.
+- **Decided here:**
+  - **Mandatory per unit:** Aussonderungsart and retention are mandatory per unit in the message.
+    OG Doc sends a missing value as the parent's; a top unit without any goes out with B and 0 years,
+    because `Unbefristet` is fixed at 1 and „unknown" can't be said otherwise. 0 years reads back as
+    no retention.
+  - **Not carried:** a unit's description and default folder type have no place in the message and
+    don't travel.
+- **object-type-service** (now uses dms-xdomea):
+  - `POST /aktenplan/xdomea/import`: a received 0301 goes into the draft by Kennzeichen and is never
+    released; the receipt 0302 comes back when the sender wants one;
+  - `GET /aktenplan/xdomea/export` gives the released plan as a 0301;
+  - both need `admin.aktenplan`.
+- **admin-ui:** „Austausch über xdomea" on the Aktenplan page. **CLI:** `dms aktenplan
+  xdomea-import|xdomea-export`. **Skill:** recipe 31.
+- **Tests:**
+  - dms-xdomea 58 (+5);
+  - object-type-service 164 (+2, 3.1.0 and 4.0.0 round trip);
+  - archival-service 243 (shared library);
+  - admin-ui 535 (+1, axe);
+  - CLI 551 (+1).
+- **Live on Compose** (object-type-service rebuilt):
+  - a neighbouring authority's 0301 in 3.1.0 gave 3 units in the draft; the group came with B, the
+    leaves with A/30 and V/10 years;
+  - the receipt 0302 was schema-valid;
+  - the released plan (28 units) went out as a 4.0.0 0301 and read back;
+  - the draft was discarded.
+- **Not checked live:** the admin UI in the browser.
+- **Fixed after the live check:** a truth test on an XML element in the reader; it only showed as a
+  warning. The fix isn't in the running image yet (rebuild at the phase close).

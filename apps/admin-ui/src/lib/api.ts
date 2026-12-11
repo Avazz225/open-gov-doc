@@ -6754,3 +6754,44 @@ export async function importAktenplanTable(
   );
   return response.json();
 }
+
+// xdomea 0301/0302 (P109-S6b, ADR 0293 Decision 6): a received plan into the
+// draft (with the receipt to send back), and the released plan as a 0301.
+export interface AktenplanXdomeaImportResult {
+  version: string;
+  sender: string | null;
+  bezeichnung: string;
+  plan_version: string;
+  counts: Record<string, number>;
+  rows: AktenplanImportRow[];
+  receipt: string | null;
+}
+
+export async function importAktenplanXdomea(
+  token: string,
+  file: File,
+  ownName: string
+): Promise<AktenplanXdomeaImportResult> {
+  const params = new URLSearchParams({ own_name: ownName });
+  const response = await request(
+    "object-type-service",
+    `aktenplan/xdomea/import?${params}`,
+    { method: "POST", headers: { "Content-Type": "application/xml" }, body: file },
+    token
+  );
+  return response.json();
+}
+
+export async function exportAktenplanXdomea(
+  token: string,
+  params: { version: "3.1.0" | "4.0.0"; sender: string; recipient: string; bezeichnung: string }
+): Promise<Blob> {
+  const query = new URLSearchParams(params);
+  const response = await request(
+    "object-type-service",
+    `aktenplan/xdomea/export?${query}`,
+    {},
+    token
+  );
+  return response.blob();
+}

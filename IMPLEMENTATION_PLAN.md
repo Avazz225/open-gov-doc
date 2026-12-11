@@ -7359,6 +7359,9 @@ last.
 - **P109-S6b — Aktenplan III:** xdomea `Aktenplan.Aktenplan.0301` received into the draft, confirmed
   with `Aktenplan.EmpfangBestaetigen.0302`; the released plan sent as a 0301; the Aktenplan message
   schemas (3.1.0, 4.0.0) vendored in dms-xdomea.
+  - ✅ **Result** (ADR 0293, "Built in P109-S6b"): schemas vendored; dms-xdomea builds and reads 0301
+    and builds 0302 (3.1.0/4.0.0); `POST /aktenplan/xdomea/import` (into the draft, receipt back),
+    `GET /aktenplan/xdomea/export`; admin-ui, CLI; live with a 3.1.0 plan in and a 4.0.0 plan out.
 - **P109-S7 — Live verification and phase close.**
 
 ## Phase 110 — Capture and invoices

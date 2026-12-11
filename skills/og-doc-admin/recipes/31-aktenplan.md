@@ -30,3 +30,9 @@ draft someone else is working on (`dms aktenplan discard` only when asked).
 `{Aktenplankennzeichen}` (numbered per unit and year) and can require a unit (admin UI object types,
 „Neue Akten verlangen eine Aktenplaneinheit"). A new file then inherits the unit's retention and
 Aussonderungsart; the Aussonderung reads the unit currently released (A/V as proposal, B without).
+
+**xdomea (since P109-S6b):**
+- `dms aktenplan xdomea-import <0301.xml> --own-name "<Behörde>" --receipt 0302.xml` puts a received
+  plan into the draft. Nothing is released; the receipt goes back to the sender.
+- `dms aktenplan xdomea-export -o plan.xml --recipient "<Empfänger>"` writes the released version as a
+  0301.

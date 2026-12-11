@@ -1298,6 +1298,11 @@ attributes and duplicate names are named before saving, mirroring object-type-se
 - **„Aus Tabelle importieren":** pick a file and the columns come back with a guessed assignment, which
   can be corrected per field. „Vorschau" shows every row's result before „In den Entwurf übernehmen".
 - `aktenplan.test.tsx` (3, two with axe).
+- **P109-S6b:** „Austausch über xdomea (0301/0302)" on the Aktenplan page.
+  - Reading a received 0301 fills the draft and offers the receipt 0302 for download, with the own
+    authority as its sender.
+  - The released version downloads as a 0301 (version, recipient and name chosen).
+  - `aktenplan.test.tsx` (+1, with axe).
 - **P109-S6:** the object-type editor gives folder types an „Aktenzeichen-Format" (with
   `{Aktenplankennzeichen}`) and „Neue Akten verlangen eine Aktenplaneinheit";
   `object-type-editor.test.tsx` (+1).

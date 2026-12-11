@@ -37,6 +37,32 @@ class Entry:
 
 
 MATRIX: tuple[Entry, ...] = (
+    # P109-S6b (ADR 0293 Decision 6): the Aktenplan family, 3.1.0 and 4.0.0.
+    Entry(
+        "0301",
+        "Aktenplan.Aktenplan.0301",
+        "Austausch eines Aktenplans mit seinen Einheiten",
+        "sendet, empfängt",
+        BUILD_VERSIONS,
+        ("3.1.0", "4.0.0"),
+        "produkt",
+        note=(
+            "Seit P109-S6b: eine empfangene 0301 füllt den Entwurf des Aktenplans (Freigabe durch "
+            "die Verwaltung); die freigegebene Fassung wird als 0301 erzeugt. Eine Einheit ohne "
+            "Aussonderungsart bzw. Aufbewahrung übernimmt die der übergeordneten; ganz ohne geht "
+            "sie mit B und 0 Jahren hinaus."
+        ),
+    ),
+    Entry(
+        "0302",
+        "Aktenplan.EmpfangBestaetigen.0302",
+        "Empfangsbestätigung eines Aktenplans",
+        "sendet, empfängt",
+        BUILD_VERSIONS,
+        ("3.1.0", "4.0.0"),
+        "produkt",
+        note="Seit P109-S6b: erzeugt, wenn die 0301 eine Empfangsbestätigung verlangt.",
+    ),
     Entry(
         "0401",
         "Abgabe.Abgabe.0401",
@@ -150,7 +176,9 @@ MATRIX: tuple[Entry, ...] = (
         (),
         (),
         "nicht_unterstuetzt",
-        note="Folgt mit Aktenplan-Import und Bewertungsvermerken (Kandidat 9).",
+        note=(
+            "Die Bewertung eines ganzen Aktenplans durch das Archiv ist zurückgestellt (ADR 0293)."
+        ),
     ),
 )
 

@@ -72,6 +72,46 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P109-S6b, Aktenplan III
+([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S6b").
+**Next: P109-S7**, live verification and phase close (with the full regression and rebuilding the
+images changed in the phase).
+
+**Decisions (this session):**
+- **Mandatory per unit:** missing values go out as the parent's; at a top unit as B and 0 years, since
+  `Unbefristet` is fixed at 1. 0 years reads back as none.
+- **Not carried:** the description and the default folder type don't travel in the message.
+
+**What changed:**
+- **dms-xdomea:**
+  - schemas `xdomea-Nachrichten-AktenplanAustauschen.xsd` (3.1.0, 4.0.0) and the schema family
+    `aktenplan`;
+  - module `aktenplan.py` (`aktenplan`, `empfang_bestaetigen`, `read_aktenplan`);
+  - `CODES` 0301/0302; conformity matrix and the published page.
+- **object-type-service:** dependency `dms-xdomea`; `POST /aktenplan/xdomea/import`,
+  `GET /aktenplan/xdomea/export`, `AktenplanXdomeaImportOut`.
+- **admin-ui:** section „Austausch über xdomea" (`AktenplanXdomea`), API, i18n.
+- **CLI:** `dms aktenplan xdomea-import|xdomea-export`. **Skill:** recipe 31.
+- **Docs:**
+  - ADR 0293; object-type-service, admin-ui, CLI;
+  - dms-xdomea README, schema READMEs, xdomea conformity;
+  - CHANGELOG; IMPLEMENTATION_PLAN.
+- **Versions:** none raised (`versions.py changed`: every changed component already raised since 1.0.1).
+- **Lock file:** `uv.lock` is ignored by git; `uv lock --offline` added the dependency locally.
+
+**Checks:**
+- **Tests:**
+  - dms-xdomea 58 (+5), object-type-service 164 (+2), archival-service 243;
+  - admin-ui 535 (+1), CLI 551 (+1);
+  - ruff, API contract, `versions.py check`.
+- **Live on Compose:**
+  - a 3.1.0 plan went into the draft, and the 0302 was valid;
+  - the released plan (28 units) went out as a 4.0.0 0301 and read back;
+  - the draft was discarded; Compose is stopped again.
+- **Not checked live:** admin UI in the browser.
+- **Running image behind:** the reader fix (an element truth test, which only warned) isn't in the
+  running image yet; rebuilt at the phase close.
+
 **Last completed:** P109-S6, Aktenplan II
 ([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S6").
 **Next: P109-S6b**, Aktenplan III (xdomea 0301/0302 with the vendored Aktenplan schemas), then P109-S7

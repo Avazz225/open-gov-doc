@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   getAktenplanDiff: vi.fn(),
   releaseAktenplan: vi.fn(),
   importAktenplanTable: vi.fn(),
+  importAktenplanXdomea: vi.fn(),
+  exportAktenplanXdomea: vi.fn(),
 }));
 
 vi.mock("@/lib/api", () => ({
@@ -221,6 +223,40 @@ describe("Aktenplan", () => {
       { kennzeichen: "Nr", title: "Bezeichnung", retention_years: "Frist" },
       false
     );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("reads a received xdomea 0301 into the draft and offers the receipt (P109-S6b)", async () => {
+    mocks.importAktenplanXdomea.mockResolvedValue({
+      version: "4.0.0",
+      sender: "Gemeinde Nachbarort",
+      bezeichnung: "Aktenplan Nachbarort",
+      plan_version: "5",
+      counts: { created: 3, updated: 0, unchanged: 0, invalid: 0 },
+      rows: [],
+      receipt: "<xdomea/>",
+    });
+    const { container } = renderPage();
+    const section = await screen.findByRole("region", {
+      name: "Austausch über xdomea (0301/0302)",
+    });
+    fireEvent.change(within(section).getByLabelText("Eigene Behörde (Absender)"), {
+      target: { value: "Stadt Musterhausen" },
+    });
+    const file = new File(["<x/>"], "0301.xml", { type: "application/xml" });
+    fireEvent.change(within(section).getByLabelText("Empfangene 0301 einlesen"), {
+      target: { files: [file] },
+    });
+    expect(
+      await within(section).findByText(/„Aktenplan Nachbarort“ von Gemeinde Nachbarort/)
+    ).toBeInTheDocument();
+    expect(mocks.importAktenplanXdomea).toHaveBeenCalledWith("token-1", file, "Stadt Musterhausen");
+    expect(
+      within(section).getByRole("button", { name: "Empfangsbestätigung 0302 herunterladen" })
+    ).toBeInTheDocument();
+    expect(
+      within(section).getByRole("button", { name: "Freigegebene Fassung als 0301 herunterladen" })
+    ).toBeEnabled();
     expect(await axe(container)).toHaveNoViolations();
   });
 });

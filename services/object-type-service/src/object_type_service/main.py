@@ -1,6 +1,7 @@
 import json
 import logging
 import time
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -28,6 +29,10 @@ from dms_metrics_client import (
 )
 from dms_permission_client import PermissionServiceClient
 from dms_registry_client import maybe_start_registration
+from dms_xdomea import aktenplan as xdomea_aktenplan
+from dms_xdomea import schema as xdomea_schema
+from dms_xdomea.messages import Envelope as XdomeaEnvelope
+from dms_xdomea.messages import Party as XdomeaParty
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,6 +51,7 @@ from object_type_service.schemas import (
     AktenplanUnitOut,
     AktenplanUnitUpdate,
     AktenplanVersionOut,
+    AktenplanXdomeaImportOut,
     AllowedChildrenOut,
     ComputeRequest,
     ComputeResult,
@@ -1151,3 +1157,138 @@ async def import_aktenplan_package(
         rows=[AktenplanImportRow(**{k: getattr(i, k) for k in AktenplanImportRow.model_fields})
               for i in planned if i.status == "invalid"],
     )  # fmt: skip
+
+
+# --- Aktenplan via xdomea 0301/0302 (P109-S6b, ADR 0293 Decision 6) ----------------
+
+
+def _plan_entries(received) -> list[dict]:
+    """The received units as package rows, parents by Kennzeichen."""
+    return [
+        {
+            "kennzeichen": unit.kennzeichen,
+            "title": unit.title or unit.kennzeichen,
+            "parent_kennzeichen": parent.kennzeichen if parent else None,
+            "aussonderungsart": unit.aussonderungsart,
+            "retention_years": unit.retention_years,
+            "stillgelegt": unit.stillgelegt,
+        }
+        for unit, parent in received.plan.walk()
+    ]
+
+
+@app.post("/aktenplan/xdomea/import", response_model=AktenplanXdomeaImportOut)
+async def import_aktenplan_xdomea(
+    request: Request,
+    own_name: str = "OG Doc",
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> AktenplanXdomeaImportOut:
+    """A received `Aktenplan.Aktenplan.0301` (the XML as body, 3.1.0 or 4.0.0):
+    validated against its schema, its units go into the draft by Kennzeichen
+    (a draft is started when there is none) - releasing stays an admin's
+    step. When the sender asked for it, the response carries the receipt
+    `Aktenplan.EmpfangBestaetigen.0302` (sender `own_name`)."""
+    await _require_aktenplan_permission(x_dms_principal)
+    raw = await request.body()
+    if len(raw) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Höchstens 20 MB")
+    try:
+        received = xdomea_aktenplan.read_aktenplan(raw)
+    except (ValueError, xdomea_schema.UnsupportedMessageError,
+            xdomea_schema.ValidationError) as exc:  # fmt: skip
+        raise HTTPException(status_code=422, detail=f"Keine gültige 0301: {exc}") from exc
+    try:
+        version = await aktenplan.version_by_status(session, "draft")
+        if version is None:
+            version = await aktenplan.create_draft(
+                session, actor=x_dms_principal,
+                note=f"xdomea 0301 von {received.sender or 'unbekannt'}"[:1024],
+            )  # fmt: skip
+        header, body, used = aktenplan.rows_from_entries(_plan_entries(received))
+        planned = aktenplan.plan_rows(header, body, used, await aktenplan.units(session, version))
+        counts = await aktenplan.apply_rows(session, version, planned)
+    except _AKTENPLAN_ERRORS as exc:
+        await session.rollback()
+        raise _aktenplan_error(exc) from exc
+    await session.commit()
+    receipt = None
+    if received.wants_receipt:
+        envelope = XdomeaEnvelope(
+            version=received.version,
+            process_id=received.process_id or str(uuid.uuid4()),
+            sender=XdomeaParty(name=own_name[:256] or "OG Doc"),
+            recipient=XdomeaParty(name=received.sender or "Absender"),
+        )
+        receipt = xdomea_aktenplan.empfang_bestaetigen(envelope).decode("utf-8")
+    await publish_event(
+        "object_type.aktenplan.imported", "xdomea",
+        {"source": "xdomea-0301", "sender": received.sender, "version": received.version,
+         **counts},
+        x_dms_principal,
+    )  # fmt: skip
+    return AktenplanXdomeaImportOut(
+        version=received.version,
+        sender=received.sender,
+        bezeichnung=received.plan.bezeichnung,
+        plan_version=received.plan.version,
+        counts=counts,
+        rows=[
+            AktenplanImportRow(**{k: getattr(i, k) for k in AktenplanImportRow.model_fields})
+            for i in planned
+            if i.status == "invalid"
+        ],  # fmt: skip
+        receipt=receipt,
+    )
+
+
+@app.get("/aktenplan/xdomea/export")
+async def export_aktenplan_xdomea(
+    version: str = "4.0.0",
+    sender: str = "OG Doc",
+    recipient: str = "Empfänger",
+    bezeichnung: str = "Aktenplan",
+    x_dms_principal: str = Header(default=""),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """The released plan as `Aktenplan.Aktenplan.0301` (4.0.0 or 3.1.0),
+    asking for a receipt; `404` before the first release."""
+    await _require_aktenplan_permission(x_dms_principal)
+    if version not in ("3.1.0", "4.0.0"):
+        raise HTTPException(status_code=422, detail="version ist 3.1.0 oder 4.0.0")
+    released = await aktenplan.version_by_status(session, "released")
+    if released is None:
+        raise HTTPException(status_code=404, detail="Es gibt noch keinen freigegebenen Aktenplan")
+    all_units = await aktenplan.units(session, released)
+    nodes = {
+        u.unit_id: xdomea_aktenplan.PlanUnit(
+            kennzeichen=u.kennzeichen, title=u.title, aussonderungsart=u.aussonderungsart,
+            retention_years=u.retention_years, stillgelegt=u.stillgelegt,
+        )
+        for u in all_units
+    }  # fmt: skip
+    roots = []
+    for unit in all_units:
+        parent = nodes.get(unit.parent_unit_id) if unit.parent_unit_id else None
+        (parent.children if parent else roots).append(nodes[unit.unit_id])
+    plan = xdomea_aktenplan.Plan(
+        bezeichnung=bezeichnung[:256], version=str(released.number), units=roots
+    )
+    envelope = XdomeaEnvelope(
+        version=version,
+        process_id=str(uuid.uuid4()),
+        sender=XdomeaParty(name=sender[:256]),
+        recipient=XdomeaParty(name=recipient[:256]),
+    )
+    data = xdomea_aktenplan.aktenplan(envelope, plan)
+    await publish_event(
+        "object_type.aktenplan.exported", str(released.number),
+        {"number": released.number, "version": version, "recipient": recipient},
+        x_dms_principal,
+    )  # fmt: skip
+    filename = f"aktenplan-v{released.number}-0301-{version}.xml"
+    return Response(
+        content=data,
+        media_type="application/xml",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

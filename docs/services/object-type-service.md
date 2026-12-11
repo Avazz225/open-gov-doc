@@ -393,4 +393,18 @@ field keeps the list; removing a written attribute is refused. document-service 
 - `GET /aktenplan/released/units/{unit_id}` (open) gives one released unit with `leaf`, for
   folder-service and archival-service.
 
-**Tests:** `test_aktenplan.py` (6).
+**xdomea 0301/0302 (P109-S6b, Decision 6):**
+- **`POST /aktenplan/xdomea/import`** (`admin.aktenplan`): the received `Aktenplan.Aktenplan.0301` is
+  the body, in 3.1.0 or 4.0.0.
+  - It is validated against its schema (`422` otherwise).
+  - The units go into the draft by Kennzeichen; a draft is started when there is none, and nothing is
+    released.
+  - When the sender asked for it, the response carries the receipt 0302, with `own_name` as its
+    sender.
+- **`GET /aktenplan/xdomea/export?version=&sender=&recipient=&bezeichnung=`** (`admin.aktenplan`): the
+  released plan as a 0301 asking for a receipt. The plan version is the version number; `404` before
+  the first release.
+- **Events:** `object_type.aktenplan.imported` (`source: xdomea-0301`), `…exported`.
+- **Dependency:** the service now uses `dms-xdomea`.
+
+**Tests:** `test_aktenplan.py` (8).

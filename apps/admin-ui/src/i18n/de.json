@@ -3133,6 +3133,20 @@
     },
     "loadError": "Der Aktenplan konnte nicht geladen werden.",
     "saveError": "Die Änderung konnte nicht gespeichert werden.",
-    "importError": "Die Tabelle konnte nicht gelesen werden."
+    "importError": "Die Tabelle konnte nicht gelesen werden.",
+    "xdomea": {
+      "heading": "Austausch über xdomea (0301/0302)",
+      "intro": "Ein empfangener Aktenplan (Aktenplan.Aktenplan.0301, xdomea 3.1.0 oder 4.0.0) füllt den Entwurf; die Freigabe bleibt Ihr Schritt. Verlangt der Absender eine Empfangsbestätigung, steht die 0302 zum Herunterladen bereit. Die freigegebene Fassung lässt sich als 0301 versenden.",
+      "ownName": "Eigene Behörde (Absender)",
+      "receive": "Empfangene 0301 einlesen",
+      "received": "„{name}“ von {sender} (xdomea {version}) in den Entwurf übernommen.",
+      "receipt": "Empfangsbestätigung 0302 herunterladen",
+      "recipient": "Empfänger",
+      "bezeichnung": "Bezeichnung des Aktenplans",
+      "version": "xdomea-Version",
+      "send": "Freigegebene Fassung als 0301 herunterladen",
+      "importError": "Die Nachricht konnte nicht eingelesen werden.",
+      "exportError": "Die 0301 konnte nicht erzeugt werden."
+    }
   }
 }

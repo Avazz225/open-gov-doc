@@ -32,3 +32,18 @@ Tests: `cd libs/dms-xdomea && uv run pytest`.
   `AllgemeineMetadaten`, after `Medium` (3.1.0 and 4.0.0); the reader fills
   `Record.aktenplaneinheit`.
 - Test: `test_the_aktenplan_unit_travels_with_the_file` (both versions, 0503 and 0401, schema-valid).
+
+## Aktenplan 0301/0302 (P109-S6b, ADR 0293 Decision 6)
+
+- `aktenplan.aktenplan(envelope, plan)` builds `Aktenplan.Aktenplan.0301` (nested `Einheit`s, asking
+  for a receipt).
+- `aktenplan.empfang_bestaetigen(envelope)` builds the receipt 0302, sharing the process id.
+- `aktenplan.read_aktenplan(xml)` validates and reads a 0301: the plan, sender, process id and whether a
+  receipt is wanted.
+- **Mandatory fields:**
+  - Aussonderungsart and retention are mandatory per unit. A unit without them takes its parent's.
+  - A top unit without any goes out with B and 0 years, because `Unbefristet` is fixed at 1.
+  - 0 years reads back as no retention.
+- The schema family `aktenplan` covers 3.1.0 and 4.0.0, and the conformity matrix lists 0301 and 0302
+  as product.
+- Test: `test_aktenplan.py` (5).

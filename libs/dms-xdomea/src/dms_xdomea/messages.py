@@ -47,6 +47,9 @@ CODES = {
     "0505": "Aussonderung.BewertungEmpfangBestaetigen.0505",
     "0506": "Aussonderung.AussonderungImportBestaetigen.0506",
     "0507": "Aussonderung.AussonderungEmpfangBestaetigen.0507",
+    # P109-S6b: the Aktenplan family (built in `aktenplan.py`).
+    "0301": "Aktenplan.Aktenplan.0301",
+    "0302": "Aktenplan.EmpfangBestaetigen.0302",
 }
 RECEIPTS = ("0403", "0504", "0505", "0507")
 # The codelist aussonderungsart 1.0 (enumerated in both schemas):

@@ -27,6 +27,8 @@ Stand der Spalte „Umsetzung":
 
 | Code | Nachricht | Zweck | OG Doc | Erzeugt | Gelesen | Umsetzung |
 |---|---|---|---|---|---|---|
+| 0301 | Aktenplan.Aktenplan.0301 | Austausch eines Aktenplans mit seinen Einheiten | sendet, empfängt | 3.1.0, 4.0.0 | 3.1.0, 4.0.0 | Produkt (seit P109-S6b: Empfang füllt den Entwurf, Freigabe durch die Verwaltung; die freigegebene Fassung wird als 0301 erzeugt) |
+| 0302 | Aktenplan.EmpfangBestaetigen.0302 | Empfangsbestätigung eines Aktenplans | sendet, empfängt | 3.1.0, 4.0.0 | 3.1.0, 4.0.0 | Produkt (seit P109-S6b, wenn die 0301 sie verlangt) |
 | 0401 | Abgabe.Abgabe.0401 | Abgabe von Schriftgut an eine andere Behörde | sendet, empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (Export in 4.0.0 oder 3.1.0 seit P105-S15; jede Abgabe wird für die Bestätigungen vermerkt) |
 | 0402 | Abgabe.ImportBestaetigen.0402 | Importbestätigung einer Abgabe, je Objekt | sendet, empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S15): nach jedem Import gesendet; die Bestätigung des Empfängers wird der Abgabe zugeordnet, gelöscht wird nichts |
 | 0403 | Abgabe.EmpfangBestaetigen.0403 | Empfangsbestätigung einer Abgabe | sendet, empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S15), wie 0402 |
@@ -37,7 +39,7 @@ Stand der Spalte „Umsetzung":
 | 0505 | Aussonderung.BewertungEmpfangBestaetigen.0505 | Empfangsbestätigung zum Bewertungsverzeichnis | sendet | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
 | 0506 | Aussonderung.AussonderungImportBestaetigen.0506 | Importbestätigung des Archivs je Objekt, mit Archivkennung | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
 | 0507 | Aussonderung.AussonderungEmpfangBestaetigen.0507 | Empfangsbestätigung zur Aussonderung | empfängt | 3.1.0, 4.0.0 | 3.0.0, 3.1.0, 4.0.0 | Produkt (seit P105-S14) |
-| 0511-0515 | Aktenplan zur Bewertung, Bewertungskatalog | Austausch von Aktenplan und Bewertungskatalog | – | – | – | nicht unterstützt (folgt mit Kandidat 9) |
+| 0511-0515 | Aktenplan zur Bewertung, Bewertungskatalog | Bewertung eines ganzen Aktenplans durch das Archiv | – | – | – | nicht unterstützt (zurückgestellt, ADR 0293) |
 | 0601 | FVDaten.DokumentAktualisieren.0601 | Neue Version und Betreff eines Dokuments | empfängt | – | 4.0.0 | Produkt (seit P105-S36): eine Datei wird immer eine neue Version, OG Doc überschreibt keine |
 | 0602 | FVDaten.SGOAnsehen.0602 | Dokument ansehen | empfängt | – | 4.0.0 | Produkt (seit P105-S37): Antwort mit dem Direktlink und der Versionsnummer |
 | 0603 | FVDaten.SGOBearbeiten.0603 | Dokument bearbeiten | empfängt | – | 4.0.0 | Produkt (seit P105-S37): Direktlink, nur mit Schreibrecht der Anbindung |

@@ -145,3 +145,47 @@ def diff_cmd(ctx: typer.Context) -> None:
 def release_cmd(ctx: typer.Context) -> None:
     """Den Entwurf als neue Fassung freigeben."""
     emit(get_client().post(SERVICE, "aktenplan/draft/release"), output_format=output_format(ctx))
+
+
+@aktenplan_app.command("xdomea-import")
+def xdomea_import_cmd(
+    ctx: typer.Context,
+    path: Path = typer.Argument(..., exists=True, dir_okay=False, help="Empfangene 0301 (XML)"),
+    own_name: str = typer.Option("OG Doc", "--own-name", help="Eigene Behörde (Absender der 0302)"),
+    receipt: Path | None = typer.Option(None, "--receipt", help="Die 0302 hierhin schreiben"),
+) -> None:
+    """Eine empfangene xdomea-0301 in den Entwurf (P109-S6b); freigeben bleibt `release`."""
+    result = get_client().request(
+        "POST", SERVICE, "aktenplan/xdomea/import", params={"own_name": own_name},
+        content=path.read_bytes(),
+    ).json()  # fmt: skip
+    if receipt is not None and result.get("receipt"):
+        receipt.write_text(result["receipt"], encoding="utf-8")
+        typer.echo(f"Empfangsbestätigung 0302: {receipt}", err=True)
+    if output_format(ctx) == "json":
+        emit({k: v for k, v in result.items() if k != "receipt"}, output_format="json")
+        return
+    typer.echo(
+        f"{result['bezeichnung']} von {result['sender'] or '–'} (xdomea {result['version']})"
+    )
+    typer.echo(", ".join(f"{k}: {v}" for k, v in result["counts"].items()))
+    for row in result["rows"]:
+        typer.echo(f"  {row['kennzeichen']}: {row['error']}")
+
+
+@aktenplan_app.command("xdomea-export")
+def xdomea_export_cmd(
+    output: Path = typer.Option(..., "--output", "-o", help="Zieldatei (XML)"),
+    version: str = typer.Option("4.0.0", "--version", help="4.0.0 oder 3.1.0"),
+    recipient: str = typer.Option("Empfänger", "--recipient"),
+    sender: str = typer.Option("OG Doc", "--sender"),
+    bezeichnung: str = typer.Option("Aktenplan", "--name", help="Bezeichnung des Aktenplans"),
+) -> None:
+    """Die freigegebene Fassung als xdomea-0301 (P109-S6b)."""
+    data = get_client().get_bytes(
+        SERVICE, "aktenplan/xdomea/export",
+        params={"version": version, "recipient": recipient, "sender": sender,
+                "bezeichnung": bezeichnung},
+    )  # fmt: skip
+    output.write_bytes(data)
+    typer.echo(f"0301 geschrieben: {output}")

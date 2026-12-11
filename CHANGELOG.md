@@ -9,6 +9,12 @@ versions per [SemVer](https://semver.org/).
 
 ### Added
 
+- **Exchanging the Aktenplan via xdomea** (P109-S6b, [ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md);
+  dms-xdomea, object-type-service, admin-ui, CLI):
+  - a file plan received from another authority (xdomea 0301, versions 3.1.0 and 4.0.0) goes into the
+    draft, and the receipt (0302) is ready to send back;
+  - the released file plan can be sent as a 0301.
+
 - **Files at Aktenplan units** (P109-S6, [ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md);
   object-type-, folder-, archival-service, dms-xdomea, admin-ui, user-ui):
   - a new file can be filed at a subject unit of the released Aktenplan, and a file type can require

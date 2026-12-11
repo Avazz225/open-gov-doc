@@ -28,9 +28,11 @@ _FAMILIES = {
     # P105-S36 (ADR 0287 Decision 7): Fachverfahrensdaten austauschen
     # (`FVDaten.*`, 0601-0632), vendored for 4.0.0 only.
     "fvdaten": "xdomea-Nachrichten-FachverfahrensdatenAustauschen.xsd",
+    # P109-S6b (ADR 0293 Decision 6): Aktenplan austauschen (0301, 0302).
+    "aktenplan": "xdomea-Nachrichten-AktenplanAustauschen.xsd",
 }
 # Families that exist only from a given version on.
-_FAMILY_VERSIONS = {"fvdaten": ("4.0.0",)}
+_FAMILY_VERSIONS = {"fvdaten": ("4.0.0",), "aktenplan": ("3.1.0", "4.0.0")}
 # External imports of the schema files → the vendored copy in the version's
 # own directory.
 _EXTERNAL = {

@@ -13,6 +13,11 @@ From the 3.x ZIPs only the Abgabe and Aussonderung families and their dependenci
 `Typen-AussonderungDurchfuehren`), plus `xoev-code.xsd`, the one external import (identical to 4.0.0's
 copy). `schema.py` resolves the external imports to these files.
 
+Since P109-S6b (ADR 0293 Decision 6) also the Aktenplan family for 3.1.0 and 4.0.0:
+`xdomea-Nachrichten-AktenplanAustauschen.xsd` (0301, 0302), unmodified. It needs only the vendored
+`xdomea-Baukasten.xsd`, which is byte-identical to the one in the same source (3.1.0 from the
+XRepository ZIP `xdomea_3-1-0_XML-Schemata.zip`, 4.0.0 from `schema.kdo.de`, checked when added).
+
 For 4.0.0 also the FVDaten family (P105-S36, ADR 0287 Decision 7):
 `xdomea-Nachrichten-FachverfahrensdatenAustauschen.xsd` and
 `xdomea-Typen-FachverfahrensdatenAustauschen.xsd`, unmodified from the same source; it uses the

@@ -56,3 +56,41 @@ def test_show_import_and_release(cli_home, runner, logged_in, mock_transport_fac
     applied = runner.invoke(app, args)
     assert applied.exit_code == 0 and calls[-1][1] == f"{BASE}/aktenplan/draft/import"
     assert runner.invoke(app, ["aktenplan", "release"]).exit_code == 0
+
+
+def test_xdomea_import_and_export(cli_home, runner, logged_in, mock_transport_factory, tmp_path):
+    """P109-S6b: a received 0301 into the draft with the 0302 written out;
+    the released plan as a 0301."""
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append((request.method, request.url.path, dict(request.url.params)))
+        if request.url.path.endswith("/xdomea/import"):
+            return httpx.Response(
+                200,
+                json={
+                    "version": "4.0.0",
+                    "sender": "Nachbarort",
+                    "bezeichnung": "Plan",
+                    "plan_version": "5",
+                    "counts": {"created": 2},
+                    "rows": [],
+                    "receipt": "<r/>",
+                },
+            )
+        return httpx.Response(200, content=b"<xdomea-0301/>")  # fmt: skip
+
+    mock_transport_factory(handler)
+    message = tmp_path / "0301.xml"
+    message.write_text("<x/>", encoding="utf-8")
+    receipt = tmp_path / "0302.xml"
+    imported = runner.invoke(app, ["aktenplan", "xdomea-import", str(message), "--own-name",
+                                   "Stadt", "--receipt", str(receipt)])  # fmt: skip
+    assert imported.exit_code == 0, imported.output
+    assert "created: 2" in imported.output and receipt.read_text() == "<r/>"
+    assert calls[-1][2] == {"own_name": "Stadt"}
+    target = tmp_path / "out.xml"
+    exported = runner.invoke(app, ["aktenplan", "xdomea-export", "-o", str(target),
+                                   "--version", "3.1.0"])  # fmt: skip
+    assert exported.exit_code == 0 and target.read_bytes() == b"<xdomea-0301/>"
+    assert calls[-1][2]["version"] == "3.1.0"

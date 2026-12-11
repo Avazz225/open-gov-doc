@@ -484,3 +484,16 @@ class AktenplanPackageUnit(BaseModel):
 
 class AktenplanPackageImport(BaseModel):
     units: list[AktenplanPackageUnit] = Field(max_length=20_000)
+
+
+class AktenplanXdomeaImportOut(BaseModel):
+    """A received xdomea 0301 written into the draft (P109-S6b)."""
+
+    version: str
+    sender: str | None
+    bezeichnung: str
+    plan_version: str
+    counts: dict[str, int]
+    rows: list[AktenplanImportRow]
+    # The receipt 0302 to send back, when the 0301 asked for one.
+    receipt: str | None = None

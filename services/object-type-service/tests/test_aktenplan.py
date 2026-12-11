@@ -288,3 +288,57 @@ def test_folder_kennzeichen_counts_per_unit_and_year(client):
         headers=config,
     )
     assert document_type.status_code == 422
+
+
+@pytest.mark.parametrize("version", ["3.1.0", "4.0.0"])
+def test_xdomea_0301_fills_the_draft_answers_0302_and_the_plan_goes_out(client, version):
+    """P109-S6b (ADR 0293 Decision 6): a received 0301 fills the draft (by
+    Kennzeichen, nothing released) and gets a 0302; the released plan goes out
+    as a 0301 that reads back the same."""
+    from dms_xdomea import aktenplan as ap
+    from dms_xdomea import validate
+    from dms_xdomea.messages import Envelope, Party
+
+    plan = ap.Plan("Aktenplan Nachbarort", "5", units=[
+        ap.PlanUnit("1", "Recht", children=[
+            ap.PlanUnit("1.1", "Satzungen", aussonderungsart="A", retention_years=30),
+            ap.PlanUnit("1.2", "Alt", aussonderungsart="V", retention_years=5, stillgelegt=True),
+        ]),
+    ])  # fmt: skip
+    message = ap.aktenplan(
+        Envelope(version=version, process_id="11111111-2222-3333-4444-555555555555",
+                 sender=Party(name="Gemeinde Nachbarort"), recipient=Party(name="Stadt")),
+        plan,
+    )  # fmt: skip
+    assert client.post("/aktenplan/xdomea/import", content=message,
+                       headers={"X-DMS-Principal": "alice"}).status_code == 403  # fmt: skip
+    result = client.post("/aktenplan/xdomea/import", params={"own_name": "Stadt Musterhausen"},
+                         content=message).json()  # fmt: skip
+    assert (result["version"], result["sender"], result["bezeichnung"]) == (
+        version, "Gemeinde Nachbarort", "Aktenplan Nachbarort",
+    )  # fmt: skip
+    assert result["counts"] == {"created": 3, "updated": 0, "unchanged": 0, "invalid": 0}
+    receipt = result["receipt"].encode()
+    assert validate(receipt) == version and b"EmpfangBestaetigen.0302" in receipt
+    assert b"11111111-2222-3333-4444-555555555555" in receipt  # the same process
+    state = client.get("/aktenplan").json()
+    assert state["released"] is None and state["draft"]["units"] == 3
+    units = {u["kennzeichen"]: u for u in _units(client, state["draft"]["id"])}
+    assert units["1.1"]["parent_unit_id"] == units["1"]["unit_id"]
+    assert (units["1.1"]["aussonderungsart"], units["1.1"]["retention_years"]) == ("A", 30)
+    assert units["1.2"]["stillgelegt"]
+    # The group came with B and 0 years (both mandatory in the message).
+    assert (units["1"]["aussonderungsart"], units["1"]["retention_years"]) == ("B", None)
+
+    assert client.get("/aktenplan/xdomea/export").status_code == 404  # nothing released yet
+    client.post("/aktenplan/draft/release")
+    out = client.get("/aktenplan/xdomea/export",
+                     params={"version": version, "recipient": "Archiv"})  # fmt: skip
+    assert out.status_code == 200 and "0301" in out.headers["content-disposition"]
+    back = ap.read_aktenplan(out.content)
+    assert back.wants_receipt and back.plan.version == "1"
+    assert [(u.kennzeichen, p.kennzeichen if p else None) for u, p in back.plan.walk()] == [
+        ("1", None), ("1.1", "1"), ("1.2", "1"),
+    ]  # fmt: skip
+    broken = client.post("/aktenplan/xdomea/import", content=b"<kein/>")
+    assert broken.status_code == 422

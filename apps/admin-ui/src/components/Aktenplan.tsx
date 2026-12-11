@@ -9,6 +9,8 @@ import {
   createAktenplanDraft,
   deleteAktenplanUnit,
   discardAktenplanDraft,
+  exportAktenplanXdomea,
+  importAktenplanXdomea,
   getAktenplan,
   getAktenplanDiff,
   importAktenplanTable,
@@ -22,6 +24,7 @@ import {
   type AktenplanState,
   type AktenplanUnit,
   type AktenplanUnitInput,
+  type AktenplanXdomeaImportResult,
   type ObjectType,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -513,6 +516,15 @@ export function Aktenplan() {
       )}
 
       {editable && <AktenplanImport onImported={load} />}
+      {state && (
+        <AktenplanXdomea
+          hasReleased={state.released != null}
+          onImported={async () => {
+            setView("draft");
+            await load();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -667,6 +679,187 @@ function AktenplanImport({ onImported }: { onImported: () => Promise<void> }) {
             </table>
           </div>
         </>
+      )}
+    </section>
+  );
+}
+
+function download(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+// xdomea 0301/0302 (P109-S6b, ADR 0293 Decision 6): a plan received from
+// another authority fills the draft (with the receipt to send back); the
+// released plan goes out as a 0301.
+function AktenplanXdomea({
+  hasReleased,
+  onImported,
+}: {
+  hasReleased: boolean;
+  onImported: () => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const { accessToken } = useAuth();
+  const [ownName, setOwnName] = useState("");
+  const [recipient, setRecipient] = useState("");
+  const [version, setVersion] = useState<"3.1.0" | "4.0.0">("4.0.0");
+  const [bezeichnung, setBezeichnung] = useState("Aktenplan");
+  const [result, setResult] = useState<AktenplanXdomeaImportResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function receive(file: File) {
+    if (!accessToken) return;
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      setResult(await importAktenplanXdomea(accessToken, file, ownName.trim() || "OG Doc"));
+      await onImported();
+    } catch (err) {
+      setError(errorText(err, t("aktenplan.xdomea.importError")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function send() {
+    if (!accessToken) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const blob = await exportAktenplanXdomea(accessToken, {
+        version,
+        sender: ownName.trim() || "OG Doc",
+        recipient: recipient.trim() || "Empfänger",
+        bezeichnung: bezeichnung.trim() || "Aktenplan",
+      });
+      download(blob, `aktenplan-0301-${version}.xml`);
+    } catch (err) {
+      setError(errorText(err, t("aktenplan.xdomea.exportError")));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section
+      aria-label={t("aktenplan.xdomea.heading")}
+      className="flex flex-col gap-2 rounded-md border border-border p-3"
+    >
+      <h2 className="m-0 text-base">{t("aktenplan.xdomea.heading")}</h2>
+      <p className="m-0 text-sm">{t("aktenplan.xdomea.intro")}</p>
+      <label className="flex flex-col gap-1 text-sm" htmlFor="aktenplan-xdomea-own">
+        {t("aktenplan.xdomea.ownName")}
+        <input
+          id="aktenplan-xdomea-own"
+          className={fieldInput}
+          value={ownName}
+          placeholder="OG Doc"
+          onChange={(e) => setOwnName(e.target.value)}
+        />
+      </label>
+      <label className="flex flex-col gap-1 text-sm" htmlFor="aktenplan-xdomea-file">
+        {t("aktenplan.xdomea.receive")}
+        <input
+          id="aktenplan-xdomea-file"
+          type="file"
+          accept=".xml,application/xml,text/xml"
+          disabled={busy}
+          onChange={(e) => {
+            const chosen = e.target.files?.[0];
+            if (chosen) void receive(chosen);
+          }}
+        />
+      </label>
+      {result && (
+        <div className="flex flex-col gap-1 text-sm" role="status">
+          <span>
+            {t("aktenplan.xdomea.received", {
+              name: result.bezeichnung,
+              sender: result.sender ?? "–",
+              version: result.version,
+            })}{" "}
+            {Object.entries(result.counts)
+              .map(([status, count]) => `${t(`aktenplan.status.${status}`)}: ${count}`)
+              .join(" · ")}
+          </span>
+          {result.rows.map((row) => (
+            <span key={row.row} className="text-danger">
+              {row.kennzeichen}: {row.error}
+            </span>
+          ))}
+          {result.receipt && (
+            <div>
+              <button
+                type="button"
+                className={secondaryBtn}
+                onClick={() =>
+                  download(
+                    new Blob([result.receipt!], { type: "application/xml" }),
+                    `aktenplan-0302-${result.version}.xml`
+                  )
+                }
+              >
+                {t("aktenplan.xdomea.receipt")}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="grid gap-2 sm:grid-cols-3">
+        <label className="flex flex-col gap-1 text-sm" htmlFor="aktenplan-xdomea-recipient">
+          {t("aktenplan.xdomea.recipient")}
+          <input
+            id="aktenplan-xdomea-recipient"
+            className={fieldInput}
+            value={recipient}
+            onChange={(e) => setRecipient(e.target.value)}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm" htmlFor="aktenplan-xdomea-name">
+          {t("aktenplan.xdomea.bezeichnung")}
+          <input
+            id="aktenplan-xdomea-name"
+            className={fieldInput}
+            value={bezeichnung}
+            onChange={(e) => setBezeichnung(e.target.value)}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm" htmlFor="aktenplan-xdomea-version">
+          {t("aktenplan.xdomea.version")}
+          <select
+            id="aktenplan-xdomea-version"
+            className={fieldInput}
+            value={version}
+            onChange={(e) => setVersion(e.target.value as "3.1.0" | "4.0.0")}
+          >
+            <option value="4.0.0">4.0.0</option>
+            <option value="3.1.0">3.1.0</option>
+          </select>
+        </label>
+      </div>
+      <div>
+        <button
+          type="button"
+          className={secondaryBtn}
+          disabled={busy || !hasReleased}
+          onClick={() => void send()}
+        >
+          {t("aktenplan.xdomea.send")}
+        </button>
+      </div>
+      {error && (
+        <p className="m-0 text-sm text-danger" role="alert">
+          {error}
+        </p>
       )}
     </section>
   );

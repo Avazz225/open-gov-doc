@@ -3133,6 +3133,20 @@
     },
     "loadError": "The Aktenplan could not be loaded.",
     "saveError": "The change could not be saved.",
-    "importError": "The table could not be read."
+    "importError": "The table could not be read.",
+    "xdomea": {
+      "heading": "Exchange via xdomea (0301/0302)",
+      "intro": "A received file plan (Aktenplan.Aktenplan.0301, xdomea 3.1.0 or 4.0.0) fills the draft; releasing stays your step. If the sender asks for a receipt, the 0302 is ready to download. The released version can be sent as a 0301.",
+      "ownName": "Own authority (sender)",
+      "receive": "Read a received 0301",
+      "received": "“{name}” from {sender} (xdomea {version}) applied to the draft.",
+      "receipt": "Download the receipt 0302",
+      "recipient": "Recipient",
+      "bezeichnung": "Name of the file plan",
+      "version": "xdomea version",
+      "send": "Download the released version as a 0301",
+      "importError": "The message could not be read.",
+      "exportError": "The 0301 could not be built."
+    }
   }
 }
