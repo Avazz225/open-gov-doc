@@ -754,6 +754,9 @@ versions per [SemVer](https://semver.org/).
 
 ### Fixed
 
+- **Adding a document with an empty id to an Umlaufmappe** (P109-S7, case-service): refused with `422`
+  instead of failing with `500`.
+
 - **contact-service in Helm and tenant installations** (P108-S8): the chart's database role script,
   CloudNativePG's roles and the tenant bundles now include contact-service, and tenants get its port.
 

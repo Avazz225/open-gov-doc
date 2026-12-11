@@ -72,6 +72,37 @@ the two UIs) ignore the log levels and report no catalog until their next image 
   - user management with the reset form checked in the browser.
 - **`graphify update .`** ran once (end of the plan).
 
+**Last completed:** P109-S7, live verification and phase close
+([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S7").
+**Phase 109 is closed.**
+**Next: P110-S1**, scan per TR-RESISCAN (Phase 110). `graphify update .` only at the end of P111.
+
+**What changed:**
+- **case-service:** `CaseDocumentAdd.document_id` with `min_length=1` (empty id → `422` instead of
+  `500`); test (+1).
+- **Docs:**
+  - `docs/operations/e-akte-processes.md` (new);
+  - ADR 0293 („Built in P109-S7", status: phase closed);
+  - CHANGELOG (Fixed); IMPLEMENTATION_PLAN.
+- **Images rebuilt:** object-type-service (the S6b reader fix) and case-service, at low I/O priority.
+- **Versions:** none raised (`versions.py changed`: every changed component already raised since 1.0.1).
+
+**Checks (phase close):**
+- **Full regression:** 36 services, 4,176 tests passed on the first run (ocr-service 9 skipped). ruff
+  and the API contract green; the debris cleanup removed the run's leftovers.
+- **Libraries:** 13 packages, 388 tests. dms-eventbus-client needs the platform NATS user from
+  `infra/.env`, as `run-tests.sh` derives it.
+- **Tools and scripts:** CLI 553 (1 skipped), license-tool 10, `scripts/tests` 1, chart 35.
+- **Frontends:** admin-ui 535, user-ui 443, reviewer-ui 73, process-designer 70, migration-console 31,
+  office-addin 26. tsc and eslint green (user-ui's three `<img>` warnings were there before).
+- **Live through the phase:**
+  - Aktenplan via CSV, released; folder type requiring a unit; a file `Z7.1-2026/001` (A, 30 years);
+  - a parallel circulation: the Schlusszeichnung was then closable only by alice, with a notice;
+  - a Votum on the folder's document appeared in the Zeichnungsleiste of the export sheet;
+  - all probe data removed (folder by the recorded order); Compose is stopped again.
+- **Not checked:** UIs in a browser; a complete Aussonderung run with an archive.
+- **Left in the dev stack:** probe units P6…/Z7… in the released Aktenplan.
+
 **Last completed:** P109-S6b, Aktenplan III
 ([ADR 0293](docs/adr/0293-geschaeftsgang-verbs-signing-authority-aktenplan.md), „Built in P109-S6b").
 **Next: P109-S7**, live verification and phase close (with the full regression and rebuilding the

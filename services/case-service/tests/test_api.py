@@ -463,6 +463,21 @@ def test_add_document_with_unknown_document_id_returns_400(
     assert response.status_code == 400
 
 
+def test_add_document_with_an_empty_document_id_returns_422(
+    client, process_definition_id, case_headers
+):
+    """P109-S7: an empty id is refused before document-service is asked."""
+    case = client.post(
+        "/cases",
+        json={"name": "Akte", "process_definition_id": process_definition_id},
+        headers=case_headers,
+    ).json()
+    response = client.post(
+        f"/cases/{case['id']}/documents", json={"document_id": ""}, headers=case_headers
+    )
+    assert response.status_code == 422
+
+
 def test_add_document_to_unknown_case_returns_404(client, document_id, case_headers):
     response = client.post(
         "/cases/does-not-exist/documents",

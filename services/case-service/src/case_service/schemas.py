@@ -57,7 +57,9 @@ class CaseNumberConfigOut(BaseModel):
 
 
 class CaseDocumentAdd(BaseModel):
-    document_id: str
+    # P109-S7: an empty id asked document-service for its list and failed
+    # with 500; it's a 422 now.
+    document_id: str = Field(min_length=1, max_length=128)
 
 
 class CaseDocumentRemove(BaseModel):

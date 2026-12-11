@@ -1,6 +1,6 @@
 # 0293 — Geschäftsgang verbs, signing authority, Aktenplan
 
-**Status:** accepted (P109-S1, user decisions 2026-12-10)
+**Status:** accepted and built (P109-S1, user decisions 2026-12-10; P109-S2 to S7, phase 109 closed)
 **Context:** Phase 109. A German E-Akte follows the Geschäftsgang of the E-Akte Bund conventions, and its
 files are filed by an Aktenplan. OG Doc has the beginnings of both, but not the parts an authority works
 with every day:
@@ -476,3 +476,33 @@ The plan (IMPLEMENTATION_PLAN Phase 109) is detailed as follows:
 - **Not checked live:** the admin UI in the browser.
 - **Fixed after the live check:** a truth test on an XML element in the reader; it only showed as a
   warning. The fix isn't in the running image yet (rebuild at the phase close).
+
+## Built in P109-S7 — live verification and phase close
+
+- **Full regression:**
+  - 36 services and 4,176 tests passed on the first run (ocr-service 9 skipped);
+  - ruff and the API contract (72 operations) green;
+  - the cleanup removed the run's leftovers.
+- **Libraries, tools and frontends:**
+  - 13 libraries, 388 tests. dms-eventbus-client needs the platform installation's NATS user from
+    `infra/.env`, as `run-tests.sh` passes it; without it, it hangs;
+  - CLI 553 (1 skipped), license-tool 10, scripts 1, chart 35;
+  - admin-ui 535, user-ui 443, reviewer-ui 73, process-designer 70, migration-console 31, office-addin
+    26; tsc and eslint green (user-ui's three known `<img>` warnings).
+- **Live through the phase:** one chain on Compose.
+  - A CSV Aktenplan was imported and released, and a folder type created that requires a unit.
+  - A file at the leaf unit got `Z7.1-2026/001`, A and 30 years.
+  - In a circulation with parallel co-signers, the Schlusszeichnung was then closable only by alice,
+    who got the notice „Umlaufmappe liegt bei Ihnen".
+  - A Votum added beside the open step recorded version 1 of the folder's document. The Zeichnungsleiste
+    on the export sheet named it.
+  - Everything was removed again: document out of the folder, instance ended, folder deleted, document
+    purged, file trashed, type deleted, probe notices deleted.
+- **Fixed:** case-service answered an empty `document_id` with `500`, because it asked document-service
+  for its list. It is a `422` now, with a test.
+- **Operator docs:** `docs/operations/e-akte-processes.md` covers what runs where, roles to assign, the
+  settings, behaviour, backup and upgrade.
+- **Not checked:** the UIs in a browser (images not rebuilt during the phase, to keep disk writes low);
+  a complete Aussonderung run with an archive.
+- **Left in the dev stack:** probe units in the released Aktenplan (P6…, Z7…). A released version can't
+  be deleted, and the object-type tests empty the tables.

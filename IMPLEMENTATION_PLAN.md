@@ -7363,6 +7363,9 @@ last.
     and builds 0302 (3.1.0/4.0.0); `POST /aktenplan/xdomea/import` (into the draft, receipt back),
     `GET /aktenplan/xdomea/export`; admin-ui, CLI; live with a 3.1.0 plan in and a 4.0.0 plan out.
 - **P109-S7 — Live verification and phase close.**
+  - ✅ **Result** (ADR 0293, "Built in P109-S7"): full regression 36 services / 4,176 tests green on the
+    first run; libraries, tools and frontends green; one live chain through the phase; case-service
+    `422` for an empty `document_id`; `docs/operations/e-akte-processes.md`. **Phase 109 closed.**
 
 ## Phase 110 — Capture and invoices
 
